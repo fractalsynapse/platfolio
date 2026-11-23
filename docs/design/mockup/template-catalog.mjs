@@ -103,10 +103,10 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
 
   function setup(team, template, selectionPath) {
     const path = selectionPath(team);
-    if (!template) return `${heading("Choose a template", team.name)}
+    if (!template) return `${heading("Choose a template")}
       <div class="panel">${list(item => `${path}?template=${item.id}`)}</div>`;
 
-    return `${heading("Review template", team.name)}
+    return `${heading("Review template")}
       ${panel("Selected template", `${facts([
         ["Template", template.title],
         ["Template source", template.repository],

@@ -1,6 +1,6 @@
 # Team workspace
 
-The team context applies to every list and operation here. The breadcrumb beneath the shared header links back to Your teams and the parent team workspace. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
+The team context applies to every list and operation here. The breadcrumb beneath the shared header starts at the team workspace. Its first link shows the team name. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
 
 ## Team instances
 
@@ -15,12 +15,13 @@ The team context applies to every list and operation here. The breadcrumb beneat
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Team name                                                          | |
 | +--------------------------------------------------------------------+ |
-| | Team instances                                                     | |
+| | Team workspace                                                     | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Page actions                                                       | |
-| | Create instance                                                    | |
+| | Choose template | Members | Team settings                          | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Split                                                              | |
@@ -51,12 +52,14 @@ The team context applies to every list and operation here. The breadcrumb beneat
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Team name                      | |
 | +--------------------------------+ |
-| | Team instances                 | |
+| | Team workspace                 | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Page actions                   | |
-| | Create instance                | |
+| | Choose template | Members      | |
+| | Team settings                  | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Instance list                  | |
@@ -101,8 +104,9 @@ Open Members or Team settings from the team workspace or logo menu. Reuse the in
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Team name / Choose a template                                      | |
 | +--------------------------------------------------------------------+ |
-| | Create instance                                                    | |
+| | Choose a template                                                  | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Template picker                                                    | |
@@ -135,8 +139,9 @@ Open Members or Team settings from the team workspace or logo menu. Reuse the in
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Team name / Choose a template  | |
 | +--------------------------------+ |
-| | Create instance                | |
+| | Choose a template              | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Template picker                | |
@@ -176,9 +181,9 @@ If access is missing, go to [Connections](#connections). Once the API creates th
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Team name / Review template                                        | |
 | +--------------------------------------------------------------------+ |
 | | Review template                                                    | |
-| | Selected team                                                      | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Selected template                                                  | |
@@ -201,9 +206,9 @@ If access is missing, go to [Connections](#connections). Once the API creates th
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Team name / Review template    | |
 | +--------------------------------+ |
 | | Review template                | |
-| | Selected team                  | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Selected template              | |
@@ -232,9 +237,9 @@ The prototype carries the selected template through sign-in and team selection. 
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Team name / Team settings                                          | |
 | +--------------------------------------------------------------------+ |
 | | Team settings                                                      | |
-| | Current team                                                       | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Team details                                                       | |
@@ -253,9 +258,9 @@ The prototype carries the selected template through sign-in and team selection. 
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Team name / Team settings      | |
 | +--------------------------------+ |
 | | Team settings                  | |
-| | Current team                   | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Team details                   | |
@@ -280,9 +285,9 @@ Name is the stable route and instance address prefix. Owners can edit Display na
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Team name / Members                                                | |
 | +--------------------------------------------------------------------+ |
 | | Members                                                            | |
-| | Current team                                                       | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Team tabs                                                          | |
@@ -309,9 +314,9 @@ Name is the stable route and instance address prefix. Owners can edit Display na
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Team name / Members            | |
 | +--------------------------------+ |
 | | Members                        | |
-| | Current team                   | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Team tabs                      | |
@@ -345,9 +350,9 @@ Members can see the team roster and roles. Owners can use Change role or Remove 
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Team name / Members                                                | |
 | +--------------------------------------------------------------------+ |
 | | Members                                                            | |
-| | Current team                                                       | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Team tabs                                                          | |
@@ -380,9 +385,9 @@ Members can see the team roster and roles. Owners can use Change role or Remove 
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Team name / Members            | |
 | +--------------------------------+ |
 | | Members                        | |
-| | Current team                   | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Team tabs                      | |

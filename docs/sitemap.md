@@ -40,7 +40,7 @@ The Platfolio authentication theme covers sign-in, account creation, recovery, a
 
 ## Team workspace
 
-Paths in this table are relative to `/dashboard/teams/:team`.
+Paths in this table are relative to `/dashboard/teams/:team`. The team workspace is the first item in breadcrumbs on team pages, including instance and environment pages.
 
 | Path suffix | Scope | Purpose |
 | --- | --- | --- |

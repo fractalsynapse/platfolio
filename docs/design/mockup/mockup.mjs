@@ -439,7 +439,7 @@ function environmentCards(team, instance) {
 
 function teamPage(team) {
   const instance = team.instances[0];
-  return `${heading(team.name, "Team workspace")}
+  return `${heading("Team workspace")}
     <div class="actions">
       ${link(createInstancePath(team), "Choose template", "button primary")}
       ${link(teamManagement.membersPath(team), "Members", "button secondary")}
@@ -504,17 +504,17 @@ function workspacePage(path) {
   }
   state.teamSlug = team.slug;
   const parentTeam = [team.name, teamPath(team.slug)];
-  if (teamSection === "members") return workspace(teamManagement.members(team), breadcrumb("Members", yourTeams, parentTeam));
-  if (teamSection === "settings") return workspace(teamManagement.settings(team), breadcrumb("Team settings", yourTeams, parentTeam));
+  if (teamSection === "members") return workspace(teamManagement.members(team), breadcrumb("Members", parentTeam));
+  if (teamSection === "settings") return workspace(teamManagement.settings(team), breadcrumb("Team settings", parentTeam));
   if (teamSection === "create-instance") {
     const template = selectedTemplate();
     return workspace(templateCatalog.setup(team, template, createInstancePath),
-      breadcrumb(template ? "Review template" : "Choose a template", yourTeams, parentTeam));
+      breadcrumb(template ? "Review template" : "Choose a template", parentTeam));
   }
   if (environment) return workspace(environmentPage(team, instance, environment),
-    breadcrumb(deploymentSnapshots[environment].label, yourTeams, parentTeam, [instance.name, instancePath(team.slug, instance.slug)]));
-  if (instance) return workspace(instancePage(team, instance), breadcrumb(instance.name, yourTeams, parentTeam));
-  return workspace(teamPage(team), breadcrumb(team.name, yourTeams));
+    breadcrumb(deploymentSnapshots[environment].label, parentTeam, [instance.name, instancePath(team.slug, instance.slug)]));
+  if (instance) return workspace(instancePage(team, instance), breadcrumb(instance.name, parentTeam));
+  return workspace(teamPage(team), breadcrumb(team.name));
 }
 
 function render() {
