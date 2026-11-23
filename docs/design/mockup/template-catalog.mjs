@@ -129,6 +129,23 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     return `<a href="${escape(path)}" class="button ${classes}" aria-label="${escape(`${action} for ${title}`)}" data-route>${action}</a>`;
   }
 
+  function cardHeader(template, headingTag = "h2") {
+    return `<header class="template-card-header">
+      ${template.coverImage ? `<img class="template-card-cover" src="${escape(template.coverImage)}" alt="" decoding="async">` : ""}
+      <div class="template-card-title">
+        <div class="template-card-type">
+          <span>${escape(categoryLabels[template.category])}</span>
+          <span>${escape(template.kind)} · ${escape(template.mode)}</span>
+        </div>
+        <${headingTag}>${escape(template.title)}</${headingTag}>
+      </div>
+    </header>
+    <div class="template-card-meta">
+      <p>Published by <strong>${escape(publisher(template))}</strong></p>
+      <p>Updated ${updated(template)}</p>
+    </div>`;
+  }
+
   function cards(matches, selectionPath) {
     if (!matches.length) return `<div class="panel template-empty">
       <h2>No matching templates</h2><p>Try another search or clear the filters.</p>
@@ -137,23 +154,12 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     return `<ul class="template-grid" role="list">${matches.map(template => {
       const offer = template.offer ?? defaultOffer;
       return `<li class="template-card" data-category="${escape(template.category)}">
-        <div class="template-card-cover">
-          <img src="/template-art/${escape(template.category)}.webp" alt="" width="1672" height="941" decoding="async">
-          <p class="template-category">${escape(categoryLabels[template.category])}</p>
-        </div>
+        ${cardHeader(template)}
         <div class="template-card-body">
-          <header class="template-card-header">
-            <h2>${escape(template.title)}</h2>
-            <div class="template-card-meta">
-              <p>Published by <strong>${escape(publisher(template))}</strong></p>
-              <p>Updated ${updated(template)}</p>
-            </div>
-          </header>
           <p class="template-card-summary">${escape(template.summary)}</p>
           <ul class="template-highlights" aria-label="Capabilities" role="list">${template.highlights.map(item => `<li>${escape(item)}</li>`).join("")}</ul>
         </div>
         <div class="template-card-specs">${facts([
-          ["Type", `${template.kind} · ${template.mode}`],
           ["Public access", template.ingress],
           ["Environments", environments(template)],
         ])}</div>
@@ -299,5 +305,5 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       <div class="actions">${link(connectionsPath, "Continue to connections", "button primary")}</div>`;
   }
 
-  return { catalog, detail, setup, connect, findTemplate, offerDetails };
+  return { catalog, detail, setup, connect, findTemplate, offerDetails, cardHeader };
 }

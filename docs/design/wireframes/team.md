@@ -192,6 +192,7 @@ The review shows the template source separately from the tenant deployment repos
 | | Listing details                |  | Listing preview                | |
 | | Source platform and revision   |  | Name | Publisher | Description  | |
 | | Name | Description             |  | Template price and inclusions  | |
+| | Optional cover image           |  | Card header | Publisher | Date | |
 | | Free or one-time price         |  | Optional management and scope  | |
 | | Included materials             |  | Infrastructure billing note    | |
 | | Optional management and scope  |  | Publish demo listing           | |
@@ -210,6 +211,7 @@ The review shows the template source separately from the tenant deployment repos
 | | Listing details                | |
 | | Platform and revision          | |
 | | Name | Description             | |
+| | Optional cover image           | |
 | | Template price | Inclusions    | |
 | | Management | Price | Scope     | |
 | +--------------------------------+ |
@@ -221,7 +223,7 @@ The review shows the template source separately from the tenant deployment repos
 +------------------------------------+
 ```
 
-The owner chooses a team platform with a source revision. The buyer can compare template access and optional publisher management as separate offers. The detail listing carries the same pricing and included work shown in the preview.
+The owner chooses a team platform with a source revision. The card header uses a gradient by default. The owner can preview and add an optional cover image, such as a screenshot. The buyer can compare template access and optional publisher management as separate offers. The detail listing carries the same pricing and included work shown in the preview.
 
 ## Team settings
 

@@ -50,7 +50,7 @@ const teamManagement = createTeamManagement({
   state, person, teamPath, heading: teamHeading, panel, link, button, navLink, escape, authError, go, update: accountNotice, signOut,
 });
 const templatePublisher = createTemplatePublisher({
-  heading: teamHeading, panel, escape, authError, offerDetails: templateCatalog.offerDetails,
+  heading: teamHeading, panel, escape, authError, offerDetails: templateCatalog.offerDetails, cardHeader: templateCatalog.cardHeader,
   publishedTemplates: state.publishedTemplates, isOwner: teamManagement.isOwner, save: publishTemplate,
 });
 
@@ -586,13 +586,15 @@ function render() {
 
 function publishTemplate(team, platform, details) {
   const index = state.publishedTemplates.findIndex(template => template.publisherTeam === team.slug && template.platformSlug === platform.slug);
-  const id = state.publishedTemplates[index]?.id ?? `demo-listing-${state.publishedTemplates.length + 1}`;
+  const previous = state.publishedTemplates[index];
+  const id = previous?.id ?? `demo-listing-${state.publishedTemplates.length + 1}`;
   const listing = {
     ...platform.templateSource, ...details, id, platformSlug: platform.slug,
     publisherTeam: team.slug, publisherName: team.name, repository: platform.repository, updatedAt: new Date().toISOString(),
   };
   if (index === -1) state.publishedTemplates.push(listing);
   else state.publishedTemplates[index] = listing;
+  if (previous?.coverImage && previous.coverImage !== listing.coverImage) URL.revokeObjectURL(previous.coverImage);
   state.notice = "Demo listing published.";
   go(`/templates/${id}`);
 }

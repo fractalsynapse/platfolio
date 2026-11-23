@@ -98,9 +98,10 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Template card grid                                                 | |
-| | Category | Name | Publisher                                        | |
+| | Optional cover | Category | Type | Name                             | |
+| | Published by | Updated                                             | |
 | | Summary | Capabilities                                            | |
-| | Type | Public access | Environments                                | |
+| | Public access | Environments                                       | |
 | | Template price | Management offer | Last updated | View template   | |
 | +--------------------------------------------------------------------+ |
 +------------------------------------------------------------------------+
@@ -127,9 +128,10 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Template cards (stacked)       | |
-| | Category | Name | Publisher   | |
+| | Optional cover | Type | Name    | |
+| | Published by | Updated          | |
 | | Summary | Capabilities        | |
-| | Type | Access | Environments  | |
+| | Access | Environments          | |
 | | Template price | Management   | |
 | | Last updated | View template  | |
 | +--------------------------------+ |

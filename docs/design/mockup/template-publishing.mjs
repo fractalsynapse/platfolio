@@ -1,5 +1,7 @@
 const sourcePlatforms = team => team.instances.filter(instance => instance.templateSource);
 const text = (data, field) => String(data.get(field) ?? "").trim();
+const coverFormats = ["image/png", "image/jpeg", "image/webp"];
+const maxCoverBytes = 2 * 1024 * 1024;
 
 function priceInCents(data, field) {
   const cents = Math.round(Number(data.get(field)) * 100);
@@ -18,7 +20,9 @@ function readOffer(data) {
   };
 }
 
-export function createTemplatePublisher({ heading, panel, escape, authError, offerDetails, publishedTemplates, isOwner, save }) {
+export function createTemplatePublisher({ heading, panel, escape, authError, offerDetails, cardHeader, publishedTemplates, isOwner, save }) {
+  let releaseEditor = () => {};
+
   function options(choices, selected) {
     return choices.map(([value, title]) =>
       `<option value="${escape(value)}"${value === selected ? " selected" : ""}>${escape(title)}</option>`).join("");
@@ -50,6 +54,11 @@ export function createTemplatePublisher({ heading, panel, escape, authError, off
           <input id="publish-title" name="title" value="${escape(existing?.title ?? `${platform.name} template`)}" maxlength="80" required>
           <label for="publish-summary">Short description</label>
           <textarea id="publish-summary" name="summary" rows="3" maxlength="240" required>${escape(existing?.summary ?? platform.templateSource.summary)}</textarea>
+          <label for="publish-cover">Cover image (optional)</label>
+          <input id="publish-cover" type="file" accept="${coverFormats.join(",")}" aria-describedby="publish-cover-help">
+          <p id="publish-cover-help" class="input-help">Use a wide screenshot, PNG, JPEG, or WebP up to 2 MB. The gradient is the default.</p>
+          <p class="form-error" role="status" data-cover-error></p>
+          <button class="button secondary publish-cover-remove" type="button" data-remove-cover hidden>Remove cover image</button>
           <label for="template-price-mode">Template price</label>
           <select id="template-price-mode" name="template-price-mode">
             ${options([["free", "Free"], ["paid", "Paid once"]], offer?.templateCents ? "paid" : "free")}
@@ -81,14 +90,34 @@ export function createTemplatePublisher({ heading, panel, escape, authError, off
   }
 
   function connect(root, team) {
+    releaseEditor();
+    releaseEditor = () => {};
     const form = root.querySelector("[data-template-publish]");
     if (!form || !team || !isOwner(team)) return;
     const source = root.querySelector("[data-publish-source]");
     const preview = root.querySelector("[data-publish-preview]");
+    const error = form.querySelector(".form-error:not([data-cover-error])");
     const templatePrice = form.querySelector("[data-template-price]");
     const managementPrice = form.querySelector("[data-management-price]");
     const managementIncludes = form.querySelector("[data-management-includes]");
+    const coverField = form.querySelector("#publish-cover");
+    const coverError = form.querySelector("[data-cover-error]");
+    const removeCover = form.querySelector("[data-remove-cover]");
+    const platformField = form.elements.namedItem("platform");
     const platformFor = data => sourcePlatforms(team).find(item => item.slug === data.get("platform"));
+    const savedCover = () => publishedTemplates.find(item =>
+      item.publisherTeam === team.slug && item.platformSlug === platformField.value)?.coverImage ?? "";
+    let coverImage = savedCover();
+    let draftCover = "";
+    let loadingCover = "";
+
+    function releaseCover() {
+      if (draftCover) URL.revokeObjectURL(draftCover);
+      if (loadingCover) URL.revokeObjectURL(loadingCover);
+      draftCover = "";
+      loadingCover = "";
+    }
+    releaseEditor = releaseCover;
 
     function update() {
       templatePrice.hidden = templatePrice.disabled = form.elements["template-price-mode"].value !== "paid";
@@ -100,13 +129,65 @@ export function createTemplatePublisher({ heading, panel, escape, authError, off
       const platform = platformFor(data);
       if (!platform) return;
       source.textContent = `${platform.repository} · ${platform.templateSource.commit.slice(0, 7)}`;
-      preview.innerHTML = `<h3 class="publish-preview-title">${escape(text(data, "title") || platform.name)}</h3>
-        <p class="template-publisher">Published by <strong>${escape(team.name)}</strong></p>
+      removeCover.hidden = !coverImage;
+      const listing = {
+        ...platform.templateSource, title: text(data, "title") || platform.name, publisherName: team.name,
+        coverImage, updatedAt: new Date().toISOString(),
+      };
+      preview.innerHTML = `<div class="template-card" data-category="${escape(listing.category)}">${cardHeader(listing, "h3")}</div>
         <p>${escape(text(data, "summary"))}</p>
         ${offerDetails(readOffer(data))}`;
     }
 
     form.addEventListener("input", update);
+    platformField.addEventListener("change", () => {
+      releaseCover();
+      coverImage = savedCover();
+      coverField.value = "";
+      coverError.textContent = "";
+      update();
+    });
+    coverField.addEventListener("change", async () => {
+      if (loadingCover) URL.revokeObjectURL(loadingCover);
+      loadingCover = "";
+      coverError.textContent = "";
+      const file = coverField.files[0];
+      if (!file) return;
+      if (!coverFormats.includes(file.type) || !file.size || file.size > maxCoverBytes) {
+        coverError.textContent = "Choose a PNG, JPEG, or WebP image up to 2 MB.";
+        coverField.value = "";
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      loadingCover = url;
+      const image = new Image();
+      image.src = url;
+      try {
+        await image.decode();
+      } catch {
+        if (loadingCover !== url) return;
+        URL.revokeObjectURL(url);
+        loadingCover = "";
+        coverField.value = "";
+        coverError.textContent = "This image could not be opened.";
+        return;
+      }
+      if (loadingCover !== url) return;
+      if (draftCover) URL.revokeObjectURL(draftCover);
+      loadingCover = "";
+      draftCover = url;
+      coverImage = url;
+      error.textContent = "";
+      update();
+    });
+    removeCover.addEventListener("click", () => {
+      releaseCover();
+      coverImage = "";
+      coverField.value = "";
+      coverError.textContent = "";
+      update();
+      coverField.focus();
+    });
     form.addEventListener("submit", event => {
       event.preventDefault();
       if (!isOwner(team)) return;
@@ -116,7 +197,10 @@ export function createTemplatePublisher({ heading, panel, escape, authError, off
       const title = text(data, "title");
       const summary = text(data, "summary");
       const offer = readOffer(data);
-      const error = form.querySelector(".form-error");
+      if (loadingCover) {
+        error.textContent = "Wait for the cover image preview to finish.";
+        return;
+      }
       if (!title || !summary || !offer.included || (offer.management && !offer.management.included)) {
         error.textContent = "Fill in the listing name, description, and included items.";
         return;
@@ -125,7 +209,8 @@ export function createTemplatePublisher({ heading, panel, escape, authError, off
         error.textContent = "Enter a valid USD amount for each paid offer.";
         return;
       }
-      save(team, platform, { title, summary, offer });
+      draftCover = "";
+      save(team, platform, { title, summary, offer, coverImage });
     });
     update();
   }

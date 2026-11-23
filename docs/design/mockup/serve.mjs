@@ -10,9 +10,6 @@ const assets = new Map([
   ["/template-catalog.mjs", ["template-catalog.mjs", "text/javascript; charset=utf-8"]],
   ["/template-publishing.mjs", ["template-publishing.mjs", "text/javascript; charset=utf-8"]],
   ["/instance-setup.mjs", ["instance-setup.mjs", "text/javascript; charset=utf-8"]],
-  ["/template-art/web-apps.webp", ["template-art/web-apps.webp", "image/webp"]],
-  ["/template-art/background-workers.webp", ["template-art/background-workers.webp", "image/webp"]],
-  ["/template-art/identity.webp", ["template-art/identity.webp", "image/webp"]],
 ]);
 const page = ["index.html", "text/html; charset=utf-8"];
 const routes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|callback|templates(?:\/[a-z0-9-]+)?|dashboard(?:\/[^.?#]*)?)?\/?$/;
