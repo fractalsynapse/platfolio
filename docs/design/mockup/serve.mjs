@@ -7,9 +7,10 @@ const assets = new Map([
   ["/mockup.mjs", ["mockup.mjs", "text/javascript; charset=utf-8"]],
   ["/fixtures.mjs", ["fixtures.mjs", "text/javascript; charset=utf-8"]],
   ["/team-management.mjs", ["team-management.mjs", "text/javascript; charset=utf-8"]],
+  ["/template-catalog.mjs", ["template-catalog.mjs", "text/javascript; charset=utf-8"]],
 ]);
 const page = ["index.html", "text/html; charset=utf-8"];
-const routes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|callback|dashboard(?:\/[^.?#]*)?)?\/?$/;
+const routes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|callback|templates(?:\/[a-z0-9-]+)?|dashboard(?:\/[^.?#]*)?)?\/?$/;
 
 createServer(async (request, response) => {
   const path = new URL(request.url, "http://localhost").pathname;

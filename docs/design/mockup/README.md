@@ -11,6 +11,7 @@ From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fra
 - **Account.** Use Profile to edit username and display name or set a local photo. Use Emails to add and verify addresses and choose the primary address. Use Password to try the change form. Use Notifications to choose a verified destination for each team. Switch the primary or default address before removing it.
 - **Teams and members.** Open Members or Team settings from the team workspace or logo menu. Owners can update the display name, review member role changes or removal, and withdraw pending invitations. The slug stays fixed and the last owner stays on the team.
 - **External invitation.** In Members, open Invitations and invite a test address such as `new-member@example.test`. From the email preview, open the demo invitation, create an account with that address, and verify it. Accept under Invitations to open the team. You can also try the seeded invitation for `alex@example.test`. To return as owner, log out and continue as Adrian.
+- **Templates.** Open Templates from the home page or logo menu. Compare the three published platforms and inspect their pinned source files. Choose a template for the active team or select a team after sign-in. The setup preview ends at template review.
 
 A reload resets the walkthrough to its starting data. Sign-in, invitations, profile changes, and team creation are simulated in memory.
 
@@ -23,5 +24,7 @@ The Account and authentication pages preview D69 and D70 in the [decision regist
 The fixtures contain only the fields displayed in the mockup. The site runs locally without provider requests. `mockup.mjs` holds the routes, shared page sections, and simulated account actions. `team-management.mjs` contains the team screens and local membership actions. `mockup.css` defines the mobile stack and wider workspace container. `serve.mjs` serves the static files and routes for local preview.
 
 Team invitation creation, revocation and verified-address acceptance are described in the [OpenAPI contract](../../../apps/control-plane/openapi.yaml). Email previews do not contain an acceptance token. Display-name edits, roster reads, and changing or removing memberships are proposed contract work. See the [team wireframes](../wireframes/team.md) for the planned states.
+
+The template cards use presentation snapshots of the [published catalog](../../../packages/manifest/src/template-catalog.ts). The detail screens link to the exact manifest and environment registry reviewed for each snapshot. Actual instance setup will resolve and record its own source ref. See the [catalog wireframe](../wireframes/public.md#template-catalog) and [template review wireframe](../wireframes/team.md#template-review).
 
 Future workflow drafts can add page sections and fixtures alongside this shell. The instance and environment destinations in this pass establish navigation and show the captured run evidence.

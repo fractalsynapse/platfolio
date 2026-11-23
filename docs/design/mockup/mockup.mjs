@@ -1,5 +1,6 @@
 import { startingPerson, otherPeople, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
+import { createTemplateCatalog, findTemplate } from "./template-catalog.mjs";
 
 const app = document.querySelector("#app");
 const state = {
@@ -23,6 +24,10 @@ const teamPath = slug => `${dashboard}/teams/${slug}`;
 const instancePath = (team, instance) => `${teamPath(team)}/instances/${instance}`;
 const environmentPath = (team, instance, env) => `${instancePath(team, instance)}/environments/${env}`;
 const initialPath = teamPath("fractalsynapse");
+const createInstancePath = team => `${teamPath(team.slug)}/create-instance`;
+const withTemplate = (path, template) => template ? `${path}?template=${template.id}` : path;
+const selectedTemplate = () => findTemplate(new URLSearchParams(location.search).get("template"));
+const templateCatalog = createTemplateCatalog({ heading, panel, link, escape });
 const person = () => state.people.find(item => item.id === state.personId);
 const teams = () => state.teams.filter(team => person() && Object.hasOwn(team.memberships, state.personId));
 const invites = () => {
@@ -47,7 +52,10 @@ function nextDestination() {
   const [path, query, extra] = next.split("?");
   const validAccountTab = path === accountPath && /^section=(emails|password|notifications)$/.test(query);
   const validTeamTab = /^\/dashboard\/teams\/[a-z0-9-]+\/members$/.test(path) && query === "section=invitations";
-  return dashboardRoute.test(path) && extra === undefined && (!query || validAccountTab || validTeamTab) ? next : initialPath;
+  const templateQuery = query?.match(/^template=([a-z0-9-]+)$/);
+  const validTemplate = (path === dashboard || /^\/dashboard\/teams\/[a-z0-9-]+\/create-instance$/.test(path)) &&
+    templateQuery && findTemplate(templateQuery[1]);
+  return dashboardRoute.test(path) && extra === undefined && (!query || validAccountTab || validTeamTab || validTemplate) ? next : initialPath;
 }
 
 function signInPath(next) {
@@ -95,6 +103,7 @@ function logoNavigation(mark, team) {
     <summary class="wordmark" aria-label="Platfolio navigation">${mark}</summary>
     <nav class="header-popup" aria-label="Platfolio navigation">
       ${navLink("/", "Home")}
+      ${navLink("/templates", "Templates")}
       ${navLink(dashboard, "Your teams")}
       ${navLink("/dashboard/invitations", invites().length ? `Invitations (${invites().length})` : "Invitations")}
       ${team ? `<div class="popup-section">
@@ -137,7 +146,8 @@ function landing() {
   return `<main id="main" class="public-shell">
     <section class="welcome panel">
       ${heading("Managed hosting for your platforms", "Connect a repository and operate your platform on infrastructure your team owns.")}
-      ${person() ? link(dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
+      <div class="actions">${person() ? link(dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
+        ${link("/templates", "Browse templates", "button secondary")}</div>
     </section>
     ${panel("How hosting works", `<ol class="hosting-steps">
       <li>Connect a repository and workspace</li><li>Review the install pull request</li><li>Verify and operate each environment</li>
@@ -246,15 +256,17 @@ function workspace(content) {
 }
 
 function teamCards() {
+  const template = selectedTemplate();
   const rows = teams().map(team => `<li>
-    <a href="${teamPath(team.slug)}" data-route class="list-link">
+    <a href="${template ? withTemplate(createInstancePath(team), template) : teamPath(team.slug)}" data-route class="list-link">
       ${avatar(team.name)} <span class="item-text"><strong>${escape(team.name)}</strong>
       <span>${escape(team.memberships[state.personId])} · ${team.instances.length} ${team.instances.length === 1 ? "instance" : "instances"}</span></span>
       <span class="chevron" aria-hidden="true">›</span>
     </a>
   </li>`).join("");
-  return `${heading("Your teams", "Choose a team to view its platform instances.")}
-    <div class="actions">${link("/dashboard/create-team", "Create team", "button primary")}</div>
+  return `${heading("Your teams", template ? `Choose a team for ${template.title}.` : "Choose a team to view its platform instances.")}
+    <div class="actions">${link(withTemplate("/dashboard/create-team", template), "Create team", "button primary")}
+      ${template ? link("/templates", "Change template", "button secondary") : ""}</div>
     ${panel("Teams", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>You don’t belong to a team yet.</p>")}
     ${invites().length ? panel("Pending invitations", `<p>Review invitations addressed to this demo account.</p>
       ${link("/dashboard/invitations", "View invitations", "button secondary")}`) : ""}`;
@@ -270,7 +282,7 @@ function createTeam() {
       <p class="input-help" id="slug-help">Lowercase letters, numbers, and hyphens.</p>
       <p class="form-error" aria-live="polite"></p>
       <div class="actions"><button class="button primary" type="submit">Create team</button>
-      ${link(dashboard, "Cancel", "button secondary")}</div>
+      ${link(withTemplate(dashboard, selectedTemplate()), "Cancel", "button secondary")}</div>
     </form>`)}`;
 }
 
@@ -420,6 +432,7 @@ function teamPage(team) {
   const instance = team.instances[0];
   return `${heading(team.name, "Team workspace")}
     <div class="actions">
+      ${link(createInstancePath(team), "Choose template", "button primary")}
       ${link(teamManagement.membersPath(team), "Members", "button secondary")}
       ${link(teamManagement.settingsPath(team), "Team settings", "button secondary")}
     </div>
@@ -468,7 +481,7 @@ function workspacePage(path) {
   };
   if (Object.hasOwn(pages, path)) return workspace(pages[path]());
 
-  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
+  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
   const [, teamSlug, teamSection, instanceSlug, environment] = match ?? [];
   const team = teams().find(item => item.slug === teamSlug);
   const instance = team?.instances.find(item => item.slug === instanceSlug);
@@ -479,6 +492,7 @@ function workspacePage(path) {
   state.teamSlug = team.slug;
   if (teamSection === "members") return workspace(teamManagement.members(team));
   if (teamSection === "settings") return workspace(teamManagement.settings(team));
+  if (teamSection === "create-instance") return workspace(templateCatalog.setup(team, selectedTemplate(), createInstancePath));
   if (environment) return workspace(environmentPage(team, instance, environment));
   if (instance) return workspace(instancePage(team, instance));
   return workspace(teamPage(team));
@@ -496,15 +510,27 @@ function render() {
   }
   const publicPages = {
     "/": landing,
+    "/templates": templateCatalog.catalog,
     [signIn]: signInPage,
     "/sign-up": signUpPage,
     "/forgot-password": forgotPasswordPage,
     "/reset-password": resetPasswordPage,
     "/verify-email": verifyEmailPage,
   };
-  const page = Object.hasOwn(publicPages, path) ? publicPages[path]() : workspacePage(path);
+  const detailPath = path.match(/^\/templates\/([a-z0-9-]+)$/);
+  let page;
+  if (detailPath) {
+    const template = findTemplate(detailPath[1]);
+    const current = person();
+    const team = current && activeTeam();
+    const destination = withTemplate(team ? createInstancePath(team) : dashboard, template);
+    page = templateCatalog.detail(template, current ? destination : signInPath(destination), team?.name);
+  } else {
+    page = Object.hasOwn(publicPages, path) ? publicPages[path]() : workspacePage(path);
+  }
+  const authentication = !["/", "/templates"].includes(path) && Object.hasOwn(publicPages, path);
   document.title = "Platfolio workspace mockup";
-  app.innerHTML = header(path !== "/" && Object.hasOwn(publicPages, path)) + page;
+  app.innerHTML = header(authentication) + page;
   connectHeaderMenus();
 }
 
@@ -668,7 +694,9 @@ function submitAccountWorkflow(kind, data, error) {
       const id = `demo-${state.people.length}`;
       state.people.push({ id, name, username, emails: [{ address, verified: false }], primaryEmail: address, defaultEmail: address, teamEmails: {} });
       state.personId = null;
-      state.verification = { personId: id, address, source: "signup", destination: nextDestination() === "/dashboard/invitations" ? "/dashboard/invitations" : dashboard };
+      const destination = nextDestination();
+      const pendingStart = destination === "/dashboard/invitations" || destination.startsWith("/dashboard?template=");
+      state.verification = { personId: id, address, source: "signup", destination: pendingStart ? destination : dashboard };
       state.notice = "";
       go("/verify-email");
     }
@@ -844,7 +872,8 @@ document.addEventListener("submit", event => {
   }
   state.teams.push({ slug, name, memberships: { [state.personId]: "Owner" }, instances: [] });
   state.notice = `Created ${name}. You’re the owner.`;
-  go(teamPath(slug));
+  const template = selectedTemplate();
+  go(template ? withTemplate(createInstancePath({ slug }), template) : teamPath(slug));
 });
 
 window.addEventListener("popstate", () => {

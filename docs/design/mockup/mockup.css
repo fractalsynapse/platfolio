@@ -238,6 +238,10 @@ select {
 .resource-row .button { margin-left: auto; }
 .item-text { display: grid; gap: 0.1rem; min-width: 0; }
 .item-text > span { color: var(--muted); font-size: 0.87rem; overflow-wrap: anywhere; }
+.template-link { padding-block: 0.85rem; }
+.template-link .template-summary { margin-top: 0.15rem; font-size: 0.94rem; }
+.source-links { margin: 0.5rem 0 0; padding-left: 1.15rem; }
+.source-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .chevron { margin-left: auto; color: var(--muted); font-size: 1.3rem; }
 
 .facts { display: grid; gap: 0.6rem; margin: 0.65rem 0; }

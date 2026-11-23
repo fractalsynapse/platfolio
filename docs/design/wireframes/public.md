@@ -131,7 +131,7 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 +------------------------------------+
 ```
 
-View template opens [Template detail](#template-detail). MVP uses the template picker inside [Create instance](team.md#create-instance).
+Select a card to open [Template detail](#template-detail). The MVP picker uses the same catalog cards inside [Create instance](team.md#create-instance).
 
 ## Template detail
 

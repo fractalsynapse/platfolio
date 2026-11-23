@@ -164,6 +164,62 @@ Open Members or Team settings from the team workspace or logo menu. Reuse the in
 
 If access is missing, go to [Connections](#connections). Once the API creates the instance record, continue to [Setup](instance.md#setup).
 
+### Template review
+
+`/dashboard/teams/:team/create-instance?template=:template` · Preview state
+
+**Desktop**
+
+```text
++------------------------------------------------------------------------+
+| +--------------------------------------------------------------------+ |
+| | Header                                                             | |
+| | Platfolio | Team | Avatar                                          | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Review template                                                    | |
+| | Selected team                                                      | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Selected template                                                  | |
+| | Template | Repository | Commit                                     | |
+| | Production and staging                                             | |
+| | Change template | View details                                     | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Next in setup                                                      | |
+| | Tenant repository and workspace                                    | |
+| +--------------------------------------------------------------------+ |
++------------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++------------------------------------+
+| +--------------------------------+ |
+| | Header                         | |
+| | Platfolio | Team | Avatar      | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Review template                | |
+| | Selected team                  | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Selected template              | |
+| | Template | Repository | Commit | |
+| | Production and staging         | |
+| | Change template | View details | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Next in setup                  | |
+| | Tenant repository and workspace | |
+| +--------------------------------+ |
++------------------------------------+
+```
+
+The prototype carries the selected template through sign-in and team selection. Review shows the source snapshot. Actual setup resolves the source revision before creating an instance.
+
 ## Team settings
 
 `/dashboard/teams/:team/settings` · Later
