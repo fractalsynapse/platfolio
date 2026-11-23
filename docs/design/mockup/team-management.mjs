@@ -6,7 +6,7 @@ function emailStatus(invite) {
   return invite.emailPrepared ? "Demo email prepared" : "Delivery unavailable";
 }
 
-export function createTeamManagement({ state, person, teamPath, heading, panel, link, button, navLink, escape, authError, go, update, signOut }) {
+export function createTeamManagement({ state, person, teamPath, heading, panel, link, button, navLink, badge, avatar, escape, authError, go, update, signOut }) {
   const duration = 14 * 24 * 60 * 60 * 1000;
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
   const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -34,9 +34,12 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
       const member = state.people.find(item => item.id === id);
       const name = member?.name ?? "Team member";
       return `<li class="management-row">
-        <div class="item-text"><strong>${escape(name)}${id === person().id ? " (you)" : ""}</strong>
-        <span>${escape(member?.username ?? "")}</span></div>
-        <span class="role-label">${escape(role)}</span>
+        <div class="member-identity">${avatar(name, member?.photo)}
+          <div class="item-text"><strong>${escape(name)}${id === person().id ? " (you)" : ""}</strong>
+            <span>${escape(member?.username ?? "")}</span>
+          </div>
+          ${badge(role)}
+        </div>
         ${owner && editableMember(team, id) ? `<div class="actions">
           ${actionButton("Change role", "team-edit-role", id, name)}
           ${actionButton("Remove", "team-review-removal", id, name)}
@@ -51,22 +54,23 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     const rows = invitations.map(invite => ({ invite, status: invitationStatus(invite) }))
       .filter(({ status }) => (status === "Pending") !== history)
       .map(({ invite, status }) => `<li class="management-row">
-          <div class="item-text"><strong>${escape(invite.address)}</strong>
-          <span>${escape(invite.role)} · ${status}${status === "Pending" ? ` · Expires ${date.format(invite.expiresAt)}` : ""}</span>
-          <span>Created ${dateTime.format(invite.createdAt)}</span>
-          <span>${emailStatus(invite)}</span></div>
+          <div class="item-text">
+            <div class="badge-list"><strong>${escape(invite.address)}</strong>${badge(status, status === "Pending" ? "attention" : "neutral")}</div>
+            <span>${escape(invite.role)} · Created ${dateTime.format(invite.createdAt)}${status === "Pending" ? ` · Expires ${date.format(invite.expiresAt)}` : ""}</span>
+            <span>${emailStatus(invite)}</span>
+          </div>
           ${invite.emailPrepared || status === "Pending" ? `<div class="actions">
             ${invite.emailPrepared ? actionButton("Preview email", "team-preview-invite", invite.id, invite.address) : ""}
             ${status === "Pending" ? actionButton("Revoke", "team-review-revoke", invite.id, invite.address) : ""}
           </div>` : ""}
         </li>`).join("");
     const title = history ? "Invitation history" : "Active invitations";
-    const content = rows ? `<ul class="resource-list">${rows}</ul>` : `<p>${history ? "No past invitations." : "No active invitations."}</p>`;
-    return `<nav class="account-tabs invitation-tabs" aria-label="Invitation views">
+    const content = rows ? `<ul class="resource-list">${rows}</ul>` : `<p class="empty-state">${history ? "No past invitations." : "No active invitations."}</p>`;
+    return `<div class="invite-toolbar"><nav class="account-tabs invitation-tabs" aria-label="Invitation views">
         ${navLink(invitesPath(team), "Active", !history)}
         ${navLink(inviteHistoryPath(team), "History", history)}
       </nav>
-      ${history ? "" : `<div class="actions">${button("Invite member", "team-new-invite", "button primary")}</div>`}
+      ${history ? "" : button("Invite member", "team-new-invite", "button primary")}</div>
       ${panel(title, content)}`;
   }
 
@@ -98,7 +102,7 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
           <label for="settings-team-name">Display name</label>
           <input name="name" id="settings-team-name" value="${escape(team.name)}" required maxlength="60"${owner ? "" : " readonly"}>
           ${owner ? `${authError()}<div class="actions"><button type="submit" class="button primary">Save team details</button></div>` : ""}
-        </form>`)}
+        </form>`, "form-panel")}
       </div>`;
   }
 
@@ -110,8 +114,9 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
   }
 
   function form(kind, content, label, id = "") {
+    const tone = kind === "team-revoke" || kind === "team-remove" ? "danger" : "primary";
     return `<form data-form="${kind}" data-id="${escape(id)}" class="form">${content}${authError()}
-      <div class="actions"><button type="submit" class="button primary">${escape(label)}</button>
+      <div class="actions"><button type="submit" class="button ${tone}">${escape(label)}</button>
       ${button("Cancel", "team-close-dialog")}</div></form>`;
   }
 
@@ -123,9 +128,11 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
 
   function previewEmail(team, invite) {
     openDialog("Invitation email preview", `
-      <p><strong>To</strong> ${escape(invite.address)}</p>
-      <p><strong>Subject</strong> Invitation to ${escape(team.name)}</p>
-      <p><strong>Created</strong> ${dateTime.format(invite.createdAt)} · ${emailStatus(invite)}</p>
+      <dl class="facts email-preview-facts">
+        <div><dt>To</dt><dd>${escape(invite.address)}</dd></div>
+        <div><dt>Subject</dt><dd>Invitation to ${escape(team.name)}</dd></div>
+        <div><dt>Created</dt><dd>${dateTime.format(invite.createdAt)} · ${emailStatus(invite)}</dd></div>
+      </dl>
       <p>You've been invited to join ${escape(team.name)} as ${invite.role.toLowerCase()}. Sign in or create an account with the addressed email, verify it, and accept under Invitations.</p>
       <div class="actions">${invitationStatus(invite) === "Pending" ? button("Open demo invitation", "team-open-recipient", "button primary") : ""}
       ${button("Done", "team-close-dialog")}</div>`);

@@ -47,7 +47,7 @@ const invites = () => {
 };
 const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? teams()[0];
 const teamManagement = createTeamManagement({
-  state, person, teamPath, heading: teamHeading, panel, link, button, navLink, escape, authError, go, update: accountNotice, signOut,
+  state, person, teamPath, heading: teamHeading, panel, link, button, navLink, badge, avatar, escape, authError, go, update: accountNotice, signOut,
 });
 const templatePublisher = createTemplatePublisher({
   heading: teamHeading, panel, escape, authError, offerDetails: templateCatalog.offerDetails, cardHeader: templateCatalog.cardHeader,
@@ -128,6 +128,10 @@ function panel(title, content, classes = "") {
   return `<section class="panel ${classes}"><h2>${escape(title)}</h2>${content}</section>`;
 }
 
+function badge(label, tone = "neutral") {
+  return `<span class="badge" data-tone="${tone}">${escape(label)}</span>`;
+}
+
 function avatar(name, photo) {
   if (photo) return `<img class="avatar" src="${escape(photo)}" alt="">`;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
@@ -182,22 +186,28 @@ function header(authentication = false) {
 }
 
 function landing() {
-  return `<main id="main" class="public-shell">
-    <section class="welcome panel">
-      ${heading("Managed hosting for your platforms", "Connect a repository and operate your platform on infrastructure your team owns.")}
-      <div class="actions">${person() ? link(dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
-        ${link("/templates", "Browse templates", "button secondary")}</div>
-    </section>
-    ${panel("How hosting works", `<ol class="hosting-steps">
-      <li>Connect a repository and workspace</li><li>Review the install pull request</li><li>Verify and operate each environment</li>
-    </ol>`)}
-  </main>`;
+  return `<div class="layout"><main id="main" class="public-shell">
+    <div class="welcome">
+      <section class="welcome-intro">
+        ${heading("Managed hosting for your platforms", "Connect a repository and deploy to infrastructure your team owns. Review what will run before GitHub Actions applies it.")}
+        <div class="actions">${person() ? link(dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
+          ${link("/templates", "Browse templates", "button secondary")}</div>
+      </section>
+      ${panel("How hosting works", `<ol class="hosting-steps">
+        <li><strong>Connect a repository and workspace</strong><p>Choose a GitHub repository and Railway workspace.</p></li>
+        <li><strong>Review the install pull request</strong><p>Approve the workflow and generated configuration.</p></li>
+        <li><strong>Verify each environment</strong><p>See the deployed revision and verification result.</p></li>
+      </ol>`, "hosting-panel")}
+    </div>
+  </main></div>`;
 }
 
 function authPage(title, description, content) {
   return `<main id="main" class="public-shell auth-shell">
-    ${heading(title, description)}
-    <section class="panel auth-panel">${content}</section>
+    <section class="panel auth-panel">
+      ${heading(title, description)}
+      ${content}
+    </section>
   </main>`;
 }
 
@@ -225,11 +235,11 @@ function signInPage() {
       <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required>
       ${authError()}
       <div class="actions"><button class="button primary" type="submit">Sign in</button>
-      ${link(authLink("/forgot-password"), "Forgot password?", "button secondary")}</div>
+      ${link(authLink("/forgot-password"), "Forgot password?", "button quiet")}</div>
     </form>
     <div class="auth-links">
       ${button("Continue as Adrian Webb", "sign-in")}
-      ${link(authLink("/sign-up"), "Create an account", "button secondary")}
+      ${link(authLink("/sign-up"), "Create an account", "button quiet")}
     </div>`);
 }
 
@@ -281,7 +291,8 @@ function verifyEmailPage() {
   if (!request || (request.source === "account" && request.personId !== state.personId)) {
     return authPage("Verification link unavailable", "", link(person() ? accountPath : signIn, person() ? "Back to Account" : "Back to sign in", "button primary"));
   }
-  return authPage("Verify your email", "", `<p>Confirm <strong>${escape(request.address)}</strong>. This button simulates opening the verification link.</p>
+  return authPage("Verify your email", "", `<p>Confirm this address by opening the simulated verification link.</p>
+    <p class="auth-address"><strong>${escape(request.address)}</strong></p>
     <div class="actions">${button("Verify email", "complete-verification", "button primary")}
     ${link(request.source === "account" ? accountSectionPath("emails") : authLink(signIn), request.source === "account" ? "Back to Account" : "Back to sign in", "button secondary")}</div>`);
 }
@@ -296,6 +307,7 @@ function workspace(content, trail = "") {
 
 function teamCards() {
   const template = selectedTemplate();
+  const invitationCount = invites().length;
   const rows = teams().map(team => `<li>
     <a href="${template ? withTemplate(createInstancePath(team), template) : teamPath(team.slug)}" data-route class="list-link">
       ${avatar(team.name)} <span class="item-text"><strong>${escape(team.name)}</strong>
@@ -306,9 +318,11 @@ function teamCards() {
   return `${heading("Your teams", template ? `Choose a team for ${template.title}.` : "Choose a team to view its platform instances.")}
     <div class="actions">${link(withTemplate("/dashboard/create-team", template), "Create team", "button primary")}
       ${template ? link("/templates", "Change template", "button secondary") : ""}</div>
-    ${panel("Teams", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>You don’t belong to a team yet.</p>")}
-    ${invites().length ? panel("Pending invitations", `<p>Review invitations addressed to this demo account.</p>
-      ${link("/dashboard/invitations", "View invitations", "button secondary")}`) : ""}`;
+    <div class="${invitationCount ? "page-columns" : "form-panel"}">
+      ${panel("Teams", rows ? `<ul class="resource-list">${rows}</ul>` : '<p class="empty-state">You don’t belong to a team yet.</p>')}
+      ${invitationCount ? panel("Pending invitations", `<p>${invitationCount} ${invitationCount === 1 ? "invitation" : "invitations"} for your verified email.</p>
+        ${link("/dashboard/invitations", "View invitations", "button secondary")}`, "context-panel") : ""}
+    </div>`;
 }
 
 function createTeam() {
@@ -322,7 +336,7 @@ function createTeam() {
       <p class="form-error" aria-live="polite"></p>
       <div class="actions"><button class="button primary" type="submit">Create team</button>
       ${link(withTemplate(dashboard, selectedTemplate()), "Cancel", "button secondary")}</div>
-    </form>`)}`;
+    </form>`, "form-panel")}`;
 }
 
 function invitationsPage() {
@@ -335,7 +349,7 @@ function invitationsPage() {
     </li>`;
   }).join("");
   return `${heading("Invitations", "Invitations are matched to your verified primary email.")}
-    ${panel("Pending invitations", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>No pending invitations for this address.</p>")}`;
+    ${panel("Pending invitations", rows ? `<ul class="resource-list">${rows}</ul>` : '<p class="empty-state">No pending invitations for this address.</p>', "form-panel")}`;
 }
 
 function emailAction(label, action, address) {
@@ -347,11 +361,16 @@ function emailsPanel() {
   const rows = current.emails.map(({ address, verified }) => {
     const isPrimary = current.primaryEmail === address;
     const isDefault = current.defaultEmail === address;
-    const labels = [verified ? "Verified" : "Unverified", isPrimary && "Primary", isDefault && "Default notifications"].filter(Boolean);
     const removable = !isPrimary && !isDefault;
     return `<li class="email-entry">
-      <strong>${escape(address)}</strong>
-      <span class="muted">${labels.join(" · ")}</span>
+      <div class="item-text">
+        <strong>${escape(address)}</strong>
+        <div class="badge-list">
+          ${verified ? badge("Verified", "success") : badge("Unverified", "attention")}
+          ${isPrimary ? badge("Primary") : ""}
+          ${isDefault ? badge("Default notifications") : ""}
+        </div>
+      </div>
       <div class="actions">
         ${verified ? "" : emailAction("Verify", "verify-address", address)}
         ${removable ? emailAction("Remove", "review-remove", address) : ""}
@@ -365,19 +384,23 @@ function emailsPanel() {
   }).join("");
   const primaryOptions = current.emails.filter(item => item.verified).map(({ address }) =>
     `<option value="${escape(address)}"${address === current.primaryEmail ? " selected" : ""}>${escape(address)}</option>`).join("");
-  return panel("Email addresses", `<p>Your primary email can be used to sign in and receive password reset links.</p>
-    <form data-form="primary-email" class="form">
-      <label for="primary-email">Primary email</label>
-      <select id="primary-email" name="email">${primaryOptions}</select>
-      <div class="actions"><button class="button secondary" type="submit">Save primary email</button></div>
-    </form>
-    <ul class="resource-list">${rows}</ul>
-    <form data-form="add-email" class="form">
-      <label for="add-address">Add email address</label>
-      <input id="add-address" name="email" type="email" autocomplete="off" maxlength="120" required>
-      ${authError()}
-      <div class="actions"><button class="button primary" type="submit">Add email</button></div>
-    </form>`);
+  return `<div class="page-columns account-columns">
+    <div>
+      ${panel("Email addresses", `<ul class="resource-list">${rows}</ul>
+        <form data-form="add-email" class="form">
+          <label for="add-address">Add email address</label>
+          <input id="add-address" name="email" type="email" autocomplete="off" maxlength="120" required>
+          ${authError()}
+          <div class="actions"><button class="button primary" type="submit">Add email</button></div>
+        </form>`)}
+    </div>
+    ${panel("Sign-in address", `<p>Your primary email can be used to sign in and receive password reset links.</p>
+      <form data-form="primary-email" class="form">
+        <label for="primary-email">Primary email</label>
+        <select id="primary-email" name="email">${primaryOptions}</select>
+        <div class="actions"><button class="button secondary" type="submit">Save primary email</button></div>
+      </form>`, "context-panel")}
+  </div>`;
 }
 
 function notificationPanel() {
@@ -385,11 +408,11 @@ function notificationPanel() {
   const verified = current.emails.filter(item => item.verified);
   const rows = teams().map(team => {
     const routing = current.teamEmails[team.slug] ?? "";
-    return `<label for="notify-${team.slug}">${escape(team.name)}</label>
+    return `<div class="notification-route"><label for="notify-${team.slug}">${escape(team.name)}</label>
       <select name="${team.slug}" id="notify-${team.slug}">
         <option value="">Use default</option>
         ${verified.map(({ address }) => `<option value="${escape(address)}"${routing === address ? " selected" : ""}>${escape(address)}</option>`).join("")}
-      </select>`;
+      </select></div>`;
   }).join("");
   const defaults = verified.map(({ address }) =>
     `<option value="${escape(address)}"${current.defaultEmail === address ? " selected" : ""}>${escape(address)}</option>`).join("");
@@ -397,21 +420,21 @@ function notificationPanel() {
     <form class="form" data-form="notifications">
       <label for="default-email">Default notification email</label>
       <select id="default-email" name="defaultAddress">${defaults}</select>
-      ${rows}
+      ${rows ? `<fieldset class="form-group"><legend>Team destinations</legend>${rows}</fieldset>` : ""}
       <div class="actions"><button class="button primary" type="submit">Save notification routing</button></div>
-    </form>`);
+    </form>`, "form-panel");
 }
 
 function profilePanel() {
   const { username, name, photo } = person();
-  return panel("Profile", `<form data-form="profile" class="form">
+  return `<div class="page-columns account-columns">${panel("Profile", `<form data-form="profile" class="form">
     <label for="profile-username">Username</label>
     <input id="profile-username" name="username" value="${escape(username)}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required>
     <label for="profile-name">Display name</label>
     <input id="profile-name" name="name" value="${escape(name)}" autocomplete="name" maxlength="60" required>
     ${authError()}
     <div class="actions"><button class="button primary" type="submit">Save profile</button></div>
-  </form>`) + panel("Profile photo", `<div class="photo-preview">${avatar(name, photo)}</div>
+  </form>`)}${panel("Profile photo", `<div class="photo-preview">${avatar(name, photo)}</div>
     <form class="form" data-form="photo">
       <label for="profile-photo">Choose a profile photo</label>
       <input id="profile-photo" type="file" name="photo" accept="image/png,image/jpeg,image/webp" aria-describedby="photo-help" required>
@@ -419,11 +442,11 @@ function profilePanel() {
       ${authError()}
       <div class="actions"><button class="button secondary" type="submit">Save photo</button>
       ${photo ? button("Use initials", "remove-photo") : ""}</div>
-    </form>`);
+    </form>`, "context-panel")}</div>`;
 }
 
 function passwordPanel() {
-  return panel("Change password", `<p id="password-status" role="status"></p>
+  return panel("Change password", `<p class="notice" id="password-status" role="status"></p>
     <form data-form="password" class="form">
       <p class="input-help">Use test values in this mockup.</p>
       <label for="current-password">Current password</label>
@@ -432,7 +455,7 @@ function passwordPanel() {
       ${authError()}
       <div class="actions"><button class="button primary" type="submit">Save password</button>
       ${button("Cancel", "cancel-password")}</div>
-    </form>`);
+    </form>`, "form-panel");
 }
 
 function accountPage() {
@@ -462,7 +485,8 @@ function snapshotLabel(run) {
 function environmentCards(team, instance) {
   return `<ul class="resource-list">${Object.entries(deploymentSnapshots).map(([env, run]) =>
     `<li><a href="${environmentPath(team.slug, instance.slug, env)}" data-route class="list-link">
-      <span class="item-text"><strong>${run.label}</strong><span>${snapshotLabel(run)} · ${run.commit}</span></span>
+      <span class="environment-symbol" data-environment="${env}" aria-hidden="true"></span>
+      <span class="item-text"><strong>${run.label}</strong><span>${snapshotLabel(run)} · <code>${run.commit}</code></span></span>
       <span class="chevron" aria-hidden="true">›</span>
     </a></li>`).join("")}</ul>`;
 }
@@ -476,7 +500,7 @@ function teamPage(team) {
           <span class="instance-symbol" aria-hidden="true">P</span>
           <span class="item-text"><strong>${escape(item.name)}</strong><span>${escape(item.repository)}</span></span>
           <span class="chevron" aria-hidden="true">›</span>
-        </a></li>`).join("")}</ul>` : "<p>This team has no instances yet.</p>")}
+        </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no instances yet.</p>')}
       ${instance ? panel("Environments", environmentCards(team, instance), "context-panel")
         : panel("Team access", `<p>${escape(person().name)} · ${escape(team.memberships[state.personId])}</p>`, "context-panel")}
     </div>`;
@@ -494,15 +518,15 @@ function instancePage(team, instance) {
 function environmentPage(team, instance, name) {
   const run = deploymentSnapshots[name];
   return `${teamHeading(team, run.label)}
-    <div class="actions">${Object.entries(deploymentSnapshots).map(([env, snapshot]) =>
-      `<a href="${environmentPath(team.slug, instance.slug, env)}" data-route class="button secondary"${env === name ? ' aria-current="page"' : ""}>${snapshot.label}</a>`).join("")}</div>
+    <nav class="account-tabs" aria-label="Environments">${Object.entries(deploymentSnapshots).map(([env, snapshot]) =>
+      navLink(environmentPath(team.slug, instance.slug, env), snapshot.label, env === name)).join("")}</nav>
     <div class="page-columns">
-      ${panel("Deployment snapshot", `<span class="snapshot-badge">Railway smoke passed</span>
-        <dl class="facts"><div><dt>Build</dt><dd>${snapshotLabel(run)}</dd></div>
+      ${panel("Deployment snapshot", `${badge("Railway smoke passed", "success")}
+        <dl class="facts fact-grid"><div><dt>Build</dt><dd>${snapshotLabel(run)}</dd></div>
         <div><dt>Commit</dt><dd><code>${run.commit}</code></dd></div>
         <div><dt>Identity protocol</dt><dd>${run.protocolChecks}/${run.protocolChecks} checks passed</dd></div></dl>
-        <p class="muted">Captured <time datetime="${run.observedAt}">${snapshotDate.format(new Date(run.observedAt))}</time> · Historical fixture</p>`)}
-      ${panel("Smoke coverage", "<p>Site and API status, build identity, database readiness, and site routes.</p>", "context-panel")}
+        <p class="panel-meta">Captured <time datetime="${run.observedAt}">${snapshotDate.format(new Date(run.observedAt))}</time> · Historical fixture</p>`, "deployment-panel")}
+      ${panel("Smoke coverage", `<ul class="coverage-list"><li>Site and API status</li><li>Build identity</li><li>Database readiness</li><li>Site routes</li></ul>`, "context-panel")}
     </div>`;
 }
 
@@ -525,7 +549,7 @@ function workspacePage(path) {
   const instance = team?.instances.find(item => item.slug === instanceSlug);
   if (!team || (instanceSlug && !instance)) {
     return workspace(`${heading("Page unavailable", "This demo account can open the teams and instances listed in its workspace.")}
-      ${link(dashboard, "Back to teams", "button secondary")}`, breadcrumb("Page unavailable", yourTeams));
+      <div class="actions">${link(dashboard, "Back to teams", "button secondary")}</div>`, breadcrumb("Page unavailable", yourTeams));
   }
   state.teamSlug = team.slug;
   if (teamSection === "members") return workspace(teamManagement.members(team));

@@ -116,8 +116,8 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     <p class="muted">Prices are in USD. Infrastructure is billed separately by your provider.</p>`;
   }
 
-  function facts(entries) {
-    return `<dl class="facts">${entries.map(([label, value]) =>
+  function facts(entries, classes = "") {
+    return `<dl class="facts ${classes}">${entries.map(([label, value]) =>
       `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
   }
 
@@ -254,7 +254,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
         ${link(destination, teamName ? `Use template for ${teamName}` : "Use template", "button primary")}
         ${link("/templates", "All templates", "button secondary")}
       </div>
-      ${panel("Pricing and inclusions", offerDetails(template.offer))}
+      ${panel("Pricing and inclusions", offerDetails(template.offer), "offer-panel")}
       <div class="page-columns">
         <div>
           ${panel("What runs", facts([
@@ -263,7 +263,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
             ["Public access", template.ingress],
             ["Data", template.resource],
             ...(template.provides ? [["Provides", template.provides]] : []),
-          ]))}
+          ], "fact-grid"))}
           ${panel("Environments", facts([
             ["Production branch", template.production],
             ["Staging branch", template.staging ?? "Staging disabled"],
@@ -279,7 +279,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
               <li><a href="${snapshot}/compose.yaml" target="_blank" rel="noopener">Compose manifest</a></li>
               <li><a href="${snapshot}/environment.yaml" target="_blank" rel="noopener">Environment registry</a></li>
               ${template.developmentOverlay ? `<li><a href="${snapshot}/compose.dev.yaml" target="_blank" rel="noopener">Development overlay</a></li>` : ""}
-            </ul>`)}
+            </ul>`, "context-panel")}
           ${panel("Before setup", `<p>Platfolio version 0.4.0 or newer in the 0.x series. Choose the tenant repository and provider workspace during setup.</p>
               ${template.requirement ? `<p>${escape(template.requirement)}</p>` : ""}`)}
         </div>
@@ -298,10 +298,10 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
         ["Reviewed commit", template.commit.slice(0, 7)],
         ["Team", team.name],
         ["Environments", environments(template)],
-      ])}
+      ], "fact-grid")}
       <div class="actions">${link(path, "Change template", "button secondary")}
         ${link(detailsPath(template), "View template details", "button secondary")}</div>`)}
-      ${template.offer ? panel("Pricing and inclusions", offerDetails(template.offer)) : ""}
+      ${template.offer ? panel("Pricing and inclusions", offerDetails(template.offer), "offer-panel") : ""}
       <div class="actions">${link(connectionsPath, "Continue to connections", "button primary")}</div>`;
   }
 

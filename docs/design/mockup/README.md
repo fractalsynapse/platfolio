@@ -1,10 +1,10 @@
 # Platfolio workspace mockup
 
-This is the interactive draft of the public shell, workspace navigation, and account workflows. See the [sitemap](../../sitemap.md) for route scope and the [UI guidance](../../ui-architecture.md) for layout and component constraints.
+This is the interactive draft of the public site, authentication and account flows, team workspace, template catalog, and instance setup. See the [sitemap](../../sitemap.md) for route scope and the [UI guidance](../../ui-architecture.md) for layout and component constraints.
 
 ## Preview
 
-From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fractalsynapse workspace](http://localhost:4173/dashboard/teams/fractalsynapse) to start as Adrian Webb. The preview binds to loopback. Use a narrow browser pane to see the menu and stacked panels, or widen it for the navigation rail and contextual panels.
+From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fractalsynapse workspace](http://localhost:4173/dashboard/teams/fractalsynapse) to start as Adrian Webb. The preview binds to loopback. A narrow browser pane shows stacked panels. A wider pane places related cards side by side for comparison.
 
 - **Workspace.** The Platfolio menu groups Home and Templates above the divider and Team workspace, Members, and Team settings below it. The Team selector opens the chosen workspace. A breadcrumb on an environment page links to its instance. Your teams and Invitations are in the avatar menu, where Invitations shows the pending count.
 - **Authentication.** Hover over the user icon or open it by tap or keyboard, then choose Log out. Review branded sign-in, sign-up, password reset, and email verification with test values. Adrian's username is `adrianwebb` and his primary email is `adrian@example.test`. The mock links represent opening the recovery and verification emails.
@@ -16,6 +16,8 @@ From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fra
 - **Publish template.** Open Publish template in the team navigation. As Adrian, use the platfolio source snapshot, set a free or one-time template price, and choose whether to offer optional publisher management at no extra charge or for a monthly USD price. Preview a gradient card by default, or choose an optional cover image such as a cropped screenshot. Review the pricing and inclusions before publishing. The demo listing appears in Templates for the browser session, including its detail page and team picker.
 
 A reload resets the walkthrough to its starting data. Sign-in, invitations, profile changes, and team creation are simulated in memory.
+
+The mockup shares card surfaces, form controls, action styles, and spacing across routes. Category gradients distinguish template cards. Status colors identify states such as verified email and a captured smoke check. Exact states are also written in text.
 
 The Account and authentication pages preview D69 and D70 in the [decision register](../01-product-and-decisions.md#decision-register). Keycloak remains the authority for sign-in and credentials. The prototype keeps verified notification addresses and team destinations separate from the sign-in address. It simulates email links and password submission locally. Test password values are discarded when forms are closed or submitted.
 

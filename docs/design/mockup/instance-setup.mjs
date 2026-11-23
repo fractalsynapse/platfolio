@@ -64,11 +64,15 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
     const demo = targets(team, template);
     return panel("Deployment targets", `<form class="form setup-form" data-instance-setup="connections">
       <p>Use a team-owned repository with the selected template imported or forked, and a Railway workspace the team controls.</p>
-      <label for="setup-instance-name">Instance name</label>
-      <input id="setup-instance-name" name="name" value="${escape(draft.name)}" maxlength="40" pattern="[a-z0-9](?:[a-z0-9\\-]{0,38}[a-z0-9])?" required aria-describedby="setup-instance-name-help">
-      <p class="input-help" id="setup-instance-name-help">Use lowercase letters, numbers, and hyphens. This becomes ${escape(team.slug)}/&lt;name&gt;.</p>
-      ${connectionFields("github", "GitHub", "Deployment repository", demo.github, draft.targets?.repository, draft.github)}
-      ${connectionFields("railway", "Railway", "Target workspace", demo.railway, draft.targets?.workspace, draft.railway)}
+      <div class="setup-name">
+        <label for="setup-instance-name">Instance name</label>
+        <input id="setup-instance-name" name="name" value="${escape(draft.name)}" maxlength="40" pattern="[a-z0-9](?:[a-z0-9\\-]{0,38}[a-z0-9])?" required aria-describedby="setup-instance-name-help">
+        <p class="input-help" id="setup-instance-name-help">Use lowercase letters, numbers, and hyphens. This becomes ${escape(team.slug)}/&lt;name&gt;.</p>
+      </div>
+      <div class="setup-environments">
+        ${connectionFields("github", "GitHub", "Deployment repository", demo.github, draft.targets?.repository, draft.github)}
+        ${connectionFields("railway", "Railway", "Target workspace", demo.railway, draft.targets?.workspace, draft.railway)}
+      </div>
       ${authError()}
       <div class="actions">
         <button class="button primary" type="submit"${draft.github && draft.railway ? "" : " disabled"}>Configure environments</button>

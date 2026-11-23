@@ -47,37 +47,46 @@ export function createTemplatePublisher({ heading, panel, escape, authError, off
     return `${title}
       <div class="page-columns publish-columns">
         ${panel("Listing details", `<form class="form publish-form" id="publish-listing" data-template-publish>
-          <label for="publish-platform">Source platform</label>
-          <select id="publish-platform" name="platform">${options(sources.map(item => [item.slug, item.name]), platform.slug)}</select>
-          <p class="input-help" data-publish-source></p>
-          <label for="publish-title">Listing name</label>
-          <input id="publish-title" name="title" value="${escape(existing?.title ?? `${platform.name} template`)}" maxlength="80" required>
-          <label for="publish-summary">Short description</label>
-          <textarea id="publish-summary" name="summary" rows="3" maxlength="240" required>${escape(existing?.summary ?? platform.templateSource.summary)}</textarea>
-          <label for="publish-cover">Cover image (optional)</label>
-          <input id="publish-cover" type="file" accept="${coverFormats.join(",")}" aria-describedby="publish-cover-help">
-          <p id="publish-cover-help" class="input-help">Use a wide screenshot, PNG, JPEG, or WebP up to 2 MB. The gradient is the default.</p>
-          <p class="form-error" role="status" data-cover-error></p>
-          <button class="button secondary publish-cover-remove" type="button" data-remove-cover hidden>Remove cover image</button>
-          <label for="template-price-mode">Template price</label>
-          <select id="template-price-mode" name="template-price-mode">
-            ${options([["free", "Free"], ["paid", "Paid once"]], offer?.templateCents ? "paid" : "free")}
-          </select>
-          <fieldset class="publish-options" data-template-price hidden disabled>
-            ${priceInput("template-price", "One-time price (USD)", offer?.templateCents)}
+          <fieldset class="form-group">
+            <legend>Source and presentation</legend>
+            <label for="publish-platform">Source platform</label>
+            <select id="publish-platform" name="platform">${options(sources.map(item => [item.slug, item.name]), platform.slug)}</select>
+            <p class="input-help" data-publish-source></p>
+            <label for="publish-title">Listing name</label>
+            <input id="publish-title" name="title" value="${escape(existing?.title ?? `${platform.name} template`)}" maxlength="80" required>
+            <label for="publish-summary">Short description</label>
+            <textarea id="publish-summary" name="summary" rows="3" maxlength="240" required>${escape(existing?.summary ?? platform.templateSource.summary)}</textarea>
+            <label for="publish-cover">Cover image (optional)</label>
+            <input id="publish-cover" type="file" accept="${coverFormats.join(",")}" aria-describedby="publish-cover-help">
+            <p id="publish-cover-help" class="input-help">Use a wide screenshot, PNG, JPEG, or WebP up to 2 MB. The gradient is the default.</p>
+            <p class="form-error" role="status" data-cover-error></p>
+            <button class="button secondary publish-cover-remove" type="button" data-remove-cover hidden>Remove cover image</button>
           </fieldset>
-          <label for="publish-included">Included with the template</label>
-          <textarea id="publish-included" name="included" rows="3" maxlength="480" required>${escape(offer?.included ?? "Source repository, Compose manifest, and environment registry.")}</textarea>
-          <label for="management-mode">Publisher management</label>
-          <select id="management-mode" name="management-mode">
-            ${options([["self", "Self-managed"], ["included", "Optional at no extra charge"], ["monthly", "Optional paid monthly"]], management ? (management.cents ? "monthly" : "included") : "self")}
-          </select>
-          <fieldset class="publish-options" data-management-price hidden disabled>
-            ${priceInput("management-price", "Monthly management price (USD)", management?.cents)}
+          <fieldset class="form-group">
+            <legend>Template offer</legend>
+            <label for="template-price-mode">Template price</label>
+            <select id="template-price-mode" name="template-price-mode">
+              ${options([["free", "Free"], ["paid", "Paid once"]], offer?.templateCents ? "paid" : "free")}
+            </select>
+            <fieldset class="publish-options" data-template-price hidden disabled>
+              ${priceInput("template-price", "One-time price (USD)", offer?.templateCents)}
+            </fieldset>
+            <label for="publish-included">Included with the template</label>
+            <textarea id="publish-included" name="included" rows="3" maxlength="480" required>${escape(offer?.included ?? "Source repository, Compose manifest, and environment registry.")}</textarea>
           </fieldset>
-          <fieldset class="publish-options" data-management-includes hidden disabled>
-            <label for="management-included">Included with management</label>
-            <textarea id="management-included" name="management-included" rows="3" maxlength="480" placeholder="For example, monitored releases and scheduled upgrades." required>${escape(management?.included ?? "")}</textarea>
+          <fieldset class="form-group">
+            <legend>Management offer</legend>
+            <label for="management-mode">Publisher management</label>
+            <select id="management-mode" name="management-mode">
+              ${options([["self", "Self-managed"], ["included", "Optional at no extra charge"], ["monthly", "Optional paid monthly"]], management ? (management.cents ? "monthly" : "included") : "self")}
+            </select>
+            <fieldset class="publish-options" data-management-price hidden disabled>
+              ${priceInput("management-price", "Monthly management price (USD)", management?.cents)}
+            </fieldset>
+            <fieldset class="publish-options" data-management-includes hidden disabled>
+              <label for="management-included">Included with management</label>
+              <textarea id="management-included" name="management-included" rows="3" maxlength="480" placeholder="For example, monitored releases and scheduled upgrades." required>${escape(management?.included ?? "")}</textarea>
+            </fieldset>
           </fieldset>
           ${authError()}
         </form>`)}
