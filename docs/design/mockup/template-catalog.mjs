@@ -137,32 +137,37 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     return `<ul class="template-grid" role="list">${matches.map(template => {
       const offer = template.offer ?? defaultOffer;
       return `<li class="template-card" data-category="${escape(template.category)}">
-      <header class="template-card-header">
-        <p class="template-category">${escape(categoryLabels[template.category])}</p>
-        <h2>${escape(template.title)}</h2>
-        <p class="template-publisher">Published by <strong>${escape(publisher(template))}</strong></p>
-      </header>
-      <div class="template-card-body">
-        <p>${escape(template.summary)}</p>
-        <ul class="template-highlights" aria-label="Capabilities" role="list">${template.highlights.map(item => `<li>${escape(item)}</li>`).join("")}</ul>
-        ${facts([
+        <div class="template-card-cover">
+          <img src="/template-art/${escape(template.category)}.webp" alt="" width="1672" height="941" decoding="async">
+          <p class="template-category">${escape(categoryLabels[template.category])}</p>
+        </div>
+        <div class="template-card-body">
+          <header class="template-card-header">
+            <h2>${escape(template.title)}</h2>
+            <div class="template-card-meta">
+              <p>Published by <strong>${escape(publisher(template))}</strong></p>
+              <p>Updated ${updated(template)}</p>
+            </div>
+          </header>
+          <p class="template-card-summary">${escape(template.summary)}</p>
+          <ul class="template-highlights" aria-label="Capabilities" role="list">${template.highlights.map(item => `<li>${escape(item)}</li>`).join("")}</ul>
+        </div>
+        <div class="template-card-specs">${facts([
           ["Type", `${template.kind} · ${template.mode}`],
           ["Public access", template.ingress],
           ["Environments", environments(template)],
-        ])}
-      </div>
-      <div class="template-card-pricing">${facts([
-        ["Template", templatePrice(offer.templateCents)],
-        [offer.management ? "Optional management" : "Management", managementPrice(offer.management)],
-      ])}</div>
-      <footer class="template-card-footer">
-        <p class="muted">Updated ${updated(template)}</p>
-        <div class="template-card-actions">
-          ${cardLink(detailsPath(template), selectionPath ? "View details" : "View template", template.title, "secondary")}
-          ${selectionPath ? cardLink(`${selectionPath}?template=${template.id}`, "Select template", template.title, "primary") : ""}
-        </div>
-      </footer>
-    </li>`;
+        ])}</div>
+        <footer class="template-card-footer">
+          <div class="template-card-pricing">
+            <p class="template-card-price"><span class="visually-hidden">Template price </span>${templatePrice(offer.templateCents)}</p>
+            <p class="template-card-management">${offer.management ? '<span>Optional management</span> ' : ""}${managementPrice(offer.management)}</p>
+          </div>
+          <div class="template-card-actions">
+            ${cardLink(detailsPath(template), selectionPath ? "View details" : "View template", template.title, "secondary")}
+            ${selectionPath ? cardLink(`${selectionPath}?template=${template.id}`, "Select template", template.title, "primary") : ""}
+          </div>
+        </footer>
+      </li>`;
     }).join("")}</ul>`;
   }
 
@@ -220,11 +225,11 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
   }
 
   function catalog() {
-    return `<main class="public-shell" id="main">
+    return `<div class="layout"><main class="public-shell" id="main">
       ${breadcrumb("Templates", ["Home", "/"])}
       ${heading("Templates", "Find a starting point for your next platform.")}
       ${marketplace()}
-    </main>`;
+    </main></div>`;
   }
 
   function detail(template, destination, teamName) {

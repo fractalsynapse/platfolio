@@ -132,17 +132,17 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
         ["Data", template.resource],
         ["Public access", template.kind === "Worker" ? "No public endpoint" : ingress],
         ...(setting ? [[setting.name, config.value || "Template default"]] : []),
-      ]));
+      ]), `plan-environment plan-${environment}`);
     }).join("");
 
-    return `${panel("Proposed targets", `<p>The install flow resolves the deployment repository revision before rendering the plan.</p>${facts([
+    return `<div class="setup-plan">${panel("Proposed targets", `<p>The install flow resolves the deployment repository revision before rendering the plan.</p>${facts([
       ["Instance", `${team.slug}/${draft.name}`],
       ["Template source", `${template.repository} @ ${template.commit.slice(0, 7)}`],
       ["Deployment repository", draft.targets.repository],
       ["Railway workspace", draft.targets.workspace],
       ["Proposed Railway project", draft.name],
       ["Execution", "GitHub Actions in the deployment repository"],
-    ])}`)}
+    ])}`, "plan-targets")}
     <div class="setup-environments">${resources}</div>
     ${obligations(template)}
     ${panel("GitHub handoff", `<p>The next step is an install pull request in <strong>${escape(draft.targets.repository)}</strong>. It adds the workflow, generated Railway configuration, and setup notes for the team to review.</p>
@@ -151,7 +151,7 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
       ${link(path(team, template, "connections"), "Edit connections", "button secondary")}
       ${link(path(team, template, "environments"), "Edit environments", "button secondary")}
       ${link(teamPath(team.slug), "Back to team workspace", "button secondary")}
-    </div>`;
+    </div></div>`;
   }
 
   function page(team, template, requested) {

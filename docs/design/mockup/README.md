@@ -30,3 +30,14 @@ Team invitation creation, revocation and verified-address acceptance are describ
 The template cards use presentation snapshots of the [published catalog](../../../packages/manifest/src/template-catalog.ts). The starter listings show the source commit date. A demo listing shows when it was published and links to the pinned platfolio source. Actual instance setup will resolve and record its own source ref. The publisher preview simulates listing creation. See the [catalog wireframe](../wireframes/public.md#template-catalog) and [publisher wireframe](../wireframes/team.md#publish-template).
 
 The setup flow is a local walkthrough using demo targets and template snapshots. The existing instance and environment pages show captured run evidence. The walkthrough ends at plan review, before an instance record, install pull request, or provider deployment is created.
+
+## Catalog artwork
+
+The mockup uses WebP artwork generated with the built-in image tool. The artwork illustrates the template categories.
+
+- [Web apps](template-art/web-apps.webp)
+  Generate a wide 16:9 premium software marketplace card illustration. On a pale mint studio background, an elegant translucent green browser panel floats beside a small brushed-metal database cylinder on an off-white plinth. Orthographic product photography with realistic glass, a restrained editorial aesthetic, soft daylight, crisp forms, subtle shadows. Arrange the compact group across the middle third vertically so it fits a wide cropped banner. No text, logos, letters, watermark, or any other content.
+- [Background workers](template-art/background-workers.webp)
+  Generate a wide 16:9 premium software marketplace card illustration. On a pale warm amber studio background, a horizontal stack of three rounded brushed-metal task modules and one small amber status light sits on an off-white plinth. Orthographic product photography with realistic materials, a restrained editorial aesthetic, soft daylight, crisp forms, subtle shadows. Arrange the compact group across the middle third vertically so it fits a wide cropped banner. No text, logos, letters, watermark, or any other content.
+- [Identity](template-art/identity.webp)
+  Generate a wide 16:9 premium software marketplace card illustration. On a pale lavender studio background, a frosted purple access key and two overlapping translucent credential tiles rest on an off-white plinth. Orthographic product photography with realistic glass, a restrained editorial aesthetic, soft daylight, crisp forms, subtle shadows. Arrange the compact group across the middle third vertically so it fits a wide cropped banner. No text, logos, letters, watermark, or any other content.
