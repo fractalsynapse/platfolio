@@ -6,7 +6,7 @@ This is the interactive draft of the public shell, workspace navigation, and acc
 
 From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fractalsynapse workspace](http://localhost:4173/dashboard/teams/fractalsynapse) to start as Adrian Webb. The preview binds to loopback. Use a narrow browser pane to see the menu and stacked panels, or widen it for the navigation rail and contextual panels.
 
-- **Workspace.** Open the platfolio instance. Follow Production or Staging and use the breadcrumbs to return.
+- **Workspace.** Click the Platfolio logo for navigation. The Team selector chooses the active workspace and opens that team's instance list. Open the platfolio instance and follow Production or Staging. The logo menu links back to the instance list and the current instance.
 - **Authentication.** Hover over the user icon or open it by tap or keyboard, then choose Log out. Review branded sign-in, sign-up, password reset, and email verification with test values. Adrian's username is `adrianwebb` and his primary email is `adrian@example.test`. The mock links represent opening the recovery and verification emails.
 - **Account.** Use Profile to edit username and display name or set a local photo. Use Emails to add and verify addresses and choose the primary address. Use Password to try the change form. Use Notifications to choose a verified destination for each team. Switch the primary or default address before removing it.
 - **Team membership.** Create a team from Your teams, or accept the example Design review invitation as Adrian. The new team appears in Your teams. Both operations update the current browser session.

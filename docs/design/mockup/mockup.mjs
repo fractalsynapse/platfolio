@@ -6,7 +6,7 @@ const state = {
   people: [structuredClone(startingPerson)],
   teams: structuredClone(startingTeams),
   invitations: structuredClone(startingInvitations),
-  menuOpen: false,
+  teamSlug: startingTeams[0].slug,
   verification: null,
   resetRequest: null,
   removingEmail: null,
@@ -25,6 +25,7 @@ const initialPath = teamPath("fractalsynapse");
 const person = () => state.people.find(item => item.id === state.personId);
 const teams = () => state.teams.filter(team => person() && Object.hasOwn(team.memberships, state.personId));
 const invites = () => state.invitations.filter(invite => invite.personId === state.personId);
+const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? teams()[0];
 
 function escape(value) {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -45,7 +46,6 @@ function signInPath(next) {
 }
 
 function go(url, { replace = false, focus = true } = {}) {
-  state.menuOpen = false;
   history[replace ? "replaceState" : "pushState"](null, "", url);
   render();
   if (focus) {
@@ -66,7 +66,7 @@ function heading(title, description = "") {
   return `<header class="page-heading">
     <h1 tabindex="-1">${escape(title)}</h1>
     ${description ? `<p>${escape(description)}</p>` : ""}
-  </header>`;
+  </header>${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}`;
 }
 
 function panel(title, content, classes = "") {
@@ -79,20 +79,45 @@ function avatar(name, photo) {
   return `<span class="avatar" aria-hidden="true">${escape(initials.toUpperCase())}</span>`;
 }
 
+function logoNavigation(mark, team) {
+  const instanceSlug = location.pathname.match(/^\/dashboard\/teams\/[^/]+\/instances\/([^/]+)/)?.[1];
+  const instance = team?.instances.find(item => item.slug === instanceSlug);
+  return `<details class="header-menu logo-menu">
+    <summary class="wordmark" aria-label="Platfolio navigation">${mark}</summary>
+    <nav class="header-popup" aria-label="Platfolio navigation">
+      ${navLink("/", "Home")}
+      ${navLink(dashboard, "Your teams")}
+      ${navLink("/dashboard/invitations", invites().length ? `Invitations (${invites().length})` : "Invitations")}
+      ${team ? `<div class="popup-section">
+        ${navLink(teamPath(team.slug), "Instances")}
+        ${instance ? navLink(instancePath(team.slug, instance.slug), instance.name) : ""}
+      </div>` : ""}
+    </nav>
+  </details>`;
+}
+
 function header(authentication = false) {
+  const current = authentication ? undefined : person();
+  const team = current ? activeTeam() : undefined;
+  const mark = '<span class="brand-mark" aria-hidden="true">P</span>Platfolio';
+  const teamOptions = current ? teams().map(item =>
+    `<option value="${item.slug}"${item.slug === team?.slug ? " selected" : ""}>${escape(item.name)}</option>`).join("") : "";
   return `<header class="site-header">
     <div class="header-inner">
-      <a class="wordmark" href="/" data-route><span class="brand-mark" aria-hidden="true">P</span>platfolio</a>
-      <span class="preview-label">Prototype</span>
-      ${authentication ? "" : `<div class="header-account">${person()
-        ? `<details class="profile-menu">
-          <summary aria-label="User menu">${avatar(person().name, person().photo)}</summary>
-          <nav class="profile-popup" aria-label="User menu">
-            ${navLink(accountPath, "Account")}
-            ${button("Log out", "sign-out", "nav-link")}
-          </nav>
-        </details>`
-        : link(signIn, "Sign in", "button secondary")}</div>`}
+      ${current ? logoNavigation(mark, team) : `<a class="wordmark" href="/" data-route>${mark}</a>`}
+      ${current ? `<label class="header-team">
+        <span class="visually-hidden">Team</span>
+        <select id="header-team"${team ? "" : " disabled"}>
+          ${teamOptions || '<option value="">No team</option>'}
+        </select>
+      </label>
+      <details class="header-menu profile-menu">
+        <summary aria-label="User menu">${avatar(current.name, current.photo)}</summary>
+        <nav class="header-popup" aria-label="User menu">
+          ${navLink(accountPath, "Account")}
+          ${button("Log out", "sign-out", "nav-link")}
+        </nav>
+      </details>` : authentication ? "" : link(signIn, "Sign in", "button secondary header-sign-in")}
     </div>
   </header>`;
 }
@@ -112,7 +137,6 @@ function landing() {
 function authPage(title, description, content) {
   return `<main id="main" class="public-shell auth-shell">
     ${heading(title, description)}
-    ${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}
     <section class="panel auth-panel">${content}</section>
   </main>`;
 }
@@ -206,38 +230,8 @@ function navLink(path, title, current = location.pathname === path) {
   return `<a class="nav-link" href="${escape(path)}" data-route${current ? ' aria-current="page"' : ""}>${escape(title)}</a>`;
 }
 
-function workspace(content, scope) {
-  const { team, instance, environment } = scope;
-  const breadcrumbs = [
-    link(dashboard, "Workspace"),
-    team && link(teamPath(team.slug), team.name),
-    instance && link(instancePath(team.slug, instance.slug), instance.name),
-    environment && `<span aria-current="page">${escape(deploymentSnapshots[environment].label)}</span>`,
-  ].filter(Boolean).map(crumb => `<li>${crumb}</li>`).join("");
-
-  return `<div class="layout">
-    <div class="workspace">
-      <div class="mobile-bar">
-        <button class="button secondary" type="button" data-action="toggle-menu" aria-controls="workspace-nav" aria-expanded="${state.menuOpen}">Menu</button>
-        <span>${escape(team?.name ?? "Your workspace")}</span>
-      </div>
-      <nav class="workspace-nav" id="workspace-nav" data-open="${state.menuOpen}" aria-label="Workspace">
-        <section><h2>Workspace</h2>
-          ${navLink(dashboard, "Your teams")}
-          ${navLink("/dashboard/invitations", invites().length ? `Invitations (${invites().length})` : "Invitations")}
-        </section>
-        ${team ? `<section><h2>${escape(team.name)}</h2>
-          ${navLink(teamPath(team.slug), "Instances")}
-          ${instance ? navLink(instancePath(team.slug, instance.slug), instance.name) : ""}
-        </section>` : ""}
-      </nav>
-      <main class="workspace-main" id="main">
-        <nav class="breadcrumbs" aria-label="Breadcrumb"><ol>${breadcrumbs}</ol></nav>
-        ${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}
-        ${content}
-      </main>
-    </div>
-  </div>`;
+function workspace(content) {
+  return `<div class="layout"><main class="workspace" id="main">${content}</main></div>`;
 }
 
 function teamCards() {
@@ -412,7 +406,6 @@ function teamPage(team) {
   const instance = team.instances[0];
   return `${heading(team.name, "Team workspace")}
     <div class="actions">
-      ${link(dashboard, "Switch team", "button secondary")}
       ${link("/dashboard/create-team", "Create team", "button secondary")}
     </div>
     <div class="page-columns">
@@ -458,7 +451,7 @@ function workspacePage(path) {
     "/dashboard/invitations": invitationsPage,
     "/dashboard/account": accountPage,
   };
-  if (Object.hasOwn(pages, path)) return workspace(pages[path](), {});
+  if (Object.hasOwn(pages, path)) return workspace(pages[path]());
 
   const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
   const [, teamSlug, instanceSlug, environment] = match ?? [];
@@ -466,11 +459,12 @@ function workspacePage(path) {
   const instance = team?.instances.find(item => item.slug === instanceSlug);
   if (!team || (instanceSlug && !instance)) {
     return workspace(`${heading("Page unavailable", "This demo account can open the teams and instances listed in its workspace.")}
-      ${link(dashboard, "Back to teams", "button secondary")}`, {});
+      ${link(dashboard, "Back to teams", "button secondary")}`);
   }
-  if (environment) return workspace(environmentPage(team, instance, environment), { team, instance, environment });
-  if (instance) return workspace(instancePage(team, instance), { team, instance });
-  return workspace(teamPage(team), { team });
+  state.teamSlug = team.slug;
+  if (environment) return workspace(environmentPage(team, instance, environment));
+  if (instance) return workspace(instancePage(team, instance));
+  return workspace(teamPage(team));
 }
 
 function render() {
@@ -494,7 +488,7 @@ function render() {
   const page = Object.hasOwn(publicPages, path) ? publicPages[path]() : workspacePage(path);
   document.title = "Platfolio workspace mockup";
   app.innerHTML = header(path !== "/" && Object.hasOwn(publicPages, path)) + page;
-  connectProfileMenu();
+  connectHeaderMenus();
 }
 
 function completeSignIn(id, destination, message = "") {
@@ -503,39 +497,43 @@ function completeSignIn(id, destination, message = "") {
   go(`/callback?next=${encodeURIComponent(destination)}`);
 }
 
-function connectProfileMenu() {
-  const menu = document.querySelector(".profile-menu");
-  if (!menu) return;
-  const summary = menu.querySelector("summary");
-  let openedByHover = false;
-  menu.addEventListener("pointerenter", event => {
-    if (event.pointerType === "mouse" && !menu.open) {
-      openedByHover = true;
-      menu.open = true;
+function connectHeaderMenus() {
+  const menus = [...document.querySelectorAll(".header-menu")];
+  for (const menu of menus) {
+    const summary = menu.querySelector("summary");
+    let openedByHover = false;
+
+    menu.addEventListener("toggle", () => {
+      if (menu.open) {
+        for (const other of menus) if (other !== menu) other.open = false;
+      } else {
+        openedByHover = false;
+      }
+    });
+    if (menu.matches(".profile-menu")) {
+      menu.addEventListener("pointerenter", event => {
+        if (event.pointerType === "mouse" && !menu.open) {
+          openedByHover = true;
+          menu.open = true;
+        }
+      });
+      menu.addEventListener("pointerleave", event => {
+        if (event.pointerType === "mouse" && !menu.contains(document.activeElement)) menu.open = false;
+      });
+      summary.addEventListener("click", event => {
+        if (openedByHover && menu.open) event.preventDefault();
+        openedByHover = false;
+      });
     }
-  });
-  menu.addEventListener("pointerleave", event => {
-    if (event.pointerType === "mouse" && !menu.contains(document.activeElement)) {
+    menu.addEventListener("focusout", event => {
+      if (!menu.contains(event.relatedTarget)) menu.open = false;
+    });
+    menu.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !menu.open) return;
       menu.open = false;
-      openedByHover = false;
-    }
-  });
-  summary.addEventListener("click", event => {
-    if (openedByHover && menu.open) event.preventDefault();
-    openedByHover = false;
-  });
-  menu.addEventListener("focusout", event => {
-    if (!menu.contains(event.relatedTarget)) {
-      menu.open = false;
-      openedByHover = false;
-    }
-  });
-  menu.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || !menu.open) return;
-    menu.open = false;
-    openedByHover = false;
-    summary.focus();
-  });
+      summary.focus();
+    });
+  }
 }
 
 function finishPasswordEdit(form, message = "") {
@@ -722,8 +720,9 @@ function acceptInvitation(id) {
 }
 
 document.addEventListener("click", event => {
-  const menu = document.querySelector(".profile-menu[open]");
-  if (menu && !menu.contains(event.target)) menu.open = false;
+  for (const menu of document.querySelectorAll(".header-menu[open]")) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
   const target = event.target.closest("a[data-route],button[data-action],button[data-accept]");
   if (!target) return;
   if (target.matches("a")) {
@@ -739,12 +738,9 @@ document.addEventListener("click", event => {
   }
 
   const action = target.dataset.action;
-  if (action === "toggle-menu") {
-    state.menuOpen = !state.menuOpen;
-    document.querySelector("#workspace-nav").dataset.open = String(state.menuOpen);
-    target.setAttribute("aria-expanded", state.menuOpen);
-  } else if (action === "sign-out") {
+  if (action === "sign-out") {
     state.personId = null;
+    state.teamSlug = null;
     state.verification = null;
     state.resetRequest = null;
     state.removingEmail = null;
@@ -768,6 +764,14 @@ document.addEventListener("click", event => {
   } else if (action === "cancel-password") {
     finishPasswordEdit(target.form);
   }
+});
+
+document.addEventListener("change", event => {
+  if (event.target.id !== "header-team") return;
+  const team = teams().find(item => item.slug === event.target.value);
+  if (!team) return;
+  state.notice = "";
+  go(teamPath(team.slug));
 });
 
 function slugify(name) {
@@ -826,7 +830,6 @@ document.addEventListener("submit", event => {
 
 window.addEventListener("popstate", () => {
   state.notice = "";
-  state.menuOpen = false;
   render();
   document.querySelector("h1")?.focus();
 });

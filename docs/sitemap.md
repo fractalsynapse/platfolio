@@ -82,6 +82,7 @@ Bring-your-own OIDC satisfies the MVP identity criterion. Preserve native authen
 
 ## Navigation and UI constraints
 
+- In the dashboard header, the logo opens navigation, one Team selector sets the active workspace, and the avatar opens Account and Log out. The page title follows the header. A Platfolio workspace is the view of a team. Railway workspaces remain provider resources.
 - Keep Astro for the site and one React island for the dashboard (D65). The static host must serve the dashboard shell for direct visits to tenant paths. After the callback exchange, open the intended in-site route without a document reload so the dashboard can use the in-memory session. A hard reload triggers sign-in again and returns to the same authorized route under D67.
 - Use full pages for durable destinations and sheets for short actions such as inviting a member or entering a secret. Use the same component contracts at every supported width. Keep secret values out of URLs, drafts, replayed signals, and page documents.
 - Compose template-specific views with the build-time component registry. A worker can omit Domains and a shared identity instance can emphasize Dependencies. The [open UI decisions](design/11-ui-components-and-page-model.md#open-decisions) still govern where template-specific page documents are authored.
