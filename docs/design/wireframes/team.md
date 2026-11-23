@@ -104,8 +104,8 @@ Open Members or Team settings from the team workspace or logo menu. Reuse the in
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Template picker                                                    | |
-| | Starter web | Starter worker                                       | |
-| | Shared identity                                                    | |
+| | Search | Category | Operating mode | Sort                          | |
+| | Template cards | View details | Select template                    | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Instance form                                                      | |
@@ -137,8 +137,9 @@ Open Members or Team settings from the team workspace or logo menu. Reuse the in
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Template picker                | |
-| | Starter web | Starter worker   | |
-| | Shared identity                | |
+| | Search | Filters | Sort        | |
+| | Template cards                 | |
+| | View details | Select template | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Instance form                  | |

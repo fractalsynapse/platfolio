@@ -546,6 +546,7 @@ function render() {
   document.title = "Platfolio workspace mockup";
   app.innerHTML = header(authentication) + page;
   connectHeaderMenus();
+  templateCatalog.connect(app);
 }
 
 function completeSignIn(id, destination, message = "") {

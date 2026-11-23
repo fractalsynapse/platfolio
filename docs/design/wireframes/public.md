@@ -89,17 +89,19 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 | | Templates when enabled                                             | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Template catalog                                                   | |
+| | Templates                                                          | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Template list                                                      | |
-| | Starter web | Starter worker                                       | |
-| | Shared identity                                                    | |
+| | Search name, publisher, or capability                              | |
+| | Category | Operating mode | Sort | Clear filters                   | |
+| | Result count                                                       | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Template item                                                      | |
-| | Name | Service shape | Prerequisites                               | |
-| | View template                                                      | |
+| | Template card grid                                                 | |
+| | Category | Name | Publisher                                        | |
+| | Summary | Capabilities                                            | |
+| | Type | Public access | Environments                                | |
+| | Last updated | View template                                       | |
 | +--------------------------------------------------------------------+ |
 +------------------------------------------------------------------------+
 ```
@@ -115,23 +117,25 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 | | Templates when enabled         | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Template catalog               | |
+| | Templates                      | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Template list                  | |
-| | Starter web | Starter worker   | |
-| | Shared identity                | |
+| | Search templates               | |
+| | Category | Operating mode      | |
+| | Sort | Clear filters           | |
+| | Result count                   | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Template item                  | |
-| | Name | Service shape |         | |
-| | Prerequisites                  | |
-| | View template                  | |
+| | Template cards (stacked)       | |
+| | Category | Name | Publisher   | |
+| | Summary | Capabilities        | |
+| | Type | Access | Environments  | |
+| | Last updated | View template  | |
 | +--------------------------------+ |
 +------------------------------------+
 ```
 
-Select a card to open [Template detail](#template-detail). The MVP picker uses the same catalog cards inside [Create instance](team.md#create-instance).
+Each card links to [Template detail](#template-detail). The MVP picker uses the same search, filters, and cards inside [Create instance](team.md#create-instance), with an action to select a template. An empty result keeps the filters in place and gives the user a way to clear them.
 
 ## Template detail
 
@@ -153,6 +157,7 @@ Select a card to open [Template detail](#template-detail). The MVP picker uses t
 | +--------------------------------------------------------------------+ |
 | | Template summary                                                   | |
 | | Name | Service shape | Public endpoints                            | |
+| | Publisher | Last updated                                           | |
 | | Source repository and ref                                          | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
@@ -190,6 +195,7 @@ Select a card to open [Template detail](#template-detail). The MVP picker uses t
 | | Template summary               | |
 | | Name | Service shape | Public  | |
 | | endpoints                      | |
+| | Publisher | Last updated       | |
 | | Source repository and ref      | |
 | +--------------------------------+ |
 | +--------------------------------+ |

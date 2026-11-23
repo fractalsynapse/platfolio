@@ -22,8 +22,8 @@ The Platfolio menu groups platform links above team links. The avatar menu conta
 | Path | Scope | Purpose |
 | --- | --- | --- |
 | `/` | MVP | Explain what Platfolio manages and what the team owns. Link to sign-in and the hosting guide. |
-| `/templates` | Later | Browse supported starting points, including the web, worker, and shared identity templates. The MVP setup flow includes a template picker. |
-| `/templates/:template` | Later | Show the source repository, service shape, prerequisites, and capabilities the template provides or requires. Start setup with the template selected. The instance records the resolved source commit. |
+| `/templates` | Later | Search by name, publisher, or capability. Filter by category and operating mode, and compare cards by capabilities, public access, environments, and update date. The MVP template picker reuses the cards. |
+| `/templates/:template` | Later | Show the publisher, reviewed source, service shape, prerequisites, and capabilities the template provides or requires. Start setup with the template selected. The instance records the resolved source commit. |
 | `/docs` | MVP | Give users the minimum guidance to connect, operate, and leave Platfolio. |
 | `/docs/self-host` | MVP | Explain how to run a supported platform locally with Docker Compose from the same manifest, including how to verify a standalone restore. |
 | `/docs/api` | Later | Provide a web reference derived from the OpenAPI contract. |
@@ -35,6 +35,8 @@ The Platfolio menu groups platform links above team links. The avatar menu conta
 | `/dashboard/account` | Later | Profile manages username, display name, and photo. Emails manages verified addresses and the primary email. Password shows the change form. Notifications manages the default and optional per-team destinations. Keycloak handles required authentication in the Platfolio login theme. |
 
 Use the [published template catalog](../packages/manifest/src/template-catalog.ts) as the source for template content. The account and sign-in routes are for Platfolio operators. Tenant applications use their own configured identity systems. See the [identity architecture](design/05-identity.md).
+
+The marketplace direction lets publishing teams list a reusable platform and describe any management they provide. Listing details should show the template price and license, who maintains the template, and who will operate the launched instance. Any management offer should spell out its price, scope, and term separately from tenant infrastructure charges.
 
 The Platfolio authentication theme covers sign-in, account creation, recovery, and email verification when those steps are handled by Keycloak. The local mockup gives each screen a preview route.
 
