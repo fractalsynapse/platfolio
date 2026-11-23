@@ -16,6 +16,8 @@ const state = {
 const dashboard = "/dashboard";
 const signIn = "/sign-in";
 const accountPath = "/dashboard/account";
+const accountSections = ["Profile", "Emails", "Password", "Notifications"];
+const accountSectionPath = section => section === "profile" ? accountPath : `${accountPath}?section=${section}`;
 const teamPath = slug => `${dashboard}/teams/${slug}`;
 const instancePath = (team, instance) => `${teamPath(team)}/instances/${instance}`;
 const environmentPath = (team, instance, env) => `${instancePath(team, instance)}/environments/${env}`;
@@ -33,7 +35,9 @@ function escape(value) {
 function nextDestination() {
   const next = new URLSearchParams(location.search).get("next") ?? "";
   const dashboardRoute = /^\/dashboard(?:\/[a-z0-9-]+)*$/;
-  return dashboardRoute.test(next) ? next : initialPath;
+  const [path, query, extra] = next.split("?");
+  const validAccountTab = path === accountPath && /^section=(emails|password|notifications)$/.test(query);
+  return dashboardRoute.test(path) && extra === undefined && (!query || validAccountTab) ? next : initialPath;
 }
 
 function signInPath(next) {
@@ -69,7 +73,8 @@ function panel(title, content, classes = "") {
   return `<section class="panel ${classes}"><h2>${escape(title)}</h2>${content}</section>`;
 }
 
-function avatar(name) {
+function avatar(name, photo) {
+  if (photo) return `<img class="avatar" src="${escape(photo)}" alt="">`;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
   return `<span class="avatar" aria-hidden="true">${escape(initials.toUpperCase())}</span>`;
 }
@@ -80,7 +85,13 @@ function header(authentication = false) {
       <a class="wordmark" href="/" data-route><span class="brand-mark" aria-hidden="true">P</span>platfolio</a>
       <span class="preview-label">Prototype</span>
       ${authentication ? "" : `<div class="header-account">${person()
-        ? `<a class="profile-link" href="/dashboard/account" data-route>${avatar(person().name)}<span>${escape(person().name)}</span></a>`
+        ? `<details class="profile-menu">
+          <summary aria-label="User menu">${avatar(person().name, person().photo)}</summary>
+          <nav class="profile-popup" aria-label="User menu">
+            ${navLink(accountPath, "Account")}
+            ${button("Log out", "sign-out", "nav-link")}
+          </nav>
+        </details>`
         : link(signIn, "Sign in", "button secondary")}</div>`}
     </div>
   </header>`;
@@ -124,7 +135,7 @@ function passwordFields(prefix) {
 function signInPage() {
   return authPage("Sign in to Platfolio", "Use demo values to review the authentication flow.", `
     <form data-form="sign-in" class="form">
-      <label for="sign-in-user">Username or email</label>
+      <label for="sign-in-user">Username or primary email</label>
       <input id="sign-in-user" name="identifier" autocomplete="username" autocapitalize="none" required>
       <label for="sign-in-password">Password</label>
       <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required>
@@ -155,7 +166,7 @@ function signUpPage() {
 }
 
 function forgotPasswordPage() {
-  return authPage("Reset your password", "Enter your sign-in email.", `
+  return authPage("Reset your password", "Enter your primary email.", `
     ${state.resetRequest ? `<p>If the address matches an account, a reset link will be sent. The inbox step is simulated here.</p>
       <div class="actions">${state.resetRequest.personId ? link(authLink("/reset-password"), "Open demo reset link", "button primary") : ""}
       ${button("Try another address", "retry-reset")}
@@ -188,11 +199,10 @@ function verifyEmailPage() {
   }
   return authPage("Verify your email", "", `<p>Confirm <strong>${escape(request.address)}</strong>. This button simulates opening the verification link.</p>
     <div class="actions">${button("Verify email", "complete-verification", "button primary")}
-    ${link(request.source === "account" ? accountPath : authLink(signIn), request.source === "account" ? "Back to Account" : "Back to sign in", "button secondary")}</div>`);
+    ${link(request.source === "account" ? accountSectionPath("emails") : authLink(signIn), request.source === "account" ? "Back to Account" : "Back to sign in", "button secondary")}</div>`);
 }
 
-function navLink(path, title) {
-  const current = location.pathname === path;
+function navLink(path, title, current = location.pathname === path) {
   return `<a class="nav-link" href="${escape(path)}" data-route${current ? ' aria-current="page"' : ""}>${escape(title)}</a>`;
 }
 
@@ -220,10 +230,6 @@ function workspace(content, scope) {
           ${navLink(teamPath(team.slug), "Instances")}
           ${instance ? navLink(instancePath(team.slug, instance.slug), instance.name) : ""}
         </section>` : ""}
-        <section><h2>Personal</h2>
-          ${navLink("/dashboard/account", "Account")}
-          ${button("Sign out", "sign-out", "nav-link")}
-        </section>
       </nav>
       <main class="workspace-main" id="main">
         <nav class="breadcrumbs" aria-label="Breadcrumb"><ol>${breadcrumbs}</ol></nav>
@@ -280,17 +286,15 @@ function emailAction(label, action, address) {
 function emailsPanel() {
   const current = person();
   const rows = current.emails.map(({ address, verified }) => {
-    const isSignIn = current.signInEmail === address;
+    const isPrimary = current.primaryEmail === address;
     const isDefault = current.defaultEmail === address;
-    const labels = [verified ? "Verified" : "Unverified", isSignIn && "Sign-in email", isDefault && "Default notifications"].filter(Boolean);
-    const removable = !isSignIn && !isDefault;
+    const labels = [verified ? "Verified" : "Unverified", isPrimary && "Primary", isDefault && "Default notifications"].filter(Boolean);
+    const removable = !isPrimary && !isDefault;
     return `<li class="email-entry">
       <strong>${escape(address)}</strong>
       <span class="muted">${labels.join(" · ")}</span>
       <div class="actions">
         ${verified ? "" : emailAction("Verify", "verify-address", address)}
-        ${verified && !isSignIn ? emailAction("Use for sign-in", "set-sign-in", address) : ""}
-        ${verified && !isDefault ? emailAction("Set as default", "set-default", address) : ""}
         ${removable ? emailAction("Remove", "review-remove", address) : ""}
       </div>
       ${state.removingEmail === address && removable ? `<div class="email-review">
@@ -300,7 +304,14 @@ function emailsPanel() {
       </div>` : ""}
     </li>`;
   }).join("");
-  return panel("Email addresses", `<p>The sign-in email is used for account recovery. The default receives notifications without a team override.</p>
+  const primaryOptions = current.emails.filter(item => item.verified).map(({ address }) =>
+    `<option value="${escape(address)}"${address === current.primaryEmail ? " selected" : ""}>${escape(address)}</option>`).join("");
+  return panel("Email addresses", `<p>Your primary email can be used to sign in and receive password reset links.</p>
+    <form data-form="primary-email" class="form">
+      <label for="primary-email">Primary email</label>
+      <select id="primary-email" name="email">${primaryOptions}</select>
+      <div class="actions"><button class="button secondary" type="submit">Save primary email</button></div>
+    </form>
     <ul class="resource-list">${rows}</ul>
     <form data-form="add-email" class="form">
       <label for="add-address">Add email address</label>
@@ -321,39 +332,62 @@ function notificationPanel() {
         ${verified.map(({ address }) => `<option value="${escape(address)}"${routing === address ? " selected" : ""}>${escape(address)}</option>`).join("")}
       </select>`;
   }).join("");
-  return panel("Notification routing", `<p>Default: <strong>${escape(current.defaultEmail)}</strong>. Choose a verified address for each team that needs a different destination.</p>
-    ${rows ? `<form class="form" data-form="notifications">${rows}
-    <div class="actions"><button class="button primary" type="submit">Save notification routing</button></div>
-    </form>` : "<p>Team routing appears when you join a team.</p>"}`);
+  const defaults = verified.map(({ address }) =>
+    `<option value="${escape(address)}"${current.defaultEmail === address ? " selected" : ""}>${escape(address)}</option>`).join("");
+  return panel("Notification routing", `<p>Teams use the default unless you choose a different verified address.</p>
+    <form class="form" data-form="notifications">
+      <label for="default-email">Default notification email</label>
+      <select id="default-email" name="defaultAddress">${defaults}</select>
+      ${rows}
+      <div class="actions"><button class="button primary" type="submit">Save notification routing</button></div>
+    </form>`);
+}
+
+function profilePanel() {
+  const { username, name, photo } = person();
+  return panel("Profile", `<form data-form="profile" class="form">
+    <label for="profile-username">Username</label>
+    <input id="profile-username" name="username" value="${escape(username)}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required>
+    <label for="profile-name">Display name</label>
+    <input id="profile-name" name="name" value="${escape(name)}" autocomplete="name" maxlength="60" required>
+    ${authError()}
+    <div class="actions"><button class="button primary" type="submit">Save profile</button></div>
+  </form>`) + panel("Profile photo", `<div class="photo-preview">${avatar(name, photo)}</div>
+    <form class="form" data-form="photo">
+      <label for="profile-photo">Choose a profile photo</label>
+      <input id="profile-photo" type="file" name="photo" accept="image/png,image/jpeg,image/webp" aria-describedby="photo-help" required>
+      <p id="photo-help" class="input-help">PNG, JPEG, or WebP up to 2 MB.</p>
+      ${authError()}
+      <div class="actions"><button class="button secondary" type="submit">Save photo</button>
+      ${photo ? button("Use initials", "remove-photo") : ""}</div>
+    </form>`);
+}
+
+function passwordPanel() {
+  return panel("Change password", `<p id="password-status" role="status"></p>
+    <form data-form="password" class="form">
+      <p class="input-help">Use test values in this mockup.</p>
+      <label for="current-password">Current password</label>
+      <input id="current-password" name="current" type="password" autocomplete="current-password" required>
+      ${passwordFields("account")}
+      ${authError()}
+      <div class="actions"><button class="button primary" type="submit">Save password</button>
+      ${button("Cancel", "cancel-password")}</div>
+    </form>`);
 }
 
 function accountPage() {
-  const { username, name } = person();
-  return `${heading("Account", "Manage your profile, email addresses, and password.")}
+  const requested = new URLSearchParams(location.search).get("section");
+  const pages = { profile: profilePanel, emails: emailsPanel, password: passwordPanel, notifications: notificationPanel };
+  const selected = Object.hasOwn(pages, requested) ? requested : "profile";
+  const tabs = accountSections.map(title => {
+    const key = title.toLowerCase();
+    return navLink(accountSectionPath(key), title, key === selected);
+  }).join("");
+  return `${heading("Account")}
     <div class="account-settings">
-      ${panel("Profile", `<form data-form="profile" class="form">
-        <label for="profile-username">Username</label>
-        <input id="profile-username" name="username" value="${escape(username)}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required>
-        <label for="profile-name">Display name</label>
-        <input id="profile-name" name="name" value="${escape(name)}" autocomplete="name" maxlength="60" required>
-        ${authError()}
-        <div class="actions"><button class="button primary" type="submit">Save profile</button></div>
-      </form>`)}
-      ${emailsPanel()}
-      ${notificationPanel()}
-      ${panel("Password", `<p id="password-status" role="status"></p>
-      <details class="password-editor">
-        <summary>Change password</summary>
-        <form data-form="password" class="form">
-          <p class="input-help">Use test values in this mockup.</p>
-          <label for="current-password">Current password</label>
-          <input id="current-password" name="current" type="password" autocomplete="current-password" required>
-          ${passwordFields("account")}
-          ${authError()}
-          <div class="actions"><button class="button primary" type="submit">Save password</button>
-          ${button("Cancel", "cancel-password")}</div>
-        </form>
-      </details>`)}
+      <nav class="account-tabs" aria-label="Account sections">${tabs}</nav>
+      ${pages[selected]()}
     </div>`;
 }
 
@@ -446,7 +480,7 @@ function render() {
     return;
   }
   if (path.startsWith(dashboard) && !person()) {
-    go(signInPath(path), { replace: true });
+    go(signInPath(path + location.search), { replace: true });
     return;
   }
   const publicPages = {
@@ -460,6 +494,7 @@ function render() {
   const page = Object.hasOwn(publicPages, path) ? publicPages[path]() : workspacePage(path);
   document.title = "Platfolio workspace mockup";
   app.innerHTML = header(path !== "/" && Object.hasOwn(publicPages, path)) + page;
+  connectProfileMenu();
 }
 
 function completeSignIn(id, destination, message = "") {
@@ -468,19 +503,59 @@ function completeSignIn(id, destination, message = "") {
   go(`/callback?next=${encodeURIComponent(destination)}`);
 }
 
+function connectProfileMenu() {
+  const menu = document.querySelector(".profile-menu");
+  if (!menu) return;
+  const summary = menu.querySelector("summary");
+  let openedByHover = false;
+  menu.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse" && !menu.open) {
+      openedByHover = true;
+      menu.open = true;
+    }
+  });
+  menu.addEventListener("pointerleave", event => {
+    if (event.pointerType === "mouse" && !menu.contains(document.activeElement)) {
+      menu.open = false;
+      openedByHover = false;
+    }
+  });
+  summary.addEventListener("click", event => {
+    if (openedByHover && menu.open) event.preventDefault();
+    openedByHover = false;
+  });
+  menu.addEventListener("focusout", event => {
+    if (!menu.contains(event.relatedTarget)) {
+      menu.open = false;
+      openedByHover = false;
+    }
+  });
+  menu.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !menu.open) return;
+    menu.open = false;
+    openedByHover = false;
+    summary.focus();
+  });
+}
+
 function finishPasswordEdit(form, message = "") {
   form.reset();
   form.querySelector(".form-error").textContent = "";
   document.querySelector("#password-status").textContent = message;
-  const details = form.closest("details");
-  details.open = false;
-  details.querySelector("summary").focus();
+  form.querySelector("#current-password").focus();
+}
+
+function setPhoto(photo) {
+  const current = person();
+  if (current.photo) URL.revokeObjectURL(current.photo);
+  current.photo = photo;
+  accountNotice(photo ? "Profile photo saved for this session." : "Using your initials.");
 }
 
 function saveProfile(data, name, error) {
   const username = String(data.get("username")).trim();
-  if (!username || /\s/.test(username)) {
-    error.textContent = "Enter a username without spaces.";
+  if (!username || /[\s@]/.test(username)) {
+    error.textContent = "Enter a username without spaces or @.";
     return;
   }
   const current = person();
@@ -513,7 +588,7 @@ function completeVerification() {
     completeSignIn(owner.id, dashboard, "Email verified. Your account is ready.");
   } else {
     state.notice = "Email verified for this demo session.";
-    go(accountPath);
+    go(accountSectionPath("emails"));
   }
 }
 
@@ -525,13 +600,7 @@ function manageAddress(action, address) {
     state.verification = { personId: current.id, address, source: "account" };
     state.notice = "";
     go("/verify-email");
-  } else if (entry.verified && action === "set-default") {
-    current.defaultEmail = address;
-    accountNotice("Default notification email updated.");
-  } else if (entry.verified && action === "set-sign-in") {
-    current.signInEmail = address;
-    accountNotice("Sign-in email updated.");
-  } else if (address !== current.signInEmail && address !== current.defaultEmail) {
+  } else if (address !== current.primaryEmail && address !== current.defaultEmail) {
     if (action === "review-remove") {
       state.removingEmail = address;
       render();
@@ -568,21 +637,21 @@ function submitAccountWorkflow(kind, data, error) {
   if (kind === "sign-in") {
     const identifier = String(data.get("identifier")).trim().toLowerCase();
     const owner = state.people.find(item =>
-      (item.username.toLowerCase() === identifier || item.signInEmail === identifier) &&
-      item.emails.some(entry => entry.address === item.signInEmail && entry.verified));
-    if (!owner) error.textContent = "Use the username or sign-in email for a verified demo account.";
+      (item.username.toLowerCase() === identifier || item.primaryEmail === identifier) &&
+      item.emails.some(entry => entry.address === item.primaryEmail && entry.verified));
+    if (!owner) error.textContent = "Use the username or primary email for a verified demo account.";
     else completeSignIn(owner.id, nextDestination());
   } else if (kind === "signup") {
     const username = String(data.get("username")).trim();
     const name = String(data.get("name")).trim();
     const address = readEmail(data);
-    if (!name || !username || /\s/.test(username)) {
-      error.textContent = "Enter a display name and a username without spaces.";
+    if (!name || !username || /[\s@]/.test(username)) {
+      error.textContent = "Enter a display name and a username without spaces or @.";
     } else if (state.people.some(item => item.username.toLowerCase() === username.toLowerCase()) || accountWithEmail(address)) {
       error.textContent = "That username or email is already in use.";
     } else if (confirmPassword(data, error)) {
       const id = `demo-${state.people.length}`;
-      state.people.push({ id, name, username, emails: [{ address, verified: false }], signInEmail: address, defaultEmail: address, teamEmails: {} });
+      state.people.push({ id, name, username, emails: [{ address, verified: false }], primaryEmail: address, defaultEmail: address, teamEmails: {} });
       state.personId = null;
       state.verification = { personId: id, address, source: "signup" };
       state.notice = "";
@@ -590,7 +659,7 @@ function submitAccountWorkflow(kind, data, error) {
     }
   } else if (kind === "request-reset") {
     const address = readEmail(data);
-    const owner = state.people.find(item => item.signInEmail === address &&
+    const owner = state.people.find(item => item.primaryEmail === address &&
       item.emails.some(entry => entry.address === address && entry.verified));
     state.resetRequest = { personId: owner?.id };
     render();
@@ -608,9 +677,25 @@ function submitAccountWorkflow(kind, data, error) {
       accountNotice("Email added. Verify it to use it for sign-in or notifications.");
       document.querySelector("#add-address")?.focus();
     }
+  } else if (kind === "primary-email") {
+    const current = person();
+    const address = readEmail(data);
+    if (current.emails.some(entry => entry.address === address && entry.verified)) {
+      current.primaryEmail = address;
+      accountNotice("Primary email updated.");
+    }
+  } else if (kind === "photo") {
+    const file = data.get("photo");
+    if (!file.size || file.size > 2 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      error.textContent = "Choose a PNG, JPEG, or WebP image up to 2 MB.";
+    } else {
+      setPhoto(URL.createObjectURL(file));
+    }
   } else if (kind === "notifications") {
     const current = person();
     const verified = new Set(current.emails.filter(item => item.verified).map(item => item.address));
+    const defaultAddress = data.get("defaultAddress");
+    if (verified.has(defaultAddress)) current.defaultEmail = defaultAddress;
     current.teamEmails = Object.fromEntries(teams().flatMap(team => {
       const address = data.get(team.slug);
       return verified.has(address) ? [[team.slug, address]] : [];
@@ -637,6 +722,8 @@ function acceptInvitation(id) {
 }
 
 document.addEventListener("click", event => {
+  const menu = document.querySelector(".profile-menu[open]");
+  if (menu && !menu.contains(event.target)) menu.open = false;
   const target = event.target.closest("a[data-route],button[data-action],button[data-accept]");
   if (!target) return;
   if (target.matches("a")) {
@@ -662,7 +749,7 @@ document.addEventListener("click", event => {
     state.resetRequest = null;
     state.removingEmail = null;
     state.notice = "";
-    go(signInPath(location.pathname));
+    go(signInPath(location.pathname + location.search));
   } else if (action === "sign-in") {
     completeSignIn(startingPerson.id, nextDestination());
   } else if (action === "retry-reset") {
@@ -676,6 +763,8 @@ document.addEventListener("click", event => {
   } else if (action === "cancel-remove") {
     state.removingEmail = null;
     render();
+  } else if (action === "remove-photo") {
+    setPhoto(undefined);
   } else if (action === "cancel-password") {
     finishPasswordEdit(target.form);
   }
@@ -692,13 +781,7 @@ document.addEventListener("input", event => {
   if (input.id === "team-name" && slug && !slug.dataset.edited) slug.value = slugify(input.value);
 });
 
-document.addEventListener("toggle", event => {
-  const details = event.target;
-  if (!details.matches(".password-editor") || details.open) return;
-  const form = details.querySelector("form");
-  form.reset();
-  form.querySelector(".form-error").textContent = "";
-}, true);
+
 
 document.addEventListener("submit", event => {
   const form = event.target;

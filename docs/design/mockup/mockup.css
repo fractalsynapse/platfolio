@@ -44,7 +44,7 @@ strong, dd, .path { overflow-wrap: anywhere; }
   margin: auto;
   padding: 0.4rem 1rem;
 }
-.wordmark, .profile-link {
+.wordmark {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
@@ -66,6 +66,7 @@ strong, dd, .path { overflow-wrap: anywhere; }
 }
 .brand-mark { color: #fff; background: var(--accent); }
 .avatar { border-radius: 50%; font-size: 0.78rem; }
+img.avatar { display: block; object-fit: cover; }
 .preview-label {
   color: var(--muted);
   border-left: 1px solid var(--border);
@@ -73,8 +74,30 @@ strong, dd, .path { overflow-wrap: anywhere; }
   font-size: 0.73rem;
 }
 .header-account { margin-left: auto; min-width: 0; }
-.profile-link { font-size: 0.83rem; font-weight: 650; }
-.profile-link span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-menu { position: relative; }
+.profile-menu summary {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  list-style: none;
+  cursor: pointer;
+}
+.profile-menu summary::-webkit-details-marker { display: none; }
+.profile-menu[open] summary { background: var(--accent-soft); }
+.profile-popup {
+  position: absolute;
+  z-index: 3;
+  top: 100%;
+  right: 0;
+  min-width: 9rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  box-shadow: 0 0.5rem 1rem #18342a1a;
+}
 
 .layout { container: layout / inline-size; }
 .workspace {
@@ -245,20 +268,25 @@ strong, dd, .path { overflow-wrap: anywhere; }
 .auth-panel > p + .actions { margin-top: 0.8rem; }
 
 .account-settings { max-width: 42rem; }
+.account-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  margin-bottom: 0.8rem;
+  border-bottom: 1px solid var(--border);
+}
+.account-tabs .nav-link { width: auto; padding-inline: 0.52rem; font-size: 0.9rem; }
+.photo-preview { margin-bottom: 0.75rem; }
+.photo-preview .avatar { width: 3.75rem; height: 3.75rem; font-size: 1.05rem; }
+.form input[type="file"] { max-width: 100%; }
+[data-form="primary-email"] { margin-bottom: 0.6rem; }
 .email-entry { display: grid; gap: 0.25rem; padding: 0.8rem 0; }
 .email-entry .actions { margin-bottom: 0; }
 .email-entry .actions:empty { display: none; }
 .email-review { margin-top: 0.35rem; padding: 0.65rem; border: 1px solid var(--border); border-radius: 0.5rem; }
 .email-review .actions { margin-top: 0.5rem; }
 [data-form="add-email"] { border-top: 1px solid var(--border); padding-top: 0.75rem; }
-.password-editor summary {
-  min-height: 2.75rem;
-  padding: 0.6rem 0;
-  color: var(--accent);
-  font-weight: 650;
-  cursor: pointer;
-}
-.password-editor form { margin-top: 0.45rem; }
 #password-status:empty { display: none; }
 
 @container layout (min-width: 60rem) {

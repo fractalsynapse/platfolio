@@ -24,7 +24,7 @@ createServer(async (request, response) => {
     "Content-Type": contentType,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'self'",
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' blob:; object-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'self'",
   });
   response.end(request.method === "HEAD" ? undefined : content);
 }).listen(port, "127.0.0.1", () => {

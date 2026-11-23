@@ -6,7 +6,7 @@ export const startingPerson = {
     { address: "adrian@example.test", verified: true },
     { address: "adrian-work@example.test", verified: true },
   ],
-  signInEmail: "adrian@example.test",
+  primaryEmail: "adrian@example.test",
   defaultEmail: "adrian@example.test",
   teamEmails: { fractalsynapse: "adrian-work@example.test" },
 };
