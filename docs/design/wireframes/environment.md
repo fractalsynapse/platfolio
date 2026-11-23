@@ -15,6 +15,7 @@ The route supplies the environment. Every operation, status, and evidence panel 
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
+| | Breadcrumb: Instance link                                          | |
 | +--------------------------------------------------------------------+ |
 | | Environment overview                                               | |
 | +--------------------------------------------------------------------+ |
@@ -56,6 +57,7 @@ The route supplies the environment. Every operation, status, and evidence panel 
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
+| | Breadcrumb: Instance link      | |
 | +--------------------------------+ |
 | | Environment overview           | |
 | +--------------------------------+ |

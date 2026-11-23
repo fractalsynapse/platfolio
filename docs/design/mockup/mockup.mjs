@@ -90,7 +90,7 @@ function heading(title, description = "") {
 function breadcrumb(current, ...parents) {
   return `<nav class="breadcrumb" aria-label="Breadcrumb"><ol>
     ${parents.map(([title, path]) => `<li>${link(path, title)}</li>`).join("")}
-    <li aria-current="page">${escape(current)}</li>
+    ${current ? `<li aria-current="page">${escape(current)}</li>` : ""}
   </ol></nav>`;
 }
 
@@ -113,7 +113,7 @@ function logoNavigation(mark, team) {
       ${navLink("/", "Home")}
       ${navLink("/templates", "Templates")}
       ${team ? `<div class="popup-section">
-        ${navLink(teamPath(team.slug), "Instances")}
+        ${navLink(teamPath(team.slug), "Team workspace")}
         ${navLink(teamManagement.membersPath(team), "Members")}
         ${navLink(teamManagement.settingsPath(team), "Team settings")}
         ${instance ? navLink(instancePath(team.slug, instance.slug), instance.name) : ""}
@@ -260,7 +260,7 @@ function navLink(path, title, current = location.pathname === path) {
   return `<a class="nav-link" href="${escape(path)}" data-route${current ? ' aria-current="page"' : ""}>${escape(title)}</a>`;
 }
 
-function workspace(content, trail) {
+function workspace(content, trail = "") {
   return `<div class="layout"><main class="workspace" id="main">${trail}${content}</main></div>`;
 }
 
@@ -468,7 +468,7 @@ function instancePage(team, instance) {
 
 function environmentPage(team, instance, name) {
   const run = deploymentSnapshots[name];
-  return `${heading(run.label, `${team.name} / ${instance.name}`)}
+  return `${heading(run.label)}
     <div class="actions">${Object.entries(deploymentSnapshots).map(([env, snapshot]) =>
       `<a href="${environmentPath(team.slug, instance.slug, env)}" data-route class="button secondary"${env === name ? ' aria-current="page"' : ""}>${snapshot.label}</a>`).join("")}</div>
     <div class="page-columns">
@@ -503,18 +503,13 @@ function workspacePage(path) {
       ${link(dashboard, "Back to teams", "button secondary")}`, breadcrumb("Page unavailable", yourTeams));
   }
   state.teamSlug = team.slug;
-  const parentTeam = [team.name, teamPath(team.slug)];
-  if (teamSection === "members") return workspace(teamManagement.members(team), breadcrumb("Members", parentTeam));
-  if (teamSection === "settings") return workspace(teamManagement.settings(team), breadcrumb("Team settings", parentTeam));
-  if (teamSection === "create-instance") {
-    const template = selectedTemplate();
-    return workspace(templateCatalog.setup(team, template, createInstancePath),
-      breadcrumb(template ? "Review template" : "Choose a template", parentTeam));
-  }
+  if (teamSection === "members") return workspace(teamManagement.members(team));
+  if (teamSection === "settings") return workspace(teamManagement.settings(team));
+  if (teamSection === "create-instance") return workspace(templateCatalog.setup(team, selectedTemplate(), createInstancePath));
   if (environment) return workspace(environmentPage(team, instance, environment),
-    breadcrumb(deploymentSnapshots[environment].label, parentTeam, [instance.name, instancePath(team.slug, instance.slug)]));
-  if (instance) return workspace(instancePage(team, instance), breadcrumb(instance.name, parentTeam));
-  return workspace(teamPage(team), breadcrumb(team.name));
+    breadcrumb("", [instance.name, instancePath(team.slug, instance.slug)]));
+  if (instance) return workspace(instancePage(team, instance));
+  return workspace(teamPage(team));
 }
 
 function render() {

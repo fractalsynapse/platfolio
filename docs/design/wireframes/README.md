@@ -14,19 +14,20 @@ See the [UI rules](../../ui-architecture.md) and [layout contract](../11-ui-comp
 
 ## Workspace header
 
-The same order applies on desktop and mobile. A small breadcrumb below the header links to parent pages. The Team selector reflects the active Platfolio workspace. Choose a team to open its workspace, or use the Platfolio popup for navigation within the selected team. An account without a membership shows No team.
+The same order applies on desktop and mobile. A small breadcrumb below the header links to available parent pages. Within a team, it appears on nested pages and shows their parents inside the workspace. The Team selector reflects the active Platfolio workspace. Choose a team to open its workspace, or use the Platfolio popup for navigation within the selected team. An account without a membership shows No team.
 
 ```text
 +-----------------------------------------------+
 | [Platfolio menu] [Team selector] [User avatar] |
 +-----------------------------------------------+
-[Breadcrumb]
+[Breadcrumb when applicable]
 
   Platfolio menu     Team selector    User menu
   [Home]             [Active team]    [Account]
   [Templates]        [Other teams]    [Your teams]
   ----------------                    [Invitations (count)]
-  [Team destinations]                 [Log out]
+  [Team workspace]                    [Log out]
+  [Other team destinations]
 ```
 
 ## Components to reuse
