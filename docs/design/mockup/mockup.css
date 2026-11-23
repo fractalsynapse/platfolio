@@ -294,12 +294,31 @@ select {
 .email-entry { display: grid; gap: 0.25rem; padding: 0.8rem 0; }
 .email-entry .actions { margin-bottom: 0; }
 .email-entry .actions:empty { display: none; }
+.management-row { display: grid; gap: 0.45rem; padding: 0.9rem 0; }
+.management-row .actions { margin-bottom: 0; }
+.role-label { width: fit-content; border-radius: 0.35rem; padding: 0.2rem 0.45rem; background: var(--accent-soft); color: var(--accent); font-size: 0.82rem; }
+.team-dialog {
+  width: min(29rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  margin: auto auto 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.team-dialog::backdrop { background: #14251e80; }
+.team-dialog h2 { margin: 0 0 0.65rem; font-size: 1.15rem; }
+.team-dialog p + p { margin-top: 0.45rem; }
+.team-dialog > .actions { margin: 0.85rem 0 0; }
 .email-review { margin-top: 0.35rem; padding: 0.65rem; border: 1px solid var(--border); border-radius: 0.5rem; }
 .email-review .actions { margin-top: 0.5rem; }
 [data-form="add-email"] { border-top: 1px solid var(--border); padding-top: 0.75rem; }
 #password-status:empty { display: none; }
 
 @container layout (min-width: 60rem) {
+  .team-dialog { margin: auto; }
   .page-heading h1 { font-size: 2.55rem; }
   .page-columns { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1rem; }
 }

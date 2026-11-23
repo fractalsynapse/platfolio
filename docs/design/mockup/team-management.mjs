@@ -1,0 +1,193 @@
+export function invitationStatus(invite) {
+  return invite.status === "Pending" && invite.expiresAt <= Date.now() ? "Expired" : invite.status;
+}
+
+export function createTeamManagement({ state, person, teamPath, heading, panel, link, button, navLink, escape, authError, go, update, signOut }) {
+  const duration = 14 * 24 * 60 * 60 * 1000;
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const membersPath = team => `${teamPath(team.slug)}/members`;
+  const invitesPath = team => `${membersPath(team)}?section=invitations`;
+  const settingsPath = team => `${teamPath(team.slug)}/settings`;
+  const roleFor = team => team.memberships[person()?.id];
+  const isOwner = team => roleFor(team) === "Owner";
+  const editableMember = (team, id) => team.memberships[id] === "Member" ||
+    (team.memberships[id] === "Owner" && Object.values(team.memberships).filter(role => role === "Owner").length > 1);
+
+  function routeTeam() {
+    const slug = location.pathname.match(/^\/dashboard\/teams\/([a-z0-9-]+)\/(members|settings)$/)?.[1];
+    return state.teams.find(team => team.slug === slug && roleFor(team));
+  }
+
+  function actionButton(label, action, id, subject) {
+    return `<button type="button" class="button secondary" data-action="${action}" data-id="${escape(id)}" aria-label="${escape(label + " " + subject)}">${label}</button>`;
+  }
+
+  function memberList(team) {
+    const owner = isOwner(team);
+    const rows = Object.entries(team.memberships).map(([id, role]) => {
+      const member = state.people.find(item => item.id === id);
+      const name = member?.name ?? "Team member";
+      return `<li class="management-row">
+        <div class="item-text"><strong>${escape(name)}${id === person().id ? " (you)" : ""}</strong>
+        <span>${escape(member?.username ?? "")}</span></div>
+        <span class="role-label">${escape(role)}</span>
+        ${owner && editableMember(team, id) ? `<div class="actions">
+          ${actionButton("Change role", "team-edit-role", id, name)}
+          ${actionButton("Remove", "team-review-removal", id, name)}
+        </div>` : owner && role === "Owner" ? '<span class="muted">At least one owner must remain.</span>' : ""}
+      </li>`;
+    }).join("");
+    return panel("Team roster", `<ul class="resource-list">${rows}</ul>`);
+  }
+
+  function invitationList(team) {
+    const rows = state.invitations.filter(invite => invite.slug === team.slug).map(invite => {
+      const status = invitationStatus(invite);
+      return `<li class="management-row">
+        <div class="item-text"><strong>${escape(invite.address)}</strong>
+        <span>${escape(invite.role)} · ${status} · Expires ${date.format(invite.expiresAt)}</span>
+        <span>${escape(invite.delivery)}</span></div>
+        ${status === "Pending" ? `<div class="actions">
+          ${actionButton("Preview email", "team-preview-invite", invite.id, invite.address)}
+          ${actionButton("Revoke", "team-review-revoke", invite.id, invite.address)}
+        </div>` : ""}
+      </li>`;
+    }).join("");
+    return `<div class="actions">${button("Invite member", "team-new-invite", "button primary")}</div>
+      ${panel("Invitations", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>No invitations yet.</p>")}`;
+  }
+
+  function members(team) {
+    const owner = isOwner(team);
+    const requested = new URLSearchParams(location.search).get("section") === "invitations";
+    const showInvites = owner && requested;
+    return `${heading("Members", team.name)}
+      <div class="account-settings">
+        <nav class="account-tabs" aria-label="Team sections">
+          ${navLink(membersPath(team), "Members", !showInvites)}
+          ${owner ? navLink(invitesPath(team), "Invitations", showInvites) : ""}
+        </nav>
+        ${requested && !owner ? '<p class="notice">Team invitations are available to owners.</p>' : ""}
+        ${showInvites ? invitationList(team) : memberList(team)}
+      </div>
+      <dialog class="team-dialog" id="team-dialog" aria-labelledby="team-dialog-title"></dialog>`;
+  }
+
+  function settings(team) {
+    const owner = isOwner(team);
+    return `${heading("Team settings", team.name)}
+      <div class="account-settings">
+        ${panel("Team details", `<form data-form="team-settings" class="form">
+          <label for="settings-team-name">Display name</label>
+          <input name="name" id="settings-team-name" value="${escape(team.name)}" required maxlength="60"${owner ? "" : " readonly"}>
+          <label for="settings-team-slug">Team slug</label>
+          <input id="settings-team-slug" value="${escape(team.slug)}" readonly aria-describedby="team-slug-help">
+          <p id="team-slug-help" class="input-help">The slug is the stable prefix for your team and instance URLs.</p>
+          ${owner ? `${authError()}<div class="actions"><button type="submit" class="button primary">Save team details</button></div>` : ""}
+        </form>`)}
+      </div>`;
+  }
+
+  function openDialog(title, content) {
+    const dialog = document.querySelector("#team-dialog");
+    if (!dialog) return;
+    dialog.innerHTML = `<h2 id="team-dialog-title">${escape(title)}</h2>${content}`;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function form(kind, content, label, id = "") {
+    return `<form data-form="${kind}" data-id="${escape(id)}" class="form">${content}${authError()}
+      <div class="actions"><button type="submit" class="button primary">${escape(label)}</button>
+      ${button("Cancel", "team-close-dialog")}</div></form>`;
+  }
+
+  function roles(selected = "Member") {
+    return `<label for="team-dialog-role">Role</label><select id="team-dialog-role" name="role">
+      <option${selected === "Member" ? " selected" : ""}>Member</option>
+      <option${selected === "Owner" ? " selected" : ""}>Owner</option></select>`;
+  }
+
+  function previewEmail(team, invite) {
+    openDialog("Invitation email preview", `
+      <p><strong>To</strong> ${escape(invite.address)}</p>
+      <p><strong>Subject</strong> Invitation to ${escape(team.name)}</p>
+      <p>You've been invited to join ${escape(team.name)} as ${invite.role.toLowerCase()}. Sign in or create an account with the addressed email, verify it, and accept under Invitations.</p>
+      <div class="actions">${button("Open demo invitation", "team-open-recipient", "button primary")}
+      ${button("Done", "team-close-dialog")}</div>`);
+  }
+
+  function handleAction(action, id) {
+    if (!action?.startsWith("team-")) return false;
+    const team = routeTeam();
+    if (!team || !isOwner(team)) return true;
+    const invite = state.invitations.find(item => item.id === id && item.slug === team.slug);
+    const target = state.people.find(item => item.id === id);
+    if (action === "team-new-invite") {
+      openDialog("Invite member", form("team-invite", `<label for="invite-email">Email address</label>
+        <input id="invite-email" name="email" type="email" required autocomplete="off" maxlength="120">
+        ${roles()}<p class="input-help">The recipient can create an account after receiving the invitation.</p>`, "Create invitation"));
+    } else if (action === "team-close-dialog") {
+      document.querySelector("#team-dialog")?.close();
+    } else if (action === "team-open-recipient") {
+      signOut("/dashboard/invitations");
+    } else if (invite && invitationStatus(invite) === "Pending") {
+      if (action === "team-preview-invite") previewEmail(team, invite);
+      if (action === "team-review-revoke") openDialog("Revoke invitation", form("team-revoke",
+        `<p>${escape(invite.address)} will lose the ability to accept this invitation to ${escape(team.name)}.</p>`, "Revoke invitation", id));
+    } else if (target && editableMember(team, id)) {
+      if (action === "team-edit-role") openDialog("Change role", form("team-role",
+        `<p>${escape(target.name)} on ${escape(team.name)}</p>${roles(team.memberships[id])}`, "Save role", id));
+      if (action === "team-review-removal") openDialog("Remove member", form("team-remove",
+        `<p>${escape(target.name)} will lose access to ${escape(team.name)}.</p>`, "Remove member", id));
+    }
+    return true;
+  }
+
+  function handleForm(kind, data, node, error) {
+    if (!kind?.startsWith("team-")) return false;
+    const team = routeTeam();
+    if (!team || !isOwner(team)) return true;
+    const id = node.dataset.id;
+    if (kind === "team-settings") {
+      const name = String(data.get("name")).trim();
+      if (!name) error.textContent = "Enter a display name.";
+      else { team.name = name; update("Team details saved."); }
+    } else if (kind === "team-invite") {
+      const address = String(data.get("email")).trim().toLowerCase();
+      const existing = state.people.find(item => item.primaryEmail === address && team.memberships[item.id]);
+      if (existing) error.textContent = "This person is already a team member.";
+      else if (state.invitations.some(invite => invite.slug === team.slug && invite.address === address && invitationStatus(invite) === "Pending")) {
+        error.textContent = "There is already a pending invitation for this address.";
+      } else {
+        const invite = {
+          id: `invite-${state.invitations.length + 1}`, address, slug: team.slug,
+          role: data.get("role") === "Owner" ? "Owner" : "Member",
+          status: "Pending", expiresAt: Date.now() + duration, delivery: "Demo email prepared",
+        };
+        state.invitations.unshift(invite);
+        update("Invitation created. The email is available for preview.");
+        previewEmail(team, invite);
+      }
+    } else if (kind === "team-revoke") {
+      const invite = state.invitations.find(item => item.id === id && item.slug === team.slug);
+      if (invite && invitationStatus(invite) === "Pending") {
+        invite.status = "Revoked";
+        update("Invitation revoked.");
+      }
+    } else if (editableMember(team, id)) {
+      if (kind === "team-role") {
+        team.memberships[id] = data.get("role") === "Owner" ? "Owner" : "Member";
+        update("Team role updated.");
+      } else if (kind === "team-remove") {
+        delete team.memberships[id];
+        if (id === person().id) {
+          state.notice = "You left the team.";
+          go("/dashboard");
+        } else update("Member removed.");
+      }
+    }
+    return true;
+  }
+
+  return { members, settings, membersPath, settingsPath, handleAction, handleForm };
+}

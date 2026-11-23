@@ -86,7 +86,7 @@ The team context applies to every list and operation here. Actions that require 
 +------------------------------------+
 ```
 
-Reuse the instance list and detail components. Empty state leads to [Create instance](#create-instance). A blocked row can resume [Setup](instance.md#setup).
+Open Members or Team settings from the team workspace or logo menu. Reuse the instance list and detail components. Empty state leads to [Create instance](#create-instance). A blocked row can resume [Setup](instance.md#setup).
 
 ## Create instance
 
@@ -164,43 +164,26 @@ Reuse the instance list and detail components. Empty state leads to [Create inst
 
 If access is missing, go to [Connections](#connections). Once the API creates the instance record, continue to [Setup](instance.md#setup).
 
-## Members
+## Team settings
 
-`/dashboard/teams/:team/members` · Later
+`/dashboard/teams/:team/settings` · Later
 
 **Desktop**
 
 ```text
 +------------------------------------------------------------------------+
-| Desktop screen                                                         |
 | +--------------------------------------------------------------------+ |
 | | Header                                                             | |
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Members                                                            | |
+| | Team settings                                                      | |
+| | Current team                                                       | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Split                                                              | |
-| | +------------------------------+  +------------------------------+ | |
-| | | Stack                        |  | Context rail                 | | |
-| | | +--------------------------+ |  | +--------------------------+ | | |
-| | | | Member list              | |  | | Invitation list          | | | |
-| | | | Person | Role            | |  | | Address | Role | Expiry  | | | |
-| | | +--------------------------+ |  | | Email delivery | Revoke  | | | |
-| | | +--------------------------+ |  | | (owner)                  | | | |
-| | | | Invitation actions       | |  | +--------------------------+ | | |
-| | | | Invite a member (owner)  | |  +------------------------------+ | |
-| | | +--------------------------+ |                                   | |
-| | +------------------------------+                                   | |
-| +--------------------------------------------------------------------+ |
-| When opened                                                            |
-| +--------------------------------------------------------------------+ |
-| | Invite member dialog                                               | |
-| | +----------------------------------------------------------------+ | |
-| | | Invitation form                                                | | |
-| | | Email | Role | Send invitation                                 | | |
-| | +----------------------------------------------------------------+ | |
+| | Team details                                                       | |
+| | Display name | Stable team slug                                    | |
+| | Save changes (owner)                                               | |
 | +--------------------------------------------------------------------+ |
 +------------------------------------------------------------------------+
 ```
@@ -209,49 +192,164 @@ If access is missing, go to [Connections](#connections). Once the API creates th
 
 ```text
 +------------------------------------+
-| Mobile screen                      |
+| +--------------------------------+ |
+| | Header                         | |
+| | Platfolio | Team | Avatar      | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Team settings                  | |
+| | Current team                   | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Team details                   | |
+| | Display name | Stable team     | |
+| | slug                           | |
+| | Save changes (owner)           | |
+| +--------------------------------+ |
++------------------------------------+
+```
+
+Owners can edit the display name. The slug is the stable route and instance address prefix. Members can view both fields.
+
+## Members
+
+`/dashboard/teams/:team/members` · Later
+
+**Desktop**
+
+```text
++------------------------------------------------------------------------+
+| +--------------------------------------------------------------------+ |
+| | Header                                                             | |
+| | Platfolio | Team | Avatar                                          | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Members                                                            | |
+| | Current team                                                       | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Team tabs                                                          | |
+| | Members | Invitations (owner)                                      | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Member list                                                        | |
+| | Name | Username | Role                                             | |
+| | Review role change | Review removal                                | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Owner action review                                                | |
+| | Team | Member | Proposed effect                                    | |
+| | Confirm | Cancel                                                   | |
+| +--------------------------------------------------------------------+ |
++------------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++------------------------------------+
 | +--------------------------------+ |
 | | Header                         | |
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Members                        | |
+| | Current team                   | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Team tabs                      | |
+| | Members | Invitations (owner)  | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Member list                    | |
-| | Person | Role                  | |
+| | Name | Username | Role         | |
+| | Review role change | Review    | |
+| | removal                        | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Invitation actions             | |
-| | Invite a member (owner)        | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Open invitation status         | |
-| | Opens details sheet            | |
-| +--------------------------------+ |
-| When opened                        |
-| +--------------------------------+ |
-| | Details sheet                  | |
-| | +----------------------------+ | |
-| | | Invitation list            | | |
-| | | Address | Role | Expiry    | | |
-| | | Email delivery | Revoke    | | |
-| | | (owner)                    | | |
-| | +----------------------------+ | |
-| +--------------------------------+ |
-| When opened                        |
-| +--------------------------------+ |
-| | Invite member sheet            | |
-| | +----------------------------+ | |
-| | | Invitation form            | | |
-| | | Email | Role | Send        | | |
-| | | invitation                 | | |
-| | +----------------------------+ | |
+| | Owner action review            | |
+| | Team | Member | Proposed       | |
+| | effect                         | |
+| | Confirm | Cancel               | |
 | +--------------------------------+ |
 +------------------------------------+
 ```
 
-An invitation can exist while email delivery is unavailable. The invitee sees it in [My invitations](account.md#my-invitations).
+Members can see the team roster and roles. Owners can review role changes and removals. At least one owner must remain. Team settings, roster reads, and member mutations are design targets for the mockup. See [the API contract](../../../apps/control-plane/openapi.yaml) for the existing operations.
+
+### Invitations tab
+
+`/dashboard/teams/:team/members?section=invitations` · Owner view
+
+**Desktop**
+
+```text
++------------------------------------------------------------------------+
+| +--------------------------------------------------------------------+ |
+| | Header                                                             | |
+| | Platfolio | Team | Avatar                                          | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Members                                                            | |
+| | Current team                                                       | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Team tabs                                                          | |
+| | Members | Invitations (owner)                                      | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Invitation list                                                    | |
+| | Email | Role | Expiry                                              | |
+| | State | Email delivery                                             | |
+| | Preview email | Revoke pending                                     | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Invite member (owner)                                              | |
+| | Email | Role | Send invitation                                     | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Demo email preview                                                 | |
+| | Team | Target address                                              | |
+| | Open sign-in / sign-up                                             | |
+| +--------------------------------------------------------------------+ |
++------------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++------------------------------------+
+| +--------------------------------+ |
+| | Header                         | |
+| | Platfolio | Team | Avatar      | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Members                        | |
+| | Current team                   | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Team tabs                      | |
+| | Members | Invitations (owner)  | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Invitation list                | |
+| | Email | Role | Expiry          | |
+| | State | Email delivery         | |
+| | Preview email | Revoke pending | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Invite member (owner)          | |
+| | Email | Role | Send invitation | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Demo email preview             | |
+| | Team | Target address          | |
+| | Open sign-in / sign-up         | |
+| +--------------------------------+ |
++------------------------------------+
+```
+
+An owner can invite an email address before its holder has an account. The invitation record and delivery outcome are separate. The recipient signs in or creates an account, verifies the addressed primary email, then accepts in [My invitations](account.md#my-invitations). Opening or forwarding the email alone grants no membership. The mockup's email preview provides a local shortcut into that journey.
 
 ## Connections
 

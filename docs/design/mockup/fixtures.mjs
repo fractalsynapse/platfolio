@@ -12,6 +12,18 @@ export const startingPerson = {
 };
 
 // Team membership and account operations are fixtures for reviewing the interface.
+export const otherPeople = [
+  {
+    id: "review-owner",
+    name: "Morgan Lee",
+    username: "morgan",
+    emails: [{ address: "morgan@example.test", verified: true }],
+    primaryEmail: "morgan@example.test",
+    defaultEmail: "morgan@example.test",
+    teamEmails: {},
+  },
+];
+
 export const startingTeams = [
   {
     slug: "fractalsynapse",
@@ -19,10 +31,14 @@ export const startingTeams = [
     memberships: { adrian: "Owner" },
     instances: [{ slug: "platfolio", name: "platfolio", repository: "fractalsynapse/platfolio" }],
   },
+  { slug: "design-review", name: "Design review", memberships: { "review-owner": "Owner" }, instances: [] },
 ];
 
+const invitationExpiry = Date.now() + 14 * 24 * 60 * 60 * 1000;
 export const startingInvitations = [
-  { id: "review", personId: "adrian", team: "Design review", slug: "design-review", role: "Member" },
+  { id: "review", address: "adrian@example.test", slug: "design-review", role: "Member", status: "Pending", expiresAt: invitationExpiry, delivery: "Demo email prepared" },
+  { id: "guest", address: "alex@example.test", slug: "fractalsynapse", role: "Member", status: "Pending", expiresAt: invitationExpiry, delivery: "Demo email prepared" },
+  { id: "prior", address: "previous@example.test", slug: "fractalsynapse", role: "Member", status: "Revoked", expiresAt: invitationExpiry, delivery: "Delivery unavailable" },
 ];
 
 // Historical, allowlisted facts from the two Railway smoke runs. These are snapshots.

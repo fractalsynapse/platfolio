@@ -44,7 +44,8 @@ Paths in this table are relative to `/dashboard/teams/:team`.
 | --- | --- | --- |
 | `/` | MVP | List the team's instances with environment status and the next step for any blocked setup. This is the home for the current instance list. |
 | `/create-instance` | MVP | Choose a template and tenant repository, name the instance, and review the target workspace and environments. Continue to the instance's setup page once its record exists. |
-| `/members` | Later | Show membership and roles. Give owners invitation controls and show whether invitations were sent. |
+| `/members` | Later | Show the roster and roles. Owners can review role changes and removals. An owner-only Invitations tab supports external email invitations, delivery status, and withdrawal of pending invites. |
+| `/settings` | Later | Show the team display name and stable slug. Owners can edit the display name. |
 | `/connections` | MVP | Connect the GitHub App and the tenant's Railway workspace. Show granted access, where the provider credential lives, what can be verified, and how to revoke the connection. |
 | `/activity` | Later | Show the team audit trail with links to authorized instances and environments. The backend audit trail is required for operations from the start. |
 | `/billing` | MVP | Subscribe to the management plan, see instance limits and billing state, and manage cancellation. Show what a cancellation does to managed operations, the remaining export window, and a link to each affected instance's Lifecycle page. Railway charges remain with the provider. |

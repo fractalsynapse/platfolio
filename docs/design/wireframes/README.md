@@ -1,6 +1,6 @@
 # Platfolio wireframes
 
-These desktop and mobile layouts cover all 27 routes in the [sitemap](../../sitemap.md). The 17 MVP routes are marked in the index. The authentication screens and the Account tabs also have their own wireframes. The [mockup](../mockup/README.md) previews the header, account, and authentication flows.
+These desktop and mobile layouts cover all 28 routes in the [sitemap](../../sitemap.md). The 17 MVP routes are marked in the index. The authentication screens and the Account tabs also have their own wireframes. The [mockup](../mockup/README.md) previews the header, account, and team flows.
 
 ## How to read the boxes
 
@@ -48,7 +48,7 @@ Use the existing generated SDK and build-time component registry. Treat componen
 | Install and verify | [Connections](team.md#connections) → [Create instance](team.md#create-instance) → [Setup](instance.md#setup) → [Environment overview](environment.md#environment-overview). The tenant reviews the install PR in GitHub and follows the first verified run. Setup links back to the exact blocking step. |
 | Operate an environment | [Environment overview](environment.md#environment-overview) → [Configuration](environment.md#configuration) or [Domains](environment.md#domains) → overview. Show secret presence separately from verified health. Show DNS, certificate, and HTTPS readiness independently. An ordinary push updates the matching environment and GitHub commit check. |
 | Cancel, export, and restore | [Billing](team.md#billing) → [Lifecycle](instance.md#lifecycle) → [Compose and restore guide](public.md#compose-and-restore-guide). The owner's export link remains usable during the post-cancellation window. Compare suspension and keep-running ejection before confirmation. |
-| Collaborate and inspect | [Members](team.md#members) → [My invitations](account.md#my-invitations) → [Team instances](team.md#team-instances). [Dependencies](instance.md#dependencies), [Team activity](team.md#team-activity), and [Deployment history](environment.md#deployment-history) provide dedicated views later. |
+| Collaborate and inspect | An owner invites an address from [Members](team.md#invitations-tab). The recipient verifies that primary email, accepts from [My invitations](account.md#my-invitations), and opens [Team instances](team.md#team-instances). [Team settings](team.md#team-settings) separates the display name from the stable slug. |
 
 The layouts show the intended workflow. Delivery dependencies and the ten criteria remain in the [sitemap acceptance section](../../sitemap.md#mvp-delivery-and-acceptance).
 
@@ -79,6 +79,7 @@ The layouts show the intended workflow. Delivery dependencies and the ten criter
 - [Team instances](team.md#team-instances) · MVP
 - [Create instance](team.md#create-instance) · MVP
 - [Members](team.md#members) · Later
+- [Team settings](team.md#team-settings) · Later
 - [Connections](team.md#connections) · MVP
 - [Team activity](team.md#team-activity) · Later
 - [Billing](team.md#billing) · MVP

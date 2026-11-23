@@ -6,6 +6,7 @@ const assets = new Map([
   ["/mockup.css", ["mockup.css", "text/css; charset=utf-8"]],
   ["/mockup.mjs", ["mockup.mjs", "text/javascript; charset=utf-8"]],
   ["/fixtures.mjs", ["fixtures.mjs", "text/javascript; charset=utf-8"]],
+  ["/team-management.mjs", ["team-management.mjs", "text/javascript; charset=utf-8"]],
 ]);
 const page = ["index.html", "text/html; charset=utf-8"];
 const routes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|callback|dashboard(?:\/[^.?#]*)?)?\/?$/;

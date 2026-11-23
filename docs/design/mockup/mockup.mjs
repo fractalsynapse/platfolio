@@ -1,9 +1,10 @@
-import { startingPerson, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
+import { startingPerson, otherPeople, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
+import { createTeamManagement, invitationStatus } from "./team-management.mjs";
 
 const app = document.querySelector("#app");
 const state = {
   personId: startingPerson.id,
-  people: [structuredClone(startingPerson)],
+  people: structuredClone([startingPerson, ...otherPeople]),
   teams: structuredClone(startingTeams),
   invitations: structuredClone(startingInvitations),
   teamSlug: startingTeams[0].slug,
@@ -24,8 +25,15 @@ const environmentPath = (team, instance, env) => `${instancePath(team, instance)
 const initialPath = teamPath("fractalsynapse");
 const person = () => state.people.find(item => item.id === state.personId);
 const teams = () => state.teams.filter(team => person() && Object.hasOwn(team.memberships, state.personId));
-const invites = () => state.invitations.filter(invite => invite.personId === state.personId);
+const invites = () => {
+  const current = person();
+  if (!current?.emails.some(entry => entry.address === current.primaryEmail && entry.verified)) return [];
+  return state.invitations.filter(invite => invite.address === current.primaryEmail && invitationStatus(invite) === "Pending");
+};
 const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? teams()[0];
+const teamManagement = createTeamManagement({
+  state, person, teamPath, heading, panel, link, button, navLink, escape, authError, go, update: accountNotice, signOut,
+});
 
 function escape(value) {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -38,7 +46,8 @@ function nextDestination() {
   const dashboardRoute = /^\/dashboard(?:\/[a-z0-9-]+)*$/;
   const [path, query, extra] = next.split("?");
   const validAccountTab = path === accountPath && /^section=(emails|password|notifications)$/.test(query);
-  return dashboardRoute.test(path) && extra === undefined && (!query || validAccountTab) ? next : initialPath;
+  const validTeamTab = /^\/dashboard\/teams\/[a-z0-9-]+\/members$/.test(path) && query === "section=invitations";
+  return dashboardRoute.test(path) && extra === undefined && (!query || validAccountTab || validTeamTab) ? next : initialPath;
 }
 
 function signInPath(next) {
@@ -90,6 +99,8 @@ function logoNavigation(mark, team) {
       ${navLink("/dashboard/invitations", invites().length ? `Invitations (${invites().length})` : "Invitations")}
       ${team ? `<div class="popup-section">
         ${navLink(teamPath(team.slug), "Instances")}
+        ${navLink(teamManagement.membersPath(team), "Members")}
+        ${navLink(teamManagement.settingsPath(team), "Team settings")}
         ${instance ? navLink(instancePath(team.slug, instance.slug), instance.name) : ""}
       </div>` : ""}
     </nav>
@@ -264,13 +275,16 @@ function createTeam() {
 }
 
 function invitationsPage() {
-  const rows = invites().map(invite => `<li class="resource-row">
-    ${avatar(invite.team)} <div class="item-text"><strong>${escape(invite.team)}</strong>
-    <span>${escape(invite.role)} · Demo invitation</span></div>
-    <button class="button secondary" type="button" data-accept="${escape(invite.id)}">Accept invitation</button>
-  </li>`).join("");
-  return `${heading("Invitations", "Review requests to join a team.")}
-    ${panel("Pending invitations", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>No pending invitations.</p>")}`;
+  const rows = invites().map(invite => {
+    const team = state.teams.find(item => item.slug === invite.slug);
+    return `<li class="resource-row">
+      ${avatar(team.name)} <div class="item-text"><strong>${escape(team.name)}</strong>
+      <span>${escape(invite.role)}</span></div>
+      <button class="button secondary" type="button" data-accept="${escape(invite.id)}">Accept invitation</button>
+    </li>`;
+  }).join("");
+  return `${heading("Invitations", "Invitations are matched to your verified primary email.")}
+    ${panel("Pending invitations", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>No pending invitations for this address.</p>")}`;
 }
 
 function emailAction(label, action, address) {
@@ -406,7 +420,8 @@ function teamPage(team) {
   const instance = team.instances[0];
   return `${heading(team.name, "Team workspace")}
     <div class="actions">
-      ${link("/dashboard/create-team", "Create team", "button secondary")}
+      ${link(teamManagement.membersPath(team), "Members", "button secondary")}
+      ${link(teamManagement.settingsPath(team), "Team settings", "button secondary")}
     </div>
     <div class="page-columns">
       ${panel("Instances", instance ? `<ul class="resource-list">${team.instances.map(item =>
@@ -453,8 +468,8 @@ function workspacePage(path) {
   };
   if (Object.hasOwn(pages, path)) return workspace(pages[path]());
 
-  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
-  const [, teamSlug, instanceSlug, environment] = match ?? [];
+  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
+  const [, teamSlug, teamSection, instanceSlug, environment] = match ?? [];
   const team = teams().find(item => item.slug === teamSlug);
   const instance = team?.instances.find(item => item.slug === instanceSlug);
   if (!team || (instanceSlug && !instance)) {
@@ -462,6 +477,8 @@ function workspacePage(path) {
       ${link(dashboard, "Back to teams", "button secondary")}`);
   }
   state.teamSlug = team.slug;
+  if (teamSection === "members") return workspace(teamManagement.members(team));
+  if (teamSection === "settings") return workspace(teamManagement.settings(team));
   if (environment) return workspace(environmentPage(team, instance, environment));
   if (instance) return workspace(instancePage(team, instance));
   return workspace(teamPage(team));
@@ -583,7 +600,7 @@ function completeVerification() {
   state.verification = null;
 
   if (request.source === "signup") {
-    completeSignIn(owner.id, dashboard, "Email verified. Your account is ready.");
+    completeSignIn(owner.id, request.destination, "Email verified. Your account is ready.");
   } else {
     state.notice = "Email verified for this demo session.";
     go(accountSectionPath("emails"));
@@ -651,7 +668,7 @@ function submitAccountWorkflow(kind, data, error) {
       const id = `demo-${state.people.length}`;
       state.people.push({ id, name, username, emails: [{ address, verified: false }], primaryEmail: address, defaultEmail: address, teamEmails: {} });
       state.personId = null;
-      state.verification = { personId: id, address, source: "signup" };
+      state.verification = { personId: id, address, source: "signup", destination: nextDestination() === "/dashboard/invitations" ? "/dashboard/invitations" : dashboard };
       state.notice = "";
       go("/verify-email");
     }
@@ -707,16 +724,22 @@ function submitAccountWorkflow(kind, data, error) {
 
 function acceptInvitation(id) {
   const invite = invites().find(item => item.id === id);
-  if (!invite) return;
-  let team = state.teams.find(item => item.slug === invite.slug);
-  if (!team) {
-    team = { slug: invite.slug, name: invite.team, memberships: {}, instances: [] };
-    state.teams.push(team);
-  }
-  team.memberships[state.personId] = invite.role;
-  state.invitations = state.invitations.filter(item => item.id !== id);
+  const team = invite && state.teams.find(item => item.slug === invite.slug);
+  if (!team) return;
+  if (!Object.hasOwn(team.memberships, state.personId)) team.memberships[state.personId] = invite.role;
+  invite.status = "Accepted";
   state.notice = `You joined ${team.name}.`;
   go(teamPath(team.slug));
+}
+
+function signOut(destination = location.pathname + location.search) {
+  state.personId = null;
+  state.teamSlug = null;
+  state.verification = null;
+  state.resetRequest = null;
+  state.removingEmail = null;
+  state.notice = "";
+  go(signInPath(destination));
 }
 
 document.addEventListener("click", event => {
@@ -738,14 +761,9 @@ document.addEventListener("click", event => {
   }
 
   const action = target.dataset.action;
+  if (teamManagement.handleAction(action, target.dataset.id)) return;
   if (action === "sign-out") {
-    state.personId = null;
-    state.teamSlug = null;
-    state.verification = null;
-    state.resetRequest = null;
-    state.removingEmail = null;
-    state.notice = "";
-    go(signInPath(location.pathname + location.search));
+    signOut();
   } else if (action === "sign-in") {
     completeSignIn(startingPerson.id, nextDestination());
   } else if (action === "retry-reset") {
@@ -793,6 +811,7 @@ document.addEventListener("submit", event => {
   event.preventDefault();
   const data = new FormData(form);
   const error = form.querySelector(".form-error");
+  if (teamManagement.handleForm(form.dataset.form, data, form, error)) return;
   if (submitAccountWorkflow(form.dataset.form, data, error)) return;
   if (form.dataset.form === "password") {
     if (!confirmPassword(data, error)) return;
