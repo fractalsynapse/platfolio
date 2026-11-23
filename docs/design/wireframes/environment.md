@@ -2,6 +2,8 @@
 
 The route supplies the environment. Every operation, status, and evidence panel on the page uses that target. [Wireframe index](README.md)
 
+The mockup keeps a Production/Staging switcher and shared Overview, Deployments, Configuration, and Domains links on each environment page. Deployment detail links retain the environment in the breadcrumb. The later-scope deployment history and detail routes are included for design review. [Mockup walkthrough](../mockup/README.md)
+
 ## Environment overview
 
 `/dashboard/teams/:team/instances/:instance/environments/:environment` · MVP

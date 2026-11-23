@@ -2,6 +2,7 @@ import { startingPerson, otherPeople, startingTeams, startingInvitations, deploy
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
 import { createTemplateCatalog } from "./template-catalog.mjs";
 import { createTemplatePublisher } from "./template-publishing.mjs";
+import { createEnvironmentManagement, environmentSections } from "./environment-management.mjs";
 import { createInstanceSetup, isSetupStep } from "./instance-setup.mjs";
 
 const app = document.querySelector("#app");
@@ -25,7 +26,11 @@ const accountSections = ["Profile", "Emails", "Password", "Notifications"];
 const accountSectionPath = section => section === "profile" ? accountPath : `${accountPath}?section=${section}`;
 const teamPath = slug => `${dashboard}/teams/${slug}`;
 const instancePath = (team, instance) => `${teamPath(team)}/instances/${instance}`;
-const environmentPath = (team, instance, env) => `${instancePath(team, instance)}/environments/${env}`;
+function environmentPath(team, instance, env, section = "overview", detail) {
+  const base = `${instancePath(team, instance)}/environments/${env}`;
+  if (section === "overview") return base;
+  return detail ? `${base}/${section}/${detail}` : `${base}/${section}`;
+}
 const initialPath = teamPath("fractalsynapse");
 const createInstancePath = team => `${teamPath(team.slug)}/create-instance`;
 const publishTemplatePath = team => `${teamPath(team.slug)}/publish-template`;
@@ -48,6 +53,10 @@ const invites = () => {
 const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? teams()[0];
 const teamManagement = createTeamManagement({
   state, person, teamPath, heading: teamHeading, panel, link, button, navLink, badge, avatar, escape, authError, go, update: accountNotice, signOut,
+});
+const environmentManagement = createEnvironmentManagement({
+  heading: teamHeading, panel, link, navLink, badge, escape, authError, go,
+  path: environmentPath, canManage: teamManagement.isOwner,
 });
 const templatePublisher = createTemplatePublisher({
   heading: teamHeading, panel, escape, authError, offerDetails: templateCatalog.offerDetails, cardHeader: templateCatalog.cardHeader,
@@ -473,24 +482,6 @@ function accountPage() {
     </div>`;
 }
 
-const snapshotDate = new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
-  timeZone: "America/New_York",
-});
-
-function snapshotLabel(run) {
-  return run.release ? `Release ${run.release}` : "Untagged candidate";
-}
-
-function environmentCards(team, instance) {
-  return `<ul class="resource-list">${Object.entries(deploymentSnapshots).map(([env, run]) =>
-    `<li><a href="${environmentPath(team.slug, instance.slug, env)}" data-route class="list-link">
-      <span class="environment-symbol" data-environment="${env}" aria-hidden="true"></span>
-      <span class="item-text"><strong>${run.label}</strong><span>${snapshotLabel(run)} · <code>${run.commit}</code></span></span>
-      <span class="chevron" aria-hidden="true">›</span>
-    </a></li>`).join("")}</ul>`;
-}
-
 function teamPage(team) {
   const instances = panel("Instances", team.instances.length ? `<ul class="resource-list">${team.instances.map(item =>
     `<li><a href="${instancePath(team.slug, item.slug)}" data-route class="list-link">
@@ -509,24 +500,9 @@ function teamPage(team) {
 function instancePage(team, instance) {
   return `${teamHeading(team, instance.name, "Platform instance")}
     <div class="page-columns">
-      ${panel("Environments", environmentCards(team, instance))}
+      ${panel("Environments", environmentManagement.list(team, instance))}
       ${panel("Instance source", `<dl class="facts"><div><dt>Repository</dt><dd>${escape(instance.repository)}</dd></div>
       <div><dt>Team</dt><dd>${escape(team.name)}</dd></div></dl>`, "context-panel")}
-    </div>`;
-}
-
-function environmentPage(team, instance, name) {
-  const run = deploymentSnapshots[name];
-  return `${teamHeading(team, run.label)}
-    <nav class="account-tabs" aria-label="Environments">${Object.entries(deploymentSnapshots).map(([env, snapshot]) =>
-      navLink(environmentPath(team.slug, instance.slug, env), snapshot.label, env === name)).join("")}</nav>
-    <div class="page-columns">
-      ${panel("Deployment snapshot", `${badge("Railway smoke passed", "success")}
-        <dl class="facts fact-grid"><div><dt>Build</dt><dd>${snapshotLabel(run)}</dd></div>
-        <div><dt>Commit</dt><dd><code>${run.commit}</code></dd></div>
-        <div><dt>Identity protocol</dt><dd>${run.protocolChecks}/${run.protocolChecks} checks passed</dd></div></dl>
-        <p class="panel-meta">Captured <time datetime="${run.observedAt}">${snapshotDate.format(new Date(run.observedAt))}</time> · Historical fixture</p>`, "deployment-panel")}
-      ${panel("Smoke coverage", `<ul class="coverage-list"><li>Site and API status</li><li>Build identity</li><li>Database readiness</li><li>Site routes</li></ul>`, "context-panel")}
     </div>`;
 }
 
@@ -543,11 +519,11 @@ function workspacePage(path) {
     return workspace(page(), breadcrumb(title, path === "/dashboard/create-team" ? yourTeams : ["Home", "/"]));
   }
 
-  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
-  const [, teamSlug, teamSection, instanceSlug, environment] = match ?? [];
+  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging)(?:\/(deployments|configuration|domains)(?:\/([a-z0-9-]+))?)?)?)?$/);
+  const [, teamSlug, teamSection, instanceSlug, environment, section = "overview", detail] = match ?? [];
   const team = teams().find(item => item.slug === teamSlug);
   const instance = team?.instances.find(item => item.slug === instanceSlug);
-  if (!team || (instanceSlug && !instance)) {
+  if (!team || (instanceSlug && !instance) || (detail && section !== "deployments")) {
     return workspace(`${heading("Page unavailable", "This demo account can open the teams and instances listed in its workspace.")}
       <div class="actions">${link(dashboard, "Back to teams", "button secondary")}</div>`, breadcrumb("Page unavailable", yourTeams));
   }
@@ -563,8 +539,13 @@ function workspacePage(path) {
       template && instanceSetup.progress(team, template, "template")));
   }
   if (teamSection === "publish-template") return workspace(templatePublisher.publish(team));
-  if (environment) return workspace(environmentPage(team, instance, environment),
-    breadcrumb("", [instance.name, instancePath(team.slug, instance.slug)]));
+  if (environment) {
+    const parents = [[instance.name, instancePath(team.slug, instance.slug)]];
+    if (section !== "overview") parents.push([deploymentSnapshots[environment].label, environmentPath(team.slug, instance.slug, environment)]);
+    if (detail) parents.push(["Deployments", environmentPath(team.slug, instance.slug, environment, section)]);
+    const current = detail ? "Deployment details" : section === "overview" ? "" : environmentSections[section];
+    return workspace(environmentManagement.page(team, instance, environment, section, detail), breadcrumb(current, ...parents));
+  }
   if (instance) return workspace(instancePage(team, instance));
   return workspace(teamPage(team));
 }
@@ -606,6 +587,7 @@ function render() {
   templateCatalog.connect(app);
   templatePublisher.connect(app, activeTeam());
   instanceSetup.connect(app, activeTeam(), selectedTemplate());
+  environmentManagement.connect(app);
 }
 
 function publishTemplate(team, platform, details) {
@@ -624,7 +606,10 @@ function publishTemplate(team, platform, details) {
 }
 
 function completeSignIn(id, destination, message = "") {
-  if (state.personId !== id) instanceSetup.clear();
+  if (state.personId !== id) {
+    instanceSetup.clear();
+    environmentManagement.clear();
+  }
   state.personId = id;
   state.notice = message;
   go(`/callback?next=${encodeURIComponent(destination)}`);
@@ -852,6 +837,7 @@ function acceptInvitation(id) {
 
 function signOut(destination = location.pathname + location.search) {
   instanceSetup.clear();
+  environmentManagement.clear();
   state.personId = null;
   state.teamSlug = null;
   state.verification = null;

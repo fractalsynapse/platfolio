@@ -70,6 +70,8 @@ export const startingInvitations = [
 export const deploymentSnapshots = {
   production: {
     label: "Production",
+    issuer: "https://auth.platfolio.dev/realms/platfolio",
+    hosts: { site: "platfolio.dev", api: "api.platfolio.dev" },
     release: "0.5.0",
     commit: productionCommit.slice(0, 7),
     observedAt: "2026-11-22T08:43:05Z",
@@ -77,6 +79,8 @@ export const deploymentSnapshots = {
   },
   staging: {
     label: "Staging",
+    issuer: "https://auth.platfolio.dev/realms/platfolio-staging",
+    hosts: { site: "preview.platfolio.dev", api: "staging-api.platfolio.dev" },
     release: null,
     commit: "36442bc",
     observedAt: "2026-11-22T06:48:40Z",

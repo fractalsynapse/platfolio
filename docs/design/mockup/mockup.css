@@ -622,3 +622,37 @@ select {
   .template-search { grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(8rem, 1fr)) auto; }
   .template-search-query { grid-column: auto; }
 }
+
+.environment-navigation { display: flex; flex-wrap: wrap; gap: 0.55rem 1rem; margin-bottom: 1rem; }
+.environment-navigation .account-tabs { margin: 0; }
+.env-list .list-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 0.65rem;
+}
+.env-list .list-link:has(.environment-symbol) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.env-list .badge { grid-column: 1; grid-row: 2; }
+.env-list .list-link:has(.environment-symbol) .badge { grid-column: 2; }
+.env-list .chevron { grid-column: -2; grid-row: 1 / span 2; }
+.env-quick-links { margin: 0; border-top: 0; }
+.env-value, .env-domain-row, .env-dns { overflow-wrap: anywhere; }
+.env-notice:empty { display: none; }
+.env-domain-row { display: grid; gap: 0.5rem; padding: 0.85rem 0; }
+.env-domain-row .facts { margin: 0.35rem 0; }
+.env-domain-records {
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--hover);
+  padding: 0.65rem 0.8rem;
+}
+.env-domain-records summary { cursor: pointer; font-weight: 650; padding-block: 0.3rem; }
+.env-dns h3 { margin: 0.55rem 0 0.25rem; font-size: 0.93rem; }
+.env-dns .facts { margin-top: 0.75rem; }
+
+@container layout (min-width: 60rem) {
+  .env-list .list-link { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .env-list .list-link:has(.environment-symbol) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .env-list .list-link .badge,
+  .env-list .list-link:has(.environment-symbol) .badge { grid-column: -3; grid-row: 1; }
+  .env-list .chevron { grid-row: 1; }
+}

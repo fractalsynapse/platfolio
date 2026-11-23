@@ -25,7 +25,7 @@ The instance context is the team and the instance slug. Each environment row ope
 | | | +--------------------------+ |  | +--------------------------+ | | |
 | | | | Environment list         | |  | | Instance summary         | | | |
 | | | | Staging | Production     | |  | | Template and source      | | | |
-| | | | State | Open environment | |  | | commit                   | | | |
+| | | | Status, build, checked   | |  | | commit                   | | | |
 | | | +--------------------------+ |  | | Tenant repository |      | | | |
 | | | +--------------------------+ |  | | Railway project          | | | |
 | | | | Next action              | |  | +--------------------------+ | | |
@@ -56,7 +56,7 @@ The instance context is the team and the instance slug. Each environment row ope
 | +--------------------------------+ |
 | | Environment list               | |
 | | Staging | Production           | |
-| | State | Open environment       | |
+| | Status, build, last checked    | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Next action                    | |
@@ -83,7 +83,7 @@ The instance context is the team and the instance slug. Each environment row ope
 +------------------------------------+
 ```
 
-Open the environment named in a row. Incomplete installs lead to [Setup](#setup). Export and exit live in [Lifecycle](#lifecycle).
+Open the environment named in a row. In the mockup, the status, build, and last checked time come from the captured Railway smoke check for that environment. Incomplete installs lead to [Setup](#setup). Export and exit live in [Lifecycle](#lifecycle).
 
 ## Setup
 
