@@ -75,7 +75,7 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     const query = new URLSearchParams(location.search);
     const requested = query.get("section") === "invitations";
     const showInvites = owner && requested;
-    return `${heading("Members")}
+    return `${heading(team, "Members")}
       <div class="account-settings">
         <nav class="account-tabs" aria-label="Team sections">
           ${navLink(membersPath(team), "Members", !showInvites)}
@@ -89,7 +89,7 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
 
   function settings(team) {
     const owner = isOwner(team);
-    return `${heading("Team settings")}
+    return `${heading(team, "Team settings")}
       <div class="account-settings">
         ${panel("Team details", `<form data-form="team-settings" class="form">
           <label for="settings-team-slug">Name</label>
@@ -206,5 +206,5 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     return true;
   }
 
-  return { members, settings, membersPath, settingsPath, handleAction, handleForm };
+  return { members, settings, membersPath, settingsPath, isOwner, handleAction, handleForm };
 }

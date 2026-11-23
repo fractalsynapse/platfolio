@@ -1,3 +1,5 @@
+const productionCommit = "4942dd9bda8385573e97835ec1c20a758c8cd3e5";
+
 export const startingPerson = {
   id: "adrian",
   username: "adrianwebb",
@@ -38,7 +40,18 @@ export const startingTeams = [
     slug: "fractalsynapse",
     name: "fractalsynapse",
     memberships: { adrian: "Owner", "review-owner": "Member", jamie: "Member" },
-    instances: [{ slug: "platfolio", name: "platfolio", repository: "fractalsynapse/platfolio" }],
+    instances: [{
+      slug: "platfolio", name: "platfolio", repository: "fractalsynapse/platfolio",
+      templateSource: {
+        commit: productionCommit,
+        category: "web-apps", kind: "Web", mode: "Development",
+        service: "Site, control plane API, and Keycloak",
+        ingress: "Public site, API, and OIDC endpoints",
+        resource: "PostgreSQL", production: "main", staging: "staging", developmentOverlay: true,
+        highlights: ["Control plane API", "Keycloak", "PostgreSQL"],
+        summary: "Run the Platfolio control plane, site, and identity service on your own infrastructure.",
+      },
+    }],
   },
   { slug: "design-review", name: "Design review", memberships: { "review-owner": "Owner" }, instances: [] },
 ];
@@ -58,7 +71,7 @@ export const deploymentSnapshots = {
   production: {
     label: "Production",
     release: "0.5.0",
-    commit: "4942dd9",
+    commit: productionCommit.slice(0, 7),
     observedAt: "2026-11-22T08:43:05Z",
     protocolChecks: 6,
   },

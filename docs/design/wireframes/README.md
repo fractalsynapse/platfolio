@@ -1,6 +1,6 @@
 # Platfolio wireframes
 
-These desktop and mobile layouts cover all 28 routes in the [sitemap](../../sitemap.md). The 17 MVP routes are marked in the index. The authentication screens and the Account tabs also have their own wireframes. The [mockup](../mockup/README.md) previews the header, account, and team flows.
+These desktop and mobile layouts cover the routes in the [sitemap](../../sitemap.md). MVP routes are marked in the index. The authentication screens and the Account tabs also have their own wireframes. The [mockup](../mockup/README.md) previews the header, account, and team flows.
 
 ## How to read the boxes
 
@@ -82,6 +82,7 @@ The layouts show the intended workflow. Delivery dependencies and the ten criter
 
 - [Team instances](team.md#team-instances) · MVP
 - [Create instance](team.md#create-instance) · MVP
+- [Publish template](team.md#publish-template) · Later
 - [Members](team.md#members) · Later
 - [Team settings](team.md#team-settings) · Later
 - [Connections](team.md#connections) · MVP

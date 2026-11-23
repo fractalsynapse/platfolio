@@ -8,6 +8,7 @@ const assets = new Map([
   ["/fixtures.mjs", ["fixtures.mjs", "text/javascript; charset=utf-8"]],
   ["/team-management.mjs", ["team-management.mjs", "text/javascript; charset=utf-8"]],
   ["/template-catalog.mjs", ["template-catalog.mjs", "text/javascript; charset=utf-8"]],
+  ["/template-publishing.mjs", ["template-publishing.mjs", "text/javascript; charset=utf-8"]],
 ]);
 const page = ["index.html", "text/html; charset=utf-8"];
 const routes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|callback|templates(?:\/[a-z0-9-]+)?|dashboard(?:\/[^.?#]*)?)?\/?$/;

@@ -28,9 +28,8 @@ const templates = [
   },
 ];
 
-export const findTemplate = id => templates.find(template => template.id === id);
 const detailsPath = template => `/templates/${template.id}`;
-const publisher = template => template.repository.split("/")[0];
+const publisher = template => template.publisherName ?? template.repository.split("/")[0];
 const environments = template => template.staging ? "Production and staging" : "Production";
 const categoryLabels = {
   "web-apps": "Web apps",
@@ -43,6 +42,19 @@ const fields = [
   { name: "sort", label: "Sort by", options: [["recent", "Last updated"], ["name", "Name (A–Z)"]] },
 ];
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const defaultOffer = { templateCents: 0, included: "Source repository, Compose manifest, and environment registry.", management: null };
+
+function templatePrice(cents) {
+  if (cents === null) return "Price pending";
+  return cents ? `${currency.format(cents / 100)} one time` : "Free";
+}
+
+function managementPrice(management) {
+  if (!management) return "Self-managed";
+  if (management.cents === null) return "Price pending";
+  return management.cents ? `${currency.format(management.cents / 100)} per month` : "Available at no extra charge";
+}
 
 function readFilters(params) {
   const filters = { q: params.get("q")?.trim().slice(0, 100) ?? "" };
@@ -55,13 +67,13 @@ function readFilters(params) {
 
 const defaultFilters = readFilters(new URLSearchParams());
 
-function matchingTemplates({ q, category, mode, sort }) {
+function matchingTemplates(catalog, { q, category, mode, sort }) {
   const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = templates.filter(template => {
+  const matches = catalog.filter(template => {
     if (category && template.category !== category) return false;
     if (mode && template.mode.toLowerCase() !== mode) return false;
     const searchable = [
-      template.title, template.summary, template.repository, categoryLabels[template.category],
+      template.title, template.summary, publisher(template), template.repository, categoryLabels[template.category],
       template.kind, template.mode, template.service, template.ingress, template.resource,
       environments(template), ...template.highlights,
     ].join(" ").toLowerCase();
@@ -72,7 +84,28 @@ function matchingTemplates({ q, category, mode, sort }) {
     : (left, right) => right.updatedAt.localeCompare(left.updatedAt));
 }
 
-export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb }) {
+export function createTemplateCatalog({ heading, teamHeading, panel, link, escape, breadcrumb, publishedTemplates }) {
+  const catalogEntries = () => [...templates, ...publishedTemplates];
+  const findTemplate = id => catalogEntries().find(template => template.id === id);
+
+  function offerDetails(offer = defaultOffer) {
+    return `<div class="template-offer-grid">
+      <div class="template-offer">
+        <h3>Template access</h3>
+        <p class="template-price">${templatePrice(offer.templateCents)}</p>
+        <p class="template-offer-includes">${escape(offer.included || "Add what the customer gets with the template.")}</p>
+      </div>
+      <div class="template-offer">
+        <h3>${offer.management ? "Optional publisher management" : "Management"}</h3>
+        <p class="template-price">${managementPrice(offer.management)}</p>
+        <p class="template-offer-includes">${offer.management
+          ? escape(offer.management.included || "Describe what the publisher manages.")
+          : "Your team operates the instance."}</p>
+      </div>
+    </div>
+    <p class="muted">Prices are in USD. Infrastructure is billed separately by your provider.</p>`;
+  }
+
   function facts(entries) {
     return `<dl class="facts">${entries.map(([label, value]) =>
       `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
@@ -91,7 +124,9 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
       <h2>No matching templates</h2><p>Try another search or clear the filters.</p>
     </div>`;
 
-    return `<ul class="template-grid" role="list">${matches.map(template => `<li class="template-card" data-category="${escape(template.category)}">
+    return `<ul class="template-grid" role="list">${matches.map(template => {
+      const offer = template.offer ?? defaultOffer;
+      return `<li class="template-card" data-category="${escape(template.category)}">
       <header class="template-card-header">
         <p class="template-category">${escape(categoryLabels[template.category])}</p>
         <h2>${escape(template.title)}</h2>
@@ -106,6 +141,10 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
           ["Environments", environments(template)],
         ])}
       </div>
+      <div class="template-card-pricing">${facts([
+        ["Template", templatePrice(offer.templateCents)],
+        [offer.management ? "Optional management" : "Management", managementPrice(offer.management)],
+      ])}</div>
       <footer class="template-card-footer">
         <p class="muted">Updated ${updated(template)}</p>
         <div class="template-card-actions">
@@ -113,14 +152,15 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
           ${selectionPath ? cardLink(`${selectionPath}?template=${template.id}`, "Select template", template.title, "primary") : ""}
         </div>
       </footer>
-    </li>`).join("")}</ul>`;
+    </li>`;
+    }).join("")}</ul>`;
   }
 
   const resultCount = matches => `${matches.length} ${matches.length === 1 ? "template" : "templates"}`;
 
   function marketplace(selectionPath = "") {
     const filters = readFilters(new URLSearchParams(location.search));
-    const matches = matchingTemplates(filters);
+    const matches = matchingTemplates(catalogEntries(), filters);
     return `<section class="template-market" aria-label="Template catalog" data-template-market="${escape(selectionPath)}">
       <form class="template-search panel" role="search" aria-label="Search and filter templates" id="template-search">
         <label class="template-search-query" for="template-query">
@@ -149,7 +189,7 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
 
     function update() {
       const filters = readFilters(new FormData(form));
-      const matches = matchingTemplates(filters);
+      const matches = matchingTemplates(catalogEntries(), filters);
       count.textContent = resultCount(matches);
       results.innerHTML = cards(matches, market.dataset.templateMarket);
       const query = new URLSearchParams(Object.entries(filters).filter(([key, value]) => value !== defaultFilters[key]));
@@ -193,6 +233,7 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
         ${link(destination, teamName ? `Use template for ${teamName}` : "Use template", "button primary")}
         ${link("/templates", "All templates", "button secondary")}
       </div>
+      ${panel("Pricing and inclusions", offerDetails(template.offer))}
       <div class="page-columns">
         <div>
           ${panel("What runs", facts([
@@ -227,9 +268,9 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
 
   function setup(team, template, selectionPath) {
     const path = selectionPath(team);
-    if (!template) return `${heading("Choose a template")}${marketplace(path)}`;
+    if (!template) return `${teamHeading(team, "Choose a template")}${marketplace(path)}`;
 
-    return `${heading("Review template")}
+    return `${teamHeading(team, "Review template")}
       ${panel("Selected template", `${facts([
         ["Template", template.title],
         ["Template source", template.repository],
@@ -239,8 +280,9 @@ export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb
       ])}
       <div class="actions">${link(path, "Change template", "button secondary")}
         ${link(detailsPath(template), "View template details", "button secondary")}</div>`)}
+      ${template.offer ? panel("Pricing and inclusions", offerDetails(template.offer)) : ""}
       ${panel("Next in setup", "<p>Choose your tenant repository and provider workspace, then review the resources to provision.</p>")}`;
   }
 
-  return { catalog, detail, setup, connect };
+  return { catalog, detail, setup, connect, findTemplate, offerDetails };
 }

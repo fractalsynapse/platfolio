@@ -1,6 +1,7 @@
 import { startingPerson, otherPeople, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
-import { createTemplateCatalog, findTemplate } from "./template-catalog.mjs";
+import { createTemplateCatalog } from "./template-catalog.mjs";
+import { createTemplatePublisher } from "./template-publishing.mjs";
 
 const app = document.querySelector("#app");
 const state = {
@@ -8,6 +9,7 @@ const state = {
   people: structuredClone([startingPerson, ...otherPeople]),
   teams: structuredClone(startingTeams),
   invitations: structuredClone(startingInvitations),
+  publishedTemplates: [],
   teamSlug: startingTeams[0].slug,
   verification: null,
   resetRequest: null,
@@ -25,9 +27,13 @@ const instancePath = (team, instance) => `${teamPath(team)}/instances/${instance
 const environmentPath = (team, instance, env) => `${instancePath(team, instance)}/environments/${env}`;
 const initialPath = teamPath("fractalsynapse");
 const createInstancePath = team => `${teamPath(team.slug)}/create-instance`;
+const publishTemplatePath = team => `${teamPath(team.slug)}/publish-template`;
 const withTemplate = (path, template) => template ? `${path}?template=${template.id}` : path;
 const selectedTemplate = () => findTemplate(new URLSearchParams(location.search).get("template"));
-const templateCatalog = createTemplateCatalog({ heading, panel, link, escape, breadcrumb });
+const templateCatalog = createTemplateCatalog({
+  heading, teamHeading, panel, link, escape, breadcrumb, publishedTemplates: state.publishedTemplates,
+});
+const { findTemplate } = templateCatalog;
 const person = () => state.people.find(item => item.id === state.personId);
 const teams = () => state.teams.filter(team => person() && Object.hasOwn(team.memberships, state.personId));
 const invites = () => {
@@ -37,7 +43,11 @@ const invites = () => {
 };
 const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? teams()[0];
 const teamManagement = createTeamManagement({
-  state, person, teamPath, heading, panel, link, button, navLink, escape, authError, go, update: accountNotice, signOut,
+  state, person, teamPath, heading: teamHeading, panel, link, button, navLink, escape, authError, go, update: accountNotice, signOut,
+});
+const templatePublisher = createTemplatePublisher({
+  heading: teamHeading, panel, escape, authError, offerDetails: templateCatalog.offerDetails,
+  publishedTemplates: state.publishedTemplates, isOwner: teamManagement.isOwner, save: publishTemplate,
 });
 
 function escape(value) {
@@ -80,11 +90,26 @@ function button(label, action, classes = "button secondary") {
   return `<button class="${classes}" type="button" data-action="${action}">${escape(label)}</button>`;
 }
 
-function heading(title, description = "") {
+function heading(title, description = "", navigation = "") {
   return `<header class="page-heading">
     <h1 tabindex="-1">${escape(title)}</h1>
     ${description ? `<p>${escape(description)}</p>` : ""}
-  </header>${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}`;
+  </header>${navigation}${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}`;
+}
+
+function teamHeading(team, title, description) {
+  const pages = [
+    [teamPath(team.slug), "Team workspace"],
+    [createInstancePath(team), "Choose template"],
+    [teamManagement.membersPath(team), "Members"],
+    [teamManagement.settingsPath(team), "Team settings"],
+  ];
+  if (teamManagement.isOwner(team)) pages.push([publishTemplatePath(team), "Publish template"]);
+  const path = location.pathname.replace(/\/$/, "");
+  const navigation = `<nav class="actions team-tabs" aria-label="Team workspace pages">
+    ${pages.map(([href, label]) => `<a href="${escape(href)}" data-route class="button secondary"${path === href ? ' aria-current="page"' : ""}>${escape(label)}</a>`).join("")}
+  </nav>`;
+  return heading(title, description, navigation);
 }
 
 function breadcrumb(current, ...parents) {
@@ -439,12 +464,7 @@ function environmentCards(team, instance) {
 
 function teamPage(team) {
   const instance = team.instances[0];
-  return `${heading("Team workspace")}
-    <div class="actions">
-      ${link(createInstancePath(team), "Choose template", "button primary")}
-      ${link(teamManagement.membersPath(team), "Members", "button secondary")}
-      ${link(teamManagement.settingsPath(team), "Team settings", "button secondary")}
-    </div>
+  return `${teamHeading(team, "Team workspace")}
     <div class="page-columns">
       ${panel("Instances", instance ? `<ul class="resource-list">${team.instances.map(item =>
         `<li><a href="${instancePath(team.slug, item.slug)}" data-route class="list-link">
@@ -458,7 +478,7 @@ function teamPage(team) {
 }
 
 function instancePage(team, instance) {
-  return `${heading(instance.name, "Platform instance")}
+  return `${teamHeading(team, instance.name, "Platform instance")}
     <div class="page-columns">
       ${panel("Environments", environmentCards(team, instance))}
       ${panel("Instance source", `<dl class="facts"><div><dt>Repository</dt><dd>${escape(instance.repository)}</dd></div>
@@ -468,7 +488,7 @@ function instancePage(team, instance) {
 
 function environmentPage(team, instance, name) {
   const run = deploymentSnapshots[name];
-  return `${heading(run.label)}
+  return `${teamHeading(team, run.label)}
     <div class="actions">${Object.entries(deploymentSnapshots).map(([env, snapshot]) =>
       `<a href="${environmentPath(team.slug, instance.slug, env)}" data-route class="button secondary"${env === name ? ' aria-current="page"' : ""}>${snapshot.label}</a>`).join("")}</div>
     <div class="page-columns">
@@ -494,7 +514,7 @@ function workspacePage(path) {
     return workspace(page(), breadcrumb(title, path === "/dashboard/create-team" ? yourTeams : ["Home", "/"]));
   }
 
-  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
+  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
   const [, teamSlug, teamSection, instanceSlug, environment] = match ?? [];
   const team = teams().find(item => item.slug === teamSlug);
   const instance = team?.instances.find(item => item.slug === instanceSlug);
@@ -506,6 +526,7 @@ function workspacePage(path) {
   if (teamSection === "members") return workspace(teamManagement.members(team));
   if (teamSection === "settings") return workspace(teamManagement.settings(team));
   if (teamSection === "create-instance") return workspace(templateCatalog.setup(team, selectedTemplate(), createInstancePath));
+  if (teamSection === "publish-template") return workspace(templatePublisher.publish(team));
   if (environment) return workspace(environmentPage(team, instance, environment),
     breadcrumb("", [instance.name, instancePath(team.slug, instance.slug)]));
   if (instance) return workspace(instancePage(team, instance));
@@ -547,6 +568,20 @@ function render() {
   app.innerHTML = header(authentication) + page;
   connectHeaderMenus();
   templateCatalog.connect(app);
+  templatePublisher.connect(app, activeTeam());
+}
+
+function publishTemplate(team, platform, details) {
+  const index = state.publishedTemplates.findIndex(template => template.publisherTeam === team.slug && template.platformSlug === platform.slug);
+  const id = state.publishedTemplates[index]?.id ?? `demo-listing-${state.publishedTemplates.length + 1}`;
+  const listing = {
+    ...platform.templateSource, ...details, id, platformSlug: platform.slug,
+    publisherTeam: team.slug, publisherName: team.name, repository: platform.repository, updatedAt: new Date().toISOString(),
+  };
+  if (index === -1) state.publishedTemplates.push(listing);
+  else state.publishedTemplates[index] = listing;
+  state.notice = "Demo listing published.";
+  go(`/templates/${id}`);
 }
 
 function completeSignIn(id, destination, message = "") {

@@ -1,6 +1,6 @@
 # Team workspace
 
-The team context applies to every list and operation here. Team workspace is in the Platfolio menu. Breadcrumbs on nested pages link to parents inside the team. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
+The team context applies to every list and operation here. Every team page uses the same buttons beneath the heading for Team workspace, Choose template, Members, and Team settings. Owners also see Publish template. Breadcrumbs on nested pages link to parents inside the team. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
 
 ## Team instances
 
@@ -18,8 +18,8 @@ The team context applies to every list and operation here. Team workspace is in 
 | | Team workspace                                                     | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Page actions                                                       | |
-| | Choose template | Members | Team settings                          | |
+| | Team workspace | Choose template | Members | Team settings         | |
+| | Publish template (owner)                                           | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Split                                                              | |
@@ -53,9 +53,9 @@ The team context applies to every list and operation here. Team workspace is in 
 | | Team workspace                 | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Page actions                   | |
-| | Choose template | Members      | |
-| | Team settings                  | |
+| | Team workspace | Choose       | |
+| | Members | Team settings        | |
+| | Publish template (owner)       | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Instance list                  | |
@@ -214,6 +214,52 @@ If access is missing, go to [Connections](#connections). Once the API creates th
 
 The prototype carries the selected template through sign-in and team selection. Review shows the source snapshot. Actual setup resolves the source revision before creating an instance.
 
+## Publish template
+
+`/dashboard/teams/:team/publish-template` · Later · Owner view
+
+**Desktop**
+
+```text
++------------------------------------------------------------------------+
+| [Header]                                                               |
+| [Publish template]                                                     |
+| [Team workspace | Choose template | Members | Settings | Publish]      |
+| +--------------------------------+  +--------------------------------+ |
+| | Listing details                |  | Listing preview                | |
+| | Source platform and revision   |  | Name | Publisher | Description  | |
+| | Name | Description             |  | Template price and inclusions  | |
+| | Free or one-time price         |  | Optional management and scope  | |
+| | Included materials             |  | Infrastructure billing note    | |
+| | Optional management and scope  |  | Publish demo listing           | |
+| +--------------------------------+  +--------------------------------+ |
++------------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++------------------------------------+
+| [Header]                           |
+| [Publish template]                 |
+| [Team navigation buttons]          |
+| +--------------------------------+ |
+| | Listing details                | |
+| | Platform and revision          | |
+| | Name | Description             | |
+| | Template price | Inclusions    | |
+| | Management | Price | Scope     | |
+| +--------------------------------+ |
+| +--------------------------------+ |
+| | Listing preview                | |
+| | Publisher | Pricing | Scope    | |
+| | Publish demo listing           | |
+| +--------------------------------+ |
++------------------------------------+
+```
+
+The owner chooses a team platform with a source revision. The buyer can compare template access and optional publisher management as separate offers. The detail listing carries the same pricing and included work shown in the preview.
+
 ## Team settings
 
 `/dashboard/teams/:team/settings` · Later
@@ -227,6 +273,7 @@ The prototype carries the selected template through sign-in and team selection. 
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
 | | Team settings                                                      | |
+| | Team navigation buttons                                            | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Team details                                                       | |
@@ -246,6 +293,7 @@ The prototype carries the selected template through sign-in and team selection. 
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
 | | Team settings                  | |
+| | Team navigation buttons        | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Team details                   | |
@@ -271,6 +319,7 @@ Name is the stable route and instance address prefix. Owners can edit Display na
 | | Platfolio | Team | Avatar                                          | |
 | +--------------------------------------------------------------------+ |
 | | Members                                                            | |
+| | Team navigation buttons                                            | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Team tabs                                                          | |
@@ -298,6 +347,7 @@ Name is the stable route and instance address prefix. Owners can edit Display na
 | | Platfolio | Team | Avatar      | |
 | +--------------------------------+ |
 | | Members                        | |
+| | Team navigation buttons        | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Team tabs                      | |

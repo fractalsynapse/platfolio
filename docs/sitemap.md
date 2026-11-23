@@ -42,12 +42,13 @@ The Platfolio authentication theme covers sign-in, account creation, recovery, a
 
 ## Team workspace
 
-Paths in this table are relative to `/dashboard/teams/:team`. The Platfolio menu links to Team workspace. Breadcrumbs appear on nested pages and link to their parents within the team, such as the instance above an environment.
+Paths in this table are relative to `/dashboard/teams/:team`. The team pages share a row of navigation buttons beneath their headings. The Platfolio menu also links to Team workspace. Breadcrumbs appear on nested pages and link to their parents within the team, such as the instance above an environment.
 
 | Path suffix | Scope | Purpose |
 | --- | --- | --- |
 | `/` | MVP | List the team's instances with environment status and the next step for any blocked setup. This is the home for the current instance list. |
 | `/create-instance` | MVP | Choose a template and tenant repository, name the instance, and review the target workspace and environments. Continue to the instance's setup page once its record exists. |
+| `/publish-template` | Later | Let a team owner select a source platform and revision, set a free or one-time template price, describe the included materials, and offer optional management. Preview the buyer's listing before publishing. |
 | `/members` | Later | Show the roster and roles. Owners can review role changes and removals. The owner-only Invitations tab separates active invitations from history and shows email status in both views. |
 | `/settings` | Later | Show the stable URL Name first and the editable Display name below it. |
 | `/connections` | MVP | Connect the GitHub App and the tenant's Railway workspace. Show granted access, where the provider credential lives, what can be verified, and how to revoke the connection. |

@@ -18,7 +18,7 @@
 body { margin: 0; }
 a { color: var(--accent); }
 a, button, input { -webkit-tap-highlight-color: transparent; }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 3px solid #297fdf; outline-offset: 3px; }
@@ -167,7 +167,7 @@ select {
   text-decoration: none;
 }
 .nav-link:hover, .list-link:hover { background: var(--hover); }
-.nav-link[aria-current="page"], .button[aria-current="page"] {
+.nav-link[aria-current="page"], .button.secondary[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent);
   border-color: #99bfae;
@@ -263,7 +263,7 @@ select {
 
 .form { display: grid; max-width: 29rem; gap: 0.4rem; }
 .form label { font-weight: 650; }
-.form input, .template-search input {
+.form input, .form textarea, .template-search input {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
@@ -336,9 +336,26 @@ select {
 .template-highlights li { padding: 0.2rem 0.5rem; border-radius: 1rem; background: var(--category-background); color: var(--category-ink); font-size: 0.8rem; }
 .template-card .facts { margin: 0.85rem 0 0; padding-top: 0.75rem; border-top: 1px solid var(--border); }
 .template-card .facts div { grid-template-columns: minmax(0, 5rem) minmax(0, 1fr); align-items: baseline; gap: 0.5rem; }
+.template-card-pricing { background: var(--hover); padding: 0.7rem 1.1rem; font-size: 0.88rem; }
+.template-card-pricing .facts { margin: 0; padding: 0; border: 0; }
+.template-card-pricing .facts div { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); }
+.template-card-pricing dd { font-weight: 650; }
 .template-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-top: 1px solid var(--border); padding: 0.8rem 1.1rem; }
 .template-card-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .template-market .template-empty { padding: 1.4rem; }
+
+.template-offer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+.template-offer { padding: 0.75rem; border-radius: 0.5rem; border: 1px solid var(--border); background: var(--surface); }
+.template-offer h3 { margin: 0; font-size: 0.87rem; color: var(--muted); }
+.template-price { margin: 0.2rem 0; color: var(--accent); font-size: 1.13rem; font-weight: 750; }
+.template-offer-includes { white-space: pre-line; overflow-wrap: anywhere; }
+.publish-form { max-width: none; gap: 0.6rem; }
+.publish-form textarea { resize: vertical; }
+.publish-options { display: grid; gap: 0.4rem; min-width: 0; padding: 0; margin: 0; border: 0; }
+.publish-options[hidden] { display: none; }
+.publish-preview-title { margin: 0; overflow-wrap: anywhere; }
+.publish-preview > p + p { margin-top: 0.5rem; overflow-wrap: anywhere; }
+.publish-columns .input-help + .actions { margin-top: 0.6rem; }
 
 .account-settings { max-width: 42rem; }
 .account-tabs {
