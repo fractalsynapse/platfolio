@@ -7,10 +7,12 @@ This is the interactive draft of the public shell, workspace navigation, and acc
 From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fractalsynapse workspace](http://localhost:4173/dashboard/teams/fractalsynapse) to start as Adrian Webb. The preview binds to loopback. Use a narrow browser pane to see the menu and stacked panels, or widen it for the navigation rail and contextual panels.
 
 - **Workspace.** Open the platfolio instance. Follow Production or Staging and use the breadcrumbs to return.
-- **Account.** Open Account to try a display name change and the identity-provider handoff. Sign out, then continue as Adrian or create a demo account.
+- **Account.** Edit username, display name, and email on Account. Use the demo verification action to finish an email change, or open Change password and use test values. Sign out, then continue as Adrian or create a demo account.
 - **Team membership.** Create a team from Your teams, or accept the example Design review invitation as Adrian. The new team appears in Your teams. Both operations update the current browser session.
 
 A reload resets the walkthrough to its starting data. Sign-in, invitations, profile changes, and team creation are simulated in memory.
+
+The Account page previews D69 in the [decision register](../01-product-and-decisions.md#decision-register). Keycloak remains the source for account data and credentials. Use the Platfolio theme for sign-in and any required authentication step. This mockup simulates email verification and password submission locally. It clears test password values when the editor is closed or submitted.
 
 ## Data and structure
 

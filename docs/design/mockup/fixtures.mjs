@@ -1,7 +1,8 @@
 export const startingPerson = {
   id: "adrian",
+  username: "adrianwebb",
   name: "Adrian Webb",
-  identities: ["Mock Keycloak identity"],
+  email: "adrian@example.test",
 };
 
 // Team membership and account operations are fixtures for reviewing the interface.

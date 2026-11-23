@@ -30,7 +30,7 @@ Navigation follows the [object model](design/17-object-model.md).
 | `/dashboard` | MVP | Show the signed-in person's teams and give a new user a clear path to create one. Surface invitations when that flow is enabled. |
 | `/dashboard/create-team` | MVP | Create a team and establish its slug and initial owner. Continue to subscription or setup as appropriate. |
 | `/dashboard/invitations` | Later | Show and accept invitations matched to the person's verified email before team membership exists. |
-| `/dashboard/account` | Later | Show the current person and their sign-in identities. Link to supported identity-provider account actions. |
+| `/dashboard/account` | Later | Edit the signed-in operator's username, display name, email, and password in Platfolio. Keycloak supplies account management behind the page and handles required authentication in the Platfolio login theme. |
 
 Use the [published template catalog](../packages/manifest/src/template-catalog.ts) as the source for template content. The account and sign-in routes are for Platfolio operators. Tenant applications use their own configured identity systems. See the [identity architecture](design/05-identity.md).
 

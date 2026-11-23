@@ -1,7 +1,6 @@
 import { startingPerson, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
 
 const app = document.querySelector("#app");
-const dialog = document.querySelector("#account-dialog");
 const state = {
   personId: startingPerson.id,
   people: [structuredClone(startingPerson)],
@@ -41,7 +40,6 @@ function signInPath(next) {
 function go(url, { replace = false, focus = true } = {}) {
   state.menuOpen = false;
   state.signupOpen = false;
-  if (dialog.open) dialog.close();
   history[replace ? "replaceState" : "pushState"](null, "", url);
   render();
   if (focus) {
@@ -109,7 +107,7 @@ function signInPage() {
         <p class="form-error" aria-live="polite"></p>
         <div class="actions"><button class="button primary" type="submit">Create demo account</button>
         ${button("Back to sign in", "signup-cancel", "button secondary")}</div>
-      </form>` : `<p>Try the account flow with a simulated Keycloak identity.</p>
+      </form>` : `<p>Use the demo account to try the sign-in flow.</p>
       <div class="actions">
         ${button("Continue as Adrian Webb", "sign-in", "button primary")}
         ${button("Create an account", "signup-start")}
@@ -202,13 +200,45 @@ function invitationsPage() {
 }
 
 function accountPage() {
-  return `${heading("Account", "Manage your Platfolio profile and sign-in identity.")}
-    ${panel("Profile", `<div class="identity-row">${avatar(person().name)}
-      <div class="item-text"><strong>${escape(person().name)}</strong><span>Display name</span></div></div>
-      ${button("Edit display name", "edit-profile")}`)}
-    ${panel("Sign-in identity", `<div class="item-text">${person().identities.map(identity => `<strong>${escape(identity)}</strong>`).join("")}
-      <span>Platfolio operator account</span></div>
-      ${button("Manage sign-in", "manage-sign-in")}`)}`;
+  const { username, name, email, pendingEmail } = person();
+  return `${heading("Account", "Manage your profile and password.")}
+    <div class="account-settings">
+      ${panel("Profile", `<form data-form="profile" class="form">
+        <label for="profile-username">Username</label>
+        <input id="profile-username" name="username" value="${escape(username)}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required>
+        <label for="profile-name">Display name</label>
+        <input id="profile-name" name="name" value="${escape(name)}" autocomplete="name" maxlength="60" required>
+        <label for="profile-email">Email</label>
+        <input id="profile-email" name="email" type="email" value="${escape(pendingEmail ?? email)}" autocomplete="email" maxlength="120" aria-describedby="profile-email-help" required>
+        <p id="profile-email-help" class="input-help">Verify a new address before it replaces your current email.</p>
+        <p class="form-error" role="status"></p>
+        <div class="actions"><button class="button primary" type="submit">Save profile</button></div>
+      </form>
+      ${pendingEmail ? `<section class="email-verification" aria-label="Email verification">
+        <p><strong>Verification pending</strong></p>
+        <p>Verify <strong>${escape(pendingEmail)}</strong> to replace <strong>${escape(email)}</strong>.</p>
+        <div class="actions">
+          ${button("Simulate email verification", "verify-email")}
+          ${button("Cancel change", "cancel-email")}
+        </div>
+      </section>` : ""}`)}
+      ${panel("Password", `<p id="password-status" role="status"></p>
+      <details class="password-editor">
+        <summary>Change password</summary>
+        <form data-form="password" class="form">
+          <p class="input-help">Use test values in this mockup.</p>
+          <label for="current-password">Current password</label>
+          <input id="current-password" name="current" type="password" autocomplete="current-password" required>
+          <label for="new-password">New password</label>
+          <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+          <label for="confirm-password">Confirm new password</label>
+          <input id="confirm-password" name="confirmation" type="password" autocomplete="new-password" minlength="8" required>
+          <p class="form-error" role="status"></p>
+          <div class="actions"><button class="button primary" type="submit">Save password</button>
+          ${button("Cancel", "cancel-password")}</div>
+        </form>
+      </details>`)}
+    </div>`;
 }
 
 const snapshotDate = new Intl.DateTimeFormat("en-US", {
@@ -313,20 +343,33 @@ function completeSignIn(id, destination) {
   go(`/callback?next=${encodeURIComponent(destination)}`);
 }
 
-function openAccountDialog(action) {
-  if (action === "edit-profile") {
-    dialog.innerHTML = `<h2 id="dialog-title">Edit display name</h2>
-      <form data-form="profile" class="form"><label for="display-name">Display name</label>
-      <input id="display-name" name="name" value="${escape(person().name)}" maxlength="60" required autofocus>
-      <p class="form-error" aria-live="polite"></p>
-      <div class="actions"><button type="submit" class="button primary">Save name</button>
-      ${button("Cancel", "close-dialog")}</div></form>`;
-  } else {
-    dialog.innerHTML = `<h2 id="dialog-title">Manage sign-in</h2>
-      <p>Account recovery and sign-in settings are managed by the identity provider. This step is simulated.</p>
-      ${button("Done", "close-dialog", "button primary")}`;
+function finishPasswordEdit(form, message = "") {
+  form.reset();
+  form.querySelector(".form-error").textContent = "";
+  document.querySelector("#password-status").textContent = message;
+  const details = form.closest("details");
+  details.open = false;
+  details.querySelector("summary").focus();
+}
+
+function saveProfile(data, name, error) {
+  const username = String(data.get("username")).trim();
+  const email = String(data.get("email")).trim();
+  if (!username || /\s/.test(username)) {
+    error.textContent = "Enter a username without spaces.";
+    return;
   }
-  dialog.showModal();
+  const current = person();
+  if (state.people.some(item => item.id !== current.id && item.username.toLowerCase() === username.toLowerCase())) {
+    error.textContent = "That username is already in use.";
+    return;
+  }
+  current.name = name;
+  current.username = username;
+  current.pendingEmail = email === current.email ? undefined : email;
+  state.notice = current.pendingEmail ? "Profile saved. Verify the new email to finish the change." : "Profile saved for this session.";
+  render();
+  document.querySelector("#profile-username").focus();
 }
 
 function acceptInvitation(id) {
@@ -373,10 +416,15 @@ document.addEventListener("click", event => {
     state.signupOpen = action === "signup-start";
     render();
     document.querySelector(state.signupOpen ? "#signup-name" : '[data-action="sign-in"]')?.focus();
-  } else if (action === "edit-profile" || action === "manage-sign-in") {
-    openAccountDialog(action);
-  } else if (action === "close-dialog") {
-    dialog.close();
+  } else if (action === "verify-email" || action === "cancel-email") {
+    const current = person();
+    if (action === "verify-email" && current.pendingEmail) current.email = current.pendingEmail;
+    current.pendingEmail = undefined;
+    state.notice = action === "verify-email" ? "New email verified for this demo session." : "Email change canceled.";
+    render();
+    document.querySelector("#profile-email").focus();
+  } else if (action === "cancel-password") {
+    finishPasswordEdit(target.form);
   }
 });
 
@@ -391,28 +439,44 @@ document.addEventListener("input", event => {
   if (input.id === "team-name" && slug && !slug.dataset.edited) slug.value = slugify(input.value);
 });
 
+document.addEventListener("toggle", event => {
+  const details = event.target;
+  if (!details.matches(".password-editor") || details.open) return;
+  const form = details.querySelector("form");
+  form.reset();
+  form.querySelector(".form-error").textContent = "";
+}, true);
+
 document.addEventListener("submit", event => {
   const form = event.target;
   if (!form.dataset.form) return;
   event.preventDefault();
   const data = new FormData(form);
-  const name = String(data.get("name")).trim();
   const error = form.querySelector(".form-error");
+  if (form.dataset.form === "password") {
+    if (data.get("password") !== data.get("confirmation")) {
+      error.textContent = "The new passwords don’t match.";
+      return;
+    }
+    if (data.get("password") === data.get("current")) {
+      error.textContent = "Choose a new password that differs from the current one.";
+      return;
+    }
+    finishPasswordEdit(form, "Password change simulated. Test values cleared.");
+    return;
+  }
+  const name = String(data.get("name")).trim();
   if (!name) {
     error.textContent = "Enter a name.";
     return;
   }
   if (form.dataset.form === "profile") {
-    person().name = name;
-    state.notice = "Display name saved for this session.";
-    dialog.close();
-    render();
-    document.querySelector('[data-action="edit-profile"]')?.focus();
+    saveProfile(data, name, error);
     return;
   }
   if (form.dataset.form === "signup") {
     const id = `demo-${state.people.length}`;
-    state.people.push({ id, name, identities: ["Mock Keycloak identity"] });
+    state.people.push({ id, name, username: id, email: `${id}@example.test` });
     completeSignIn(id, dashboard);
     return;
   }
@@ -435,7 +499,6 @@ window.addEventListener("popstate", () => {
   state.notice = "";
   state.signupOpen = false;
   state.menuOpen = false;
-  if (dialog.open) dialog.close();
   render();
   document.querySelector("h1")?.focus();
 });

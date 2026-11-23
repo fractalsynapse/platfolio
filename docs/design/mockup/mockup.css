@@ -163,7 +163,7 @@ strong, dd, .path { overflow-wrap: anywhere; }
   margin-bottom: 0.9rem;
 }
 .panel h2 { margin: 0 0 0.65rem; font-size: 1.06rem; line-height: 1.3; }
-.panel > p + *, .panel > .identity-row + *, .panel > .item-text + * { margin-top: 0.75rem; }
+.panel > p + * { margin-top: 0.75rem; }
 .page-columns { display: grid; align-items: start; }
 .context-panel { background: #fafcfb; }
 
@@ -189,7 +189,7 @@ strong, dd, .path { overflow-wrap: anywhere; }
 
 .resource-list { list-style: none; padding: 0; margin: 0; }
 .resource-list li + li { border-top: 1px solid var(--border); }
-.list-link, .resource-row, .identity-row {
+.list-link, .resource-row {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -242,19 +242,18 @@ strong, dd, .path { overflow-wrap: anywhere; }
 .hosting-steps { margin: 0; padding-left: 1.3rem; line-height: 1.65; }
 .auth-panel .path { font-family: ui-monospace, monospace; }
 
-dialog {
-  width: min(30rem, 100% - 1.5rem);
-  max-height: calc(100% - 1.5rem);
-  margin: auto auto 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1rem;
-  background: var(--surface);
-  color: inherit;
+.account-settings { max-width: 42rem; }
+.email-verification { margin-top: 1rem; padding-top: 0.65rem; border-top: 1px solid var(--border); }
+.email-verification .actions { margin-top: 0.6rem; }
+.password-editor summary {
+  min-height: 2.75rem;
+  padding: 0.6rem 0;
+  color: var(--accent);
+  font-weight: 650;
+  cursor: pointer;
 }
-dialog::backdrop { background: #14251e80; }
-dialog h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
-dialog p + button { margin-top: 1rem; }
+.password-editor form { margin-top: 0.45rem; }
+#password-status:empty { display: none; }
 
 @container layout (min-width: 60rem) {
   .workspace { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.6rem; padding: 1.5rem 1.7rem 2rem; }
