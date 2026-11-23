@@ -492,18 +492,18 @@ function environmentCards(team, instance) {
 }
 
 function teamPage(team) {
-  const instance = team.instances[0];
-  return `${teamHeading(team, "Team workspace")}
-    <div class="page-columns">
-      ${panel("Instances", instance ? `<ul class="resource-list">${team.instances.map(item =>
-        `<li><a href="${instancePath(team.slug, item.slug)}" data-route class="list-link">
-          <span class="instance-symbol" aria-hidden="true">P</span>
-          <span class="item-text"><strong>${escape(item.name)}</strong><span>${escape(item.repository)}</span></span>
-          <span class="chevron" aria-hidden="true">›</span>
-        </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no instances yet.</p>')}
-      ${instance ? panel("Environments", environmentCards(team, instance), "context-panel")
-        : panel("Team access", `<p>${escape(person().name)} · ${escape(team.memberships[state.personId])}</p>`, "context-panel")}
-    </div>`;
+  const instances = panel("Instances", team.instances.length ? `<ul class="resource-list">${team.instances.map(item =>
+    `<li><a href="${instancePath(team.slug, item.slug)}" data-route class="list-link">
+      <span class="instance-symbol" aria-hidden="true">P</span>
+      <span class="item-text"><strong>${escape(item.name)}</strong><span>${escape(item.repository)}</span></span>
+      <span class="chevron" aria-hidden="true">›</span>
+    </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no instances yet.</p>');
+  const title = teamHeading(team, "Team workspace");
+  if (team.instances.length) return title + instances;
+  return `${title}<div class="page-columns">
+    ${instances}
+    ${panel("Team access", `<p>${escape(person().name)} · ${escape(team.memberships[state.personId])}</p>`, "context-panel")}
+  </div>`;
 }
 
 function instancePage(team, instance) {

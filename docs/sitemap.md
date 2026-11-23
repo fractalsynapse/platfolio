@@ -46,7 +46,7 @@ Paths in this table are relative to `/dashboard/teams/:team`. The team pages sha
 
 | Path suffix | Scope | Purpose |
 | --- | --- | --- |
-| `/` | MVP | List the team's instances with environment status and the next step for any blocked setup. This is the home for the current instance list. |
+| `/` | MVP | List the team's instances with their status and the next step for any blocked setup. Open an instance to see its environments. |
 | `/create-instance` | MVP | Choose a template, connect the team's GitHub repository and Railway workspace, name the instance, and configure the environments. Review the proposed resources and install pull request handoff. Continue to the instance's setup page once its record exists. |
 | `/publish-template` | Later | Let a team owner select a source platform and revision, set a free or one-time template price, describe the included materials, and offer optional management. Preview the buyer's listing before publishing. |
 | `/members` | Later | Show the roster and roles. Owners can review role changes and removals. The owner-only Invitations tab separates active invitations from history and shows email status in both views. |

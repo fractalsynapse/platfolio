@@ -22,21 +22,12 @@ The team context applies to every list and operation here. Every team page uses 
 | | Publish template (owner)                                           | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Split                                                              | |
-| | +------------------------------+  +------------------------------+ | |
-| | | Stack                        |  | Context rail                 | | |
-| | | +--------------------------+ |  | +--------------------------+ | | |
-| | | | Instance list            | |  | | Instance summary         | | | |
-| | | | Instance rows |          | |  | | Selected instance |      | | | |
-| | | | Environment states       | |  | | Latest state             | | | |
-| | | | Open instance | Resume   | |  | | Setup blocker | Open     | | | |
-| | | | setup                    | |  | | instance                 | | | |
-| | | +--------------------------+ |  | +--------------------------+ | | |
-| | | +--------------------------+ |  +------------------------------+ | |
-| | | | Observation status       | |                                   | |
-| | | | Source | Age             | |                                   | |
-| | | +--------------------------+ |                                   | |
-| | +------------------------------+                                   | |
+| | Instances                                                          | |
+| | Instance rows | Repository | Instance status                       | |
+| | Open instance | Resume setup                                      | |
+| +--------------------------------------------------------------------+ |
+| +--------------------------------------------------------------------+ |
+| | Observation status | Source | Age                                  | |
 | +--------------------------------------------------------------------+ |
 +------------------------------------------------------------------------+
 ```
@@ -58,34 +49,19 @@ The team context applies to every list and operation here. Every team page uses 
 | | Publish template (owner)       | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Instance list                  | |
-| | Instance rows | Environment    | |
-| | states                         | |
+| | Instances                      | |
+| | Instance rows | Repository     | |
+| | Instance status                | |
 | | Open instance | Resume setup   | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Observation status             | |
 | | Source | Age                   | |
 | +--------------------------------+ |
-| +--------------------------------+ |
-| | Open instance summary          | |
-| | Opens details sheet            | |
-| +--------------------------------+ |
-| When opened                        |
-| +--------------------------------+ |
-| | Details sheet                  | |
-| | +----------------------------+ | |
-| | | Instance summary           | | |
-| | | Selected instance | Latest | | |
-| | | state                      | | |
-| | | Setup blocker | Open       | | |
-| | | instance                   | | |
-| | +----------------------------+ | |
-| +--------------------------------+ |
 +------------------------------------+
 ```
 
-Open Members or Team settings from the team workspace or logo menu. Reuse the instance list and detail components. Empty state leads to [Create instance](#create-instance). A blocked row can resume [Setup](instance.md#setup).
+Open an [instance](instance.md#instance-overview) to see its environments. Open Members or Team settings from the team workspace or logo menu. Empty state leads to [Create instance](#create-instance). A blocked row can resume [Setup](instance.md#setup).
 
 ## Create instance
 
