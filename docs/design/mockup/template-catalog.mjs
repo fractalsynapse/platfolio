@@ -8,6 +8,10 @@ const templates = [
     updatedAt: "2026-11-14T06:11:27Z", highlights: ["JSON API", "PostgreSQL"],
     kind: "Web", mode: "Development", service: "web", ingress: "Public web endpoint",
     resource: "PostgreSQL · app-db", production: "main", staging: "staging", developmentOverlay: true,
+    setupInputs: {
+      setting: { name: "UI_BRAND", label: "Header brand", value: "Starter" },
+      references: ["DATABASE_URL ← app-db"],
+    },
   },
   {
     id: "starter-worker", title: "Starter Worker Service", category: "background-workers",
@@ -16,6 +20,7 @@ const templates = [
     updatedAt: "2026-11-14T06:04:25Z", highlights: ["Background jobs", "5 GB retained storage"],
     kind: "Worker", mode: "Development", service: "queue", ingress: "No public endpoint",
     resource: "5 GB retained volume · job-state", production: "main", staging: "staging", developmentOverlay: true,
+    setupInputs: { setting: { name: "WORKER_CONCURRENCY", label: "Worker concurrency", value: "4", type: "number" } },
   },
   {
     id: "shared-identity", title: "Shared Identity (Keycloak)", category: "identity",
@@ -25,6 +30,11 @@ const templates = [
     kind: "Web", mode: "Hosted", service: "keycloak", ingress: "Public OIDC endpoint",
     resource: "PostgreSQL · keycloak-db", production: "main", provides: "Identity (OIDC)",
     requirement: "Supply the Keycloak administrator password through the configured secret custody path.",
+    setupInputs: {
+      setting: { name: "KC_HOSTNAME", label: "Keycloak hostname (optional)", value: "" },
+      secrets: [["KC_BOOTSTRAP_ADMIN_PASSWORD", "Railway service variable"]],
+      references: ["KC_DB_URL ← keycloak-db"],
+    },
   },
 ];
 
@@ -266,11 +276,11 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     </main></div>`;
   }
 
-  function setup(team, template, selectionPath) {
+  function setup(team, template, selectionPath, connectionsPath, progress = "") {
     const path = selectionPath(team);
     if (!template) return `${teamHeading(team, "Choose a template")}${marketplace(path)}`;
 
-    return `${teamHeading(team, "Review template")}
+    return `${teamHeading(team, "Review template")}${progress}
       ${panel("Selected template", `${facts([
         ["Template", template.title],
         ["Template source", template.repository],
@@ -281,7 +291,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       <div class="actions">${link(path, "Change template", "button secondary")}
         ${link(detailsPath(template), "View template details", "button secondary")}</div>`)}
       ${template.offer ? panel("Pricing and inclusions", offerDetails(template.offer)) : ""}
-      ${panel("Next in setup", "<p>Choose your tenant repository and provider workspace, then review the resources to provision.</p>")}`;
+      <div class="actions">${link(connectionsPath, "Continue to connections", "button primary")}</div>`;
   }
 
   return { catalog, detail, setup, connect, findTemplate, offerDetails };

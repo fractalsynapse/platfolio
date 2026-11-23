@@ -357,6 +357,35 @@ select {
 .publish-preview > p + p { margin-top: 0.5rem; overflow-wrap: anywhere; }
 .publish-columns .input-help + .actions { margin-top: 0.6rem; }
 
+.setup-steps ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.setup-steps :is(a, span) { display: block; padding: 0.45rem 0.55rem; border-radius: 0.4rem; }
+.setup-steps [aria-current="step"] { background: var(--accent-soft); color: var(--accent); font-weight: 750; }
+.setup-form { max-width: none; }
+.setup-form > p { margin-bottom: 0.35rem; }
+.setup-fields {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0.45rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+}
+.setup-fields legend { padding-inline: 0.25rem; font-weight: 750; }
+.setup-fields .button { justify-self: start; }
+.setup-fields [hidden] { display: none; }
+.setup-environments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem; }
+.setup-form .button:disabled { opacity: 0.55; }
+
 .account-settings { max-width: 42rem; }
 .account-tabs {
   display: flex;

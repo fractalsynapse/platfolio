@@ -91,101 +91,22 @@ Open Members or Team settings from the team workspace or logo menu. Reuse the in
 
 `/dashboard/teams/:team/create-instance` · MVP
 
-**Desktop**
-
-```text
-+------------------------------------------------------------------------+
-| Desktop screen                                                         |
-| +--------------------------------------------------------------------+ |
-| | Header                                                             | |
-| | Platfolio | Team | Avatar                                          | |
-| +--------------------------------------------------------------------+ |
-| | Choose a template                                                  | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Template picker                                                    | |
-| | Search | Category | Operating mode | Sort                          | |
-| | Template cards | View details | Select template                    | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Instance form                                                      | |
-| | Authorized repository | Instance name                              | |
-| | Validation                                                         | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Target review                                                      | |
-| | Team | Railway workspace                                           | |
-| | Planned environments                                               | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Create action                                                      | |
-| | Create instance | Open Connections                                 | |
-| +--------------------------------------------------------------------+ |
-+------------------------------------------------------------------------+
-```
-
-**Mobile**
-
-```text
-+------------------------------------+
-| Mobile screen                      |
-| +--------------------------------+ |
-| | Header                         | |
-| | Platfolio | Team | Avatar      | |
-| +--------------------------------+ |
-| | Choose a template              | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Template picker                | |
-| | Search | Filters | Sort        | |
-| | Template cards                 | |
-| | View details | Select template | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Instance form                  | |
-| | Authorized repository |        | |
-| | Instance name                  | |
-| | Validation                     | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Target review                  | |
-| | Team | Railway workspace       | |
-| | Planned environments           | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Create action                  | |
-| | Create instance | Open         | |
-| | Connections                    | |
-| +--------------------------------+ |
-+------------------------------------+
-```
-
-If access is missing, go to [Connections](#connections). Once the API creates the instance record, continue to [Setup](instance.md#setup).
-
 ### Template review
 
-`/dashboard/teams/:team/create-instance?template=:template` · Preview state
+The picker opens with marketplace search, filters, and template cards. The review keeps the source commit, supported environments, and any listing price visible before the team chooses deployment targets.
 
 **Desktop**
 
 ```text
 +------------------------------------------------------------------------+
-| +--------------------------------------------------------------------+ |
-| | Header                                                             | |
-| | Platfolio | Team | Avatar                                          | |
-| +--------------------------------------------------------------------+ |
-| | Review template                                                    | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Selected template                                                  | |
-| | Template | Repository | Commit                                     | |
-| | Production and staging                                             | |
-| | Change template | View details                                     | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Next in setup                                                      | |
-| | Tenant repository and workspace                                    | |
-| +--------------------------------------------------------------------+ |
+| [Header] [Team navigation]                                             |
+| [Choose a template]                                                    |
+| [Search | Category | Operating mode | Sort]                            |
+| [Template cards | View details | Select template]                      |
+| When selected                                                          |
+| [Review template] [Template | Connections | Environments | Plan]       |
+| [Selected template | Source repository | Source commit | Environments] |
+| [Change template | View details | Continue to connections]             |
 +------------------------------------------------------------------------+
 ```
 
@@ -193,26 +114,68 @@ If access is missing, go to [Connections](#connections). Once the API creates th
 
 ```text
 +------------------------------------+
-| +--------------------------------+ |
-| | Header                         | |
-| | Platfolio | Team | Avatar      | |
-| +--------------------------------+ |
-| | Review template                | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Selected template              | |
-| | Template | Repository | Commit | |
-| | Production and staging         | |
-| | Change template | View details | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Next in setup                  | |
-| | Tenant repository and workspace | |
-| +--------------------------------+ |
+| [Header] [Team navigation]         |
+| [Choose a template]                |
+| [Search | Filters | Sort]          |
+| [Template cards stacked]           |
+| When selected                      |
+| [Review template] [Setup steps]     |
+| [Selected template and source]     |
+| [Environments and listing terms]    |
+| [Continue to connections]          |
 +------------------------------------+
 ```
 
-The prototype carries the selected template through sign-in and team selection. Review shows the source snapshot. Actual setup resolves the source revision before creating an instance.
+### Connections, environments, and deployment plan
+
+The steps share `/create-instance?template=:template&step=...`. Configure staging and production for development templates, or production for hosted templates. Each environment has a deploy branch and shows the selected template's available non-secret settings.
+
+**Desktop**
+
+```text
++------------------------------------------------------------------------+
+| [Header] [Team navigation]                                             |
+| [Current step] [Template | Connections | Environments | Plan]           |
+| Connections                                                            |
+| [Instance name] [GitHub App and repository] [Railway workspace]         |
+| [Configure environments]                                               |
+| Environments                                                           |
+| [Staging if declared: branch | setting] [Production: branch | setting] |
+| [Review deployment plan]                                               |
+| Deployment plan                                                        |
+| [Template ref | Deployment repository | Railway workspace and project]  |
+| [Resources and public access by environment]                           |
+| [Credential names | Resolved references] [GitHub install PR handoff]    |
+| [Edit connections | Edit environments | Back to team workspace]        |
++------------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++------------------------------------+
+| [Header] [Team navigation]         |
+| [Current step] [Setup steps]        |
+| Connections                        |
+| [Instance name]                    |
+| [GitHub App and repository]        |
+| [Railway workspace]                |
+| [Configure environments]           |
+| Environments                       |
+| [Staging if declared] [Branch]     |
+| [Production] [Branch]              |
+| [Non-secret settings]              |
+| [Review deployment plan]           |
+| Deployment plan                    |
+| [Source and targets]               |
+| [Planned resources by environment] |
+| [Credentials and references]       |
+| [GitHub install PR handoff]         |
+| [Edit connections or environments] |
++------------------------------------+
+```
+
+The review shows the template source separately from the tenant deployment repository. The installation flow resolves and records the tenant source revision when rendering a real plan. The prototype stops at review. Once the API creates an instance record, its ongoing installation progress belongs in [Setup](instance.md#setup).
 
 ## Publish template
 

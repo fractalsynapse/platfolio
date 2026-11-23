@@ -2,6 +2,7 @@ import { startingPerson, otherPeople, startingTeams, startingInvitations, deploy
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
 import { createTemplateCatalog } from "./template-catalog.mjs";
 import { createTemplatePublisher } from "./template-publishing.mjs";
+import { createInstanceSetup, isSetupStep } from "./instance-setup.mjs";
 
 const app = document.querySelector("#app");
 const state = {
@@ -34,6 +35,9 @@ const templateCatalog = createTemplateCatalog({
   heading, teamHeading, panel, link, escape, breadcrumb, publishedTemplates: state.publishedTemplates,
 });
 const { findTemplate } = templateCatalog;
+const instanceSetup = createInstanceSetup({
+  heading: teamHeading, panel, link, escape, authError, go, teamPath, createInstancePath,
+});
 const person = () => state.people.find(item => item.id === state.personId);
 const teams = () => state.teams.filter(team => person() && Object.hasOwn(team.memberships, state.personId));
 const invites = () => {
@@ -63,9 +67,10 @@ function nextDestination() {
   const validAccountTab = path === accountPath && /^section=(emails|password|notifications)$/.test(query);
   const validTeamTab = /^\/dashboard\/teams\/[a-z0-9-]+\/members$/.test(path) &&
     /^section=invitations(&view=history)?$/.test(query);
-  const templateQuery = query?.match(/^template=([a-z0-9-]+)$/);
-  const validTemplate = (path === dashboard || /^\/dashboard\/teams\/[a-z0-9-]+\/create-instance$/.test(path)) &&
-    templateQuery && findTemplate(templateQuery[1]);
+  const templateQuery = query?.match(/^template=([a-z0-9-]+)(?:&step=([a-z-]+))?$/);
+  const instanceCreation = /^\/dashboard\/teams\/[a-z0-9-]+\/create-instance$/.test(path);
+  const validTemplate = templateQuery && findTemplate(templateQuery[1]) &&
+    (templateQuery[2] ? instanceCreation && isSetupStep(templateQuery[2]) : path === dashboard || instanceCreation);
   return dashboardRoute.test(path) && extra === undefined && (!query || validAccountTab || validTeamTab || validTemplate) ? next : initialPath;
 }
 
@@ -525,7 +530,14 @@ function workspacePage(path) {
   state.teamSlug = team.slug;
   if (teamSection === "members") return workspace(teamManagement.members(team));
   if (teamSection === "settings") return workspace(teamManagement.settings(team));
-  if (teamSection === "create-instance") return workspace(templateCatalog.setup(team, selectedTemplate(), createInstancePath));
+  if (teamSection === "create-instance") {
+    const template = selectedTemplate();
+    const step = new URLSearchParams(location.search).get("step");
+    if (template && isSetupStep(step)) return workspace(instanceSetup.page(team, template, step));
+    return workspace(templateCatalog.setup(team, template, createInstancePath,
+      template && instanceSetup.path(team, template, "connections"),
+      template && instanceSetup.progress(team, template, "template")));
+  }
   if (teamSection === "publish-template") return workspace(templatePublisher.publish(team));
   if (environment) return workspace(environmentPage(team, instance, environment),
     breadcrumb("", [instance.name, instancePath(team.slug, instance.slug)]));
@@ -569,6 +581,7 @@ function render() {
   connectHeaderMenus();
   templateCatalog.connect(app);
   templatePublisher.connect(app, activeTeam());
+  instanceSetup.connect(app, activeTeam(), selectedTemplate());
 }
 
 function publishTemplate(team, platform, details) {
@@ -585,6 +598,7 @@ function publishTemplate(team, platform, details) {
 }
 
 function completeSignIn(id, destination, message = "") {
+  if (state.personId !== id) instanceSetup.clear();
   state.personId = id;
   state.notice = message;
   go(`/callback?next=${encodeURIComponent(destination)}`);
@@ -811,6 +825,7 @@ function acceptInvitation(id) {
 }
 
 function signOut(destination = location.pathname + location.search) {
+  instanceSetup.clear();
   state.personId = null;
   state.teamSlug = null;
   state.verification = null;
