@@ -7,12 +7,15 @@ const state = {
   teams: structuredClone(startingTeams),
   invitations: structuredClone(startingInvitations),
   menuOpen: false,
-  signupOpen: false,
+  verification: null,
+  resetRequest: null,
+  removingEmail: null,
   notice: "",
 };
 
 const dashboard = "/dashboard";
 const signIn = "/sign-in";
+const accountPath = "/dashboard/account";
 const teamPath = slug => `${dashboard}/teams/${slug}`;
 const instancePath = (team, instance) => `${teamPath(team)}/instances/${instance}`;
 const environmentPath = (team, instance, env) => `${instancePath(team, instance)}/environments/${env}`;
@@ -39,7 +42,6 @@ function signInPath(next) {
 
 function go(url, { replace = false, focus = true } = {}) {
   state.menuOpen = false;
-  state.signupOpen = false;
   history[replace ? "replaceState" : "pushState"](null, "", url);
   render();
   if (focus) {
@@ -72,14 +74,14 @@ function avatar(name) {
   return `<span class="avatar" aria-hidden="true">${escape(initials.toUpperCase())}</span>`;
 }
 
-function header() {
+function header(authentication = false) {
   return `<header class="site-header">
     <div class="header-inner">
       <a class="wordmark" href="/" data-route><span class="brand-mark" aria-hidden="true">P</span>platfolio</a>
       <span class="preview-label">Prototype</span>
-      <div class="header-account">${person()
+      ${authentication ? "" : `<div class="header-account">${person()
         ? `<a class="profile-link" href="/dashboard/account" data-route>${avatar(person().name)}<span>${escape(person().name)}</span></a>`
-        : link(signIn, "Sign in", "button secondary")}</div>
+        : link(signIn, "Sign in", "button secondary")}</div>`}
     </div>
   </header>`;
 }
@@ -96,25 +98,97 @@ function landing() {
   </main>`;
 }
 
-function signInPage() {
-  const next = nextDestination();
+function authPage(title, description, content) {
   return `<main id="main" class="public-shell auth-shell">
-    ${heading(state.signupOpen ? "Create an account" : "Sign in to Platfolio")}
-    <section class="panel auth-panel">
-      ${state.signupOpen ? `<form data-form="signup" class="form">
-        <label for="signup-name">Display name</label>
-        <input id="signup-name" name="name" autocomplete="off" maxlength="60" required>
-        <p class="form-error" aria-live="polite"></p>
-        <div class="actions"><button class="button primary" type="submit">Create demo account</button>
-        ${button("Back to sign in", "signup-cancel", "button secondary")}</div>
-      </form>` : `<p>Use the demo account to try the sign-in flow.</p>
-      <div class="actions">
-        ${button("Continue as Adrian Webb", "sign-in", "button primary")}
-        ${button("Create an account", "signup-start")}
-      </div>`}
-      ${next !== initialPath ? `<p class="muted">After sign-in, return to <span class="path">${escape(next)}</span>.</p>` : ""}
-    </section>
+    ${heading(title, description)}
+    ${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}
+    <section class="panel auth-panel">${content}</section>
   </main>`;
+}
+
+function authLink(path) {
+  return `${path}?next=${encodeURIComponent(nextDestination())}`;
+}
+
+function authError() {
+  return '<p class="form-error" role="status"></p>';
+}
+
+function passwordFields(prefix) {
+  return `<label for="${prefix}-password">New password</label>
+    <input id="${prefix}-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="${prefix}-confirmation">Confirm new password</label>
+    <input id="${prefix}-confirmation" name="confirmation" type="password" autocomplete="new-password" minlength="8" required>`;
+}
+
+function signInPage() {
+  return authPage("Sign in to Platfolio", "Use demo values to review the authentication flow.", `
+    <form data-form="sign-in" class="form">
+      <label for="sign-in-user">Username or email</label>
+      <input id="sign-in-user" name="identifier" autocomplete="username" autocapitalize="none" required>
+      <label for="sign-in-password">Password</label>
+      <input id="sign-in-password" name="password" type="password" autocomplete="current-password" required>
+      ${authError()}
+      <div class="actions"><button class="button primary" type="submit">Sign in</button>
+      ${link(authLink("/forgot-password"), "Forgot password?", "button secondary")}</div>
+    </form>
+    <div class="auth-links">
+      ${button("Continue as Adrian Webb", "sign-in")}
+      ${link(authLink("/sign-up"), "Create an account", "button secondary")}
+    </div>`);
+}
+
+function signUpPage() {
+  return authPage("Create an account", "Use a test email and password for this walkthrough.", `
+    <form data-form="signup" class="form">
+      <label for="signup-username">Username</label>
+      <input id="signup-username" name="username" autocomplete="username" maxlength="60" required>
+      <label for="signup-name">Display name</label>
+      <input id="signup-name" name="name" autocomplete="name" maxlength="60" required>
+      <label for="signup-email">Email</label>
+      <input id="signup-email" name="email" type="email" autocomplete="email" maxlength="120" required>
+      ${passwordFields("signup")}
+      ${authError()}
+      <div class="actions"><button class="button primary" type="submit">Create demo account</button>
+      ${link(authLink(signIn), "Back to sign in", "button secondary")}</div>
+    </form>`);
+}
+
+function forgotPasswordPage() {
+  return authPage("Reset your password", "Enter your sign-in email.", `
+    ${state.resetRequest ? `<p>If the address matches an account, a reset link will be sent. The inbox step is simulated here.</p>
+      <div class="actions">${state.resetRequest.personId ? link(authLink("/reset-password"), "Open demo reset link", "button primary") : ""}
+      ${button("Try another address", "retry-reset")}
+      ${link(authLink(signIn), "Back to sign in", "button secondary")}</div>` : `
+      <form data-form="request-reset" class="form">
+        <label for="reset-email">Email</label>
+        <input id="reset-email" name="email" type="email" autocomplete="email" required>
+        <div class="actions"><button class="button primary" type="submit">Request reset link</button>
+        ${link(authLink(signIn), "Back to sign in", "button secondary")}</div>
+      </form>`}`);
+}
+
+function resetPasswordPage() {
+  if (!state.resetRequest?.personId) {
+    return authPage("Reset link unavailable", "", link(authLink("/forgot-password"), "Request a new link", "button primary"));
+  }
+  return authPage("Choose a new password", "Use test values for this preview.", `
+    <form data-form="reset-password" class="form">
+      ${passwordFields("reset")}
+      ${authError()}
+      <div class="actions"><button class="button primary" type="submit">Save new password</button>
+      ${link(authLink(signIn), "Cancel", "button secondary")}</div>
+    </form>`);
+}
+
+function verifyEmailPage() {
+  const request = state.verification;
+  if (!request || (request.source === "account" && request.personId !== state.personId)) {
+    return authPage("Verification link unavailable", "", link(person() ? accountPath : signIn, person() ? "Back to Account" : "Back to sign in", "button primary"));
+  }
+  return authPage("Verify your email", "", `<p>Confirm <strong>${escape(request.address)}</strong>. This button simulates opening the verification link.</p>
+    <div class="actions">${button("Verify email", "complete-verification", "button primary")}
+    ${link(request.source === "account" ? accountPath : authLink(signIn), request.source === "account" ? "Back to Account" : "Back to sign in", "button secondary")}</div>`);
 }
 
 function navLink(path, title) {
@@ -199,29 +273,74 @@ function invitationsPage() {
     ${panel("Pending invitations", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>No pending invitations.</p>")}`;
 }
 
+function emailAction(label, action, address) {
+  return `<button class="button secondary" type="button" data-action="${action}" data-address="${escape(address)}" aria-label="${escape(`${label} ${address}`)}">${label}</button>`;
+}
+
+function emailsPanel() {
+  const current = person();
+  const rows = current.emails.map(({ address, verified }) => {
+    const isSignIn = current.signInEmail === address;
+    const isDefault = current.defaultEmail === address;
+    const labels = [verified ? "Verified" : "Unverified", isSignIn && "Sign-in email", isDefault && "Default notifications"].filter(Boolean);
+    const removable = !isSignIn && !isDefault;
+    return `<li class="email-entry">
+      <strong>${escape(address)}</strong>
+      <span class="muted">${labels.join(" · ")}</span>
+      <div class="actions">
+        ${verified ? "" : emailAction("Verify", "verify-address", address)}
+        ${verified && !isSignIn ? emailAction("Use for sign-in", "set-sign-in", address) : ""}
+        ${verified && !isDefault ? emailAction("Set as default", "set-default", address) : ""}
+        ${removable ? emailAction("Remove", "review-remove", address) : ""}
+      </div>
+      ${state.removingEmail === address && removable ? `<div class="email-review">
+        <p>Remove this address? Any teams using it will use your default instead.</p>
+        <div class="actions">${emailAction("Confirm removal", "remove-address", address)}
+        ${button("Cancel removal", "cancel-remove")}</div>
+      </div>` : ""}
+    </li>`;
+  }).join("");
+  return panel("Email addresses", `<p>The sign-in email is used for account recovery. The default receives notifications without a team override.</p>
+    <ul class="resource-list">${rows}</ul>
+    <form data-form="add-email" class="form">
+      <label for="add-address">Add email address</label>
+      <input id="add-address" name="email" type="email" autocomplete="off" maxlength="120" required>
+      ${authError()}
+      <div class="actions"><button class="button primary" type="submit">Add email</button></div>
+    </form>`);
+}
+
+function notificationPanel() {
+  const current = person();
+  const verified = current.emails.filter(item => item.verified);
+  const rows = teams().map(team => {
+    const routing = current.teamEmails[team.slug] ?? "";
+    return `<label for="notify-${team.slug}">${escape(team.name)}</label>
+      <select name="${team.slug}" id="notify-${team.slug}">
+        <option value="">Use default</option>
+        ${verified.map(({ address }) => `<option value="${escape(address)}"${routing === address ? " selected" : ""}>${escape(address)}</option>`).join("")}
+      </select>`;
+  }).join("");
+  return panel("Notification routing", `<p>Default: <strong>${escape(current.defaultEmail)}</strong>. Choose a verified address for each team that needs a different destination.</p>
+    ${rows ? `<form class="form" data-form="notifications">${rows}
+    <div class="actions"><button class="button primary" type="submit">Save notification routing</button></div>
+    </form>` : "<p>Team routing appears when you join a team.</p>"}`);
+}
+
 function accountPage() {
-  const { username, name, email, pendingEmail } = person();
-  return `${heading("Account", "Manage your profile and password.")}
+  const { username, name } = person();
+  return `${heading("Account", "Manage your profile, email addresses, and password.")}
     <div class="account-settings">
       ${panel("Profile", `<form data-form="profile" class="form">
         <label for="profile-username">Username</label>
         <input id="profile-username" name="username" value="${escape(username)}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required>
         <label for="profile-name">Display name</label>
         <input id="profile-name" name="name" value="${escape(name)}" autocomplete="name" maxlength="60" required>
-        <label for="profile-email">Email</label>
-        <input id="profile-email" name="email" type="email" value="${escape(pendingEmail ?? email)}" autocomplete="email" maxlength="120" aria-describedby="profile-email-help" required>
-        <p id="profile-email-help" class="input-help">Verify a new address before it replaces your current email.</p>
-        <p class="form-error" role="status"></p>
+        ${authError()}
         <div class="actions"><button class="button primary" type="submit">Save profile</button></div>
-      </form>
-      ${pendingEmail ? `<section class="email-verification" aria-label="Email verification">
-        <p><strong>Verification pending</strong></p>
-        <p>Verify <strong>${escape(pendingEmail)}</strong> to replace <strong>${escape(email)}</strong>.</p>
-        <div class="actions">
-          ${button("Simulate email verification", "verify-email")}
-          ${button("Cancel change", "cancel-email")}
-        </div>
-      </section>` : ""}`)}
+      </form>`)}
+      ${emailsPanel()}
+      ${notificationPanel()}
       ${panel("Password", `<p id="password-status" role="status"></p>
       <details class="password-editor">
         <summary>Change password</summary>
@@ -229,11 +348,8 @@ function accountPage() {
           <p class="input-help">Use test values in this mockup.</p>
           <label for="current-password">Current password</label>
           <input id="current-password" name="current" type="password" autocomplete="current-password" required>
-          <label for="new-password">New password</label>
-          <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
-          <label for="confirm-password">Confirm new password</label>
-          <input id="confirm-password" name="confirmation" type="password" autocomplete="new-password" minlength="8" required>
-          <p class="form-error" role="status"></p>
+          ${passwordFields("account")}
+          ${authError()}
           <div class="actions"><button class="button primary" type="submit">Save password</button>
           ${button("Cancel", "cancel-password")}</div>
         </form>
@@ -333,13 +449,22 @@ function render() {
     go(signInPath(path), { replace: true });
     return;
   }
-  const page = path === signIn ? signInPage() : path === "/" ? landing() : workspacePage(path);
+  const publicPages = {
+    "/": landing,
+    [signIn]: signInPage,
+    "/sign-up": signUpPage,
+    "/forgot-password": forgotPasswordPage,
+    "/reset-password": resetPasswordPage,
+    "/verify-email": verifyEmailPage,
+  };
+  const page = Object.hasOwn(publicPages, path) ? publicPages[path]() : workspacePage(path);
   document.title = "Platfolio workspace mockup";
-  app.innerHTML = header() + page;
+  app.innerHTML = header(path !== "/" && Object.hasOwn(publicPages, path)) + page;
 }
 
-function completeSignIn(id, destination) {
+function completeSignIn(id, destination, message = "") {
   state.personId = id;
+  state.notice = message;
   go(`/callback?next=${encodeURIComponent(destination)}`);
 }
 
@@ -354,7 +479,6 @@ function finishPasswordEdit(form, message = "") {
 
 function saveProfile(data, name, error) {
   const username = String(data.get("username")).trim();
-  const email = String(data.get("email")).trim();
   if (!username || /\s/.test(username)) {
     error.textContent = "Enter a username without spaces.";
     return;
@@ -366,10 +490,136 @@ function saveProfile(data, name, error) {
   }
   current.name = name;
   current.username = username;
-  current.pendingEmail = email === current.email ? undefined : email;
-  state.notice = current.pendingEmail ? "Profile saved. Verify the new email to finish the change." : "Profile saved for this session.";
+  state.notice = "Profile saved for this session.";
   render();
   document.querySelector("#profile-username").focus();
+}
+
+function accountNotice(message) {
+  state.notice = message;
+  render();
+}
+
+function completeVerification() {
+  const request = state.verification;
+  if (!request || (request.source === "account" && request.personId !== state.personId)) return;
+  const owner = state.people.find(item => item.id === request.personId);
+  const entry = owner?.emails.find(item => item.address === request.address);
+  if (!entry) return;
+  entry.verified = true;
+  state.verification = null;
+
+  if (request.source === "signup") {
+    completeSignIn(owner.id, dashboard, "Email verified. Your account is ready.");
+  } else {
+    state.notice = "Email verified for this demo session.";
+    go(accountPath);
+  }
+}
+
+function manageAddress(action, address) {
+  const current = person();
+  const entry = current?.emails.find(item => item.address === address);
+  if (!entry) return;
+  if (action === "verify-address" && !entry.verified) {
+    state.verification = { personId: current.id, address, source: "account" };
+    state.notice = "";
+    go("/verify-email");
+  } else if (entry.verified && action === "set-default") {
+    current.defaultEmail = address;
+    accountNotice("Default notification email updated.");
+  } else if (entry.verified && action === "set-sign-in") {
+    current.signInEmail = address;
+    accountNotice("Sign-in email updated.");
+  } else if (address !== current.signInEmail && address !== current.defaultEmail) {
+    if (action === "review-remove") {
+      state.removingEmail = address;
+      render();
+      document.querySelector('[data-action="remove-address"]')?.focus();
+    } else if (action === "remove-address" && state.removingEmail === address) {
+      state.removingEmail = null;
+      current.emails = current.emails.filter(item => item.address !== address);
+      for (const [slug, saved] of Object.entries(current.teamEmails)) {
+        if (saved === address) delete current.teamEmails[slug];
+      }
+      accountNotice("Email address removed.");
+      document.querySelector("#add-address")?.focus();
+    }
+  }
+}
+
+function accountWithEmail(address) {
+  return state.people.find(item => item.emails.some(entry => entry.address === address));
+}
+
+function readEmail(data) {
+  return String(data.get("email")).trim().toLowerCase();
+}
+
+function confirmPassword(data, error) {
+  if (data.get("password") !== data.get("confirmation")) {
+    error.textContent = "The new passwords don’t match.";
+    return false;
+  }
+  return true;
+}
+
+function submitAccountWorkflow(kind, data, error) {
+  if (kind === "sign-in") {
+    const identifier = String(data.get("identifier")).trim().toLowerCase();
+    const owner = state.people.find(item =>
+      (item.username.toLowerCase() === identifier || item.signInEmail === identifier) &&
+      item.emails.some(entry => entry.address === item.signInEmail && entry.verified));
+    if (!owner) error.textContent = "Use the username or sign-in email for a verified demo account.";
+    else completeSignIn(owner.id, nextDestination());
+  } else if (kind === "signup") {
+    const username = String(data.get("username")).trim();
+    const name = String(data.get("name")).trim();
+    const address = readEmail(data);
+    if (!name || !username || /\s/.test(username)) {
+      error.textContent = "Enter a display name and a username without spaces.";
+    } else if (state.people.some(item => item.username.toLowerCase() === username.toLowerCase()) || accountWithEmail(address)) {
+      error.textContent = "That username or email is already in use.";
+    } else if (confirmPassword(data, error)) {
+      const id = `demo-${state.people.length}`;
+      state.people.push({ id, name, username, emails: [{ address, verified: false }], signInEmail: address, defaultEmail: address, teamEmails: {} });
+      state.personId = null;
+      state.verification = { personId: id, address, source: "signup" };
+      state.notice = "";
+      go("/verify-email");
+    }
+  } else if (kind === "request-reset") {
+    const address = readEmail(data);
+    const owner = state.people.find(item => item.signInEmail === address &&
+      item.emails.some(entry => entry.address === address && entry.verified));
+    state.resetRequest = { personId: owner?.id };
+    render();
+  } else if (kind === "reset-password") {
+    if (state.resetRequest?.personId && confirmPassword(data, error)) {
+      state.resetRequest = null;
+      state.notice = "Password reset simulated. You can sign in again.";
+      go(authLink(signIn));
+    }
+  } else if (kind === "add-email") {
+    const address = readEmail(data);
+    if (accountWithEmail(address)) error.textContent = "That email is already in use.";
+    else {
+      person().emails.push({ address, verified: false });
+      accountNotice("Email added. Verify it to use it for sign-in or notifications.");
+      document.querySelector("#add-address")?.focus();
+    }
+  } else if (kind === "notifications") {
+    const current = person();
+    const verified = new Set(current.emails.filter(item => item.verified).map(item => item.address));
+    current.teamEmails = Object.fromEntries(teams().flatMap(team => {
+      const address = data.get(team.slug);
+      return verified.has(address) ? [[team.slug, address]] : [];
+    }));
+    accountNotice("Notification routing saved.");
+  } else {
+    return false;
+  }
+  return true;
 }
 
 function acceptInvitation(id) {
@@ -408,21 +658,24 @@ document.addEventListener("click", event => {
     target.setAttribute("aria-expanded", state.menuOpen);
   } else if (action === "sign-out") {
     state.personId = null;
+    state.verification = null;
+    state.resetRequest = null;
+    state.removingEmail = null;
     state.notice = "";
     go(signInPath(location.pathname));
   } else if (action === "sign-in") {
     completeSignIn(startingPerson.id, nextDestination());
-  } else if (action === "signup-start" || action === "signup-cancel") {
-    state.signupOpen = action === "signup-start";
+  } else if (action === "retry-reset") {
+    state.resetRequest = null;
     render();
-    document.querySelector(state.signupOpen ? "#signup-name" : '[data-action="sign-in"]')?.focus();
-  } else if (action === "verify-email" || action === "cancel-email") {
-    const current = person();
-    if (action === "verify-email" && current.pendingEmail) current.email = current.pendingEmail;
-    current.pendingEmail = undefined;
-    state.notice = action === "verify-email" ? "New email verified for this demo session." : "Email change canceled.";
+    document.querySelector("#reset-email")?.focus();
+  } else if (action === "complete-verification") {
+    completeVerification();
+  } else if (target.dataset.address) {
+    manageAddress(action, target.dataset.address);
+  } else if (action === "cancel-remove") {
+    state.removingEmail = null;
     render();
-    document.querySelector("#profile-email").focus();
   } else if (action === "cancel-password") {
     finishPasswordEdit(target.form);
   }
@@ -453,11 +706,9 @@ document.addEventListener("submit", event => {
   event.preventDefault();
   const data = new FormData(form);
   const error = form.querySelector(".form-error");
+  if (submitAccountWorkflow(form.dataset.form, data, error)) return;
   if (form.dataset.form === "password") {
-    if (data.get("password") !== data.get("confirmation")) {
-      error.textContent = "The new passwords don’t match.";
-      return;
-    }
+    if (!confirmPassword(data, error)) return;
     if (data.get("password") === data.get("current")) {
       error.textContent = "Choose a new password that differs from the current one.";
       return;
@@ -474,12 +725,7 @@ document.addEventListener("submit", event => {
     saveProfile(data, name, error);
     return;
   }
-  if (form.dataset.form === "signup") {
-    const id = `demo-${state.people.length}`;
-    state.people.push({ id, name, username: id, email: `${id}@example.test` });
-    completeSignIn(id, dashboard);
-    return;
-  }
+
 
   const slug = String(data.get("slug")).trim();
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 60) {
@@ -497,7 +743,6 @@ document.addEventListener("submit", event => {
 
 window.addEventListener("popstate", () => {
   state.notice = "";
-  state.signupOpen = false;
   state.menuOpen = false;
   render();
   document.querySelector("h1")?.focus();

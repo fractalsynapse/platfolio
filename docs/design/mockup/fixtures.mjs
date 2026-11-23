@@ -2,7 +2,13 @@ export const startingPerson = {
   id: "adrian",
   username: "adrianwebb",
   name: "Adrian Webb",
-  email: "adrian@example.test",
+  emails: [
+    { address: "adrian@example.test", verified: true },
+    { address: "adrian-work@example.test", verified: true },
+  ],
+  signInEmail: "adrian@example.test",
+  defaultEmail: "adrian@example.test",
+  teamEmails: { fractalsynapse: "adrian-work@example.test" },
 };
 
 // Team membership and account operations are fixtures for reviewing the interface.

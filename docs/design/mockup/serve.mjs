@@ -8,7 +8,7 @@ const assets = new Map([
   ["/fixtures.mjs", ["fixtures.mjs", "text/javascript; charset=utf-8"]],
 ]);
 const page = ["index.html", "text/html; charset=utf-8"];
-const routes = /^\/(?:sign-in|callback|dashboard(?:\/[^.?#]*)?)?\/?$/;
+const routes = /^\/(?:sign-in|sign-up|forgot-password|reset-password|verify-email|callback|dashboard(?:\/[^.?#]*)?)?\/?$/;
 
 createServer(async (request, response) => {
   const path = new URL(request.url, "http://localhost").pathname;
