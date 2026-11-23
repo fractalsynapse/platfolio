@@ -174,7 +174,12 @@ select {
   font-weight: 700;
 }
 
-
+.breadcrumb { margin-bottom: 0.5rem; color: var(--muted); font-size: 0.83rem; }
+.breadcrumb ol { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.4rem; margin: 0; padding: 0; list-style: none; }
+.breadcrumb li { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; overflow-wrap: anywhere; }
+.breadcrumb li + li::before { content: "/"; }
+.breadcrumb a { display: inline-block; padding-block: 0.25rem; text-underline-offset: 0.15em; }
+.breadcrumb [aria-current="page"] { font-weight: 650; }
 
 .page-heading { margin: 0.25rem 0 1.2rem; }
 .page-heading h1 {
@@ -291,6 +296,8 @@ select {
   border-bottom: 1px solid var(--border);
 }
 .account-tabs .nav-link { width: auto; padding-inline: 0.52rem; font-size: 0.9rem; }
+.invitation-tabs { border-bottom: 0; }
+.invitation-tabs .nav-link { border: 1px solid var(--border); }
 .photo-preview { margin-bottom: 0.75rem; }
 .photo-preview .avatar { width: 3.75rem; height: 3.75rem; font-size: 1.05rem; }
 .form input[type="file"] { max-width: 100%; }

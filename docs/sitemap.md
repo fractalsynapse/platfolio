@@ -13,6 +13,8 @@ Navigation follows the [object model](design/17-object-model.md).
 - An **instance** is addressed as `team/name`. It records the template source, tenant repository, provider project, and dependencies. A shared identity service is an instance that offers a capability.
 - An **environment** is the target of a deployment or configuration change. Its health, revision, services, and domains are shown in that context.
 
+The Platfolio menu groups platform links above team links. The avatar menu contains Account, Your teams, and Invitations with the pending count. A breadcrumb links back to parent pages.
+
 ## Public site and account
 
 **MVP** marks a destination used in the acceptance journey. **Later** marks a dedicated page that can follow MVP. Where an MVP flow needs some of that page's information, the table identifies where it appears first.
@@ -44,8 +46,8 @@ Paths in this table are relative to `/dashboard/teams/:team`.
 | --- | --- | --- |
 | `/` | MVP | List the team's instances with environment status and the next step for any blocked setup. This is the home for the current instance list. |
 | `/create-instance` | MVP | Choose a template and tenant repository, name the instance, and review the target workspace and environments. Continue to the instance's setup page once its record exists. |
-| `/members` | Later | Show the roster and roles. Owners can review role changes and removals. An owner-only Invitations tab supports external email invitations, delivery status, and withdrawal of pending invites. |
-| `/settings` | Later | Show the team display name and stable slug. Owners can edit the display name. |
+| `/members` | Later | Show the roster and roles. Owners can review role changes and removals. The owner-only Invitations tab separates active invitations from history and shows email status in both views. |
+| `/settings` | Later | Show the stable URL Name first and the editable Display name below it. |
 | `/connections` | MVP | Connect the GitHub App and the tenant's Railway workspace. Show granted access, where the provider credential lives, what can be verified, and how to revoke the connection. |
 | `/activity` | Later | Show the team audit trail with links to authorized instances and environments. The backend audit trail is required for operations from the start. |
 | `/billing` | MVP | Subscribe to the management plan, see instance limits and billing state, and manage cancellation. Show what a cancellation does to managed operations, the remaining export window, and a link to each affected instance's Lifecycle page. Railway charges remain with the provider. |

@@ -27,7 +27,7 @@ const initialPath = teamPath("fractalsynapse");
 const createInstancePath = team => `${teamPath(team.slug)}/create-instance`;
 const withTemplate = (path, template) => template ? `${path}?template=${template.id}` : path;
 const selectedTemplate = () => findTemplate(new URLSearchParams(location.search).get("template"));
-const templateCatalog = createTemplateCatalog({ heading, panel, link, escape });
+const templateCatalog = createTemplateCatalog({ heading, panel, link, escape, breadcrumb });
 const person = () => state.people.find(item => item.id === state.personId);
 const teams = () => state.teams.filter(team => person() && Object.hasOwn(team.memberships, state.personId));
 const invites = () => {
@@ -51,7 +51,8 @@ function nextDestination() {
   const dashboardRoute = /^\/dashboard(?:\/[a-z0-9-]+)*$/;
   const [path, query, extra] = next.split("?");
   const validAccountTab = path === accountPath && /^section=(emails|password|notifications)$/.test(query);
-  const validTeamTab = /^\/dashboard\/teams\/[a-z0-9-]+\/members$/.test(path) && query === "section=invitations";
+  const validTeamTab = /^\/dashboard\/teams\/[a-z0-9-]+\/members$/.test(path) &&
+    /^section=invitations(&view=history)?$/.test(query);
   const templateQuery = query?.match(/^template=([a-z0-9-]+)$/);
   const validTemplate = (path === dashboard || /^\/dashboard\/teams\/[a-z0-9-]+\/create-instance$/.test(path)) &&
     templateQuery && findTemplate(templateQuery[1]);
@@ -86,6 +87,13 @@ function heading(title, description = "") {
   </header>${state.notice ? `<p class="notice" role="status">${escape(state.notice)}</p>` : ""}`;
 }
 
+function breadcrumb(current, ...parents) {
+  return `<nav class="breadcrumb" aria-label="Breadcrumb"><ol>
+    ${parents.map(([title, path]) => `<li>${link(path, title)}</li>`).join("")}
+    <li aria-current="page">${escape(current)}</li>
+  </ol></nav>`;
+}
+
 function panel(title, content, classes = "") {
   return `<section class="panel ${classes}"><h2>${escape(title)}</h2>${content}</section>`;
 }
@@ -104,8 +112,6 @@ function logoNavigation(mark, team) {
     <nav class="header-popup" aria-label="Platfolio navigation">
       ${navLink("/", "Home")}
       ${navLink("/templates", "Templates")}
-      ${navLink(dashboard, "Your teams")}
-      ${navLink("/dashboard/invitations", invites().length ? `Invitations (${invites().length})` : "Invitations")}
       ${team ? `<div class="popup-section">
         ${navLink(teamPath(team.slug), "Instances")}
         ${navLink(teamManagement.membersPath(team), "Members")}
@@ -119,6 +125,7 @@ function logoNavigation(mark, team) {
 function header(authentication = false) {
   const current = authentication ? undefined : person();
   const team = current ? activeTeam() : undefined;
+  const invitationCount = current ? invites().length : 0;
   const mark = '<span class="brand-mark" aria-hidden="true">P</span>Platfolio';
   const teamOptions = current ? teams().map(item =>
     `<option value="${item.slug}"${item.slug === team?.slug ? " selected" : ""}>${escape(item.name)}</option>`).join("") : "";
@@ -135,6 +142,8 @@ function header(authentication = false) {
         <summary aria-label="User menu">${avatar(current.name, current.photo)}</summary>
         <nav class="header-popup" aria-label="User menu">
           ${navLink(accountPath, "Account")}
+          ${navLink(dashboard, "Your teams")}
+          ${navLink("/dashboard/invitations", invitationCount ? `Invitations (${invitationCount})` : "Invitations")}
           ${button("Log out", "sign-out", "nav-link")}
         </nav>
       </details>` : authentication ? "" : link(signIn, "Sign in", "button secondary header-sign-in")}
@@ -251,8 +260,8 @@ function navLink(path, title, current = location.pathname === path) {
   return `<a class="nav-link" href="${escape(path)}" data-route${current ? ' aria-current="page"' : ""}>${escape(title)}</a>`;
 }
 
-function workspace(content) {
-  return `<div class="layout"><main class="workspace" id="main">${content}</main></div>`;
+function workspace(content, trail) {
+  return `<div class="layout"><main class="workspace" id="main">${trail}${content}</main></div>`;
 }
 
 function teamCards() {
@@ -473,13 +482,17 @@ function environmentPage(team, instance, name) {
 }
 
 function workspacePage(path) {
+  const yourTeams = ["Your teams", dashboard];
   const pages = {
-    [dashboard]: teamCards,
-    "/dashboard/create-team": createTeam,
-    "/dashboard/invitations": invitationsPage,
-    "/dashboard/account": accountPage,
+    [dashboard]: ["Your teams", teamCards],
+    "/dashboard/create-team": ["Create team", createTeam],
+    "/dashboard/invitations": ["Invitations", invitationsPage],
+    [accountPath]: ["Account", accountPage],
   };
-  if (Object.hasOwn(pages, path)) return workspace(pages[path]());
+  if (Object.hasOwn(pages, path)) {
+    const [title, page] = pages[path];
+    return workspace(page(), breadcrumb(title, path === "/dashboard/create-team" ? yourTeams : ["Home", "/"]));
+  }
 
   const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging))?)?$/);
   const [, teamSlug, teamSection, instanceSlug, environment] = match ?? [];
@@ -487,15 +500,21 @@ function workspacePage(path) {
   const instance = team?.instances.find(item => item.slug === instanceSlug);
   if (!team || (instanceSlug && !instance)) {
     return workspace(`${heading("Page unavailable", "This demo account can open the teams and instances listed in its workspace.")}
-      ${link(dashboard, "Back to teams", "button secondary")}`);
+      ${link(dashboard, "Back to teams", "button secondary")}`, breadcrumb("Page unavailable", yourTeams));
   }
   state.teamSlug = team.slug;
-  if (teamSection === "members") return workspace(teamManagement.members(team));
-  if (teamSection === "settings") return workspace(teamManagement.settings(team));
-  if (teamSection === "create-instance") return workspace(templateCatalog.setup(team, selectedTemplate(), createInstancePath));
-  if (environment) return workspace(environmentPage(team, instance, environment));
-  if (instance) return workspace(instancePage(team, instance));
-  return workspace(teamPage(team));
+  const parentTeam = [team.name, teamPath(team.slug)];
+  if (teamSection === "members") return workspace(teamManagement.members(team), breadcrumb("Members", yourTeams, parentTeam));
+  if (teamSection === "settings") return workspace(teamManagement.settings(team), breadcrumb("Team settings", yourTeams, parentTeam));
+  if (teamSection === "create-instance") {
+    const template = selectedTemplate();
+    return workspace(templateCatalog.setup(team, template, createInstancePath),
+      breadcrumb(template ? "Review template" : "Choose a template", yourTeams, parentTeam));
+  }
+  if (environment) return workspace(environmentPage(team, instance, environment),
+    breadcrumb(deploymentSnapshots[environment].label, yourTeams, parentTeam, [instance.name, instancePath(team.slug, instance.slug)]));
+  if (instance) return workspace(instancePage(team, instance), breadcrumb(instance.name, yourTeams, parentTeam));
+  return workspace(teamPage(team), breadcrumb(team.name, yourTeams));
 }
 
 function render() {

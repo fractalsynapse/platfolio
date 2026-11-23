@@ -28,7 +28,7 @@ const templates = [
 export const findTemplate = id => templates.find(template => template.id === id);
 const detailsPath = template => `/templates/${template.id}`;
 
-export function createTemplateCatalog({ heading, panel, link, escape }) {
+export function createTemplateCatalog({ heading, panel, link, escape, breadcrumb }) {
   function facts(entries) {
     return `<dl class="facts">${entries.map(([label, value]) =>
       `<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl>`;
@@ -49,6 +49,7 @@ export function createTemplateCatalog({ heading, panel, link, escape }) {
 
   function catalog() {
     return `<main class="public-shell" id="main">
+      ${breadcrumb("Templates", ["Home", "/"])}
       ${heading("Templates", "Choose a published platform to start from.")}
       <div class="panel">${list(detailsPath)}</div>
     </main>`;
@@ -56,6 +57,7 @@ export function createTemplateCatalog({ heading, panel, link, escape }) {
 
   function detail(template, destination, teamName) {
     if (!template) return `<main class="public-shell" id="main">
+      ${breadcrumb("Template unavailable", ["Home", "/"], ["Templates", "/templates"])}
       ${heading("Template unavailable", "This template is outside the published catalog.")}
       ${link("/templates", "Browse templates", "button secondary")}
     </main>`;
@@ -63,6 +65,7 @@ export function createTemplateCatalog({ heading, panel, link, escape }) {
     const source = `https://github.com/${template.repository}`;
     const snapshot = `${source}/blob/${template.commit}`;
     return `<div class="layout"><main class="public-shell" id="main">
+      ${breadcrumb(template.title, ["Home", "/"], ["Templates", "/templates"])}
       ${heading(template.title, template.summary)}
       <div class="actions">
         ${link(destination, teamName ? `Use template for ${teamName}` : "Use template", "button primary")}

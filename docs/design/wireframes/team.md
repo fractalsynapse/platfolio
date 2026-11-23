@@ -1,6 +1,6 @@
 # Team workspace
 
-The team context applies to every list and operation here. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
+The team context applies to every list and operation here. The breadcrumb beneath the shared header links back to Your teams and the parent team workspace. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
 
 ## Team instances
 
@@ -238,7 +238,8 @@ The prototype carries the selected template through sign-in and team selection. 
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Team details                                                       | |
-| | Display name | Stable team slug                                    | |
+| | Name (stable URL prefix)                                           | |
+| | Display name                                                       | |
 | | Save changes (owner)                                               | |
 | +--------------------------------------------------------------------+ |
 +------------------------------------------------------------------------+
@@ -258,14 +259,14 @@ The prototype carries the selected template through sign-in and team selection. 
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Team details                   | |
-| | Display name | Stable team     | |
-| | slug                           | |
+| | Name (stable URL prefix)       | |
+| | Display name                   | |
 | | Save changes (owner)           | |
 | +--------------------------------+ |
 +------------------------------------+
 ```
 
-Owners can edit the display name. The slug is the stable route and instance address prefix. Members can view both fields.
+Name is the stable route and instance address prefix. Owners can edit Display name. Members can view both fields.
 
 ## Members
 
@@ -290,7 +291,7 @@ Owners can edit the display name. The slug is the stable route and instance addr
 | +--------------------------------------------------------------------+ |
 | | Member list                                                        | |
 | | Name | Username | Role                                             | |
-| | Review role change | Review removal                                | |
+| | Change role | Remove                                               | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
 | | Owner action review                                                | |
@@ -319,8 +320,7 @@ Owners can edit the display name. The slug is the stable route and instance addr
 | +--------------------------------+ |
 | | Member list                    | |
 | | Name | Username | Role         | |
-| | Review role change | Review    | |
-| | removal                        | |
+| | Change role | Remove           | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Owner action review            | |
@@ -331,11 +331,11 @@ Owners can edit the display name. The slug is the stable route and instance addr
 +------------------------------------+
 ```
 
-Members can see the team roster and roles. Owners can review role changes and removals. At least one owner must remain. Team settings, roster reads, and member mutations are design targets for the mockup. See [the API contract](../../../apps/control-plane/openapi.yaml) for the existing operations.
+Members can see the team roster and roles. Owners can use Change role or Remove beside each eligible member. At least one owner must remain. The mock team opens with Adrian Webb as Owner and Morgan Lee and Jamie Chen as Members. Team settings, roster reads, and member mutations are design targets for the mockup. See [the API contract](../../../apps/control-plane/openapi.yaml) for the existing operations.
 
 ### Invitations tab
 
-`/dashboard/teams/:team/members?section=invitations` · Owner view
+`/dashboard/teams/:team/members?section=invitations` · Owner view · Add `&view=history` for History
 
 **Desktop**
 
@@ -354,9 +354,10 @@ Members can see the team roster and roles. Owners can review role changes and re
 | | Members | Invitations (owner)                                      | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
-| | Invitation list                                                    | |
+| | Active | History                                                    | |
+| | Active invitations                                                 | |
 | | Email | Role | Expiry                                              | |
-| | State | Email delivery                                             | |
+| | Created | State | Email delivery                                   | |
 | | Preview email | Revoke pending                                     | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
@@ -388,9 +389,10 @@ Members can see the team roster and roles. Owners can review role changes and re
 | | Members | Invitations (owner)  | |
 | +--------------------------------+ |
 | +--------------------------------+ |
-| | Invitation list                | |
+| | Active | History               | |
+| | Active invitations             | |
 | | Email | Role | Expiry          | |
-| | State | Email delivery         | |
+| | Created | State | Email status | |
 | | Preview email | Revoke pending | |
 | +--------------------------------+ |
 | +--------------------------------+ |
@@ -405,7 +407,9 @@ Members can see the team roster and roles. Owners can review role changes and re
 +------------------------------------+
 ```
 
-An owner can invite an email address before its holder has an account. The invitation record and delivery outcome are separate. The recipient signs in or creates an account, verifies the addressed primary email, then accepts in [My invitations](account.md#my-invitations). Opening or forwarding the email alone grants no membership. The mockup's email preview provides a local shortcut into that journey.
+History uses the same list on both sizes. It shows revoked, expired, and accepted entries with creation time and email status. Owners can preview an available email from History. Revoke and Invite member are Active actions.
+
+An owner can invite an email address before its holder has an account. The invitation record and delivery outcome are separate. The recipient signs in or creates an account, verifies the addressed primary email, then accepts in [My invitations](account.md#my-invitations). Opening or forwarding the email alone grants no membership. The mockup prepares a local email preview.
 
 ## Connections
 

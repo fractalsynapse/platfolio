@@ -14,16 +14,19 @@ See the [UI rules](../../ui-architecture.md) and [layout contract](../11-ui-comp
 
 ## Workspace header
 
-The same order applies on desktop and mobile. The page title follows the header. The Team selector reflects the active Platfolio workspace. Choose a team to open its workspace, or use the Platfolio popup for navigation within the selected team. An account without a membership shows No team.
+The same order applies on desktop and mobile. A small breadcrumb below the header links to parent pages. The Team selector reflects the active Platfolio workspace. Choose a team to open its workspace, or use the Platfolio popup for navigation within the selected team. An account without a membership shows No team.
 
 ```text
 +-----------------------------------------------+
 | [Platfolio menu] [Team selector] [User avatar] |
 +-----------------------------------------------+
-  [Home]            [Active team]  [Account]
-  [Your teams]      [Other teams]  [Log out]
-  [Invitations]
-  [Team destinations]
+[Breadcrumb]
+
+  Platfolio menu     Team selector    User menu
+  [Home]             [Active team]    [Account]
+  [Templates]        [Other teams]    [Your teams]
+  ----------------                    [Invitations (count)]
+  [Team destinations]                 [Log out]
 ```
 
 ## Components to reuse
@@ -48,7 +51,7 @@ Use the existing generated SDK and build-time component registry. Treat componen
 | Install and verify | [Connections](team.md#connections) → [Create instance](team.md#create-instance) → [Setup](instance.md#setup) → [Environment overview](environment.md#environment-overview). The tenant reviews the install PR in GitHub and follows the first verified run. Setup links back to the exact blocking step. |
 | Operate an environment | [Environment overview](environment.md#environment-overview) → [Configuration](environment.md#configuration) or [Domains](environment.md#domains) → overview. Show secret presence separately from verified health. Show DNS, certificate, and HTTPS readiness independently. An ordinary push updates the matching environment and GitHub commit check. |
 | Cancel, export, and restore | [Billing](team.md#billing) → [Lifecycle](instance.md#lifecycle) → [Compose and restore guide](public.md#compose-and-restore-guide). The owner's export link remains usable during the post-cancellation window. Compare suspension and keep-running ejection before confirmation. |
-| Collaborate and inspect | An owner invites an address from [Members](team.md#invitations-tab). The recipient verifies that primary email, accepts from [My invitations](account.md#my-invitations), and opens [Team instances](team.md#team-instances). [Team settings](team.md#team-settings) separates the display name from the stable slug. |
+| Collaborate and inspect | An owner invites an address from [Members](team.md#invitations-tab). The recipient verifies that primary email, accepts from [My invitations](account.md#my-invitations), and opens [Team instances](team.md#team-instances). [Team settings](team.md#team-settings) shows the stable URL Name and the editable Display name. |
 
 The layouts show the intended workflow. Delivery dependencies and the ten criteria remain in the [sitemap acceptance section](../../sitemap.md#mvp-delivery-and-acceptance).
 

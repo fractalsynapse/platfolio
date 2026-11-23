@@ -22,23 +22,35 @@ export const otherPeople = [
     defaultEmail: "morgan@example.test",
     teamEmails: {},
   },
+  {
+    id: "jamie",
+    name: "Jamie Chen",
+    username: "jamie",
+    emails: [{ address: "jamie@example.test", verified: true }],
+    primaryEmail: "jamie@example.test",
+    defaultEmail: "jamie@example.test",
+    teamEmails: {},
+  },
 ];
 
 export const startingTeams = [
   {
     slug: "fractalsynapse",
     name: "fractalsynapse",
-    memberships: { adrian: "Owner" },
+    memberships: { adrian: "Owner", "review-owner": "Member", jamie: "Member" },
     instances: [{ slug: "platfolio", name: "platfolio", repository: "fractalsynapse/platfolio" }],
   },
   { slug: "design-review", name: "Design review", memberships: { "review-owner": "Owner" }, instances: [] },
 ];
 
-const invitationExpiry = Date.now() + 14 * 24 * 60 * 60 * 1000;
+const day = 24 * 60 * 60 * 1000;
+const today = Date.now();
+const invitationExpiry = today + 14 * day;
 export const startingInvitations = [
-  { id: "review", address: "adrian@example.test", slug: "design-review", role: "Member", status: "Pending", expiresAt: invitationExpiry, delivery: "Demo email prepared" },
-  { id: "guest", address: "alex@example.test", slug: "fractalsynapse", role: "Member", status: "Pending", expiresAt: invitationExpiry, delivery: "Demo email prepared" },
-  { id: "prior", address: "previous@example.test", slug: "fractalsynapse", role: "Member", status: "Revoked", expiresAt: invitationExpiry, delivery: "Delivery unavailable" },
+  { id: "review", address: "adrian@example.test", slug: "design-review", role: "Member", status: "Pending", createdAt: today, expiresAt: invitationExpiry, emailPrepared: true },
+  { id: "guest", address: "alex@example.test", slug: "fractalsynapse", role: "Member", status: "Pending", createdAt: today, expiresAt: invitationExpiry, emailPrepared: true },
+  { id: "prior", address: "previous@example.test", slug: "fractalsynapse", role: "Member", status: "Revoked", createdAt: today - day, expiresAt: today + 13 * day, emailPrepared: false },
+  { id: "expired", address: "expired@example.test", slug: "fractalsynapse", role: "Member", status: "Pending", createdAt: today - 15 * day, expiresAt: today - day, emailPrepared: true },
 ];
 
 // Historical, allowlisted facts from the two Railway smoke runs. These are snapshots.

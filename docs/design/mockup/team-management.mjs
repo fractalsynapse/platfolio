@@ -2,11 +2,17 @@ export function invitationStatus(invite) {
   return invite.status === "Pending" && invite.expiresAt <= Date.now() ? "Expired" : invite.status;
 }
 
+function emailStatus(invite) {
+  return invite.emailPrepared ? "Demo email prepared" : "Delivery unavailable";
+}
+
 export function createTeamManagement({ state, person, teamPath, heading, panel, link, button, navLink, escape, authError, go, update, signOut }) {
   const duration = 14 * 24 * 60 * 60 * 1000;
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
   const membersPath = team => `${teamPath(team.slug)}/members`;
   const invitesPath = team => `${membersPath(team)}?section=invitations`;
+  const inviteHistoryPath = team => `${invitesPath(team)}&view=history`;
   const settingsPath = team => `${teamPath(team.slug)}/settings`;
   const roleFor = team => team.memberships[person()?.id];
   const isOwner = team => roleFor(team) === "Owner";
@@ -40,26 +46,34 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     return panel("Team roster", `<ul class="resource-list">${rows}</ul>`);
   }
 
-  function invitationList(team) {
-    const rows = state.invitations.filter(invite => invite.slug === team.slug).map(invite => {
-      const status = invitationStatus(invite);
-      return `<li class="management-row">
-        <div class="item-text"><strong>${escape(invite.address)}</strong>
-        <span>${escape(invite.role)} · ${status} · Expires ${date.format(invite.expiresAt)}</span>
-        <span>${escape(invite.delivery)}</span></div>
-        ${status === "Pending" ? `<div class="actions">
-          ${actionButton("Preview email", "team-preview-invite", invite.id, invite.address)}
-          ${actionButton("Revoke", "team-review-revoke", invite.id, invite.address)}
-        </div>` : ""}
-      </li>`;
-    }).join("");
-    return `<div class="actions">${button("Invite member", "team-new-invite", "button primary")}</div>
-      ${panel("Invitations", rows ? `<ul class="resource-list">${rows}</ul>` : "<p>No invitations yet.</p>")}`;
+  function invitationList(team, history) {
+    const invitations = state.invitations.filter(invite => invite.slug === team.slug);
+    const rows = invitations.map(invite => ({ invite, status: invitationStatus(invite) }))
+      .filter(({ status }) => (status === "Pending") !== history)
+      .map(({ invite, status }) => `<li class="management-row">
+          <div class="item-text"><strong>${escape(invite.address)}</strong>
+          <span>${escape(invite.role)} · ${status}${status === "Pending" ? ` · Expires ${date.format(invite.expiresAt)}` : ""}</span>
+          <span>Created ${dateTime.format(invite.createdAt)}</span>
+          <span>${emailStatus(invite)}</span></div>
+          ${invite.emailPrepared || status === "Pending" ? `<div class="actions">
+            ${invite.emailPrepared ? actionButton("Preview email", "team-preview-invite", invite.id, invite.address) : ""}
+            ${status === "Pending" ? actionButton("Revoke", "team-review-revoke", invite.id, invite.address) : ""}
+          </div>` : ""}
+        </li>`).join("");
+    const title = history ? "Invitation history" : "Active invitations";
+    const content = rows ? `<ul class="resource-list">${rows}</ul>` : `<p>${history ? "No past invitations." : "No active invitations."}</p>`;
+    return `<nav class="account-tabs invitation-tabs" aria-label="Invitation views">
+        ${navLink(invitesPath(team), "Active", !history)}
+        ${navLink(inviteHistoryPath(team), "History", history)}
+      </nav>
+      ${history ? "" : `<div class="actions">${button("Invite member", "team-new-invite", "button primary")}</div>`}
+      ${panel(title, content)}`;
   }
 
   function members(team) {
     const owner = isOwner(team);
-    const requested = new URLSearchParams(location.search).get("section") === "invitations";
+    const query = new URLSearchParams(location.search);
+    const requested = query.get("section") === "invitations";
     const showInvites = owner && requested;
     return `${heading("Members", team.name)}
       <div class="account-settings">
@@ -68,7 +82,7 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
           ${owner ? navLink(invitesPath(team), "Invitations", showInvites) : ""}
         </nav>
         ${requested && !owner ? '<p class="notice">Team invitations are available to owners.</p>' : ""}
-        ${showInvites ? invitationList(team) : memberList(team)}
+        ${showInvites ? invitationList(team, query.get("view") === "history") : memberList(team)}
       </div>
       <dialog class="team-dialog" id="team-dialog" aria-labelledby="team-dialog-title"></dialog>`;
   }
@@ -78,11 +92,11 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     return `${heading("Team settings", team.name)}
       <div class="account-settings">
         ${panel("Team details", `<form data-form="team-settings" class="form">
+          <label for="settings-team-slug">Name</label>
+          <input id="settings-team-slug" value="${escape(team.slug)}" readonly aria-describedby="team-slug-help">
+          <p id="team-slug-help" class="input-help">Used in your team and instance URLs.</p>
           <label for="settings-team-name">Display name</label>
           <input name="name" id="settings-team-name" value="${escape(team.name)}" required maxlength="60"${owner ? "" : " readonly"}>
-          <label for="settings-team-slug">Team slug</label>
-          <input id="settings-team-slug" value="${escape(team.slug)}" readonly aria-describedby="team-slug-help">
-          <p id="team-slug-help" class="input-help">The slug is the stable prefix for your team and instance URLs.</p>
           ${owner ? `${authError()}<div class="actions"><button type="submit" class="button primary">Save team details</button></div>` : ""}
         </form>`)}
       </div>`;
@@ -111,8 +125,9 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     openDialog("Invitation email preview", `
       <p><strong>To</strong> ${escape(invite.address)}</p>
       <p><strong>Subject</strong> Invitation to ${escape(team.name)}</p>
+      <p><strong>Created</strong> ${dateTime.format(invite.createdAt)} · ${emailStatus(invite)}</p>
       <p>You've been invited to join ${escape(team.name)} as ${invite.role.toLowerCase()}. Sign in or create an account with the addressed email, verify it, and accept under Invitations.</p>
-      <div class="actions">${button("Open demo invitation", "team-open-recipient", "button primary")}
+      <div class="actions">${invitationStatus(invite) === "Pending" ? button("Open demo invitation", "team-open-recipient", "button primary") : ""}
       ${button("Done", "team-close-dialog")}</div>`);
   }
 
@@ -130,8 +145,9 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
       document.querySelector("#team-dialog")?.close();
     } else if (action === "team-open-recipient") {
       signOut("/dashboard/invitations");
+    } else if (action === "team-preview-invite" && invite?.emailPrepared) {
+      previewEmail(team, invite);
     } else if (invite && invitationStatus(invite) === "Pending") {
-      if (action === "team-preview-invite") previewEmail(team, invite);
       if (action === "team-review-revoke") openDialog("Revoke invitation", form("team-revoke",
         `<p>${escape(invite.address)} will lose the ability to accept this invitation to ${escape(team.name)}.</p>`, "Revoke invitation", id));
     } else if (target && editableMember(team, id)) {
@@ -159,10 +175,11 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
       else if (state.invitations.some(invite => invite.slug === team.slug && invite.address === address && invitationStatus(invite) === "Pending")) {
         error.textContent = "There is already a pending invitation for this address.";
       } else {
+        const createdAt = Date.now();
         const invite = {
           id: `invite-${state.invitations.length + 1}`, address, slug: team.slug,
           role: data.get("role") === "Owner" ? "Owner" : "Member",
-          status: "Pending", expiresAt: Date.now() + duration, delivery: "Demo email prepared",
+          status: "Pending", createdAt, expiresAt: createdAt + duration, emailPrepared: true,
         };
         state.invitations.unshift(invite);
         update("Invitation created. The email is available for preview.");
@@ -172,7 +189,7 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
       const invite = state.invitations.find(item => item.id === id && item.slug === team.slug);
       if (invite && invitationStatus(invite) === "Pending") {
         invite.status = "Revoked";
-        update("Invitation revoked.");
+        update("Invitation revoked. You can find it in History.");
       }
     } else if (editableMember(team, id)) {
       if (kind === "team-role") {
