@@ -1,5 +1,6 @@
 import { startingPerson, otherPeople, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
 import { createActivityFeed } from "./activity-feed.mjs";
+import { createNotifications } from "./notifications.mjs";
 import { createAppStatus } from "./app-status.mjs";
 import { createTeamActivity } from "./team-activity.mjs";
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
@@ -26,6 +27,7 @@ const state = {
 const dashboard = "/dashboard";
 const signIn = "/sign-in";
 const accountPath = "/dashboard/account";
+const notificationsPath = "/dashboard/notifications";
 const accountSections = ["Profile", "Emails", "Password", "Notifications"];
 const accountSectionPath = section => section === "profile" ? accountPath : `${accountPath}?section=${section}`;
 const teamPath = slug => `${dashboard}/teams/${slug}`;
@@ -72,6 +74,10 @@ function recordActivity(team, event) {
 const environmentManagement = createEnvironmentManagement({
   heading: teamHeading, panel, link, navLink, badge, escape, authError, go,
   path: environmentPath, lifecyclePath, canManage: teamManagement.isOwner, recordActivity,
+});
+const notifications = createNotifications({
+  person, teams, activeTeam, heading, panel, link, badge, escape, authError, update: accountNotice,
+  emailSettingsPath: accountSectionPath("notifications"),
 });
 const appStatus = createAppStatus({
   heading, teamHeading, panel, link, badge, escape, authError, go,
@@ -210,6 +216,7 @@ function header(authentication = false) {
         <summary aria-label="User menu">${avatar(current.name, current.photo)}</summary>
         <nav class="header-popup" aria-label="User menu">
           ${navLink(accountPath, "Account")}
+          ${navLink(notificationsPath, "Notifications")}
           ${navLink(dashboard, "Your teams")}
           ${navLink("/dashboard/invitations", invitationCount ? `Invitations (${invitationCount})` : "Invitations")}
           ${button("Log out", "sign-out", "nav-link")}
@@ -411,7 +418,7 @@ function emailsPanel() {
         ${removable ? emailAction("Remove", "review-remove", address) : ""}
       </div>
       ${state.removingEmail === address && removable ? `<div class="email-review">
-        <p>Remove this address? Any teams using it will use your default instead.</p>
+        <p>Remove this address? Notifications will use the team or account default instead.</p>
         <div class="actions">${emailAction("Confirm removal", "remove-address", address)}
         ${button("Cancel removal", "cancel-remove")}</div>
       </div>` : ""}
@@ -456,7 +463,8 @@ function notificationPanel() {
       <label for="default-email">Default notification email</label>
       <select id="default-email" name="defaultAddress">${defaults}</select>
       ${rows ? `<fieldset class="form-group"><legend>Team destinations</legend>${rows}</fieldset>` : ""}
-      <div class="actions"><button class="button primary" type="submit">Save notification routing</button></div>
+      <div class="actions"><button class="button primary" type="submit">Save notification routing</button>
+        ${link(notificationsPath, "Manage notification rules", "button secondary")}</div>
     </form>`, "form-panel");
 }
 
@@ -548,6 +556,7 @@ function workspacePage(path) {
     "/dashboard/create-team": ["Create team", createTeam],
     "/dashboard/invitations": ["Invitations", invitationsPage],
     [accountPath]: ["Account", accountPage],
+    [notificationsPath]: ["Notifications", notifications.page],
   };
   if (Object.hasOwn(pages, path)) {
     const [title, page] = pages[path];
@@ -640,6 +649,7 @@ function render() {
   environmentManagement.connect(app);
   instanceLifecycle.connect(app);
   appStatus.connect(app);
+  notifications.connect(app);
 }
 
 window.addEventListener("storage", () => {
@@ -783,6 +793,7 @@ function manageAddress(action, address) {
     } else if (action === "remove-address" && state.removingEmail === address) {
       state.removingEmail = null;
       current.emails = current.emails.filter(item => item.address !== address);
+      notifications.removeAddress(current, address);
       for (const [slug, saved] of Object.entries(current.teamEmails)) {
         if (saved === address) delete current.teamEmails[slug];
       }

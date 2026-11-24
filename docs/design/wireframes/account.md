@@ -396,3 +396,41 @@ Each tab is a link to its own view. The password form stays visible on Password.
 | +--------------------------------+ |
 +------------------------------------+
 ```
+
+The account tab sets the default verified email and optional team destinations. Follow **Manage notification rules** to choose which app events use those destinations.
+
+## Notification rules
+
+`/dashboard/notifications` · From the user menu
+
+**Desktop**
+
+```text
++--------------------------------------------------------------------+
+| Header | Team | Avatar                                             |
+| Notifications                                                      |
+| +--------------------------------+ +-----------------------------+ |
+| | Your rules                     | | Add or edit a rule          | |
+| | Event | Team / App             | | Team | App | Environment    | |
+| | Environment | Email | State    | | Event | Verified email      | |
+| | Edit | Pause / Resume | Remove | | Save                        | |
+| +--------------------------------+ +-----------------------------+ |
+|                                    | Email delivery settings     | |
++--------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++--------------------------------------+
+| Header | Team | Avatar               |
+| Notifications                        |
+| [Your rules | Edit | Pause | Remove] |
+| [Add or edit a rule]                 |
+| [Team | App | Environment | Event]   |
+| [Verified email | Save]              |
+| [Email delivery settings]            |
++--------------------------------------+
+```
+
+Choose an event for one app on a team you belong to. A rule can cover one environment or all environments. Use your team or account default, or select another verified address. Password and key update notifications identify the setting that changed. The mockup saves rules for the session and simulates delivery preferences.

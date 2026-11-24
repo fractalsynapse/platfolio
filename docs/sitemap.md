@@ -32,6 +32,7 @@ The Platfolio menu groups platform links above team links. The avatar menu conta
 | `/dashboard` | MVP | Show the signed-in person's teams and give a new user a clear path to create one. Surface invitations when that flow is enabled. |
 | `/dashboard/create-team` | MVP | Create a team and establish its slug and initial owner. Continue to instance setup. |
 | `/dashboard/invitations` | Later | Show and accept invitations matched to the person's verified email before team membership exists. |
+| `/dashboard/notifications` | Proposed | Create personal rules for apps on the signed-in person’s teams. Choose a kind of event, an environment or all environments, and a verified email destination. Pause, edit, or remove a rule. |
 | `/dashboard/account` | Later | Profile manages username, display name, and photo. Emails manages verified addresses and the primary email. Password shows the change form. Notifications manages the default and optional per-team destinations. Keycloak handles required authentication in the Platfolio login theme. |
 
 Use the [published template catalog](../packages/manifest/src/template-catalog.ts) as the source for template content. The account and sign-in routes are for Platfolio operators. Tenant applications use their own configured identity systems. See the [identity architecture](design/05-identity.md).
@@ -92,7 +93,7 @@ Bring-your-own OIDC satisfies the MVP identity criterion. Preserve native authen
 
 ## Navigation and UI constraints
 
-- In the dashboard header, the logo opens navigation, one Team selector sets the active workspace, and the avatar opens Account and Log out. The page title follows the header. A Platfolio workspace is the view of a team. Railway workspaces remain provider resources.
+- In the dashboard header, the logo opens navigation, one Team selector sets the active workspace, and the avatar opens Account, Notifications, and Log out. The page title follows the header. A Platfolio workspace is the view of a team. Railway workspaces remain provider resources.
 - Keep Astro for the site and one React island for the dashboard (D65). The static host must serve the dashboard shell for direct visits to tenant paths. After the callback exchange, open the intended in-site route without a document reload so the dashboard can use the in-memory session. A hard reload triggers sign-in again and returns to the same authorized route under D67.
 - Use full pages for durable destinations and sheets for short actions such as inviting a member or entering a secret. Use the same component contracts at every supported width. Keep secret values out of URLs, drafts, replayed signals, and page documents.
 - Compose template-specific views with the build-time component registry. A worker can omit Domains and a shared identity instance can emphasize Dependencies. The [open UI decisions](design/11-ui-components-and-page-model.md#open-decisions) still govern where template-specific page documents are authored.

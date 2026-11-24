@@ -352,8 +352,8 @@ Review applies to the chosen action across the instance. Suspension retains data
 | | Service | Up/down | Last check   |  | Name | Color | Services  | |
 | | Recent daily check history        |  | Preview | Publish         | |
 | +-----------------------------------+  +---------------------------+ |
-| | Outages and updates               |  | Record sample check       | |
-| | Ongoing or resolved | Visibility  |  | Report an outage          | |
+| | Outages and all updates           |  |                           | |
+| | Ongoing or resolved | Visibility  |  |                           | |
 | +-----------------------------------+  +---------------------------+ |
 +----------------------------------------------------------------------+
 ```
@@ -365,9 +365,8 @@ Review applies to the chosen action across the instance. Suspension retains data
 | Header | Team | Avatar               |
 | App breadcrumb | Status              |
 | [Service checks | Daily history]     |
-| [Outages | Updates | Visibility]     |
+| [Outages | All updates | Visibility] |
 | [Public page | Preview | Publish]    |
-| [Record check | Report outage]       |
 +--------------------------------------+
 ```
 

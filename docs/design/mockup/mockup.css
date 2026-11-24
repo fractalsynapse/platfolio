@@ -756,11 +756,13 @@ select {
 .status-key { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; font-size: 0.81rem; color: var(--muted); }
 .status-key span { display: inline-flex; align-items: center; gap: 0.28rem; }
 .status-key span::before { content: ""; width: 0.65rem; height: 0.65rem; border-radius: 0.15rem; }
-.status-disclosure { margin-top: 0.5rem; }
-.status-disclosure summary { color: var(--accent); cursor: pointer; padding-block: 0.45rem; }
-.status-service-settings, .status-check-label { margin-top: 0.35rem; }
-.status-service-settings label, .status-check-label { display: flex; align-items: center; gap: 0.55rem; }
-.form :is(.status-service-settings, .status-check-label) input[type="checkbox"] {
+.status-update-list { list-style: none; padding: 0; margin: 0; }
+.status-update-list > li { padding-block: 0.5rem; }
+.status-update-list > li + li { border-top: 1px solid var(--rule); }
+.status-update-list time { color: var(--muted); font-size: 0.8rem; }
+.status-service-settings { margin-top: 0.35rem; }
+.status-service-settings label { display: flex; align-items: center; gap: 0.55rem; }
+.form .status-service-settings input[type="checkbox"] {
   width: 1rem;
   min-height: 1rem;
   margin: 0;
@@ -801,3 +803,13 @@ select {
 .status-summary[data-state="down"] { background: #fcebea; color: #982a22; }
 .status-summary p { font-size: 0.86rem; }
 .status-preview { width: min(43rem, calc(100% - 1.5rem)); }
+
+.notification-rules > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.55rem 0.8rem;
+  padding-block: 0.8rem;
+}
+.notification-rules .actions { grid-column: 1 / -1; }
+.notification-rules .actions .button { padding-inline: 0.65rem; }

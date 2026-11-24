@@ -9,6 +9,7 @@ const assets = new Map([
   ["/mockup.mjs", ["mockup.mjs", "text/javascript; charset=utf-8"]],
   ["/fixtures.mjs", ["fixtures.mjs", "text/javascript; charset=utf-8"]],
   ["/activity-feed.mjs", ["activity-feed.mjs", "text/javascript; charset=utf-8"]],
+  ["/notifications.mjs", ["notifications.mjs", "text/javascript; charset=utf-8"]],
   ["/app-status.mjs", ["app-status.mjs", "text/javascript; charset=utf-8"]],
   ["/team-activity.mjs", ["team-activity.mjs", "text/javascript; charset=utf-8"]],
   ["/team-management.mjs", ["team-management.mjs", "text/javascript; charset=utf-8"]],

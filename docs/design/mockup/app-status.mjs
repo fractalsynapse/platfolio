@@ -1,6 +1,5 @@
 import { activityDayLabel } from "./activity-feed.mjs";
 
-const dayLength = 86_400_000;
 const pageColors = { blue: "Blue", green: "Green", purple: "Purple" };
 const checkStates = {
   up: ["Up", "success"],
@@ -94,7 +93,7 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
       <p class="status-key"><span data-tone="success">Passed</span><span data-tone="danger">Outage detected</span><span data-tone="neutral">No checks</span></p>`);
   }
 
-  function outageList(outages, monitors, { editable = false, privateView = false } = {}) {
+  function outageList(outages, monitors, { privateView = false } = {}) {
     return outages.length ? feed.timeline(outages.map(outage => {
       const monitor = monitors.find(item => item.id === outage.service);
       const latest = outage.updates.at(-1);
@@ -102,19 +101,11 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
         title: outage.title, at: latest.at,
         tags: [outage.resolved ? ["Resolved", "success"] : ["Ongoing", "danger"]],
         detail: `${monitor.label}${privateView ? ` · ${outage.visible ? "Included when published" : "Team only"}` : ""}`,
-        content: `<p>${escape(latest.message)}</p>
-          ${outage.updates.length > 1 ? `<details class="status-disclosure"><summary>Earlier updates</summary>
-            <ol class="coverage-list">${outage.updates.slice(0, -1).reverse().map(update =>
-              `<li>${feed.timestamp(update.at)} · ${escape(update.message)}</li>`).join("")}</ol></details>` : ""}
-          ${editable && !outage.resolved ? `<details class="status-disclosure"><summary>Add an update or mark resolved</summary>
-            <form class="form" data-status-form="update" data-outage="${outage.id}">
-              <label for="outage-update-${outage.id}">Update</label>
-              <textarea id="outage-update-${outage.id}" name="message" rows="2" maxlength="500" required></textarea>
-              ${authError()}
-              <div class="actions"><button class="button secondary" type="submit" value="update">Post update</button>
-                <button class="button secondary" type="submit" value="resolve">Mark resolved</button></div>
-            </form></details>` : ""}
-        `,
+        content: `<ol class="status-update-list" aria-label="Outage updates">
+          ${[...outage.updates].reverse().map(update => `<li>
+            ${feed.timestamp(update.at)}<p>${escape(update.message)}</p>
+          </li>`).join("")}
+        </ol>`,
       };
     })) : '<p class="empty-state">No outages have been reported.</p>';
   }
@@ -176,7 +167,6 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
     }
     const session = sessions.get(key);
     const editable = isOwner(team);
-    const paused = instance.lifecycle === "suspended";
     const monitors = session.monitors.map(monitor => ({ ...monitor, state: currentState(monitor, instance) }));
     const href = path(team.slug, instance.slug);
     const visitorUrl = publicPath(team.slug, instance.slug);
@@ -190,7 +180,7 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
         <div class="page-columns">
           <div>
             ${monitorPanel(monitors, session.days, { privateView: true })}
-            ${panel("Outages", outageList(session.outages, session.monitors, { editable, privateView: true }))}
+            ${panel("Outages", outageList(session.outages, session.monitors, { privateView: true }))}
           </div>
           <div>
             ${panel("Public page", `${badge(publication ? "Published in demo" : "Private", publication ? "success" : "neutral")}
@@ -213,29 +203,6 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
                   <button class="button secondary" type="submit" value="preview">Preview</button>
                   ${publication ? '<button class="button quiet" type="button" data-status-action="unpublish">Unpublish</button>' : ""}</div>
               </form>` : '<p class="muted">A team owner can publish this page.</p>'}`, "context-panel")}
-            ${editable ? panel("Try a sample check", paused ? '<p class="muted">Resume the app to record sample checks.</p>' : `
-              <form class="form" data-status-form="check">
-                <label for="sample-service">Service to check</label>
-                <select id="sample-service" name="service">${session.monitors.map(monitor =>
-                  `<option value="${monitor.id}">${monitor.label} · ${monitor.environment}</option>`).join("")}</select>
-                <label for="sample-result">Sample result</label>
-                <select id="sample-result" name="result"><option value="down">Down</option><option value="up">Up</option></select>
-                <div class="actions"><button class="button secondary" type="submit">Record sample check</button></div>
-              </form>`) : ""}
-            ${editable ? panel("Report an outage", `
-              <form class="form" data-status-form="outage">
-                <label for="outage-service">Affected service</label>
-                <select id="outage-service" name="service">${session.monitors.map(monitor =>
-                  `<option value="${monitor.id}">${monitor.label} · ${monitor.environment}</option>`).join("")}</select>
-                <label for="outage-title">Title</label>
-                <input id="outage-title" name="title" maxlength="80" required>
-                <label for="outage-message">What happened?</label>
-                <textarea id="outage-message" name="message" rows="2" maxlength="500" required></textarea>
-                <label class="status-check-label"><input type="checkbox" name="visible"> Include this report when publishing</label>
-                <p class="input-help">Visitors will see the title and updates for included production services.</p>
-                ${authError()}
-                <div class="actions"><button class="button secondary" type="submit">Report outage</button></div>
-              </form>`) : ""}
           </div>
         </div>
         <dialog class="team-dialog status-preview" aria-label="Preview public status page">
@@ -273,81 +240,30 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
 
     view.addEventListener("submit", event => {
       const form = event.target;
-      const kind = form.dataset.statusForm;
-      if (!kind) return;
+      if (form.dataset.statusForm !== "publish") return;
       event.preventDefault();
       const data = new FormData(form);
-      const at = new Date().toISOString();
-      const text = field => String(data.get(field) ?? "").trim();
-
-      if (kind === "publish") {
-        const services = data.getAll("services").filter(id =>
-          session.monitors.some(monitor => monitor.id === id && monitor.environment === "Production"));
-        const title = text("title");
-        if (!title || !services.length) {
-          form.querySelector(".form-error").textContent = "Enter a display name and select at least one service.";
-          return;
-        }
-        session.draft = { title, color: text("color"), services };
-        const publication = projection(session, instance);
-        if (event.submitter?.value === "preview") {
-          dialog.querySelector("[data-status-preview]").innerHTML = visitorContent(publication, true);
-          dialog.showModal();
-        } else {
-          try {
-            localStorage.setItem(key, JSON.stringify(publication));
-          } catch {
-            form.querySelector(".form-error").textContent = "This browser could not save the public preview.";
-            return;
-          }
-          refresh("Public status page published in this browser.");
-        }
+      const services = data.getAll("services").filter(id =>
+        session.monitors.some(monitor => monitor.id === id && monitor.environment === "Production"));
+      const title = String(data.get("title") ?? "").trim();
+      if (!title || !services.length) {
+        form.querySelector(".form-error").textContent = "Enter a display name and select at least one service.";
+        return;
       }
-
-      if (kind === "check") {
-        const state = text("result");
-        const monitor = session.monitors.find(item => item.id === text("service"));
-        if (instance.lifecycle === "suspended" || !monitor || !["up", "down"].includes(state)) return;
-        monitor.checks.push({ state, at });
-        const today = at.slice(0, 10);
-        while (session.days.at(-1).slice(0, 10) < today) {
-          session.days.push(new Date(Date.parse(session.days.at(-1)) + dayLength).toISOString());
-          session.days.shift();
-        }
-        refresh(`Sample check recorded. ${monitor.label} is ${state}.`);
+      session.draft = { title, color: data.get("color"), services };
+      const publication = projection(session, instance);
+      if (event.submitter?.value === "preview") {
+        dialog.querySelector("[data-status-preview]").innerHTML = visitorContent(publication, true);
+        dialog.showModal();
+        return;
       }
-
-      if (kind === "outage") {
-        const monitor = session.monitors.find(item => item.id === text("service"));
-        const title = text("title");
-        const message = text("message");
-        if (!monitor || !title || !message) {
-          form.querySelector(".form-error").textContent = "Choose a service and enter a title and update.";
-          return;
-        }
-        const visible = data.has("visible");
-        if (visible && monitor.environment !== "Production") {
-          form.querySelector(".form-error").textContent = "Test environment reports stay with the team. Clear the publish option to continue.";
-          return;
-        }
-        session.outages.unshift({
-          id: session.outages.length + 1, service: monitor.id, title, visible, updates: [{ at, message }], resolved: false,
-        });
-        refresh(visible ? "Outage reported. Publish updates to share it." : "Outage reported to your team.");
+      try {
+        localStorage.setItem(key, JSON.stringify(publication));
+      } catch {
+        form.querySelector(".form-error").textContent = "This browser could not save the public preview.";
+        return;
       }
-
-      if (kind === "update") {
-        const outage = session.outages.find(item => item.id === Number(form.dataset.outage));
-        const message = text("message");
-        if (!outage || outage.resolved) return;
-        if (!message) {
-          form.querySelector(".form-error").textContent = "Enter an update for this outage.";
-          return;
-        }
-        outage.updates.push({ at, message });
-        outage.resolved = event.submitter?.value === "resolve";
-        refresh(outage.resolved ? "Outage marked resolved." : "Outage update posted.");
-      }
+      refresh("Public status page published in this browser.");
     });
   }
 
