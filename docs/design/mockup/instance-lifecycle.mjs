@@ -29,7 +29,7 @@ const actions = {
     effects: [
       ["Running services", "Keep each service in its current state. Running services continue to run and suspended services stay stopped."],
       ["Railway data", "The team keeps its project, databases, volumes, backups, and domains. Railway may still charge for the resources your team keeps."],
-      ["Handoff", "Set up your team’s own way to deploy before removing the Platfolio workflow from GitHub. Remove Platfolio’s access to this app and keep any connections other apps still need."],
+      ["Handoff", "Set up your team’s own way to deploy before removing the Platfolio workflow from GitHub. Remove Platfolio’s access to this app and keep any connections other apps still need. A status page published through Platfolio is taken down."],
     ],
   },
 };
@@ -66,7 +66,7 @@ export function sampleExport(team, instance) {
   ].join("\n\n") + "\n";
 }
 
-export function createInstanceLifecycle({ heading, panel, link, badge, escape, authError, go, path, teamPath, isOwner, recordActivity }) {
+export function createInstanceLifecycle({ heading, panel, link, badge, escape, authError, go, path, teamPath, isOwner, recordActivity, unpublishStatus }) {
   let current;
 
   function review(action, instance, exportLink) {
@@ -162,8 +162,17 @@ export function createInstanceLifecycle({ heading, panel, link, badge, escape, a
         form.querySelector(".form-error").textContent = "Enter the app name shown above.";
         return;
       }
-      if (action === "remove") instance.removedWhileSuspended = instance.lifecycle === "suspended";
+      if (action === "remove") {
+        try {
+          unpublishStatus(team, instance);
+        } catch {
+          form.querySelector(".form-error").textContent = "This browser could not remove the public status preview. Try again.";
+          return;
+        }
+        instance.removedWhileSuspended = instance.lifecycle === "suspended";
+      }
       instance.lifecycle = { suspend: "suspended", resume: "resumed", remove: "removed" }[action];
+      instance.lifecycleChangedAt = new Date().toISOString();
       const href = path(team.slug, instance.slug);
       recordActivity(team, {
         kind: "lifecycle",

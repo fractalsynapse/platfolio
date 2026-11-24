@@ -65,9 +65,14 @@ Paths in this table are relative to `/dashboard/teams/:team/instances/:instance`
 | `/` | MVP | Show the instance's template and source commit, repository, provider project, and state of each environment. Surface the most relevant next action. |
 | `/setup` | MVP | Resume the connection and first deploy. Show the reviewable install PR, approvals, plan validation, workflow progress, and first verification. Link blockers to the exact step or environment that needs attention. |
 | `/dependencies` | Later | Show what the instance consumes and provides, explicit shares, and affected consumers. Include shared identity bindings when managed team realms are supported. |
+| `/status` | Later | Show whether app services are up, current check times, recent outages, and their updates. Owners can preview and publish a branded page with selected production services and approved outage reports. |
 | `/lifecycle` | MVP | Suspend or resume managed compute across the instance, export the stack, or remove Platfolio management and hand off the existing resources. Review the effect on Railway compute and data, GitHub workflows, domains, and grants. Show dependencies and the verified outcome of each action. Provider teardown is a separate operation. |
 
 Keep the Lifecycle route available to the authorized owner during the documented export window after management ends. Include the applied configuration, secret names, data export and restore instructions, and the steps to run independently. Ejection and audit stay available under the [target architecture's access guarantees](design/00-target-architecture.md#2-invariants). See the [ejection design](design/06-billing-and-lifecycle.md).
+
+### Public app status
+
+`/status/:team/:instance` · Later. Show the team's display name and colors, the checks for selected services, and outage updates approved for public view. The page opens without an account and remains private until a team owner publishes it. Keep staging, provider details, and team-only reports on the internal Status page. Continuous checks and publication need production data and authorization before implementation.
 
 ## Environment workspace
 

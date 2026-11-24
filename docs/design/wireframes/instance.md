@@ -336,3 +336,43 @@ Both shared identity and other declared capabilities fit this page. The consumer
 ```
 
 Review applies to the chosen action across the instance. Suspension retains data, resume uses the retained configuration, and removal hands off the stack in its existing state. The owner types the instance name to confirm removal and can reach the same route from Removed apps to export and complete the handoff.
+
+## Status
+
+`/dashboard/teams/:team/instances/:instance/status` · Later
+
+**Desktop**
+
+```text
++----------------------------------------------------------------------+
+| Header | Team | Avatar                                               |
+| App breadcrumb | Status | Team navigation                            |
+| +-----------------------------------+  +---------------------------+ |
+| | Service checks                    |  | Public page               | |
+| | Service | Up/down | Last check   |  | Name | Color | Services  | |
+| | Recent daily check history        |  | Preview | Publish         | |
+| +-----------------------------------+  +---------------------------+ |
+| | Outages and updates               |  | Record sample check       | |
+| | Ongoing or resolved | Visibility  |  | Report an outage          | |
+| +-----------------------------------+  +---------------------------+ |
++----------------------------------------------------------------------+
+```
+
+**Mobile**
+
+```text
++--------------------------------------+
+| Header | Team | Avatar               |
+| App breadcrumb | Status              |
+| [Service checks | Daily history]     |
+| [Outages | Updates | Visibility]     |
+| [Public page | Preview | Publish]    |
+| [Record check | Report outage]       |
++--------------------------------------+
+```
+
+**Public visitor page**
+
+`/status/:team/:instance` · Later
+
+The visitor page uses the same single-column layout on mobile and desktop. It shows the app's branding, overall status, the approved service checks, and any included outage reports. The owner can inspect this view before publishing. The local mockup publishes a snapshot in the same browser.
