@@ -468,25 +468,15 @@ select {
   border-top: 1px solid #e6ede9;
   padding: 0.72rem 1.1rem;
 }
-.template-card-price { color: var(--accent); font-size: 1.03rem; font-weight: 750; line-height: 1.3; }
-.template-card-management { color: var(--muted); font-size: 0.75rem; }
-.template-card-management span { font-weight: 650; }
 .template-card-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .template-card-actions .secondary { color: var(--accent); border-color: #bdd5c9; }
 .template-card-actions .secondary:hover { background: var(--accent-soft); border-color: #89b29e; }
 .template-market .template-empty { padding: 1.4rem; }
 
-.template-offer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
-.template-offer { padding: 0.9rem; border-radius: 0.65rem; border: 1px solid var(--border); background: var(--surface); }
-.offer-panel .template-offer { background: #f7faf8; }
-.template-offer h3 { margin: 0; font-size: 0.87rem; color: var(--muted); }
-.template-price { margin: 0.2rem 0; color: var(--accent); font-size: 1.13rem; font-weight: 750; }
-.template-offer-includes { white-space: pre-line; overflow-wrap: anywhere; }
+.template-included { white-space: pre-line; overflow-wrap: anywhere; }
 .publish-form { max-width: none; gap: 0.6rem; }
 .publish-form .form-group { gap: 0.5rem; }
 .publish-form textarea { resize: vertical; }
-.publish-options { display: grid; gap: 0.4rem; min-width: 0; padding: 0; margin: 0; border: 0; }
-.publish-options[hidden] { display: none; }
 .publish-preview > p { margin-top: 0.75rem; overflow-wrap: anywhere; }
 .publish-cover-remove { justify-self: start; }
 .publish-cover-remove[hidden] { display: none; }
@@ -656,3 +646,7 @@ select {
   .env-list .list-link:has(.environment-symbol) .badge { grid-column: -3; grid-row: 1; }
   .env-list .chevron { grid-row: 1; }
 }
+
+.lifecycle-action-list .item-text { flex: 1 1 12rem; }
+.lifecycle-dialog .facts { padding: 0.8rem; border-radius: 0.6rem; background: var(--hover); }
+.lifecycle-dialog .facts dd { font-weight: 500; }

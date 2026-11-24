@@ -1,6 +1,6 @@
 # Platfolio workspace mockup
 
-This is the interactive draft of the public site, authentication and account flows, team workspace, template catalog, instance setup, and environment management. See the [sitemap](../../sitemap.md) for route scope and the [UI guidance](../../ui-architecture.md) for layout and component constraints.
+This is the interactive draft of the public site, authentication and account flows, team workspace, template catalog, instance setup, environment management, and the instance lifecycle. See the [sitemap](../../sitemap.md) for route scope and the [UI guidance](../../ui-architecture.md) for layout and component constraints.
 
 ## Preview
 
@@ -14,9 +14,10 @@ From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fra
 - **Templates.** Open Templates from the home page or logo menu. Search by name, publisher, or capability, filter by category and operating mode, and sort by last updated or name. Compare the three published platforms and inspect their pinned source files. The team picker uses the same search and cards.
 - **Instance setup.** In the team workspace, choose a template and continue to connections. Simulate GitHub App and Railway workspace access, select the demo targets, and name the instance. Set deployment branches and the starter's non-secret settings for each environment. The plan preview shows the proposed resources, credential requirements, and the install pull request handoff. The setup draft is held in memory until reload or sign-out.
 - **Manage an environment.** Open the [platfolio instance](http://localhost:4173/dashboard/teams/fractalsynapse/instances/platfolio) to compare Production and Staging. Switch targets from inside either environment and use the Overview, Deployments, Configuration, and Domains tabs. Review a demo redeploy or inspect captured smoke details. Preview an issuer change, simulate delivering a secret by name, or attach a demo domain and step through DNS and HTTPS verification. Demo changes are scoped to the target and reset on sign-out or reload.
-- **Publish template.** Open Publish template in the team navigation. As Adrian, use the platfolio source snapshot, set a free or one-time template price, and choose whether to offer optional publisher management at no extra charge or for a monthly USD price. Preview a gradient card by default, or choose an optional cover image such as a cropped screenshot. Review the pricing and inclusions before publishing. The demo listing appears in Templates for the browser session, including its detail page and team picker.
+- **Instance lifecycle.** Open Manage lifecycle on the platfolio instance. Review and simulate suspending and resuming managed compute in both environments. Download a sample configuration inventory and restore checklist. Review removal and type the instance name to confirm the demo handoff. Removal ends Platfolio management and preserves the stack in its current state. Open Removed instances from the team workspace to return to export and handoff.
+- **Publish template.** Open Publish template in the team navigation. Use the platfolio source snapshot, describe the included materials, and preview the gradient card or add a cover image. The demo listing appears in Templates for the browser session, including its detail page and team picker.
 
-A reload resets the walkthrough to its starting data. Sign-in, invitations, profile changes, and team creation are simulated in memory.
+A reload resets the walkthrough to its starting data, including lifecycle changes. The lifecycle export contains sample inventory and restore steps. Sign-in, invitations, profile changes, and team creation are simulated in memory.
 
 The mockup shares card surfaces, form controls, action styles, and spacing across routes. Category gradients distinguish template cards. Status colors identify states such as verified email and a captured smoke check. Exact states are also written in text.
 

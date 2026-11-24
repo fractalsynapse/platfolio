@@ -2,6 +2,7 @@ import { startingPerson, otherPeople, startingTeams, startingInvitations, deploy
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
 import { createTemplateCatalog } from "./template-catalog.mjs";
 import { createTemplatePublisher } from "./template-publishing.mjs";
+import { createInstanceLifecycle, lifecycleStatus } from "./instance-lifecycle.mjs";
 import { createEnvironmentManagement, environmentSections } from "./environment-management.mjs";
 import { createInstanceSetup, isSetupStep } from "./instance-setup.mjs";
 
@@ -26,6 +27,7 @@ const accountSections = ["Profile", "Emails", "Password", "Notifications"];
 const accountSectionPath = section => section === "profile" ? accountPath : `${accountPath}?section=${section}`;
 const teamPath = slug => `${dashboard}/teams/${slug}`;
 const instancePath = (team, instance) => `${teamPath(team)}/instances/${instance}`;
+const lifecyclePath = (team, instance) => `${instancePath(team, instance)}/lifecycle`;
 function environmentPath(team, instance, env, section = "overview", detail) {
   const base = `${instancePath(team, instance)}/environments/${env}`;
   if (section === "overview") return base;
@@ -58,8 +60,12 @@ const environmentManagement = createEnvironmentManagement({
   heading: teamHeading, panel, link, navLink, badge, escape, authError, go,
   path: environmentPath, canManage: teamManagement.isOwner,
 });
+const instanceLifecycle = createInstanceLifecycle({
+  heading: teamHeading, panel, link, badge, escape, authError, go,
+  path: lifecyclePath, teamPath, isOwner: teamManagement.isOwner,
+});
 const templatePublisher = createTemplatePublisher({
-  heading: teamHeading, panel, escape, authError, offerDetails: templateCatalog.offerDetails, cardHeader: templateCatalog.cardHeader,
+  heading: teamHeading, panel, escape, authError, cardHeader: templateCatalog.cardHeader,
   publishedTemplates: state.publishedTemplates, isOwner: teamManagement.isOwner, save: publishTemplate,
 });
 
@@ -149,7 +155,7 @@ function avatar(name, photo) {
 
 function logoNavigation(mark, team) {
   const instanceSlug = location.pathname.match(/^\/dashboard\/teams\/[^/]+\/instances\/([^/]+)/)?.[1];
-  const instance = team?.instances.find(item => item.slug === instanceSlug);
+  const instance = team?.instances.find(item => item.slug === instanceSlug && item.lifecycle !== "removed");
   return `<details class="header-menu logo-menu">
     <summary class="wordmark" aria-label="Platfolio navigation">${mark}</summary>
     <nav class="header-popup" aria-label="Platfolio navigation">
@@ -483,14 +489,20 @@ function accountPage() {
 }
 
 function teamPage(team) {
-  const instances = panel("Instances", team.instances.length ? `<ul class="resource-list">${team.instances.map(item =>
+  const activeInstances = team.instances.filter(item => item.lifecycle !== "removed");
+  const removed = team.instances.filter(item => item.lifecycle === "removed");
+  const instances = panel("Instances", activeInstances.length ? `<ul class="resource-list">${activeInstances.map(item =>
     `<li><a href="${instancePath(team.slug, item.slug)}" data-route class="list-link">
       <span class="instance-symbol" aria-hidden="true">P</span>
       <span class="item-text"><strong>${escape(item.name)}</strong><span>${escape(item.repository)}</span></span>
+      ${item.lifecycle ? badge(lifecycleStatus(item), item.lifecycle === "suspended" ? "attention" : "neutral") : ""}
       <span class="chevron" aria-hidden="true">›</span>
     </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no instances yet.</p>');
   const title = teamHeading(team, "Team workspace");
-  if (team.instances.length) return title + instances;
+  const handoff = removed.length && teamManagement.isOwner(team)
+    ? panel("Removed instances", `<ul class="source-links env-quick-links">${removed.map(item =>
+      `<li>${link(lifecyclePath(team.slug, item.slug), `${item.name} · Export and handoff`)}</li>`).join("")}</ul>`, "context-panel") : "";
+  if (activeInstances.length || handoff) return title + instances + handoff;
   return `${title}<div class="page-columns">
     ${instances}
     ${panel("Team access", `<p>${escape(person().name)} · ${escape(team.memberships[state.personId])}</p>`, "context-panel")}
@@ -502,7 +514,9 @@ function instancePage(team, instance) {
     <div class="page-columns">
       ${panel("Environments", environmentManagement.list(team, instance))}
       ${panel("Instance source", `<dl class="facts"><div><dt>Repository</dt><dd>${escape(instance.repository)}</dd></div>
-      <div><dt>Team</dt><dd>${escape(team.name)}</dd></div></dl>`, "context-panel")}
+      <div><dt>Team</dt><dd>${escape(team.name)}</dd></div></dl>
+      ${instance.lifecycle ? `<p>${badge(lifecycleStatus(instance), instance.lifecycle === "suspended" ? "attention" : "neutral")}</p>` : ""}
+      <div class="actions">${link(lifecyclePath(team.slug, instance.slug), "Manage lifecycle", "button secondary")}</div>`, "context-panel")}
     </div>`;
 }
 
@@ -519,11 +533,12 @@ function workspacePage(path) {
     return workspace(page(), breadcrumb(title, path === "/dashboard/create-team" ? yourTeams : ["Home", "/"]));
   }
 
-  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template)|\/instances\/([a-z0-9-]+)(?:\/environments\/(production|staging)(?:\/(deployments|configuration|domains)(?:\/([a-z0-9-]+))?)?)?)?$/);
-  const [, teamSlug, teamSection, instanceSlug, environment, section = "overview", detail] = match ?? [];
+  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template)|\/instances\/([a-z0-9-]+)(?:\/(lifecycle)|\/environments\/(production|staging)(?:\/(deployments|configuration|domains)(?:\/([a-z0-9-]+))?)?)?)?$/);
+  const [, teamSlug, teamSection, instanceSlug, lifecycle, environment, section = "overview", detail] = match ?? [];
   const team = teams().find(item => item.slug === teamSlug);
   const instance = team?.instances.find(item => item.slug === instanceSlug);
-  if (!team || (instanceSlug && !instance) || (detail && section !== "deployments")) {
+  if (!team || (instanceSlug && !instance) || (detail && section !== "deployments") ||
+      (instance?.lifecycle === "removed" && !teamManagement.isOwner(team))) {
     return workspace(`${heading("Page unavailable", "This demo account can open the teams and instances listed in its workspace.")}
       <div class="actions">${link(dashboard, "Back to teams", "button secondary")}</div>`, breadcrumb("Page unavailable", yourTeams));
   }
@@ -539,6 +554,11 @@ function workspacePage(path) {
       template && instanceSetup.progress(team, template, "template")));
   }
   if (teamSection === "publish-template") return workspace(templatePublisher.publish(team));
+  if (lifecycle || instance?.lifecycle === "removed") {
+    const parent = instance.lifecycle === "removed" ? ["Team workspace", teamPath(team.slug)]
+      : [instance.name, instancePath(team.slug, instance.slug)];
+    return workspace(instanceLifecycle.page(team, instance), breadcrumb("Lifecycle", parent));
+  }
   if (environment) {
     const parents = [[instance.name, instancePath(team.slug, instance.slug)]];
     if (section !== "overview") parents.push([deploymentSnapshots[environment].label, environmentPath(team.slug, instance.slug, environment)]);
@@ -588,6 +608,7 @@ function render() {
   templatePublisher.connect(app, activeTeam());
   instanceSetup.connect(app, activeTeam(), selectedTemplate());
   environmentManagement.connect(app);
+  instanceLifecycle.connect(app);
 }
 
 function publishTemplate(team, platform, details) {

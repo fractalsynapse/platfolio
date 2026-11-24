@@ -115,7 +115,7 @@ Open the environment named in a row. In the mockup, the status, build, and last 
 | | | +--------------------------+ |  | | Observation status       | | | |
 | | | | Blocker and next action  | |  | | Source | Age             | | | |
 | | | | Open GitHub review |     | |  | +--------------------------+ | | |
-| | | | Open Billing             | |  +------------------------------+ | |
+| | | | Review blocked step     | |  +------------------------------+ | |
 | | | | Open environment         | |                                   | |
 | | | | configuration            | |                                   | |
 | | | +--------------------------+ |                                   | |
@@ -149,7 +149,7 @@ Open the environment named in a row. In the mockup, the status, build, and last 
 | +--------------------------------+ |
 | | Blocker and next action        | |
 | | Open GitHub review | Open      | |
-| | Billing                        | |
+| | Activation requirements        | |
 | | Open environment configuration | |
 | +--------------------------------+ |
 | +--------------------------------+ |
@@ -178,7 +178,7 @@ Open the environment named in a row. In the mockup, the status, build, and last 
 +------------------------------------+
 ```
 
-Resume from recorded progress. Activation depends on subscription, entitlement, and capacity. A verified run opens the corresponding environment overview.
+Resume from recorded progress. Activation depends on a verified deployment. A verified run opens the corresponding environment overview.
 
 ## Dependencies
 
@@ -267,78 +267,72 @@ Both shared identity and other declared capabilities fit this page. The consumer
 **Desktop**
 
 ```text
-+------------------------------------------------------------------------+
-| Desktop screen                                                         |
-| +--------------------------------------------------------------------+ |
-| | Header                                                             | |
-| | Platfolio | Team | Avatar                                          | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Lifecycle                                                          | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Export access                                                      | |
-| | Owner access | Export window                                       | |
-| | Download applied stack and inventory                               | |
-| | Open data restore instructions                                     | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Exit choices                                                       | |
-| | Suspend compute and retain data                                    | |
-| | Eject and keep stack running                                       | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Action review (when open)                                          | |
-| | Compute | Data | Workflow | Access                                 | |
-| | Dependent instances | Confirm or back                              | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Lifecycle outcome                                                  | |
-| | Requested | Blocked | Verified result                              | |
-| | Independent restore guidance                                       | |
-| +--------------------------------------------------------------------+ |
-+------------------------------------------------------------------------+
++----------------------------------------------------------------------------+
+| +------------------------------------------------------------------------+ |
+| | Header | Team selector | Avatar                                        | |
+| | Instance breadcrumb | Lifecycle | Team navigation                      | |
+| +------------------------------------------------------------------------+ |
+| +----------------------------------+  +----------------------------------+ |
+| | Manage compute                   |  | Instance state                   | |
+| | Suspend | Resume                 |  | Management status                | |
+| | Review the available action      |  | Railway project | Repository     | |
+| +----------------------------------+  +----------------------------------+ |
+| +----------------------------------+  +----------------------------------+ |
+| | Remove from Platfolio            |  | Export                           | |
+| | Railway resources stay with team |  | Revisions | Secret names         | |
+| | Review removal                   |  | Download sample export           | |
+| +----------------------------------+  +----------------------------------+ |
+| +------------------------------------------------------------------------+ |
+| | Action review (when open)                                              | |
+| | Railway compute and data | GitHub workflow | Provider grants           | |
+| | Confirm or cancel                                                      | |
+| +------------------------------------------------------------------------+ |
+| +------------------------------------------------------------------------+ |
+| | After removal                                                          | |
+| | Independent operation checklist | Export remains available             | |
+| +------------------------------------------------------------------------+ |
++----------------------------------------------------------------------------+
 ```
 
 **Mobile**
 
 ```text
-+------------------------------------+
-| Mobile screen                      |
-| +--------------------------------+ |
-| | Header                         | |
-| | Platfolio | Team | Avatar      | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Lifecycle                      | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Export access                  | |
-| | Owner access | Export window   | |
-| | Download applied stack and     | |
-| | inventory                      | |
-| | Open data restore instructions | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Exit choices                   | |
-| | Suspend compute and retain     | |
-| | data                           | |
-| | Eject and keep stack running   | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Action review (when open)      | |
-| | Compute | Data | Workflow |    | |
-| | Access                         | |
-| | Dependent instances | Confirm  | |
-| | or back                        | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Lifecycle outcome              | |
-| | Requested | Blocked | Verified | |
-| | result                         | |
-| | Independent restore guidance   | |
-| +--------------------------------+ |
-+------------------------------------+
++--------------------------------------+
+| +----------------------------------+ |
+| | Header | Team selector | Avatar  | |
+| | Lifecycle | Team navigation      | |
+| +----------------------------------+ |
+| +----------------------------------+ |
+| | Manage compute                   | |
+| | Suspend | Resume                 | |
+| | Review the available action      | |
+| +----------------------------------+ |
+| +----------------------------------+ |
+| | Remove from Platfolio            | |
+| | Railway resources stay with team | |
+| | Review removal                   | |
+| +----------------------------------+ |
+| +----------------------------------+ |
+| | Instance state                   | |
+| | Status | Project | Repository    | |
+| +----------------------------------+ |
+| +----------------------------------+ |
+| | Export                           | |
+| | Revisions | Secret names         | |
+| | Download sample export           | |
+| +----------------------------------+ |
+| +----------------------------------+ |
+| | Action review (when open)        | |
+| | Effects on compute and data      | |
+| | Workflow and provider access     | |
+| | Confirm or cancel                | |
+| +----------------------------------+ |
+| +----------------------------------+ |
+| | After removal                    | |
+| | Independent operation checklist  | |
+| | Export remains available         | |
+| +----------------------------------+ |
++--------------------------------------+
 ```
 
-The same route remains available to the authorized owner during the export window. Keep export reachable when paid management is disabled. Review applies to the chosen action.
+Review applies to the chosen action across the instance. Suspension retains data, resume uses the retained configuration, and removal hands off the stack in its existing state. The owner types the instance name to confirm removal and can reach the same route from Removed instances to export and complete the handoff.

@@ -52,19 +52,6 @@ const fields = [
   { name: "sort", label: "Sort by", options: [["recent", "Last updated"], ["name", "Name (A–Z)"]] },
 ];
 const date = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
-const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const defaultOffer = { templateCents: 0, included: "Source repository, Compose manifest, and environment registry.", management: null };
-
-function templatePrice(cents) {
-  if (cents === null) return "Price pending";
-  return cents ? `${currency.format(cents / 100)} one time` : "Free";
-}
-
-function managementPrice(management) {
-  if (!management) return "Self-managed";
-  if (management.cents === null) return "Price pending";
-  return management.cents ? `${currency.format(management.cents / 100)} per month` : "Available at no extra charge";
-}
 
 function readFilters(params) {
   const filters = { q: params.get("q")?.trim().slice(0, 100) ?? "" };
@@ -97,24 +84,6 @@ function matchingTemplates(catalog, { q, category, mode, sort }) {
 export function createTemplateCatalog({ heading, teamHeading, panel, link, escape, breadcrumb, publishedTemplates }) {
   const catalogEntries = () => [...templates, ...publishedTemplates];
   const findTemplate = id => catalogEntries().find(template => template.id === id);
-
-  function offerDetails(offer = defaultOffer) {
-    return `<div class="template-offer-grid">
-      <div class="template-offer">
-        <h3>Template access</h3>
-        <p class="template-price">${templatePrice(offer.templateCents)}</p>
-        <p class="template-offer-includes">${escape(offer.included || "Add what the customer gets with the template.")}</p>
-      </div>
-      <div class="template-offer">
-        <h3>${offer.management ? "Optional publisher management" : "Management"}</h3>
-        <p class="template-price">${managementPrice(offer.management)}</p>
-        <p class="template-offer-includes">${offer.management
-          ? escape(offer.management.included || "Describe what the publisher manages.")
-          : "Your team operates the instance."}</p>
-      </div>
-    </div>
-    <p class="muted">Prices are in USD. Infrastructure is billed separately by your provider.</p>`;
-  }
 
   function facts(entries, classes = "") {
     return `<dl class="facts ${classes}">${entries.map(([label, value]) =>
@@ -151,9 +120,8 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       <h2>No matching templates</h2><p>Try another search or clear the filters.</p>
     </div>`;
 
-    return `<ul class="template-grid" role="list">${matches.map(template => {
-      const offer = template.offer ?? defaultOffer;
-      return `<li class="template-card" data-category="${escape(template.category)}">
+    return `<ul class="template-grid" role="list">${matches.map(template => `
+      <li class="template-card" data-category="${escape(template.category)}">
         ${cardHeader(template)}
         <div class="template-card-body">
           <p class="template-card-summary">${escape(template.summary)}</p>
@@ -164,22 +132,17 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
           ["Environments", environments(template)],
         ])}</div>
         <footer class="template-card-footer">
-          <div class="template-card-pricing">
-            <p class="template-card-price"><span class="visually-hidden">Template price </span>${templatePrice(offer.templateCents)}</p>
-            <p class="template-card-management">${offer.management ? '<span>Optional management</span> ' : ""}${managementPrice(offer.management)}</p>
-          </div>
           <div class="template-card-actions">
             ${cardLink(detailsPath(template), selectionPath ? "View details" : "View template", template.title, "secondary")}
             ${selectionPath ? cardLink(`${selectionPath}?template=${template.id}`, "Select template", template.title, "primary") : ""}
           </div>
         </footer>
-      </li>`;
-    }).join("")}</ul>`;
+      </li>`).join("")}</ul>`;
   }
 
   const resultCount = matches => `${matches.length} ${matches.length === 1 ? "template" : "templates"}`;
 
-  function marketplace(selectionPath = "") {
+  function catalogBrowser(selectionPath = "") {
     const filters = readFilters(new URLSearchParams(location.search));
     const matches = matchingTemplates(catalogEntries(), filters);
     return `<section class="template-market" aria-label="Template catalog" data-template-market="${escape(selectionPath)}">
@@ -234,7 +197,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     return `<div class="layout"><main class="public-shell" id="main">
       ${breadcrumb("Templates", ["Home", "/"])}
       ${heading("Templates", "Find a starting point for your next platform.")}
-      ${marketplace()}
+      ${catalogBrowser()}
     </main></div>`;
   }
 
@@ -254,7 +217,6 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
         ${link(destination, teamName ? `Use template for ${teamName}` : "Use template", "button primary")}
         ${link("/templates", "All templates", "button secondary")}
       </div>
-      ${panel("Pricing and inclusions", offerDetails(template.offer), "offer-panel")}
       <div class="page-columns">
         <div>
           ${panel("What runs", facts([
@@ -264,6 +226,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
             ["Data", template.resource],
             ...(template.provides ? [["Provides", template.provides]] : []),
           ], "fact-grid"))}
+          ${template.included ? panel("Included with the template", `<p class="template-included">${escape(template.included)}</p>`) : ""}
           ${panel("Environments", facts([
             ["Production branch", template.production],
             ["Staging branch", template.staging ?? "Staging disabled"],
@@ -289,7 +252,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
 
   function setup(team, template, selectionPath, connectionsPath, progress = "") {
     const path = selectionPath(team);
-    if (!template) return `${teamHeading(team, "Choose a template")}${marketplace(path)}`;
+    if (!template) return `${teamHeading(team, "Choose a template")}${catalogBrowser(path)}`;
 
     return `${teamHeading(team, "Review template")}${progress}
       ${panel("Selected template", `${facts([
@@ -301,9 +264,8 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       ], "fact-grid")}
       <div class="actions">${link(path, "Change template", "button secondary")}
         ${link(detailsPath(template), "View template details", "button secondary")}</div>`)}
-      ${template.offer ? panel("Pricing and inclusions", offerDetails(template.offer), "offer-panel") : ""}
       <div class="actions">${link(connectionsPath, "Continue to connections", "button primary")}</div>`;
   }
 
-  return { catalog, detail, setup, connect, findTemplate, offerDetails, cardHeader };
+  return { catalog, detail, setup, connect, findTemplate, cardHeader };
 }

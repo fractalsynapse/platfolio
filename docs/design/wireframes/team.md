@@ -69,7 +69,7 @@ Open an [instance](instance.md#instance-overview) to see its environments. Open 
 
 ### Template review
 
-The picker opens with marketplace search, filters, and template cards. The review keeps the source commit, supported environments, and any listing price visible before the team chooses deployment targets.
+The picker opens with catalog search, filters, and template cards. The review keeps the source commit and supported environments visible before the team chooses deployment targets.
 
 **Desktop**
 
@@ -167,11 +167,9 @@ The review shows the template source separately from the tenant deployment repos
 | +--------------------------------+  +--------------------------------+ |
 | | Listing details                |  | Listing preview                | |
 | | Source platform and revision   |  | Name | Publisher | Description  | |
-| | Name | Description             |  | Template price and inclusions  | |
+| | Name | Description             |  | Included materials             | |
 | | Optional cover image           |  | Card header | Publisher | Date | |
-| | Free or one-time price         |  | Optional management and scope  | |
-| | Included materials             |  | Infrastructure billing note    | |
-| | Optional management and scope  |  | Publish demo listing           | |
+| | Included materials             |  | Publish demo listing           | |
 | +--------------------------------+  +--------------------------------+ |
 +------------------------------------------------------------------------+
 ```
@@ -188,18 +186,17 @@ The review shows the template source separately from the tenant deployment repos
 | | Platform and revision          | |
 | | Name | Description             | |
 | | Optional cover image           | |
-| | Template price | Inclusions    | |
-| | Management | Price | Scope     | |
+| | Included materials             | |
 | +--------------------------------+ |
 | +--------------------------------+ |
 | | Listing preview                | |
-| | Publisher | Pricing | Scope    | |
+| | Publisher | Inclusions         | |
 | | Publish demo listing           | |
 | +--------------------------------+ |
 +------------------------------------+
 ```
 
-The owner chooses a team platform with a source revision. The card header uses a gradient by default. The owner can preview and add an optional cover image, such as a screenshot. The buyer can compare template access and optional publisher management as separate offers. The detail listing carries the same pricing and included work shown in the preview.
+The owner chooses a team platform with a source revision. The card header uses a gradient by default. The owner can preview and add an optional cover image, such as a screenshot. The detail listing carries the description and included materials shown in the preview.
 
 ## Team settings
 
@@ -542,94 +539,3 @@ Authorized connections feed the repository and workspace selection in [Create in
 ```
 
 The event view links only to resources the signed-in person may access. The audit record describes actions and outcomes without credential values.
-
-## Billing
-
-`/dashboard/teams/:team/billing` · MVP
-
-**Desktop**
-
-```text
-+------------------------------------------------------------------------+
-| Desktop screen                                                         |
-| +--------------------------------------------------------------------+ |
-| | Header                                                             | |
-| | Platfolio | Team | Avatar                                          | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Billing                                                            | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Split                                                              | |
-| | +------------------------------+  +------------------------------+ | |
-| | | Stack                        |  | Context rail                 | | |
-| | | +--------------------------+ |  | +--------------------------+ | | |
-| | | | Subscription summary     | |  | | Affected instances       | | | |
-| | | | Plan | Payment state |   | |  | | Instance | Lifecycle     | | | |
-| | | | Instance limit           | |  | | link                     | | | |
-| | | | Subscribe or manage      | |  | | Export window after      | | | |
-| | | | subscription             | |  | | cancellation             | | | |
-| | | +--------------------------+ |  | +--------------------------+ | | |
-| | | +--------------------------+ |  +------------------------------+ | |
-| | | | Cancellation entry       | |                                   | |
-| | | | Review cancellation      | |                                   | |
-| | | +--------------------------+ |                                   | |
-| | +------------------------------+                                   | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Cancellation review (when open)                                    | |
-| | Effects on management | Access window                              | |
-| | Confirm cancellation or go back                                    | |
-| +--------------------------------------------------------------------+ |
-+------------------------------------------------------------------------+
-```
-
-**Mobile**
-
-```text
-+------------------------------------+
-| Mobile screen                      |
-| +--------------------------------+ |
-| | Header                         | |
-| | Platfolio | Team | Avatar      | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Billing                        | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Subscription summary           | |
-| | Plan | Payment state |         | |
-| | Instance limit                 | |
-| | Subscribe or manage            | |
-| | subscription                   | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Cancellation entry             | |
-| | Review cancellation            | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Open affected instances        | |
-| | Opens details sheet            | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Cancellation review (when      | |
-| | open)                          | |
-| | Effects on management | Access | |
-| | window                         | |
-| | Confirm cancellation or go     | |
-| | back                           | |
-| +--------------------------------+ |
-| When opened                        |
-| +--------------------------------+ |
-| | Details sheet                  | |
-| | +----------------------------+ | |
-| | | Affected instances         | | |
-| | | Instance | Lifecycle link  | | |
-| | | Export window after        | | |
-| | | cancellation               | | |
-| | +----------------------------+ | |
-| +--------------------------------+ |
-+------------------------------------+
-```
-
-Setup links here when billing or capacity blocks activation. Owners can follow a Lifecycle link after paid management access ends.

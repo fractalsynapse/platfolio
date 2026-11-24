@@ -102,7 +102,6 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 | | Published by | Updated                                             | |
 | | Summary | Capabilities                                            | |
 | | Public access | Environments                                       | |
-| | Template price | Management offer | Last updated | View template   | |
 | +--------------------------------------------------------------------+ |
 +------------------------------------------------------------------------+
 ```
@@ -132,7 +131,6 @@ Sign in opens [Sign-in](#sign-in). Hosting guide opens [Guides](#guides). The pu
 | | Published by | Updated          | |
 | | Summary | Capabilities        | |
 | | Access | Environments          | |
-| | Template price | Management   | |
 | | Last updated | View template  | |
 | +--------------------------------+ |
 +------------------------------------+
@@ -161,7 +159,7 @@ Each card links to [Template detail](#template-detail). The MVP picker uses the 
 | | Template summary                                                   | |
 | | Name | Service shape | Public endpoints                            | |
 | | Publisher | Last updated                                           | |
-| | Pricing and inclusions | Optional management                       | |
+| | Included materials                                                 | |
 | | Source repository and ref                                          | |
 | +--------------------------------------------------------------------+ |
 | +--------------------------------------------------------------------+ |
@@ -200,7 +198,7 @@ Each card links to [Template detail](#template-detail). The MVP picker uses the 
 | | Name | Service shape | Public  | |
 | | endpoints                      | |
 | | Publisher | Last updated       | |
-| | Pricing and inclusions        | |
+| | Included materials            | |
 | | Optional management           | |
 | | Source repository and ref      | |
 | +--------------------------------+ |

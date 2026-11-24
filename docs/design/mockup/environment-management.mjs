@@ -1,4 +1,4 @@
-import { deploymentSnapshots } from "./fixtures.mjs";
+import { deploymentSnapshots, environmentSecretNames } from "./fixtures.mjs";
 
 export const environmentSections = {
   overview: "Overview",
@@ -15,10 +15,6 @@ const buildLabel = run => run.release ? `Release ${run.release}` : "Untagged can
 const timestamp = date => `<time datetime="${date}">${dateTime.format(new Date(date))}</time>`;
 const smokeChecks = ["Site and API status", "Build identity", "Database readiness", "Site routes"];
 const services = { site: "Site", api: "Control plane API" };
-const secretNames = {
-  KC_BOOTSTRAP_ADMIN_PASSWORD: "Keycloak · Required when bootstrapping Keycloak",
-  PLATFOLIO_GITHUB_PRIVATE_KEY: "Control plane API · GitHub App connection",
-};
 const domainStages = [
   ["Awaiting DNS", "Waiting for DNS", "Pending"],
   ["Verified", "Pending", "Pending"],
@@ -40,15 +36,17 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
     `<button type="button" class="button ${style}" data-env-action="${name}" data-value="${escape(value)}">${label}</button>`;
 
   function list(team, instance) {
+    const status = instance.lifecycle === "suspended" ? badge("Suspended · Demo", "attention")
+      : instance.lifecycle === "resumed" ? badge("Health unverified · Demo", "attention") : historicalStatus();
     return `<p class="muted">Status from the latest captured Railway smoke check in each environment.</p>
       <ul class="resource-list env-list">${Object.entries(deploymentSnapshots).map(([env, run]) =>
         `<li><a href="${path(team.slug, instance.slug, env)}" data-route class="list-link">
           <span class="environment-symbol" data-environment="${env}" aria-hidden="true"></span>
           <span class="item-text"><strong>${run.label}</strong>
             <span>${buildLabel(run)} · <code>${run.commit}</code></span>
-            <span>Checked ${timestamp(run.observedAt)}</span>
+            <span>${instance.lifecycle ? "Last smoke passed" : "Checked"} ${timestamp(run.observedAt)}</span>
           </span>
-          ${historicalStatus()}<span class="chevron" aria-hidden="true">›</span>
+          ${status}<span class="chevron" aria-hidden="true">›</span>
         </a></li>`).join("")}</ul>`;
   }
 
@@ -113,7 +111,7 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
   function configuration(run, session, editable) {
     return `<div class="page-columns">
       ${panel("Secrets", `<p class="muted">Presence and service health are checked separately. Secret values are never displayed.</p>
-        <ul class="resource-list">${Object.entries(secretNames).map(([name, description]) => `
+        <ul class="resource-list">${Object.entries(environmentSecretNames).map(([name, description]) => `
           <li class="management-row"><div class="item-text">
             <strong class="env-value"><code>${name}</code></strong><span>${description}</span>
             <div class="badge-list">${session.present.has(name) ? badge("Present · Demo", "success") : badge("Presence unverified")}
@@ -187,7 +185,8 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
     const session = sessions.get(key);
     const run = deploymentSnapshots[env];
     const url = (name, id) => path(team.slug, instance.slug, env, name, id);
-    const editable = canManage(team);
+    const suspended = instance.lifecycle === "suspended";
+    const editable = canManage(team) && !suspended;
     current = { url, session, section, editable };
     const tabs = (label, links) => `<nav class="account-tabs" aria-label="${label}">${links.join("")}</nav>`;
     const views = {
@@ -205,6 +204,8 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
           ${tabs("Environment pages", Object.entries(environmentSections).map(([name, label]) =>
             navLink(url(name), label, section === name)))}
         </div>
+        ${suspended ? '<p class="notice">Suspended in the demo. Resume the instance to manage this environment. The displayed smoke evidence is historical.</p>'
+          : instance.lifecycle === "resumed" ? '<p class="notice">Restart simulated. A new health check would verify this environment.</p>' : ""}
         <p id="environment-notice" class="notice env-notice" role="status" tabindex="-1">${escape(session.notice)}</p>
         ${views[section]()}
       </div>`;

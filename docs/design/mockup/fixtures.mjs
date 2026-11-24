@@ -87,3 +87,9 @@ export const deploymentSnapshots = {
     protocolChecks: 6,
   },
 };
+
+// Secret names and obligations shown in the self-host walkthrough.
+export const environmentSecretNames = {
+  KC_BOOTSTRAP_ADMIN_PASSWORD: "Keycloak · Required when bootstrapping Keycloak",
+  PLATFOLIO_GITHUB_PRIVATE_KEY: "Control plane API · GitHub App connection",
+};
