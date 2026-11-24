@@ -804,12 +804,68 @@ select {
 .status-summary p { font-size: 0.86rem; }
 .status-preview { width: min(43rem, calc(100% - 1.5rem)); }
 
-.notification-rules > li {
+.notification-count { margin: -0.42rem 0 0.7rem; }
+.notification-empty { padding: 1.35rem 1rem; }
+.notification-empty strong { display: block; color: #202c3d; }
+.notification-empty p { margin-top: 0.3rem; font-size: 0.87rem; }
+.notification-rules { border: 1px solid var(--rule); border-radius: var(--radius); }
+.notification-rule {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.55rem 0.8rem;
-  padding-block: 0.8rem;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.95rem;
 }
-.notification-rules .actions { grid-column: 1 / -1; }
-.notification-rules .actions .button { padding-inline: 0.65rem; }
+.notification-rule-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.65rem;
+}
+.notification-rule-title h3 { margin: 0; font-size: 0.98rem; line-height: 1.3; overflow-wrap: anywhere; }
+.notification-event-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 750;
+}
+.notification-rule[data-event="deployment-failed"] .notification-event-mark { background: #fcebea; color: #982a22; }
+.notification-rule[data-event="status-outage"] .notification-event-mark { background: #f8edd8; color: #704813; }
+.notification-rule[data-paused="true"] .notification-event-mark { background: var(--hover); color: var(--muted); }
+.notification-rule-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+  gap: 0.45rem 0.85rem;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.45rem;
+  background: var(--hover);
+}
+.notification-rule-details dd { font-size: 0.85rem; }
+.notification-default { color: var(--muted); font-size: 0.73rem; font-weight: 550; white-space: nowrap; }
+.notification-rule-actions { gap: 0.28rem; }
+.notification-rule-actions .button { padding-inline: 0.62rem; font-size: 0.82rem; }
+.notification-rule-actions .quiet { background: transparent; }
+.notification-rule-actions [data-notification-action="remove"] { color: #982a22; }
+
+.notification-editor { max-width: none; }
+.notification-fieldset { gap: 0.5rem; background: #f8fafd; }
+.notification-scope-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.5rem;
+}
+.notification-scope-fields label { display: grid; min-width: 0; gap: 0.25rem; }
+.notification-fieldset select { font-weight: 400; }
+.notification-editor > .actions { margin-top: 0.2rem; }
+
+@container layout (min-width: 60rem) {
+  .notification-rule { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .notification-rule-header { grid-column: 1 / -1; }
+  .notification-rule-actions {
+    display: grid;
+    grid-template-columns: 3.2rem 4rem 4.15rem;
+  }
+}

@@ -410,9 +410,9 @@ The account tab sets the default verified email and optional team destinations. 
 | Header | Team | Avatar                                             |
 | Notifications                                                      |
 | +--------------------------------+ +-----------------------------+ |
-| | Your rules                     | | Add or edit a rule          | |
-| | Event | Team / App             | | Team | App | Environment    | |
-| | Environment | Email | State    | | Event | Verified email      | |
+| | Your rules | Active / Paused    | | Add or edit a rule          | |
+| | Event | State | Team / App      | | App scope                  | |
+| | Environment | Email            | | Event | Verified email      | |
 | | Edit | Pause / Resume | Remove | | Save                        | |
 | +--------------------------------+ +-----------------------------+ |
 |                                    | Email delivery settings     | |
