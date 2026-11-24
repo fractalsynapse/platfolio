@@ -35,7 +35,9 @@ export const otherPeople = [
   },
 ];
 
-// Historical, allowlisted facts from the two Railway smoke runs. These are snapshots.
+export const recordedChecksId = "checks";
+
+// Recorded results from the two deployment checks against Railway.
 export const deploymentSnapshots = {
   production: {
     label: "Production",
@@ -91,6 +93,6 @@ export const startingInvitations = [
 
 // Secret names and obligations shown in the self-host walkthrough.
 export const environmentSecretNames = {
-  KC_BOOTSTRAP_ADMIN_PASSWORD: "Keycloak · Required when bootstrapping Keycloak",
-  PLATFOLIO_GITHUB_PRIVATE_KEY: "Control plane API · GitHub App connection",
+  KC_BOOTSTRAP_ADMIN_PASSWORD: "Keycloak administrator password · Needed for first-time setup",
+  PLATFOLIO_GITHUB_PRIVATE_KEY: "Private key · Lets the app connect to GitHub",
 };

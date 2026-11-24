@@ -1,7 +1,9 @@
+import { recordedChecksId } from "./fixtures.mjs";
+
 const eventDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
 const dayLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const dayKey = date => date.toISOString().slice(0, 10);
-const scopeLabel = { deployment: "Deployment", lifecycle: "Lifecycle", configuration: "Configuration", domain: "Domain", team: "Team", template: "Template" };
+const scopeLabel = { deployment: "Deployment", lifecycle: "App management", configuration: "Configuration", domain: "Domain", team: "Team", template: "Template" };
 
 export function createTeamActivity({ panel, link, badge, escape, environmentPath }) {
   const demoEvents = new Map();
@@ -14,11 +16,11 @@ export function createTeamActivity({ panel, link, badge, escape, environmentPath
   function timeline(team) {
     const captured = team.instances.flatMap(instance => Object.entries(instance.recordedEnvironments ?? {}).map(([env, run]) => ({
       kind: "deployment",
-      label: `${run.label} smoke passed`,
+      label: `${run.label} deployment checks passed`,
       detail: `${instance.name} · ${run.release ? `Release ${run.release} · ` : ""}${run.commit}`,
       at: run.observedAt,
-      actor: "Railway smoke check",
-      href: instance.lifecycle === "removed" ? undefined : environmentPath(team.slug, instance.slug, env, "deployments", "captured-smoke"),
+      actor: "Deployment check",
+      href: instance.lifecycle === "removed" ? undefined : environmentPath(team.slug, instance.slug, env, "deployments", recordedChecksId),
       captured: true,
     })));
     return [...captured, ...(demoEvents.get(team.slug) ?? [])].sort((a, b) => b.at.localeCompare(a.at));
@@ -30,7 +32,7 @@ export function createTeamActivity({ panel, link, badge, escape, environmentPath
 
   function deploymentActivity(events) {
     const deployments = events.filter(event => event.kind === "deployment");
-    if (!deployments.length) return panel("Deployment activity", '<p class="empty-state">Deployment activity will appear after this team records a run.</p>');
+    if (!deployments.length) return panel("Deployment activity", '<p class="empty-state">Once a deployment is checked, it will appear here.</p>');
 
     const utc = new Date();
     const days = Array.from({ length: 14 }, (_, index) =>
@@ -42,12 +44,12 @@ export function createTeamActivity({ panel, link, badge, escape, environmentPath
     }
     const total = days.reduce((sum, date) => sum + (counts.get(dayKey(date)) ?? 0), 0);
     return panel("Deployment activity", `
-      <p class="muted"><strong>${total}</strong> verified ${total === 1 ? "run" : "runs"} in the last 14 days</p>
+      <p class="muted"><strong>${total}</strong> ${total === 1 ? "deployment" : "deployments"} checked in the last 14 days</p>
       <div class="deployment-chart">
-        <ol class="deployment-bars" aria-label="Verified runs per day (UTC)">
+        <ol class="deployment-bars" aria-label="Deployments that passed checks each day (UTC)">
           ${days.map(date => {
             const count = counts.get(dayKey(date)) ?? 0;
-            const label = `${dayLabel.format(date)}: ${count} verified ${count === 1 ? "run" : "runs"}`;
+            const label = `${dayLabel.format(date)}: ${count} ${count === 1 ? "deployment" : "deployments"} passed`;
             return `<li data-count="${Math.min(count, 2)}" title="${label}"><span class="visually-hidden">${label}</span></li>`;
           }).join("")}
         </ol>
@@ -55,7 +57,7 @@ export function createTeamActivity({ panel, link, badge, escape, environmentPath
       </div>
       <ul class="resource-list deployment-activity-list">${deployments.slice(0, 5).map(event => {
         const summary = `<span class="item-text"><strong>${escape(event.label)}</strong><span>${escape(event.detail)} · ${when(event)}</span></span>
-          ${event.captured ? badge("Verified", "success") : badge("Requested · Demo", "attention")}`;
+          ${event.captured ? badge("Passed", "success") : badge("Requested · Demo", "attention")}`;
         return `<li>${event.href
           ? `<a class="list-link" data-route href="${escape(event.href)}">${summary}<span class="chevron" aria-hidden="true">›</span></a>`
           : `<div class="resource-row">${summary}</div>`}</li>`;

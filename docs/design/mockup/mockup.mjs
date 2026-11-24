@@ -3,7 +3,7 @@ import { createTeamActivity } from "./team-activity.mjs";
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
 import { createTemplateCatalog } from "./template-catalog.mjs";
 import { createTemplatePublisher } from "./template-publishing.mjs";
-import { createInstanceLifecycle, lifecycleStatus } from "./instance-lifecycle.mjs";
+import { appManagementTitle, createInstanceLifecycle, lifecycleStatus } from "./instance-lifecycle.mjs";
 import { createEnvironmentManagement, environmentSections } from "./environment-management.mjs";
 import { createInstanceSetup, isSetupStep } from "./instance-setup.mjs";
 
@@ -215,14 +215,14 @@ function landing() {
   return `<div class="layout"><main id="main" class="public-shell">
     <div class="welcome">
       <section class="welcome-intro">
-        ${heading("Managed hosting for your platforms", "Connect a repository and deploy to infrastructure your team owns. Review what will run before GitHub Actions applies it.")}
+        ${heading("Put your app online", "Launch your app from GitHub on hosting your team owns. Keep control of your code and data, and pay your hosting provider directly.")}
         <div class="actions">${person() ? link(team ? teamPath(team.slug) : dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
           ${link("/templates", "Browse templates", "button secondary")}</div>
       </section>
       ${panel("How hosting works", `<ol class="hosting-steps">
-        <li><strong>Connect a repository and workspace</strong><p>Choose a GitHub repository and Railway workspace.</p></li>
-        <li><strong>Review the install pull request</strong><p>Approve the workflow and generated configuration.</p></li>
-        <li><strong>Verify each environment</strong><p>See the deployed revision and verification result.</p></li>
+        <li><strong>Connect your code and hosting</strong><p>Choose where your code lives in GitHub and where it will run in Railway.</p></li>
+        <li><strong>Review the setup before launch</strong><p>See what you’ll run and approve the setup changes in GitHub.</p></li>
+        <li><strong>Check your app after launch</strong><p>See what’s running and whether it passed its checks. Pause the app when you don’t need it.</p></li>
       </ol>`, "hosting-panel")}
     </div>
   </main></div>`;
@@ -502,18 +502,18 @@ function accountPage() {
 function teamPage(team) {
   const activeInstances = team.instances.filter(item => item.lifecycle !== "removed");
   const removed = team.instances.filter(item => item.lifecycle === "removed");
-  const instances = panel("Instances", activeInstances.length ? `<ul class="resource-list">${activeInstances.map(item =>
+  const instances = panel("Apps", activeInstances.length ? `<ul class="resource-list">${activeInstances.map(item =>
     `<li><a href="${instancePath(team.slug, item.slug)}" data-route class="list-link">
       <span class="instance-symbol" aria-hidden="true">P</span>
       <span class="item-text"><strong>${escape(item.name)}</strong><span>${escape(item.repository)}</span></span>
       ${item.lifecycle ? badge(lifecycleStatus(item), item.lifecycle === "suspended" ? "attention" : "neutral") : ""}
       <span class="chevron" aria-hidden="true">›</span>
-    </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no instances yet.</p>');
+    </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no apps yet.</p>');
   const count = Object.keys(team.memberships).length;
   const title = teamHeading(team, "Team workspace", `${count} ${count === 1 ? "member" : "members"} · ${team.memberships[state.personId]} access`);
   const handoff = removed.length && teamManagement.isOwner(team)
-    ? panel("Removed instances", `<ul class="source-links env-quick-links">${removed.map(item =>
-      `<li>${link(lifecyclePath(team.slug, item.slug), `${item.name} · Export and handoff`)}</li>`).join("")}</ul>`, "context-panel") : "";
+    ? panel("Removed apps", `<ul class="source-links env-quick-links">${removed.map(item =>
+      `<li>${link(lifecyclePath(team.slug, item.slug), `${item.name} · Export and next steps`)}</li>`).join("")}</ul>`, "context-panel") : "";
   return `${title}<div class="team-profile-grid">
     <div>${instances}${activeInstances.length ? "" : `<div class="actions">${link(createInstancePath(team), "Choose a template", "button primary")}</div>`}${handoff}</div>
     <div>${teamActivity.profile(team, teamActivityPath(team))}</div>
@@ -521,13 +521,13 @@ function teamPage(team) {
 }
 
 function instancePage(team, instance) {
-  return `${teamHeading(team, instance.name, "Platform instance")}
+  return `${teamHeading(team, instance.name, "Hosted app")}
     <div class="page-columns">
       ${panel("Environments", environmentManagement.list(team, instance))}
-      ${panel("Instance source", `<dl class="facts"><div><dt>Repository</dt><dd>${escape(instance.repository)}</dd></div>
+      ${panel("App details", `<dl class="facts"><div><dt>GitHub repository</dt><dd>${escape(instance.repository)}</dd></div>
       <div><dt>Team</dt><dd>${escape(team.name)}</dd></div></dl>
       ${instance.lifecycle ? `<p>${badge(lifecycleStatus(instance), instance.lifecycle === "suspended" ? "attention" : "neutral")}</p>` : ""}
-      <div class="actions">${link(lifecyclePath(team.slug, instance.slug), "Manage lifecycle", "button secondary")}</div>`, "context-panel")}
+      <div class="actions">${link(lifecyclePath(team.slug, instance.slug), appManagementTitle, "button secondary")}</div>`, "context-panel")}
     </div>`;
 }
 
@@ -569,7 +569,7 @@ function workspacePage(path) {
   if (lifecycle || instance?.lifecycle === "removed") {
     const parent = instance.lifecycle === "removed" ? ["Team workspace", teamPath(team.slug)]
       : [instance.name, instancePath(team.slug, instance.slug)];
-    return workspace(instanceLifecycle.page(team, instance), breadcrumb("Lifecycle", parent));
+    return workspace(instanceLifecycle.page(team, instance), breadcrumb(appManagementTitle, parent));
   }
   if (environment) {
     const parents = [[instance.name, instancePath(team.slug, instance.slug)]];

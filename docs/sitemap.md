@@ -4,7 +4,7 @@
 
 ## What the site is for
 
-Platfolio helps a team connect and operate a supported platform on infrastructure the team owns. The team connects its repository and provider workspace, reviews the install PR, and sees what its workflow applied. It can then operate each environment, share services, and export the stack to run independently. The tenant keeps its repository, infrastructure, domains, and data throughout. See the [target architecture](design/00-target-architecture.md) and [GitHub execution design](design/04-execution-plane-github-workflows.md).
+Platfolio helps founders and teams launch and manage apps on hosting they control. The team connects its repository and provider workspace, reviews the install PR, and sees what its workflow applied. It can then operate each environment, share services, and export the stack to run independently. The team keeps control of its code, hosting, domains, and data throughout. See the [target architecture](design/00-target-architecture.md) and [GitHub execution design](design/04-execution-plane-github-workflows.md).
 
 Navigation follows the [object model](design/17-object-model.md).
 
@@ -91,6 +91,7 @@ Bring-your-own OIDC satisfies the MVP identity criterion. Preserve native authen
 - Keep Astro for the site and one React island for the dashboard (D65). The static host must serve the dashboard shell for direct visits to tenant paths. After the callback exchange, open the intended in-site route without a document reload so the dashboard can use the in-memory session. A hard reload triggers sign-in again and returns to the same authorized route under D67.
 - Use full pages for durable destinations and sheets for short actions such as inviting a member or entering a secret. Use the same component contracts at every supported width. Keep secret values out of URLs, drafts, replayed signals, and page documents.
 - Compose template-specific views with the build-time component registry. A worker can omit Domains and a shared identity instance can emphasize Dependencies. The [open UI decisions](design/11-ui-components-and-page-model.md#open-decisions) still govern where template-specific page documents are authored.
+- Name actions and results in terms a first-time founder can use. Use deployment checks for the result and explain what was checked. Keep exact terms such as GitHub commit and DNS record where someone needs them to act.
 - Use the generated SDK for dashboard data and a single freshness primitive. Ship with polling, show the source and age of observations, and keep the same routes when D64's event transport lands. Distinguish pending work, reported failure or partial application, unavailable verification, and verified success.
 - Authorize reads and mutations through the API and resolve route slugs in the signed-in person's scope. Give an authorized member actionable role feedback where policy allows. A URL alone grants no access.
 

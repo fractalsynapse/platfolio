@@ -14,12 +14,12 @@ The team context applies to every list and operation here. Every team page uses 
 | Team workspace | Member count | Your role                              |
 | Workspace | Choose template | Activity | Members | Settings | Publish  |
 | +-------------------------+  +---------------------------------------+ |
-| | Instances               |  | Deployment activity                   | |
-| | Status | Repository     |  | Last 14 days of verified runs         | |
+| | Apps                    |  | Deployment activity                   | |
+| | Status | Repository     |  | Deployment checks in 14 days          | |
 | | Open instance           |  | Recent runs | Open run details        | |
 | +-------------------------+  +---------------------------------------+ |
 | +-------------------------+  +---------------------------------------+ |
-| | Removed instances       |  | Activity log                          | |
+| | Removed apps            |  | Activity log                          | |
 | | Owner export handoff    |  | Action | Actor | Time | Open target   | |
 | +-------------------------+  +---------------------------------------+ |
 +------------------------------------------------------------------------+
@@ -33,9 +33,9 @@ The team context applies to every list and operation here. Every team page uses 
 | Team workspace | Member count | Role  |
 | Team navigation                       |
 | +----------------------------------+ |
-| | Instances | Status | Open        | |
+| | Apps      | Status | Open        | |
 | +----------------------------------+ |
-| | Removed instances | Handoff      | |
+| | Removed apps      | Handoff      | |
 | +----------------------------------+ |
 | | Deployment activity              | |
 | | Verified runs | Open run          | |

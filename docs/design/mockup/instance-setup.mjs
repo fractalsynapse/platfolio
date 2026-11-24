@@ -62,16 +62,16 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
 
   function connections(team, template, draft) {
     const demo = targets(team, template);
-    return panel("Deployment targets", `<form class="form setup-form" data-instance-setup="connections">
-      <p>Use a team-owned repository with the selected template imported or forked, and a Railway workspace the team controls.</p>
+    return panel("Where your app will run", `<form class="form setup-form" data-instance-setup="connections">
+      <p>Pick the GitHub repository that holds your app’s code and the Railway workspace your team will use to host it. Start by copying the template into your own repository.</p>
       <div class="setup-name">
-        <label for="setup-instance-name">Instance name</label>
+        <label for="setup-instance-name">App name</label>
         <input id="setup-instance-name" name="name" value="${escape(draft.name)}" maxlength="40" pattern="[a-z0-9](?:[a-z0-9\\-]{0,38}[a-z0-9])?" required aria-describedby="setup-instance-name-help">
         <p class="input-help" id="setup-instance-name-help">Use lowercase letters, numbers, and hyphens. This becomes ${escape(team.slug)}/&lt;name&gt;.</p>
       </div>
       <div class="setup-environments">
-        ${connectionFields("github", "GitHub", "Deployment repository", demo.github, draft.targets?.repository, draft.github)}
-        ${connectionFields("railway", "Railway", "Target workspace", demo.railway, draft.targets?.workspace, draft.railway)}
+        ${connectionFields("github", "GitHub", "GitHub repository", demo.github, draft.targets?.repository, draft.github)}
+        ${connectionFields("railway", "Railway", "Railway workspace", demo.railway, draft.targets?.workspace, draft.railway)}
       </div>
       ${authError()}
       <div class="actions">
@@ -88,7 +88,7 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
     const branchOptions = [...new Set([branch, ...branches])];
     return `<fieldset class="setup-fields">
       <legend>${label(environment)}</legend>
-      <label for="${environment}-branch">${label(environment)} deploy branch</label>
+      <label for="${environment}-branch">${label(environment)} GitHub branch</label>
       <select id="${environment}-branch" name="${environment}-branch">
         ${branchOptions.map(item => `<option value="${escape(item)}"${item === branch ? " selected" : ""}>${escape(item)}</option>`).join("")}
       </select>
@@ -97,13 +97,13 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
           value="${escape(value)}"${setting.type === "number" ? ' min="1" step="1" required' : ' maxlength="100"'}
           aria-describedby="${environment}-setting-help">
         <p class="input-help" id="${environment}-setting-help"><code>${escape(setting.name)}</code> · Non-secret setting</p>` : ""}
-      <p class="input-help">${template.kind === "Worker" ? "Background service with no public endpoint." : "Railway generates public URLs. Custom hostnames need DNS setup."}</p>
+      <p class="input-help">${template.kind === "Worker" ? "This runs in the background and has no public web address." : "Railway provides a web address. You can use your own domain once you point it to the app."}</p>
     </fieldset>`;
   }
 
   function environments(team, template, draft) {
     return panel("Environment settings", `<form class="form setup-form" data-instance-setup="environments">
-      <p>${template.staging ? "This development template uses separate staging and production environments." : "This hosted template uses production only."}</p>
+      <p>${template.staging ? "Use staging to test changes and production to run the version people use." : "This template runs one version in production."}</p>
       <div class="setup-environments">
         ${environmentNames(template).map(environment => environmentFields(template, environment, draft.environments?.[environment])).join("")}
       </div>
@@ -116,12 +116,12 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
   function obligations(template) {
     const { secrets = [], references = [] } = template.setupInputs ?? {};
     const registry = `https://github.com/${template.repository}/blob/${template.commit}/environment.yaml`;
-    return panel("Configuration and credentials", `
-      ${secrets.length ? `<p>Supply these values at their destination before the first deploy.</p>
+    return panel("Settings, passwords, and keys", `
+      ${secrets.length ? `<p>Set these values in the locations listed before you launch the app.</p>
         ${facts(secrets)}` : ""}
-      ${references.length ? `<p>Wired by the plan</p><ul>${references.map(item => `<li><code>${escape(item)}</code></li>`).join("")}</ul>` : ""}
-      ${!secrets.length && !template.publisherTeam ? "<p>This template has no tenant-supplied application secrets.</p>" : ""}
-      <p><a href="${escape(registry)}" target="_blank" rel="noopener">View source environment registry</a></p>`);
+      ${references.length ? `<p>Connections set up for you</p><ul>${references.map(item => `<li><code>${escape(item)}</code></li>`).join("")}</ul>` : ""}
+      ${!secrets.length && !template.publisherTeam ? "<p>This template starts without any passwords or keys from your team.</p>" : ""}
+      <p><a href="${escape(registry)}" target="_blank" rel="noopener">View the settings file in GitHub</a></p>`);
   }
 
   function plan(team, template, draft) {
@@ -129,28 +129,28 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
       const config = draft.environments[environment];
       const setting = template.setupInputs?.setting;
       const hostname = setting?.name === "KC_HOSTNAME" && config.value;
-      const ingress = hostname ? `${template.ingress} · ${hostname} needs DNS setup` : `${template.ingress} · Railway-generated URLs initially`;
+      const ingress = hostname ? `${template.ingress} · ${hostname} needs DNS setup` : `${template.ingress} · Starts with a Railway web address`;
       return panel(label(environment), facts([
         ["Deploy branch", config.branch],
         ["Services", template.service],
         ["Data", template.resource],
-        ["Public access", template.kind === "Worker" ? "No public endpoint" : ingress],
+        ["Public access", template.kind === "Worker" ? "No public web address" : ingress],
         ...(setting ? [[setting.name, config.value || "Template default"]] : []),
       ]), `plan-environment plan-${environment}`);
     }).join("");
 
-    return `<div class="setup-plan">${panel("Proposed targets", `<p>The install flow resolves the deployment repository revision before rendering the plan.</p>${facts([
-      ["Instance", `${team.slug}/${draft.name}`],
+    return `<div class="setup-plan">${panel("Where this app will run", `<p>This preview shows what the app needs. Setup will confirm the exact version of your code before deploying it.</p>${facts([
+      ["App", `${team.slug}/${draft.name}`],
       ["Template source", `${template.repository} @ ${template.commit.slice(0, 7)}`],
-      ["Deployment repository", draft.targets.repository],
+      ["GitHub repository", draft.targets.repository],
       ["Railway workspace", draft.targets.workspace],
       ["Proposed Railway project", draft.name],
-      ["Execution", "GitHub Actions in the deployment repository"],
+      ["Runs the deployment", "GitHub Actions"],
     ])}`, "plan-targets")}
     <div class="setup-environments">${resources}</div>
     ${obligations(template)}
-    ${panel("GitHub handoff", `<p>The next step is an install pull request in <strong>${escape(draft.targets.repository)}</strong>. It adds the workflow, generated Railway configuration, and setup notes for the team to review.</p>
-      <p>After review and merge, a configured push or dispatch starts GitHub Actions. The workflow applies and reports the result for its target environment.</p>`)}
+    ${panel("Approve setup in GitHub", `<p>Setup prepares a pull request in <strong>${escape(draft.targets.repository)}</strong> so you can review the proposed hosting settings and deployment steps in GitHub.</p>
+      <p>Once the changes are approved and merged, GitHub Actions can deploy the app and report the result for production or staging.</p>`)}
     <div class="actions">
       ${link(path(team, template, "connections"), "Edit connections", "button secondary")}
       ${link(path(team, template, "environments"), "Edit environments", "button secondary")}
@@ -200,7 +200,7 @@ export function createInstanceSetup({ heading, panel, link, escape, authError, g
         const name = formValue(data, "name");
         if (!draft.github || !draft.railway) return;
         if (!slugPattern.test(name) || team.instances.some(item => item.slug === name)) {
-          error.textContent = "Choose an available instance name with lowercase letters, numbers, and internal hyphens.";
+          error.textContent = "Choose an available app name with lowercase letters, numbers, and internal hyphens.";
           return;
         }
         const repository = formValue(data, "github");

@@ -83,7 +83,7 @@ The instance context is the team and the instance slug. Each environment row ope
 +------------------------------------+
 ```
 
-Open the environment named in a row. In the mockup, the status, build, and last checked time come from the captured Railway smoke check for that environment. Incomplete installs lead to [Setup](#setup). Export and exit live in [Lifecycle](#lifecycle).
+Open the environment named in a row. In the mockup, the status, build, and last checked time come from the recorded deployment check for that environment. Incomplete installs lead to [Setup](#setup). Open [Manage app](#lifecycle) to pause, restart, export, or remove the app.
 
 ## Setup
 
@@ -270,7 +270,7 @@ Both shared identity and other declared capabilities fit this page. The consumer
 +----------------------------------------------------------------------------+
 | +------------------------------------------------------------------------+ |
 | | Header | Team selector | Avatar                                        | |
-| | Instance breadcrumb | Lifecycle | Team navigation                      | |
+| | Instance breadcrumb | Manage app | Team navigation                      | |
 | +------------------------------------------------------------------------+ |
 | +----------------------------------+  +----------------------------------+ |
 | | Manage compute                   |  | Instance state                   | |
@@ -300,7 +300,7 @@ Both shared identity and other declared capabilities fit this page. The consumer
 +--------------------------------------+
 | +----------------------------------+ |
 | | Header | Team selector | Avatar  | |
-| | Lifecycle | Team navigation      | |
+| | Manage app | Team navigation      | |
 | +----------------------------------+ |
 | +----------------------------------+ |
 | | Manage compute                   | |
@@ -335,4 +335,4 @@ Both shared identity and other declared capabilities fit this page. The consumer
 +--------------------------------------+
 ```
 
-Review applies to the chosen action across the instance. Suspension retains data, resume uses the retained configuration, and removal hands off the stack in its existing state. The owner types the instance name to confirm removal and can reach the same route from Removed instances to export and complete the handoff.
+Review applies to the chosen action across the instance. Suspension retains data, resume uses the retained configuration, and removal hands off the stack in its existing state. The owner types the instance name to confirm removal and can reach the same route from Removed apps to export and complete the handoff.

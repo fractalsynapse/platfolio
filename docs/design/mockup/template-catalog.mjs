@@ -3,10 +3,10 @@
 const templates = [
   {
     id: "starter-web", title: "Starter Web Service", category: "web-apps",
-    summary: "Run a public web UI and JSON API backed by managed PostgreSQL.",
+    summary: "Launch a website with a database and an API for other tools to use.",
     repository: "fractalsynapse/platfolio-starter-web", commit: "f2a095711f98696a98ed1711a87ed288ef034bf4",
     updatedAt: "2026-11-14T06:11:27Z", highlights: ["JSON API", "PostgreSQL"],
-    kind: "Web", mode: "Development", service: "web", ingress: "Public web endpoint",
+    kind: "Web", mode: "Development", service: "web", ingress: "Public website",
     resource: "PostgreSQL · app-db", production: "main", staging: "staging", developmentOverlay: true,
     setupInputs: {
       setting: { name: "UI_BRAND", label: "Header brand", value: "Starter" },
@@ -15,23 +15,23 @@ const templates = [
   },
   {
     id: "starter-worker", title: "Starter Worker Service", category: "background-workers",
-    summary: "Run a background worker with state on a volume that survives redeployment.",
+    summary: "Run background tasks and keep their saved files when you deploy again.",
     repository: "fractalsynapse/platfolio-starter-worker", commit: "d270cd25777c030a4035fbce38793f83b73cadd2",
     updatedAt: "2026-11-14T06:04:25Z", highlights: ["Background jobs", "5 GB retained storage"],
-    kind: "Worker", mode: "Development", service: "queue", ingress: "No public endpoint",
-    resource: "5 GB retained volume · job-state", production: "main", staging: "staging", developmentOverlay: true,
+    kind: "Worker", mode: "Development", service: "queue", ingress: "No public web address",
+    resource: "5 GB of storage for task data", production: "main", staging: "staging", developmentOverlay: true,
     setupInputs: { setting: { name: "WORKER_CONCURRENCY", label: "Worker concurrency", value: "4", type: "number" } },
   },
   {
     id: "shared-identity", title: "Shared Identity (Keycloak)", category: "identity",
-    summary: "Run a shared OIDC issuer that other instances can bind to.",
+    summary: "Let multiple apps share the same sign-in service.",
     repository: "fractalsynapse/platfolio-shared-identity", commit: "4d0e298f3dd4c0fb24737f4b493da972aa12ba1c",
-    updatedAt: "2026-11-14T06:11:31Z", highlights: ["OpenID Connect (OIDC)", "PostgreSQL"],
-    kind: "Web", mode: "Hosted", service: "keycloak", ingress: "Public OIDC endpoint",
-    resource: "PostgreSQL · keycloak-db", production: "main", provides: "Identity (OIDC)",
-    requirement: "Supply the Keycloak administrator password through the configured secret custody path.",
+    updatedAt: "2026-11-14T06:11:31Z", highlights: ["Shared sign-in (OIDC)", "PostgreSQL"],
+    kind: "Web", mode: "Hosted", service: "keycloak", ingress: "Public sign-in address",
+    resource: "PostgreSQL · keycloak-db", production: "main", provides: "Shared sign-in (OIDC)",
+    requirement: "Set the Keycloak administrator password where the setup plan tells you before you launch.",
     setupInputs: {
-      setting: { name: "KC_HOSTNAME", label: "Keycloak hostname (optional)", value: "" },
+      setting: { name: "KC_HOSTNAME", label: "Keycloak web address (optional)", value: "" },
       secrets: [["KC_BOOTSTRAP_ADMIN_PASSWORD", "Railway service variable"]],
       references: ["KC_DB_URL ← keycloak-db"],
     },
@@ -44,7 +44,7 @@ const environments = template => template.staging ? "Production and staging" : "
 const categoryLabels = {
   "web-apps": "Web apps",
   "background-workers": "Background workers",
-  identity: "Identity",
+  identity: "Sign-in",
 };
 const fields = [
   { name: "category", label: "Category", options: [["", "All categories"], ...Object.entries(categoryLabels)] },
@@ -233,20 +233,20 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
           ${panel("Environments", facts([
             ["Production branch", template.production],
             ["Staging branch", template.staging ?? "Staging disabled"],
-            ["Local development", template.developmentOverlay ? "Compose development overlay" : "Hosted template"],
+            ["Local development", template.developmentOverlay ? "Run locally with Docker Compose" : "Runs on your hosting provider"],
           ]))}
         </div>
         <div>
           ${panel("Source", `${facts([["Publisher", publisher(template)], ["Repository", template.repository]])}
             <p class="muted">Updated ${updated(template)}</p>
             <ul class="source-links">
-              <li><a href="${source}/commit/${template.commit}" target="_blank" rel="noopener">Reviewed commit ${template.commit.slice(0, 7)}</a></li>
-              <li><a href="${source}" target="_blank" rel="noopener">Repository</a></li>
-              <li><a href="${snapshot}/compose.yaml" target="_blank" rel="noopener">Compose manifest</a></li>
-              <li><a href="${snapshot}/environment.yaml" target="_blank" rel="noopener">Environment registry</a></li>
-              ${template.developmentOverlay ? `<li><a href="${snapshot}/compose.dev.yaml" target="_blank" rel="noopener">Development overlay</a></li>` : ""}
+              <li><a href="${source}/commit/${template.commit}" target="_blank" rel="noopener">Code version ${template.commit.slice(0, 7)}</a></li>
+              <li><a href="${source}" target="_blank" rel="noopener">View code on GitHub</a></li>
+              <li><a href="${snapshot}/compose.yaml" target="_blank" rel="noopener">App services (Compose file)</a></li>
+              <li><a href="${snapshot}/environment.yaml" target="_blank" rel="noopener">Settings file</a></li>
+              ${template.developmentOverlay ? `<li><a href="${snapshot}/compose.dev.yaml" target="_blank" rel="noopener">Local setup file</a></li>` : ""}
             </ul>`, "context-panel")}
-          ${panel("Before setup", `<p>Platfolio version 0.4.0 or newer in the 0.x series. Choose the tenant repository and provider workspace during setup.</p>
+          ${panel("Before setup", `<p>Platfolio version 0.4.0 or newer in the 0.x series. During setup, choose your team’s GitHub repository and Railway workspace.</p>
               ${template.requirement ? `<p>${escape(template.requirement)}</p>` : ""}`)}
         </div>
       </div>
@@ -261,7 +261,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       ${panel("Selected template", `${facts([
         ["Template", template.title],
         ["Template source", template.repository],
-        ["Reviewed commit", template.commit.slice(0, 7)],
+        ["Code version", template.commit.slice(0, 7)],
         ["Team", team.name],
         ["Environments", environments(template)],
       ], "fact-grid")}
