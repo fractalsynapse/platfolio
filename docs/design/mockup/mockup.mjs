@@ -1,4 +1,5 @@
 import { startingPerson, otherPeople, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
+import { createActivityFeed } from "./activity-feed.mjs";
 import { createAppStatus } from "./app-status.mjs";
 import { createTeamActivity } from "./team-activity.mjs";
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
@@ -61,7 +62,8 @@ const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? t
 const teamManagement = createTeamManagement({
   state, person, teamPath, heading: teamHeading, panel, link, button, navLink, badge, avatar, escape, authError, go, update: accountNotice, signOut, recordActivity,
 });
-const teamActivity = createTeamActivity({ panel, link, badge, escape, environmentPath });
+const activityFeed = createActivityFeed({ badge, escape, link });
+const teamActivity = createTeamActivity({ panel, link, badge, escape, environmentPath, feed: activityFeed });
 
 function recordActivity(team, event) {
   teamActivity.record(team, person().name, event);
@@ -73,7 +75,7 @@ const environmentManagement = createEnvironmentManagement({
 });
 const appStatus = createAppStatus({
   heading, teamHeading, panel, link, badge, escape, authError, go,
-  path: statusPath, publicPath: publicStatusPath, isOwner: teamManagement.isOwner,
+  path: statusPath, publicPath: publicStatusPath, isOwner: teamManagement.isOwner, feed: activityFeed,
 });
 const instanceLifecycle = createInstanceLifecycle({
   heading: teamHeading, panel, link, badge, escape, authError, go,

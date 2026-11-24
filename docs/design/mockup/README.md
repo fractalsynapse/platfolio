@@ -20,7 +20,7 @@ From the repository root, run `node docs/design/mockup/serve.mjs`. Open [the fra
 
 A reload resets the walkthrough to its starting data, including lifecycle changes. The activity chart counts captured verification runs. The timeline labels session-only actions as Demo and clears them on sign-out. The lifecycle export contains sample inventory and restore steps. Sign-in, invitations, profile changes, and team creation are simulated in memory.
 
-The mockup shares card surfaces, form controls, action styles, and spacing across routes. Category gradients distinguish template cards. Status colors identify states such as verified email and a passed deployment check. Exact states are also written in text.
+The mockup shares card surfaces, form controls, action styles, and spacing across routes. Deployment activity and app status use the same daily history and activity timeline in `activity-feed.mjs`. The history accepts a label, and each day supplies its description, tone, and bar size. Timeline entries can show tags, a time, a link, details, and inline controls such as outage updates. Category gradients distinguish template cards. Status colors identify states such as verified email and a passed deployment check. Exact states are also written in text.
 
 The Account and authentication pages preview D69 and D70 in the [decision register](../01-product-and-decisions.md#decision-register). Keycloak remains the authority for sign-in and credentials. The prototype keeps verified notification addresses and team destinations separate from the sign-in address. It simulates email links and password submission locally. Test password values are discarded when forms are closed or submitted.
 

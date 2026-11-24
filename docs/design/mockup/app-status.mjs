@@ -1,6 +1,6 @@
+import { activityDayLabel } from "./activity-feed.mjs";
+
 const dayLength = 86_400_000;
-const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
-const dayLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const pageColors = { blue: "Blue", green: "Green", purple: "Purple" };
 const checkStates = {
   up: ["Up", "success"],
@@ -52,13 +52,9 @@ function readPublication(team, app) {
   }
 }
 
-export function createAppStatus({ heading, teamHeading, panel, link, badge, escape, authError, go, path, publicPath, isOwner }) {
+export function createAppStatus({ heading, teamHeading, panel, link, badge, escape, authError, go, path, publicPath, isOwner, feed }) {
   const sessions = new Map();
   let current;
-
-  function time(at) {
-    return `<time datetime="${escape(at)}">${dateTime.format(new Date(at))}</time>`;
-  }
 
   function statusBadge(state) {
     return badge(...checkStates[state]);
@@ -75,20 +71,19 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
     return `<ul class="resource-list status-monitors">${monitors.map(monitor => {
       const state = monitor.state;
       const last = monitor.checks.at(-1);
+      const history = days.map(at => {
+        const checks = monitor.checks.filter(check => check.at.slice(0, 10) === at.slice(0, 10));
+        const down = checks.some(check => check.state === "down");
+        const description = `${activityDayLabel(at)} · ${down ? "An outage was detected" : checks.length ? "Checks passed" : "No checks"}`;
+        return { at, description, tone: down ? "danger" : checks.length ? "success" : "neutral", size: checks.length ? "medium" : "baseline" };
+      });
       return `<li>
         <div class="status-monitor-label">
           <div class="item-text"><strong>${escape(monitor.label)}</strong>${privateView ? `<span>${monitor.environment}</span>` : ""}</div>
           ${statusBadge(state)}
         </div>
-        <ol class="status-days" aria-label="${escape(monitor.label)} checks by day">
-          ${days.map(day => {
-            const checks = monitor.checks.filter(check => check.at.slice(0, 10) === day.slice(0, 10));
-            const mark = checks.some(check => check.state === "down") ? "down" : checks.length ? "up" : "unknown";
-            const label = `${dayLabel.format(new Date(day))} · ${{ up: "Checks passed", down: "An outage was detected", unknown: "No checks" }[mark]}`;
-            return `<li data-state="${mark}" title="${escape(label)}"><span class="visually-hidden">${escape(label)}</span></li>`;
-          }).join("")}
-        </ol>
-        <p class="muted">${last ? `Last checked ${time(last.at)}` : "No checks recorded yet."}</p>
+        ${feed.dailyHistory(`${monitor.label} checks by day (UTC)`, history)}
+        <p class="muted">${last ? `Last checked ${feed.timestamp(last.at)}` : "No checks recorded yet."}</p>
       </li>`;
     }).join("")}</ul>`;
   }
@@ -96,33 +91,32 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
   function monitorPanel(monitors, days, options) {
     return panel("Service checks", `<p class="muted">14 days of sample checks. A day shows an outage if any check that day failed.</p>
       ${monitorRows(monitors, days, options)}
-      <p class="status-key"><span data-state="up">Passed</span><span data-state="down">Outage detected</span><span data-state="unknown">No checks</span></p>`);
+      <p class="status-key"><span data-tone="success">Passed</span><span data-tone="danger">Outage detected</span><span data-tone="neutral">No checks</span></p>`);
   }
 
   function outageList(outages, monitors, { editable = false, privateView = false } = {}) {
-    return outages.length ? `<ul class="resource-list status-outages">${outages.map(outage => {
+    return outages.length ? feed.timeline(outages.map(outage => {
       const monitor = monitors.find(item => item.id === outage.service);
       const latest = outage.updates.at(-1);
-      return `<li>
-        <div class="status-monitor-label">
-          <h3>${escape(outage.title)}</h3>
-          ${outage.resolved ? badge("Resolved", "success") : badge("Ongoing", "danger")}
-        </div>
-        <p class="muted">${escape(monitor.label)} · ${time(latest.at)}${privateView ? ` · ${outage.visible ? "Included when published" : "Team only"}` : ""}</p>
-        <p>${escape(latest.message)}</p>
-        ${outage.updates.length > 1 ? `<details class="status-disclosure"><summary>Earlier updates</summary>
-          <ol class="coverage-list">${outage.updates.slice(0, -1).reverse().map(update =>
-            `<li>${time(update.at)} · ${escape(update.message)}</li>`).join("")}</ol></details>` : ""}
-        ${editable && !outage.resolved ? `<details class="status-disclosure"><summary>Add an update or mark resolved</summary>
-          <form class="form" data-status-form="update" data-outage="${outage.id}">
-            <label for="outage-update-${outage.id}">Update</label>
-            <textarea id="outage-update-${outage.id}" name="message" rows="2" maxlength="500" required></textarea>
-            ${authError()}
-            <div class="actions"><button class="button secondary" type="submit" value="update">Post update</button>
-              <button class="button secondary" type="submit" value="resolve">Mark resolved</button></div>
-          </form></details>` : ""}
-      </li>`;
-    }).join("")}</ul>` : '<p class="empty-state">No outages have been reported.</p>';
+      return {
+        title: outage.title, at: latest.at,
+        tags: [outage.resolved ? ["Resolved", "success"] : ["Ongoing", "danger"]],
+        detail: `${monitor.label}${privateView ? ` · ${outage.visible ? "Included when published" : "Team only"}` : ""}`,
+        content: `<p>${escape(latest.message)}</p>
+          ${outage.updates.length > 1 ? `<details class="status-disclosure"><summary>Earlier updates</summary>
+            <ol class="coverage-list">${outage.updates.slice(0, -1).reverse().map(update =>
+              `<li>${feed.timestamp(update.at)} · ${escape(update.message)}</li>`).join("")}</ol></details>` : ""}
+          ${editable && !outage.resolved ? `<details class="status-disclosure"><summary>Add an update or mark resolved</summary>
+            <form class="form" data-status-form="update" data-outage="${outage.id}">
+              <label for="outage-update-${outage.id}">Update</label>
+              <textarea id="outage-update-${outage.id}" name="message" rows="2" maxlength="500" required></textarea>
+              ${authError()}
+              <div class="actions"><button class="button secondary" type="submit" value="update">Post update</button>
+                <button class="button secondary" type="submit" value="resolve">Mark resolved</button></div>
+            </form></details>` : ""}
+        `,
+      };
+    })) : '<p class="empty-state">No outages have been reported.</p>';
   }
 
   function projection(session, instance) {
@@ -151,7 +145,7 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
           <${preview ? "h2" : "h1"}${preview ? "" : ' tabindex="-1"'}>${escape(publication.title)} status</${preview ? "h2" : "h1"}></div>
       </header>
       <div class="status-summary" data-state="${down ? "down" : pending ? "unknown" : "up"}">
-        <strong>${status}</strong><p>${preview ? "This is what visitors will see." : `Published ${time(publication.publishedAt)}`}</p>
+        <strong>${status}</strong><p>${preview ? "This is what visitors will see." : `Published ${feed.timestamp(publication.publishedAt)}`}</p>
       </div>
       ${monitorPanel(publication.monitors, publication.days)}
       ${panel("Outage reports", outageList(publication.outages, publication.monitors))}
@@ -200,7 +194,7 @@ export function createAppStatus({ heading, teamHeading, panel, link, badge, esca
           </div>
           <div>
             ${panel("Public page", `${badge(publication ? "Published in demo" : "Private", publication ? "success" : "neutral")}
-              <p class="muted">${publication ? `Last published ${time(publication.publishedAt)}. Publish again to share new checks and outage updates.`
+              <p class="muted">${publication ? `Last published ${feed.timestamp(publication.publishedAt)}. Publish again to share new checks and outage updates.`
                 : "Visitors see only the production services you select and the outage reports you include."}</p>
               ${publication ? `<div class="actions">${link(visitorUrl, "Open public page", "button secondary")}</div>` : ""}
               ${editable ? `<form class="form" data-status-form="publish">

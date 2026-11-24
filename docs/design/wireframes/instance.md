@@ -375,4 +375,4 @@ Review applies to the chosen action across the instance. Suspension retains data
 
 `/status/:team/:instance` · Later
 
-The visitor page uses the same single-column layout on mobile and desktop. It shows the app's branding, overall status, the approved service checks, and any included outage reports. The owner can inspect this view before publishing. The local mockup publishes a snapshot in the same browser.
+Service history and outage reports use the same daily chart and timeline as deployment activity in the [team workspace](team.md#team-instances). The visitor page uses a single-column layout on mobile and desktop. It shows the app's branding, overall status, the approved service checks, and any included outage reports. The owner can inspect this view before publishing. The local mockup publishes a snapshot in the same browser.
