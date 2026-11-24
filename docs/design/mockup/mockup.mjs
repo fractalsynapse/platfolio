@@ -1,4 +1,5 @@
 import { startingPerson, otherPeople, startingTeams, startingInvitations, deploymentSnapshots } from "./fixtures.mjs";
+import { createTeamActivity } from "./team-activity.mjs";
 import { createTeamManagement, invitationStatus } from "./team-management.mjs";
 import { createTemplateCatalog } from "./template-catalog.mjs";
 import { createTemplatePublisher } from "./template-publishing.mjs";
@@ -35,6 +36,7 @@ function environmentPath(team, instance, env, section = "overview", detail) {
 }
 const initialPath = teamPath("fractalsynapse");
 const createInstancePath = team => `${teamPath(team.slug)}/create-instance`;
+const teamActivityPath = team => `${teamPath(team.slug)}/activity`;
 const publishTemplatePath = team => `${teamPath(team.slug)}/publish-template`;
 const withTemplate = (path, template) => template ? `${path}?template=${template.id}` : path;
 const selectedTemplate = () => findTemplate(new URLSearchParams(location.search).get("template"));
@@ -54,15 +56,21 @@ const invites = () => {
 };
 const activeTeam = () => teams().find(team => team.slug === state.teamSlug) ?? teams()[0];
 const teamManagement = createTeamManagement({
-  state, person, teamPath, heading: teamHeading, panel, link, button, navLink, badge, avatar, escape, authError, go, update: accountNotice, signOut,
+  state, person, teamPath, heading: teamHeading, panel, link, button, navLink, badge, avatar, escape, authError, go, update: accountNotice, signOut, recordActivity,
 });
+const teamActivity = createTeamActivity({ panel, link, badge, escape, environmentPath });
+
+function recordActivity(team, event) {
+  teamActivity.record(team, person().name, event);
+}
+
 const environmentManagement = createEnvironmentManagement({
   heading: teamHeading, panel, link, navLink, badge, escape, authError, go,
-  path: environmentPath, canManage: teamManagement.isOwner,
+  path: environmentPath, lifecyclePath, canManage: teamManagement.isOwner, recordActivity,
 });
 const instanceLifecycle = createInstanceLifecycle({
   heading: teamHeading, panel, link, badge, escape, authError, go,
-  path: lifecyclePath, teamPath, isOwner: teamManagement.isOwner,
+  path: lifecyclePath, teamPath, isOwner: teamManagement.isOwner, recordActivity,
 });
 const templatePublisher = createTemplatePublisher({
   heading: teamHeading, panel, escape, authError, cardHeader: templateCatalog.cardHeader,
@@ -121,13 +129,14 @@ function teamHeading(team, title, description) {
   const pages = [
     [teamPath(team.slug), "Team workspace"],
     [createInstancePath(team), "Choose template"],
+    [teamActivityPath(team), "Activity"],
     [teamManagement.membersPath(team), "Members"],
     [teamManagement.settingsPath(team), "Team settings"],
   ];
   if (teamManagement.isOwner(team)) pages.push([publishTemplatePath(team), "Publish template"]);
   const path = location.pathname.replace(/\/$/, "");
-  const navigation = `<nav class="actions team-tabs" aria-label="Team workspace pages">
-    ${pages.map(([href, label]) => `<a href="${escape(href)}" data-route class="button secondary"${path === href ? ' aria-current="page"' : ""}>${escape(label)}</a>`).join("")}
+  const navigation = `<nav class="team-tabs" aria-label="Team workspace pages">
+    ${pages.map(([href, label]) => navLink(href, label, path === href)).join("")}
   </nav>`;
   return heading(title, description, navigation);
 }
@@ -163,6 +172,7 @@ function logoNavigation(mark, team) {
       ${navLink("/templates", "Templates")}
       ${team ? `<div class="popup-section">
         ${navLink(teamPath(team.slug), "Team workspace")}
+        ${navLink(teamActivityPath(team), "Activity")}
         ${navLink(teamManagement.membersPath(team), "Members")}
         ${navLink(teamManagement.settingsPath(team), "Team settings")}
         ${instance ? navLink(instancePath(team.slug, instance.slug), instance.name) : ""}
@@ -201,11 +211,12 @@ function header(authentication = false) {
 }
 
 function landing() {
+  const team = activeTeam();
   return `<div class="layout"><main id="main" class="public-shell">
     <div class="welcome">
       <section class="welcome-intro">
         ${heading("Managed hosting for your platforms", "Connect a repository and deploy to infrastructure your team owns. Review what will run before GitHub Actions applies it.")}
-        <div class="actions">${person() ? link(dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
+        <div class="actions">${person() ? link(team ? teamPath(team.slug) : dashboard, "Open workspace", "button primary") : link(signIn, "Sign in", "button primary")}
           ${link("/templates", "Browse templates", "button secondary")}</div>
       </section>
       ${panel("How hosting works", `<ol class="hosting-steps">
@@ -498,14 +509,14 @@ function teamPage(team) {
       ${item.lifecycle ? badge(lifecycleStatus(item), item.lifecycle === "suspended" ? "attention" : "neutral") : ""}
       <span class="chevron" aria-hidden="true">›</span>
     </a></li>`).join("")}</ul>` : '<p class="empty-state">This team has no instances yet.</p>');
-  const title = teamHeading(team, "Team workspace");
+  const count = Object.keys(team.memberships).length;
+  const title = teamHeading(team, "Team workspace", `${count} ${count === 1 ? "member" : "members"} · ${team.memberships[state.personId]} access`);
   const handoff = removed.length && teamManagement.isOwner(team)
     ? panel("Removed instances", `<ul class="source-links env-quick-links">${removed.map(item =>
       `<li>${link(lifecyclePath(team.slug, item.slug), `${item.name} · Export and handoff`)}</li>`).join("")}</ul>`, "context-panel") : "";
-  if (activeInstances.length || handoff) return title + instances + handoff;
-  return `${title}<div class="page-columns">
-    ${instances}
-    ${panel("Team access", `<p>${escape(person().name)} · ${escape(team.memberships[state.personId])}</p>`, "context-panel")}
+  return `${title}<div class="team-profile-grid">
+    <div>${instances}${activeInstances.length ? "" : `<div class="actions">${link(createInstancePath(team), "Choose a template", "button primary")}</div>`}${handoff}</div>
+    <div>${teamActivity.profile(team, teamActivityPath(team))}</div>
   </div>`;
 }
 
@@ -533,7 +544,7 @@ function workspacePage(path) {
     return workspace(page(), breadcrumb(title, path === "/dashboard/create-team" ? yourTeams : ["Home", "/"]));
   }
 
-  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template)|\/instances\/([a-z0-9-]+)(?:\/(lifecycle)|\/environments\/(production|staging)(?:\/(deployments|configuration|domains)(?:\/([a-z0-9-]+))?)?)?)?$/);
+  const match = path.match(/^\/dashboard\/teams\/([a-z0-9-]+)(?:\/(members|settings|create-instance|publish-template|activity)|\/instances\/([a-z0-9-]+)(?:\/(lifecycle)|\/environments\/(production|staging)(?:\/(deployments|configuration|domains)(?:\/([a-z0-9-]+))?)?)?)?$/);
   const [, teamSlug, teamSection, instanceSlug, lifecycle, environment, section = "overview", detail] = match ?? [];
   const team = teams().find(item => item.slug === teamSlug);
   const instance = team?.instances.find(item => item.slug === instanceSlug);
@@ -545,12 +556,13 @@ function workspacePage(path) {
   state.teamSlug = team.slug;
   if (teamSection === "members") return workspace(teamManagement.members(team));
   if (teamSection === "settings") return workspace(teamManagement.settings(team));
+  if (teamSection === "activity") return workspace(teamHeading(team, "Team activity") + teamActivity.log(team));
   if (teamSection === "create-instance") {
     const template = selectedTemplate();
     const step = new URLSearchParams(location.search).get("step");
     if (template && isSetupStep(step)) return workspace(instanceSetup.page(team, template, step));
     return workspace(templateCatalog.setup(team, template, createInstancePath,
-      template && instanceSetup.path(team, template, "connections"),
+      selected => instanceSetup.path(team, selected, "connections"),
       template && instanceSetup.progress(team, template, "template")));
   }
   if (teamSection === "publish-template") return workspace(templatePublisher.publish(team));
@@ -595,7 +607,7 @@ function render() {
     const template = findTemplate(detailPath[1]);
     const current = person();
     const team = current && activeTeam();
-    const destination = withTemplate(team ? createInstancePath(team) : dashboard, template);
+    const destination = team && template ? instanceSetup.path(team, template, "connections") : withTemplate(dashboard, template);
     page = templateCatalog.detail(template, current ? destination : signInPath(destination), team?.name);
   } else {
     page = Object.hasOwn(publicPages, path) ? publicPages[path]() : workspacePage(path);
@@ -622,14 +634,17 @@ function publishTemplate(team, platform, details) {
   if (index === -1) state.publishedTemplates.push(listing);
   else state.publishedTemplates[index] = listing;
   if (previous?.coverImage && previous.coverImage !== listing.coverImage) URL.revokeObjectURL(previous.coverImage);
+  const href = `/templates/${id}`;
+  recordActivity(team, { kind: "template", label: previous ? "Template updated" : "Template published", detail: listing.title, href });
   state.notice = "Demo listing published.";
-  go(`/templates/${id}`);
+  go(href);
 }
 
 function completeSignIn(id, destination, message = "") {
   if (state.personId !== id) {
     instanceSetup.clear();
     environmentManagement.clear();
+    teamActivity.clear();
   }
   state.personId = id;
   state.notice = message;
@@ -852,6 +867,9 @@ function acceptInvitation(id) {
   if (!team) return;
   if (!Object.hasOwn(team.memberships, state.personId)) team.memberships[state.personId] = invite.role;
   invite.status = "Accepted";
+  recordActivity(team, {
+    kind: "team", label: "Invitation accepted", detail: `${invite.role} access`, href: teamManagement.membersPath(team),
+  });
   state.notice = `You joined ${team.name}.`;
   go(teamPath(team.slug));
 }
@@ -859,6 +877,7 @@ function acceptInvitation(id) {
 function signOut(destination = location.pathname + location.search) {
   instanceSetup.clear();
   environmentManagement.clear();
+  teamActivity.clear();
   state.personId = null;
   state.teamSlug = null;
   state.verification = null;

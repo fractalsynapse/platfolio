@@ -35,6 +35,28 @@ export const otherPeople = [
   },
 ];
 
+// Historical, allowlisted facts from the two Railway smoke runs. These are snapshots.
+export const deploymentSnapshots = {
+  production: {
+    label: "Production",
+    issuer: "https://auth.platfolio.dev/realms/platfolio",
+    hosts: { site: "platfolio.dev", api: "api.platfolio.dev" },
+    release: "0.5.0",
+    commit: productionCommit.slice(0, 7),
+    observedAt: "2026-11-22T08:43:05Z",
+    protocolChecks: 6,
+  },
+  staging: {
+    label: "Staging",
+    issuer: "https://auth.platfolio.dev/realms/platfolio-staging",
+    hosts: { site: "preview.platfolio.dev", api: "staging-api.platfolio.dev" },
+    release: null,
+    commit: "36442bc",
+    observedAt: "2026-11-22T06:48:40Z",
+    protocolChecks: 6,
+  },
+};
+
 export const startingTeams = [
   {
     slug: "fractalsynapse",
@@ -42,6 +64,7 @@ export const startingTeams = [
     memberships: { adrian: "Owner", "review-owner": "Member", jamie: "Member" },
     instances: [{
       slug: "platfolio", name: "platfolio", repository: "fractalsynapse/platfolio",
+      recordedEnvironments: deploymentSnapshots,
       templateSource: {
         commit: productionCommit,
         category: "web-apps", kind: "Web", mode: "Development",
@@ -65,28 +88,6 @@ export const startingInvitations = [
   { id: "prior", address: "previous@example.test", slug: "fractalsynapse", role: "Member", status: "Revoked", createdAt: today - day, expiresAt: today + 13 * day, emailPrepared: false },
   { id: "expired", address: "expired@example.test", slug: "fractalsynapse", role: "Member", status: "Pending", createdAt: today - 15 * day, expiresAt: today - day, emailPrepared: true },
 ];
-
-// Historical, allowlisted facts from the two Railway smoke runs. These are snapshots.
-export const deploymentSnapshots = {
-  production: {
-    label: "Production",
-    issuer: "https://auth.platfolio.dev/realms/platfolio",
-    hosts: { site: "platfolio.dev", api: "api.platfolio.dev" },
-    release: "0.5.0",
-    commit: productionCommit.slice(0, 7),
-    observedAt: "2026-11-22T08:43:05Z",
-    protocolChecks: 6,
-  },
-  staging: {
-    label: "Staging",
-    issuer: "https://auth.platfolio.dev/realms/platfolio-staging",
-    hosts: { site: "preview.platfolio.dev", api: "staging-api.platfolio.dev" },
-    release: null,
-    commit: "36442bc",
-    observedAt: "2026-11-22T06:48:40Z",
-    protocolChecks: 6,
-  },
-};
 
 // Secret names and obligations shown in the self-host walkthrough.
 export const environmentSecretNames = {

@@ -28,17 +28,17 @@ const domainFeedback = [
   "HTTPS verified in the demo.",
 ];
 
-export function createEnvironmentManagement({ heading, panel, link, navLink, badge, escape, authError, go, path, canManage }) {
+export function createEnvironmentManagement({ heading, panel, link, navLink, badge, escape, authError, go, path, lifecyclePath, canManage, recordActivity }) {
   const sessions = new Map();
   let current;
   const historicalStatus = () => badge("Smoke passed", "success");
-  const action = (label, name, value = "", style = "secondary") =>
-    `<button type="button" class="button ${style}" data-env-action="${name}" data-value="${escape(value)}">${label}</button>`;
+  const action = (label, name, value = "", style = "secondary", accessibleName) =>
+    `<button type="button" class="button ${style}" data-env-action="${name}" data-value="${escape(value)}"${accessibleName ? ` aria-label="${escape(accessibleName)}"` : ""}>${label}</button>`;
 
   function list(team, instance) {
     const status = instance.lifecycle === "suspended" ? badge("Suspended · Demo", "attention")
       : instance.lifecycle === "resumed" ? badge("Health unverified · Demo", "attention") : historicalStatus();
-    return `<p class="muted">Status from the latest captured Railway smoke check in each environment.</p>
+    return `<p class="muted">Latest captured Railway smoke results.</p>
       <ul class="resource-list env-list">${Object.entries(deploymentSnapshots).map(([env, run]) =>
         `<li><a href="${path(team.slug, instance.slug, env)}" data-route class="list-link">
           <span class="environment-symbol" data-environment="${env}" aria-hidden="true"></span>
@@ -47,20 +47,21 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
             <span>${instance.lifecycle ? "Last smoke passed" : "Checked"} ${timestamp(run.observedAt)}</span>
           </span>
           ${status}<span class="chevron" aria-hidden="true">›</span>
-        </a></li>`).join("")}</ul>`;
+        </a><nav class="environment-shortcuts" aria-label="${run.label} shortcuts">
+          ${Object.entries(environmentSections).filter(([name]) => name !== "overview").map(([name, title]) =>
+            link(path(team.slug, instance.slug, env, name), title)).join("")}
+        </nav></li>`).join("")}</ul>`;
   }
 
-  function overview(run, url, session) {
+  function overview(run, url) {
     return `<div class="page-columns">
       ${panel("Last verified deployment", `${historicalStatus()}
         <dl class="facts fact-grid"><div><dt>Build</dt><dd>${buildLabel(run)}</dd></div>
         <div><dt>Commit</dt><dd><code>${run.commit}</code></dd></div></dl>
         <p class="panel-meta">Captured ${timestamp(run.observedAt)} · Historical Railway smoke</p>
         <div class="actions">${link(url("deployments", "captured-smoke"), "View smoke details", "button secondary")}</div>`, "deployment-panel")}
-      ${panel("Manage environment", `<ul class="source-links env-quick-links">
-        <li>${link(url("deployments"), session.requests.length ? "Deployments · Demo requests" : "Deployments")}</li>
-        <li>${link(url("configuration"), "Configuration")}</li>
-        <li>${link(url("domains"), "Domains")}</li>
+      ${panel("Public endpoints", `<ul class="source-links env-quick-links">
+        ${Object.entries(run.hosts).map(([service, host]) => `<li><a href="https://${host}" target="_blank" rel="noopener">${services[service]} · ${host}</a></li>`).join("")}
       </ul>`, "context-panel")}
     </div>`;
   }
@@ -108,16 +109,25 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
     </dialog>` : ""}`;
   }
 
+  function secretFeedback(count) {
+    if (count === 1) return "Delivery simulated. Service health still needs verification.";
+    return count ? `Replacement simulated · ${count - 1} ${count === 2 ? "replacement" : "replacements"} this session.` : "";
+  }
+
   function configuration(run, session, editable) {
     return `<div class="page-columns">
-      ${panel("Secrets", `<p class="muted">Presence and service health are checked separately. Secret values are never displayed.</p>
-        <ul class="resource-list">${Object.entries(environmentSecretNames).map(([name, description]) => `
-          <li class="management-row"><div class="item-text">
-            <strong class="env-value"><code>${name}</code></strong><span>${description}</span>
-            <div class="badge-list">${session.present.has(name) ? badge("Present · Demo", "success") : badge("Presence unverified")}
-              ${badge("Service health unverified")}</div></div>
-            ${editable ? action(session.present.has(name) ? "Simulate replacement" : "Simulate delivery", "set-secret", name) : ""}
-          </li>`).join("")}</ul>`)}
+      ${panel("Secrets", `<p class="muted">Try delivery by name. This demo records presence separately from service health.</p>
+        <ul class="resource-list">${Object.entries(environmentSecretNames).map(([name, description]) => {
+          const count = session.deliveries.get(name) ?? 0;
+          const buttonLabel = count ? "Replace demo secret" : "Set demo secret";
+          return `<li class="secret-row">
+            <div class="item-text"><strong class="env-value"><code>${name}</code></strong><span>${description}</span></div>
+            <div class="badge-list" data-secret-presence>${count ? badge("Present · Demo", "success") : badge("Presence unverified")}
+              ${badge("Service health unverified")}</div>
+            ${editable ? `<div class="actions">${action(buttonLabel, "set-secret", name, "secondary", `${buttonLabel} ${name}`)}</div>` : ""}
+            <p class="secret-feedback muted" role="status" aria-atomic="true">${secretFeedback(count)}</p>
+          </li>`;
+        }).join("")}</ul>`)}
       ${panel("Application identity", `<dl class="facts"><div><dt>Issuer in the captured configuration</dt>
         <dd class="env-value">${run.issuer}</dd></div>
         ${session.issuerDraft ? `<div><dt>Proposed issuer · Demo</dt><dd class="env-value">${escape(session.issuerDraft)}</dd></div>` : ""}</dl>
@@ -138,6 +148,7 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
       ["TXT", `_railway-verify.${domain.host}`, "railway-verify=demo-only"],
     ];
     return `<div class="env-dns"><h3>DNS records · Demo</h3>
+      <p class="secret-feedback muted" role="status"></p>
       <p class="input-help">Sample records for the domain’s DNS provider. Use the full names shown here.</p>
       ${records.map(([type, name, value]) => `
         <dl class="facts fact-grid"><div><dt>Type</dt><dd>${type}</dd></div>
@@ -154,7 +165,7 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
             <div class="item-text"><strong>${host}</strong><span>${services[service]}</span></div>
             ${badge("HTTPS checked", "success")}<span class="muted">Captured ${timestamp(run.observedAt)}</span>
           </li>`).join("")}
-          ${session.domains.map(domain => `<li class="env-domain-row">
+          ${session.domains.map(domain => `<li class="env-domain-row" id="domain-${escape(domain.host)}" tabindex="-1">
             <div class="item-text"><strong>${escape(domain.host)}</strong><span>${services[domain.service]} · Demo</span></div>
             <dl class="facts fact-grid">${["DNS", "Certificate", "HTTPS"].map((label, index) =>
               `<div><dt>${label}</dt><dd>${domainStages[domain.stage][index]}</dd></div>`).join("")}</dl>
@@ -181,16 +192,16 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
 
   function page(team, instance, env, section, detail) {
     const key = `${team.slug}/${instance.slug}/${env}`;
-    if (!sessions.has(key)) sessions.set(key, { present: new Set(), requests: [], domains: [], issuerDraft: null, notice: "" });
+    if (!sessions.has(key)) sessions.set(key, { deliveries: new Map(), requests: [], domains: [], issuerDraft: null, notice: "" });
     const session = sessions.get(key);
     const run = deploymentSnapshots[env];
     const url = (name, id) => path(team.slug, instance.slug, env, name, id);
     const suspended = instance.lifecycle === "suspended";
     const editable = canManage(team) && !suspended;
-    current = { url, session, section, editable };
+    current = { url, session, section, editable, team, instance, run };
     const tabs = (label, links) => `<nav class="account-tabs" aria-label="${label}">${links.join("")}</nav>`;
     const views = {
-      overview: () => overview(run, url, session),
+      overview: () => overview(run, url),
       deployments: () => deployments(instance, run, url, session, detail, editable),
       configuration: () => configuration(run, session, editable),
       domains: () => domains(run, session, editable),
@@ -204,8 +215,9 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
           ${tabs("Environment pages", Object.entries(environmentSections).map(([name, label]) =>
             navLink(url(name), label, section === name)))}
         </div>
-        ${suspended ? '<p class="notice">Suspended in the demo. Resume the instance to manage this environment. The displayed smoke evidence is historical.</p>'
+        ${suspended ? `<div class="notice environment-banner"><p>Suspended in the demo. Smoke evidence is historical.</p>${link(lifecyclePath(team.slug, instance.slug), "Resume from Lifecycle", "button secondary")}</div>`
           : instance.lifecycle === "resumed" ? '<p class="notice">Restart simulated. A new health check would verify this environment.</p>' : ""}
+        ${canManage(team) ? "" : '<p class="muted">A team owner can change this environment.</p>'}
         <p id="environment-notice" class="notice env-notice" role="status" tabindex="-1">${escape(session.notice)}</p>
         ${views[section]()}
       </div>`;
@@ -214,22 +226,25 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
   function connect(root) {
     const view = root.querySelector("#environment-view");
     if (!view) return;
-    const { url, session, section, editable } = current;
+    const { url, session, section, editable, team, instance, run } = current;
+    const record = (kind, label, detail, href = url(section), at) => recordActivity(team, {
+      kind, label, detail: `${instance.name} · ${run.label}${detail ? ` · ${detail}` : ""}`, href, at,
+    });
     session.notice = "";
-    const update = message => {
+    const update = (message, focusId = "environment-notice") => {
       session.notice = message;
       go(url(section), { replace: true, focus: false });
-      root.querySelector("#environment-notice")?.focus();
+      document.getElementById(focusId)?.focus();
     };
     view.addEventListener("click", async event => {
       const control = event.target.closest("[data-env-action]");
       if (!control) return;
       const { envAction, value } = control.dataset;
       if (envAction === "copy-record") {
-        const notice = view.querySelector("#environment-notice");
+        const notice = control.closest(".env-dns").querySelector("[role=status]");
         try {
           await navigator.clipboard.writeText(value);
-          notice.textContent = "Sample DNS record copied.";
+          notice.textContent = `${control.textContent.replace("Copy ", "")} copied.`;
         } catch {
           notice.textContent = "Clipboard unavailable. Select the record text to copy it.";
         }
@@ -240,12 +255,23 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
       if (envAction === "cancel-deploy") view.querySelector("dialog").close();
       if (envAction === "deploy") {
         const id = `demo-${session.requests.length + 1}`;
-        session.requests.unshift({ id, at: new Date().toISOString() });
-        go(url("deployments", id));
+        const at = new Date().toISOString();
+        const href = url("deployments", id);
+        session.requests.unshift({ id, at });
+        record("deployment", `${run.label} redeploy requested`, run.commit, href, at);
+        go(href);
       }
       if (envAction === "set-secret") {
-        session.present.add(value);
-        update("Secret delivery simulated. Service health remains unverified.");
+        const count = (session.deliveries.get(value) ?? 0) + 1;
+        session.deliveries.set(value, count);
+        const row = control.closest(".secret-row");
+        row.querySelector("[data-secret-presence]").innerHTML =
+          `${badge("Present · Demo", "success")}${badge("Service health unverified")}`;
+        row.querySelector("[role=status]").textContent = secretFeedback(count);
+        control.textContent = "Replace demo secret";
+        control.setAttribute("aria-label", `Replace demo secret ${value}`);
+        record("configuration", count === 1 ? "Secret delivery simulated" : "Secret replacement simulated", value);
+        return;
       }
       if (envAction === "discard-issuer") {
         session.issuerDraft = null;
@@ -255,10 +281,12 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
       if (domain && envAction === "check-domain" && domainChecks[domain.stage]) {
         const message = domainFeedback[domain.stage];
         domain.stage += 1;
-        update(message);
+        record("domain", ["DNS verified", "Certificate issued", "HTTPS verified"][domain.stage - 1], domain.host);
+        update(message, `domain-${domain.host}`);
       }
       if (domain && envAction === "remove-domain") {
         session.domains = session.domains.filter(item => item !== domain);
+        record("domain", "Domain removed", domain.host);
         update("Demo domain removed.");
       }
     });
@@ -278,7 +306,8 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
           return;
         }
         session.issuerDraft = issuer;
-        update("Issuer proposal ready for review.");
+        record("configuration", "Issuer change proposed");
+        update("Issuer proposal ready for review.", "issuer-url");
         return;
       }
       const host = data.get("host").trim().toLowerCase().replace(/\.$/, "");
@@ -294,7 +323,8 @@ export function createEnvironmentManagement({ heading, panel, link, navLink, bad
         return;
       }
       session.domains.push({ host, service, stage: 0 });
-      update("Demo domain added. Review its DNS records to continue.");
+      record("domain", "Domain added", host);
+      update("Demo domain added. Review its DNS records to continue.", `domain-${host}`);
     });
   }
 

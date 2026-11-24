@@ -6,7 +6,7 @@ function emailStatus(invite) {
   return invite.emailPrepared ? "Demo email prepared" : "Delivery unavailable";
 }
 
-export function createTeamManagement({ state, person, teamPath, heading, panel, link, button, navLink, badge, avatar, escape, authError, go, update, signOut }) {
+export function createTeamManagement({ state, person, teamPath, heading, panel, link, button, navLink, badge, avatar, escape, authError, go, update, signOut, recordActivity }) {
   const duration = 14 * 24 * 60 * 60 * 1000;
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
   const dateTime = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -174,7 +174,13 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
     if (kind === "team-settings") {
       const name = String(data.get("name")).trim();
       if (!name) error.textContent = "Enter a display name.";
-      else { team.name = name; update("Team details saved."); }
+      else {
+        if (team.name !== name) recordActivity(team, {
+          kind: "team", label: "Team display name updated", detail: name, href: settingsPath(team),
+        });
+        team.name = name;
+        update("Team details saved.");
+      }
     } else if (kind === "team-invite") {
       const address = String(data.get("email")).trim().toLowerCase();
       const existing = state.people.find(item => item.primaryEmail === address && team.memberships[item.id]);
@@ -189,6 +195,7 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
           status: "Pending", createdAt, expiresAt: createdAt + duration, emailPrepared: true,
         };
         state.invitations.unshift(invite);
+        recordActivity(team, { kind: "team", label: "Invitation created", detail: `${invite.role} access`, href: membersPath(team) });
         update("Invitation created. The email is available for preview.");
         previewEmail(team, invite);
       }
@@ -196,14 +203,22 @@ export function createTeamManagement({ state, person, teamPath, heading, panel, 
       const invite = state.invitations.find(item => item.id === id && item.slug === team.slug);
       if (invite && invitationStatus(invite) === "Pending") {
         invite.status = "Revoked";
+        recordActivity(team, { kind: "team", label: "Invitation revoked", detail: `${invite.role} access`, href: membersPath(team) });
         update("Invitation revoked. You can find it in History.");
       }
     } else if (editableMember(team, id)) {
       if (kind === "team-role") {
-        team.memberships[id] = data.get("role") === "Owner" ? "Owner" : "Member";
+        const previous = team.memberships[id];
+        const role = data.get("role") === "Owner" ? "Owner" : "Member";
+        team.memberships[id] = role;
+        if (previous !== role) recordActivity(team, {
+          kind: "team", label: "Team role updated", detail: `${previous} → ${role}`, href: membersPath(team),
+        });
         update("Team role updated.");
       } else if (kind === "team-remove") {
+        const role = team.memberships[id];
         delete team.memberships[id];
+        recordActivity(team, { kind: "team", label: "Member removed", detail: `${role} access removed`, href: membersPath(team) });
         if (id === person().id) {
           state.notice = "You left the team.";
           go("/dashboard");

@@ -42,17 +42,17 @@ The Platfolio authentication theme covers sign-in, account creation, recovery, a
 
 ## Team workspace
 
-Paths in this table are relative to `/dashboard/teams/:team`. The team pages share a row of navigation buttons beneath their headings. The Platfolio menu also links to Team workspace. Breadcrumbs appear on nested pages and link to their parents within the team, such as the instance above an environment.
+Paths in this table are relative to `/dashboard/teams/:team`. The team pages share a navigation bar beneath their headings. The Platfolio menu also links to Team workspace. Breadcrumbs appear on nested pages and link to their parents within the team, such as the instance above an environment.
 
 | Path suffix | Scope | Purpose |
 | --- | --- | --- |
-| `/` | MVP | List the team's instances with their status and the next step for any blocked setup. Open an instance to see its environments. |
+| `/` | MVP | Show the team profile with instances, verified deployment activity, and recent hosting operations. Link deployment entries directly to the scoped run or verification evidence. |
 | `/create-instance` | MVP | Choose a template, connect the team's GitHub repository and Railway workspace, name the instance, and configure the environments. Review the proposed resources and install pull request handoff. Continue to the instance's setup page once its record exists. |
 | `/publish-template` | Later | Let a team owner select a source platform and revision, describe the included materials, and preview the listing before publishing. |
 | `/members` | Later | Show the roster and roles. Owners can review role changes and removals. The owner-only Invitations tab separates active invitations from history and shows email status in both views. |
 | `/settings` | Later | Show the stable URL Name first and the editable Display name below it. |
 | `/connections` | MVP | Connect the GitHub App and the tenant's Railway workspace. Show granted access, where the provider credential lives, what can be verified, and how to revoke the connection. |
-| `/activity` | Later | Show the team audit trail with links to authorized instances and environments. The backend audit trail is required for operations from the start. |
+| `/activity` | Later | Show the full team activity timeline beyond the profile preview. Link to authorized deployment, environment, and lifecycle views. The backend audit trail is required for operations from the start. |
 
 Team connections are reusable during onboarding. The selected repository and Railway project are visible on the instance. In managed mode, Platfolio holds a provider grant and the broker refuses reads of secret values. In self-custody the team retains the provider grant and runs privileged operations in its own pipeline. See [custody tiers](design/04-execution-plane-github-workflows.md#custody-tiers-and-what-the-runner-is-for-d24) and [billing and lifecycle](design/06-billing-and-lifecycle.md).
 

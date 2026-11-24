@@ -115,7 +115,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
     </div>`;
   }
 
-  function cards(matches, selectionPath) {
+  function cards(matches, connectionsPath) {
     if (!matches.length) return `<div class="panel template-empty">
       <h2>No matching templates</h2><p>Try another search or clear the filters.</p>
     </div>`;
@@ -133,8 +133,8 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
         ])}</div>
         <footer class="template-card-footer">
           <div class="template-card-actions">
-            ${cardLink(detailsPath(template), selectionPath ? "View details" : "View template", template.title, "secondary")}
-            ${selectionPath ? cardLink(`${selectionPath}?template=${template.id}`, "Select template", template.title, "primary") : ""}
+            ${cardLink(detailsPath(template), connectionsPath ? "View details" : "View template", template.title, "secondary")}
+            ${connectionsPath ? cardLink(connectionsPath(template), "Use template", template.title, "primary") : ""}
           </div>
         </footer>
       </li>`).join("")}</ul>`;
@@ -142,10 +142,12 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
 
   const resultCount = matches => `${matches.length} ${matches.length === 1 ? "template" : "templates"}`;
 
-  function catalogBrowser(selectionPath = "") {
+  let connectDestination;
+  function catalogBrowser(connectionsPath) {
+    connectDestination = connectionsPath;
     const filters = readFilters(new URLSearchParams(location.search));
     const matches = matchingTemplates(catalogEntries(), filters);
-    return `<section class="template-market" aria-label="Template catalog" data-template-market="${escape(selectionPath)}">
+    return `<section class="template-market" aria-label="Template catalog" data-template-market>
       <form class="template-search panel" role="search" aria-label="Search and filter templates" id="template-search">
         <label class="template-search-query" for="template-query">
           Search templates
@@ -160,13 +162,14 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
         <button class="button secondary" type="reset">Clear filters</button>
       </form>
       <p class="template-result-count" role="status">${resultCount(matches)}</p>
-      <div class="template-results">${cards(matches, selectionPath)}</div>
+      <div class="template-results">${cards(matches, connectionsPath)}</div>
     </section>`;
   }
 
   function connect(root) {
     const market = root.querySelector("[data-template-market]");
     if (!market) return;
+    const connectionsPath = connectDestination;
     const form = market.querySelector("form");
     const count = market.querySelector(".template-result-count");
     const results = market.querySelector(".template-results");
@@ -175,7 +178,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       const filters = readFilters(new FormData(form));
       const matches = matchingTemplates(catalogEntries(), filters);
       count.textContent = resultCount(matches);
-      results.innerHTML = cards(matches, market.dataset.templateMarket);
+      results.innerHTML = cards(matches, connectionsPath);
       const query = new URLSearchParams(Object.entries(filters).filter(([key, value]) => value !== defaultFilters[key]));
       const search = query.size ? `?${query}` : "";
       history.replaceState(history.state, "", location.pathname + search + location.hash);
@@ -252,7 +255,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
 
   function setup(team, template, selectionPath, connectionsPath, progress = "") {
     const path = selectionPath(team);
-    if (!template) return `${teamHeading(team, "Choose a template")}${catalogBrowser(path)}`;
+    if (!template) return `${teamHeading(team, "Choose a template")}${catalogBrowser(connectionsPath)}`;
 
     return `${teamHeading(team, "Review template")}${progress}
       ${panel("Selected template", `${facts([
@@ -264,7 +267,7 @@ export function createTemplateCatalog({ heading, teamHeading, panel, link, escap
       ], "fact-grid")}
       <div class="actions">${link(path, "Change template", "button secondary")}
         ${link(detailsPath(template), "View template details", "button secondary")}</div>`)}
-      <div class="actions">${link(connectionsPath, "Continue to connections", "button primary")}</div>`;
+      <div class="actions">${link(connectionsPath(template), "Continue to connections", "button primary")}</div>`;
   }
 
   return { catalog, detail, setup, connect, findTemplate, cardHeader };

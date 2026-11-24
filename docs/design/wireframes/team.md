@@ -1,6 +1,6 @@
 # Team workspace
 
-The team context applies to every list and operation here. Every team page uses the same buttons beneath the heading for Team workspace, Choose template, Members, and Team settings. Owners also see Publish template. Breadcrumbs on nested pages link to parents inside the team. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
+The team context applies to every list and operation here. Every team page uses the same navigation beneath the heading for Team workspace, Choose template, Activity, Members, and Team settings. Owners also see Publish template. Breadcrumbs on nested pages link to parents inside the team. Actions that require ownership stay subject to API policy. [Wireframe index](README.md)
 
 ## Team instances
 
@@ -10,58 +10,42 @@ The team context applies to every list and operation here. Every team page uses 
 
 ```text
 +------------------------------------------------------------------------+
-| Desktop screen                                                         |
-| +--------------------------------------------------------------------+ |
-| | Header                                                             | |
-| | Platfolio | Team | Avatar                                          | |
-| +--------------------------------------------------------------------+ |
-| | Team workspace                                                     | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Team workspace | Choose template | Members | Team settings         | |
-| | Publish template (owner)                                           | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Instances                                                          | |
-| | Instance rows | Repository | Instance status                       | |
-| | Open instance | Resume setup                                      | |
-| +--------------------------------------------------------------------+ |
-| +--------------------------------------------------------------------+ |
-| | Observation status | Source | Age                                  | |
-| +--------------------------------------------------------------------+ |
+| Header | Platfolio | Team | Avatar                                      |
+| Team workspace | Member count | Your role                              |
+| Workspace | Choose template | Activity | Members | Settings | Publish  |
+| +-------------------------+  +---------------------------------------+ |
+| | Instances               |  | Deployment activity                   | |
+| | Status | Repository     |  | Last 14 days of verified runs         | |
+| | Open instance           |  | Recent runs | Open run details        | |
+| +-------------------------+  +---------------------------------------+ |
+| +-------------------------+  +---------------------------------------+ |
+| | Removed instances       |  | Activity log                          | |
+| | Owner export handoff    |  | Action | Actor | Time | Open target   | |
+| +-------------------------+  +---------------------------------------+ |
 +------------------------------------------------------------------------+
 ```
 
 **Mobile**
 
 ```text
-+------------------------------------+
-| Mobile screen                      |
-| +--------------------------------+ |
-| | Header                         | |
-| | Platfolio | Team | Avatar      | |
-| +--------------------------------+ |
-| | Team workspace                 | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Team workspace | Choose       | |
-| | Members | Team settings        | |
-| | Publish template (owner)       | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Instances                      | |
-| | Instance rows | Repository     | |
-| | Instance status                | |
-| | Open instance | Resume setup   | |
-| +--------------------------------+ |
-| +--------------------------------+ |
-| | Observation status             | |
-| | Source | Age                   | |
-| +--------------------------------+ |
-+------------------------------------+
++--------------------------------------+
+| Header | Platfolio | Team | Avatar    |
+| Team workspace | Member count | Role  |
+| Team navigation                       |
+| +----------------------------------+ |
+| | Instances | Status | Open        | |
+| +----------------------------------+ |
+| | Removed instances | Handoff      | |
+| +----------------------------------+ |
+| | Deployment activity              | |
+| | Verified runs | Open run          | |
+| +----------------------------------+ |
+| | Activity log | Open target       | |
+| +----------------------------------+ |
++--------------------------------------+
 ```
 
-Open an [instance](instance.md#instance-overview) to see its environments. Open Members or Team settings from the team workspace or logo menu. Empty state leads to [Create instance](#create-instance). A blocked row can resume [Setup](instance.md#setup).
+Open an [instance](instance.md#instance-overview) for direct entry to its environment pages. Deployment activity counts verified runs and puts requests in the recent list with their own status. The log records recent hosting actions and links to each target. Open [Activity](#team-activity) for the complete timeline. An empty instance list links to [Create instance](#create-instance).
 
 ## Create instance
 
@@ -69,7 +53,7 @@ Open an [instance](instance.md#instance-overview) to see its environments. Open 
 
 ### Template review
 
-The picker opens with catalog search, filters, and template cards. The review keeps the source commit and supported environments visible before the team chooses deployment targets.
+The picker opens with catalog search, filters, and template cards. Use template opens the connection step. Template details keeps the source commit and supported environments available for review.
 
 **Desktop**
 

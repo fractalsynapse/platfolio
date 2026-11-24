@@ -64,7 +64,7 @@ export function sampleExport(team, instance) {
   ].join("\n\n") + "\n";
 }
 
-export function createInstanceLifecycle({ heading, panel, link, badge, escape, authError, go, path, teamPath, isOwner }) {
+export function createInstanceLifecycle({ heading, panel, link, badge, escape, authError, go, path, teamPath, isOwner, recordActivity }) {
   let current;
 
   function review(action, instance, exportLink) {
@@ -162,8 +162,15 @@ export function createInstanceLifecycle({ heading, panel, link, badge, escape, a
       }
       if (action === "remove") instance.removedWhileSuspended = instance.lifecycle === "suspended";
       instance.lifecycle = { suspend: "suspended", resume: "resumed", remove: "removed" }[action];
+      const href = path(team.slug, instance.slug);
+      recordActivity(team, {
+        kind: "lifecycle",
+        label: { suspend: "Instance suspended", resume: "Instance resumed", remove: "Management removed" }[action],
+        detail: `${instance.name} · Production and Staging`,
+        href,
+      });
       form.closest("dialog").close();
-      go(path(team.slug, instance.slug), { replace: true });
+      go(href, { replace: true });
     });
   }
 
