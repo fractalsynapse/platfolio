@@ -31,6 +31,7 @@ import org.keycloak.util.JsonSerialization;
 public final class OperatorProfileMigration implements EventListenerProviderFactory {
     private static final Logger LOG = Logger.getLogger(OperatorProfileMigration.class);
     private static final String REALM = "platfolio";
+    private static final String LOGIN_THEME = "platfolio";
     private static final String MIGRATION = "platfolio.operatorProfile";
     private static final int VERSION = 2;
     private boolean migrate;
@@ -107,6 +108,8 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         }
 
         var provider = session.getProvider(UserProfileProvider.class);
+        applyLoginTheme(realm);
+        applyLoginTheme(session.realms().getRealmByName(Config.getAdminRealm()));
         applyDeploymentPolicy(realm, provider, operator, selfService);
         if (realm.getAttribute(MIGRATION, 0) >= VERSION) return false;
 
@@ -148,6 +151,10 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         }
         realm.setAttribute(MIGRATION, Integer.toString(VERSION));
         return true;
+    }
+
+    private static void applyLoginTheme(RealmModel realm) {
+        if (realm != null && !LOGIN_THEME.equals(realm.getLoginTheme())) realm.setLoginTheme(LOGIN_THEME);
     }
 
     private static void applyDeploymentPolicy(RealmModel realm, UserProfileProvider provider, RoleModel operator, RoleModel account) {

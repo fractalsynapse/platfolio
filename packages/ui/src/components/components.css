@@ -3,7 +3,7 @@
  * packages/ui/src/components/style.ts and it is the only one.
  *
  * Source: packages/ui/src/components/style.ts
- * Input digest: sha256/61371a253bf1bc69
+ * Input digest: sha256/f9590e7e0d482499
  *
  * Reproduce with `pnpm run ui:css`; `pnpm run ui:css:check` fails when this stops matching the module. The
  * numbers in here are not literals: they reference the custom properties in ../tokens.css, which is what makes
@@ -424,19 +424,6 @@
   flex: none;
   inline-size: 2.15rem;
   block-size: auto;
-}
-
-/* Identify Platfolio in the sign-in theme. */
-.ui-auth-wordmark::before {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 2.15rem;
-  aspect-ratio: 1;
-  background: var(--ui-color-brand);
-  color: var(--ui-color-onAccent);
-  border-radius: 0.55rem;
-  font-weight: 750;
 }
 
 /* Give the account menu a compact fallback avatar. */
@@ -1075,11 +1062,6 @@
   line-height: 1.12;
   letter-spacing: -0.042em;
   overflow-wrap: anywhere;
-}
-
-/* Add the decorative mark to the wordmark rendered by Keycloak. */
-.ui-auth-wordmark::before {
-  content: "P" / "";
 }
 
 /* Keep single-column forms and their panels at the mockup’s measure. */

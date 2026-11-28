@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — use Platfolio branding on Keycloak sign-in (#288)
+
+Managed identity upgrades apply the Platfolio sign-in theme to the operator and administration
+realms. The sign-in header uses the Platfolio wordmark with its color ring.
+
 ### Fixed — repair the private site role on upgrade (#288)
 
 Upgrading an existing spoke sets the private role on its site service and verifies the running
