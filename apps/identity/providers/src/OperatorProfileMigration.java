@@ -184,6 +184,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
     }
 
     private static void applyMailRelay(RealmModel realm) {
+        if (realm.getAttribute(InstallationMail.VERIFIED_SETUP, false)) return;
         var environment = System.getenv();
         var host = environment.get("PLATFOLIO_SMTP_HOST");
         if (host == null || host.isBlank()) return;

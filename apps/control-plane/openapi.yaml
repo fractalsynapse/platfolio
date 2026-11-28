@@ -371,6 +371,56 @@ paths:
                         environment: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/administration/mail:
+    get:
+      operationId: getInstallationMail
+      x-platfolio-role: shared
+      summary: Read the installation mail setup status
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Mail setup access and configuration status for the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [canConfigure, configured]
+                properties:
+                  canConfigure: { type: boolean }
+                  configured: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': &installation-mail-unavailable
+          description: This installation's identity mail service is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      operationId: configureInstallationMail
+      x-platfolio-role: shared
+      summary: Verify and save the installation SMTP relay as its local administrator
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [host, port, user, password, from]
+              properties:
+                host: { type: string, minLength: 1, maxLength: 253, pattern: '^[a-zA-Z0-9.-]+$' }
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                user: { type: string, minLength: 1, maxLength: 320 }
+                password: { type: string, format: password, minLength: 1, maxLength: 1024, writeOnly: true }
+                from: { type: string, format: email, maxLength: 254 }
+      responses:
+        '204': { description: The test message was accepted and the relay was saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': *installation-mail-unavailable
   /api/v1/me/notification-email:
     get:
       operationId: getMyNotificationEmail

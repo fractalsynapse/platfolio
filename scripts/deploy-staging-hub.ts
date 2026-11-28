@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseCompose, parseComposeDeploymentConfiguration, validateManifest, buildPlan } from '../packages/manifest/src/index.ts';
@@ -22,12 +23,15 @@ function hostname(value: string) {
 
 export function stagingHubPlan(resolveArtifact: (service: string) => string, hosts: {
   site: string; api: string; identity: string;
-}, ownerEmail: string, launcher?: Record<string, string>) {
+}, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string) {
   const site = hostname(hosts.site);
   const api = hostname(hosts.api);
   const identity = hostname(hosts.identity);
   if (new Set([site, api, identity]).size !== 3) throw new Error('The hub requires distinct site, API and Keycloak hostnames.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error('Set an initial Keycloak owner email.');
+  if (mailAdministrator && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(mailAdministrator)) {
+    throw new Error('Use the exact local Keycloak UUID for the hub mail administrator.');
+  }
   const siteOrigin = 'https://' + site;
   const apiOrigin = 'https://' + api;
   const identityOrigin = 'https://' + identity;
@@ -42,13 +46,17 @@ export function stagingHubPlan(resolveArtifact: (service: string) => string, hos
     throw new Error('Hub Compose did not render: ' + parsed.issues.map(({ path, code }) => path + ' ' + code).join(', '));
   }
   const manifest = parsed.manifest;
+  for (const name of ['api', 'identity']) {
+    manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_MAIL_RELAY_KEY', source: 'preserve' });
+  }
   const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
   const settings = {
     api: { host: api, env: { ...role, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs', ...launcher } },
     site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },
     identity: { host: identity, env: { KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
-      PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail } },
+      PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
+      ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
   };
   for (const [name, { host, env }] of Object.entries(settings)) {
     const service = manifest.spec.services[name]!;
@@ -93,7 +101,7 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA: installer.configDigest,
     // Railway must not interpolate the spoke's service references or generated secrets in the hub.
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
-  });
+  }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT);
   const staging = plan.environments[0]!;
   console.log(`Hub staging plan ${plan.planHash}: ${staging.services.map(({ name }) => name).join(', ')}; ${staging.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -114,6 +122,7 @@ async function main() {
     async forEnvironment() { return credential; },
   };
   const transport = new HttpRailwayTransport();
+  const relayKey = randomBytes(32).toString('base64url');
   const existing = (await listRailwayProjects({ transport, credential }, workspaceId)).filter(({ name }) => name === project);
   if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
     bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
@@ -122,7 +131,9 @@ async function main() {
   const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
     project: { instanceId: plan.instanceId, name: project },
     deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true,
-    initialSecret: ({ service, name }) => service !== 'identity' ? undefined
+    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY'
+      ? (service === 'identity' ? relayKey : '${{' + physicalServiceName('identity', environment) + '.PLATFOLIO_MAIL_RELAY_KEY}}')
+      : service !== 'identity' ? undefined
       : name === 'PLATFOLIO_INSTALL_OWNER_PASSWORD' ? ownerPassword
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
   });

@@ -103,26 +103,23 @@ the plan check correctly reported `secret-unavailable` for both environments -- 
 
 ## Staging mail relay
 
-Configure SMTP on the staging API service in Railway. Set `PLATFOLIO_EMAIL_DRIVER=smtp`,
-`PLATFOLIO_EMAIL_FROM`, `PLATFOLIO_SMTP_HOST`, `PLATFOLIO_SMTP_PORT`,
-`PLATFOLIO_SMTP_USER`, and `PLATFOLIO_SMTP_PASSWORD`. Use STARTTLS on port 587 with the
-default `PLATFOLIO_SMTP_STARTTLS=require`. Keep the credential in the service's runtime
-variables and the operator's credential store. The planner leaves these optional values
-on the service when applying a candidate. A fresh installation without an SMTP selection
-starts with email delivery disabled.
+Sign in as the local installation administrator and open **Account → Administration**.
+Enter the SMTP relay once for that installation. Port 465 uses implicit TLS. Other ports
+require STARTTLS. Saving sends a test email before updating the installation's local Keycloak
+realm. The API's mail adapter can send invitations and notifications through that realm and
+resolve verified primary addresses. The relay password is never returned to the API.
 
-Keycloak has its own SMTP settings on the realm. Apply these to the isolated staging realm
-and verify mail delivery before enabling self-service registration and password recovery.
-Use a disposable address you can read when verifying the links and confirm that the team
-invitation delivery receipt appears in Platfolio.
+New hub and spoke plans supply the installation's relay key. Older spokes with the private setup
+grant derive a separate mail-only credential and reuse the existing owner ID during the upgrade.
+For an older hub whose
+realm predates the owner binding, set `PLATFOLIO_MAIL_ADMIN_SUBJECT` in staging CI to the
+local Keycloak subject of its installation administrator. Initial relay environment settings
+are ignored after an administrator has saved a working relay in Platfolio.
 
-The hub identity service selects `PLATFOLIO_ACCOUNT_POLICY=public`. Set the relay's host,
-port, sender, username and password on the staging identity service or configure the
-realm in Keycloak. The next identity startup applies the policy to the existing realm.
-Spokes default to `managed` and can select `public` in the identity service deployment.
-With the public policy, exercise registration, verification of the primary address, adding
-and verifying a secondary address, promoting it, and password reset with a staging mailbox.
-Open the secondary verification link in the browser signed in to the account that requested it.
+The hub has public registration. Spokes default to administrator-managed registration.
+Verify an account email with a staging inbox, then opt a verified spoke account into
+notifications and trigger a matching event on a staging app. Check that both actual messages
+arrive. Open a secondary verification link in the browser signed in to the account that requested it.
 Test that opening the link when signed out or signed in as someone else leaves the address unverified.
 Use the promoted address for the next sign-in and check that reloading Account resumes the
 signed-in session. Verify password recovery on a disposable operator account.

@@ -26,6 +26,7 @@ export const EmailConfigSchema = z.object({
   /** mailpit */
   baseUrl: z.string().optional(),
   timeoutMs: z.number().int().positive().max(120_000).default(20_000),
+  transport: z.custom<EmailTransport>().optional(),
 }).strict();
 export type EmailConfig = z.infer<typeof EmailConfigSchema>;
 /** What a caller may provide: the schema's defaults are filled in by the service, not demanded of the operator. */
@@ -37,14 +38,17 @@ export class EmailService extends Service<EmailConfig> {
   static Config = EmailConfigSchema;
 
   readonly inner: EmailTransport;
-  readonly driver: EmailConfig['driver'];
+  readonly driver: EmailTransport['driver'];
   /** Whether this driver can also answer "what did the mailbox receive" -- false for a production relay. */
   readonly readable: boolean;
 
   constructor(ctx: Context, config: EmailConfig) {
     super(ctx, 'email');
-    this.driver = config.driver;
-    if (config.driver === 'smtp') {
+    this.driver = config.transport?.driver ?? config.driver;
+    if (config.transport) {
+      this.inner = config.transport;
+      this.readable = false;
+    } else if (config.driver === 'smtp') {
       if (!config.host) throw new Error('email driver "smtp" requires a host (PLATFOLIO_SMTP_HOST)');
       if (config.password !== undefined && config.user === undefined) throw new Error('email driver "smtp" got a password with no user');
       this.inner = new SmtpEmailTransport({
