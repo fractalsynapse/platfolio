@@ -100,12 +100,15 @@ jobs:
           trap 'docker stop identity-smoke >/dev/null' EXIT
           address=$(docker port identity-smoke 8080/tcp)
           curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 "http://$address/realms/master" >/dev/null
-          docker cp identity-smoke:/opt/keycloak/themes/platfolio/login/resources/css/tokens.css identity-tokens.css
+          digest() { sha256sum "$1" | cut -c1-16; }
+          resources=/opt/keycloak/themes/platfolio/login/resources
+          docker cp "identity-smoke:$resources/css/tokens-$(digest packages/ui/src/tokens.css).css" identity-tokens.css
           cmp packages/ui/src/tokens.css identity-tokens.css
-          docker cp identity-smoke:/opt/keycloak/themes/platfolio/login/resources/css/components.css identity-components.css
+          docker cp "identity-smoke:$resources/css/components-$(digest packages/ui/src/components/components.css).css" identity-components.css
           cmp packages/ui/src/components/components.css identity-components.css
-          docker cp identity-smoke:/opt/keycloak/themes/platfolio/login/resources/img/platfolio-wordmark.png identity-wordmark.png
-          cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png identity-wordmark.png
+          wordmark=apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png
+          docker cp "identity-smoke:$resources/img/platfolio-wordmark-$(digest "$wordmark").png" identity-wordmark.png
+          cmp "$wordmark" identity-wordmark.png
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/realms/platfolio")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: text/html' "http://$address/realms/master/account/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: application/json' "http://$address/realms/master/account/")" = 401
@@ -197,7 +200,7 @@ jobs:
             "$IDENTITY_IMAGE" start --import-realm --http-enabled=true --hostname-strict=false
           smoke --expect-account-unavailable
           admin_login "http://$(docker port "$identity" 8080/tcp)" > admin-login.html
-          if grep -Fq '/login/platfolio/css/auth.css' admin-login.html; then exit 1; fi
+          if grep -Fq '/login/platfolio/css/' admin-login.html; then exit 1; fi
           for attempt in 1 2; do
             docker stop "$identity" >/dev/null
             identity="identity-upgrade-repaired-$attempt"
@@ -205,10 +208,10 @@ jobs:
             smoke --expect-verified-email --expect-profile-attribute=upgradeFixture
             origin="http://$(docker port "$identity" 8080/tcp)"
             admin_login "$origin" > admin-login.html
-            css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth\.css' admin-login.html)"
+            css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth-[a-f0-9]{16}\.css' admin-login.html)"
             curl --fail --silent "$origin$css_path" > admin-auth.css
-            grep -Fq '../img/platfolio-wordmark.png' admin-auth.css
-            curl --fail --silent "$origin${css_path%/css/auth.css}/img/platfolio-wordmark.png" > admin-wordmark.png
+            wordmark="$(grep -Eo 'platfolio-wordmark-[a-f0-9]{16}\.png' admin-auth.css)"
+            curl --fail --silent "$origin${css_path%/css/*}/img/$wordmark" > admin-wordmark.png
             cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png admin-wordmark.png
             count="$(docker logs "$identity" 2>&1 | grep -Ec 'Platfolio operator profile migration [0-9]+ applied' || true)"
             test "$count" -eq "$((2 - attempt))"

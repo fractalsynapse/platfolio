@@ -332,6 +332,9 @@ selects the login theme in the operator and administration realms on startup, in
 upgrading an existing realm. The release candidate records
 the identity image digest alongside the API and site digests. [Keycloak theme guide](https://www.keycloak.org/ui-customization/themes)
 
+The build derives the stylesheet and wordmark filenames from their contents, so a new image serves
+updated branding even when a browser has cached the earlier assets.
+
 Build and start the local identity image with the development Compose overlay. Seed the operator
 realm once, then apply the theme and direct development mail to Mailpit.
 
