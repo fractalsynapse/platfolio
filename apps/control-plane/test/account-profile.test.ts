@@ -12,12 +12,17 @@ test('profile edits use the caller’s own issuer credential and preserve their 
   const issuer = fixture.issuer;
   const previous = { username: 'owner', firstName: 'Given', lastName: 'Family', email: 'owner@example.test', emailVerified: true };
   let profile = { ...previous };
+  let canConfigure = true;
+  const relay = { host: 'smtp.example.test', port: 465, user: 'sender@example.test', from: 'mail@example.test' };
   let calls = 0;
   const request: typeof fetch = async (url, init) => {
     calls++;
     const endpoint = new URL(url as URL);
     assert.equal(init?.redirect, 'error');
     assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${bearer}`);
+    if (endpoint.href === issuer + '/platfolio-account-email/relay') {
+      return Response.json({ canConfigure, configured: canConfigure, relay: { ...relay, password: 'fixture-only' } });
+    }
     if (endpoint.href === issuer + '/platfolio-account-email/addresses') return new Response(null, { status: 404 });
     assert.equal(endpoint.href.split('?')[0], issuer + '/account/');
     if (init?.method === 'GET') return Response.json(profile);
@@ -57,6 +62,10 @@ test('profile edits use the caller’s own issuer credential and preserve their 
     assert.deepEqual(await legacy.json(), { selfVerification: false, multipleEmails: false,
       addresses: [{ email: previous.email, primary: true, verified: true }],
     });
+    const mail = api.replace('/me/profile', '/administration/mail');
+    assert.deepEqual(await (await fetch(mail, { headers })).json(), { canConfigure: true, configured: true, relay });
+    canConfigure = false;
+    assert.deepEqual(await (await fetch(mail, { headers })).json(), { canConfigure: false, configured: false });
   } finally {
     await disposeKernel(context);
   }

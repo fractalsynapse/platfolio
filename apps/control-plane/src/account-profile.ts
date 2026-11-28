@@ -143,7 +143,18 @@ export function accountProfile(authorize: Authorize, issuer?: AccountIssuer): Ex
           case 200: {
             const settings = await response.json().catch(() => undefined) as Partial<SuccessOf<'getInstallationMail'>> | undefined;
             if (typeof settings?.canConfigure === 'boolean' && typeof settings.configured === 'boolean') {
-              return { ...send(operationId, 200, { canConfigure: settings.canConfigure, configured: settings.configured }),
+              const { canConfigure, configured, relay } = settings;
+              const activeRelay = canConfigure && configured && relay && typeof relay.host === 'string' &&
+                relay.host.length > 0 && relay.host.length <= 253 &&
+                typeof relay.port === 'number' && Number.isInteger(relay.port) && relay.port >= 1 && relay.port <= 65535
+                ? {
+                    host: relay.host,
+                    port: relay.port,
+                    ...(typeof relay.user === 'string' && relay.user.length > 0 && relay.user.length <= 320 ? { user: relay.user } : {}),
+                    ...(typeof relay.from === 'string' && relay.from.length > 0 && relay.from.length <= 254 ? { from: relay.from } : {}),
+                  }
+                : undefined;
+              return { ...send(operationId, 200, { canConfigure, configured, ...(activeRelay ? { relay: activeRelay } : {}) }),
                 headers: { 'cache-control': 'no-store' } };
             }
             break;

@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/811d9a58b771d5eb
+ * Input digest: sha256/ae40c30ddecbd57f
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1779,6 +1779,13 @@ export interface ApiResponses {
     '200': {
       canConfigure: boolean;
       configured: boolean;
+      /** Active SMTP settings visible to the local installation administrator. */
+      relay?: {
+        host: string;
+        port: number;
+        user?: string;
+        from?: string;
+      };
     };
     '401': Error;
     '403': Error;
