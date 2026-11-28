@@ -628,7 +628,7 @@ those shapes — one `client:*` per page and none on `/`; `createShellContext` a
 page building its own transport, bus or token bag; no `fetch` outside the injected issuer requester; no spec path
 and no hand-supplied route table in app code; no push vocabulary and no timer; no colour/`rgb()`/`px` literal and no
 redeclared `--ui-*` token in app CSS; no committed endpoint — and when `dist/` exists it reads the artifact too
-(island counts per page, zero scripts on the landing route, and a refusal if Node-only code came back into the
+(island counts per page, the hidden public sign-in link, and a refusal if Node-only code came back into the
 client bundle). Gates 7, 8 and 9 are unmoved: they need a browser and a draft store, and the shell has neither.
 
 Three of §D65's rules **DID NOT BITE** on the first falsification pass, because they read comment- and
