@@ -6,8 +6,9 @@ import {
 import { RepositoryReadError } from '@platfolio/contracts';
 import { ScmNotConfiguredError } from '@platfolio/kernel';
 import { buildPlan, enabledEnvironments, FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, SHARED_IDENTITY_RELEASE, STARTER_WORKER_RELEASE, marketplaceCatalog, marketplaceInstaller, parseCompose, parseComposeDeploymentConfiguration, readTemplate, templateCatalogEntry, validateManifest, validateIdentitySource, validateStarterSource, validateWorkerSource } from '@platfolio/manifest';
-import type { RequestBodyOf } from '@platfolio/api-contract/generated/types';
+import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
 import { validateRequestBody } from '@platfolio/api-contract';
+import { matchWorkspaceRoute, workspaceReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
@@ -1459,6 +1460,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
   };
 
   const customer = deps.customerLaunch;
+  let railwayReturn: { state: string; path: string; until: number } | undefined;
   const unavailable = () => ({ status: 503, body: { error: 'launcher-setup-unavailable', message: 'Check the customer worker, OpenBao and Railway connection, then try again.' } });
   const relay = async (teamId: string, operation: string, action: Parameters<NonNullable<typeof customer>['call']>[0], body?: object) => {
     if (!customer || customer.teamId !== teamId) return notFound('launch', 'starter');
@@ -1649,7 +1651,26 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         return relay(teamId, 'unlockStarterOpenBao', 'unlock', { recovery });
       }),
       scoped('POST', launchPath + '/railway', 'beginStarterRailwayAuthorization', 'marketplace.manage',
-        async ({ teamId }) => relay(teamId, 'beginStarterRailwayAuthorization', 'authorize')),
+        async ({ teamId, context }, request) => {
+          const operation = 'beginStarterRailwayAuthorization';
+          if (request.bodyError || !validateRequestBody(spec(), operation, request.body).ok) return badRequest('Choose a workspace page to return to.');
+          const input = request.body as RequestBodyOf<typeof operation> | undefined;
+          const path = workspaceReturnPath(input?.returnPath);
+          if (input) {
+            const team = await context.store.getTeam(teamId);
+            const route = matchWorkspaceRoute(path ?? '');
+            if (!path || !team.ok || (route.kind !== 'launch' &&
+                (!(route.kind === 'team-launch' || route.kind === 'team-connections' || route.kind === 'instance-setup') ||
+                  route.team !== team.value.name))) return badRequest('Choose a page in this workspace to return to.');
+          }
+          const response = await relay(teamId, operation, 'authorize');
+          if (response.status === 200) {
+            const state = new URL((response.body as SuccessOf<typeof operation>).authorizationUrl).searchParams.get('state');
+            railwayReturn = path && state && /^[A-Za-z0-9_-]{43}$/.test(state)
+              ? { state, path, until: Date.now() + 5 * 60_000 } : undefined;
+          }
+          return response;
+        }),
       {
         method: 'GET', path: RAILWAY_AUTHORIZATION_CALLBACK, operationId: 'completeStarterRailwayAuthorization',
         async handle(request) {
@@ -1657,10 +1678,12 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           const values = ['code', 'state', 'iss', 'error'].map((key) => request.query.get(key) ?? '');
           if (values.some((value) => value.length > 1024) || !/^[a-zA-Z0-9_-]{43}$/.test(values[1]!)) return notFound('launch', 'starter');
           const [code, state, issuer, error] = values;
+          const destination = railwayReturn?.state === state ? railwayReturn : undefined;
+          if (destination) railwayReturn = undefined;
           const result = await customer.call('callback', { code, state, issuer, error });
-          const location = new URL(customer.returnTo);
-          location.searchParams.set('railway', result.ok && result.body === true ? 'connected' : 'retry');
-          return { status: 303, body: null, headers: { location: location.href, 'referrer-policy': 'no-referrer' } };
+          const location = new URL(destination && destination.until > Date.now() ? destination.path : customer.returnTo, customer.returnTo);
+          if (!destination) location.searchParams.set('railway', result.ok && result.body === true ? 'connected' : 'retry');
+          return { status: 303, body: null, headers: { location: location.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } };
         },
       },
     ],

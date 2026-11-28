@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — resume Railway setup and sign in directly (#288)
+
+Railway authorization returns to the originating team and action in Platfolio. The public header
+checks the issuer session before showing Sign in, and protected pages go directly to Keycloak
+when authentication is required.
+
 ### Fixed — configure installation email once (#288)
 
 Account → Administration saves one SMTP relay per installation. Account emails, invitations,

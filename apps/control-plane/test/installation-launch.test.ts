@@ -99,7 +99,8 @@ test('a hub owner launches through the selected plugin without exposing the gran
   });
 
   try {
-    const created = await call('/api/v1/teams', 'POST', 'owner', { name: 'hub-installation-' + randomUUID().slice(0, 8) });
+    const teamName = 'hub-installation-' + randomUUID().slice(0, 8);
+    const created = await call('/api/v1/teams', 'POST', 'owner', { name: teamName });
     const { teamId } = await created.json() as { teamId: string };
     const member = await app.store.resolvePerson({ issuer: fixture.issuer, subject: 'member' });
     assert.ok(member.ok);
@@ -199,7 +200,16 @@ test('a hub owner launches through the selected plugin without exposing the gran
     assert.equal((await call(maintenance, 'POST', 'member', { action: 'wipe', confirmation: input.name })).status, 403);
     assert.equal((await call(maintenance, 'POST', 'owner', { action: 'wipe', confirmation: input.name })).status, 409);
     installationProvider.revision = 'd'.repeat(40);
-    await recovery();
+    const resume = { action: 'update', environment: 'staging' };
+    const authUpdate = { installationId: id, resume };
+    assert.equal((await call(route, 'POST', 'other', authUpdate)).status, 404);
+    assert.equal((await call(route, 'POST', 'owner', authUpdate)).status, 201);
+    const returnToUpdate = await callback('fixture-state');
+    assert.equal(returnToUpdate.status, 303);
+    assert.equal(returnToUpdate.headers.get('location'),
+      `https://hub.example.test/dashboard/teams/${teamName}/connections/railway/${id}/update/staging/${installationProvider.revision}`);
+    assert.equal((await callback('fixture-state')).status, 404);
+    assert.equal((await call(status, 'GET', 'other')).status, 404);
     const update = { action: 'update', environment: 'staging', revision: installationProvider.revision };
     assert.equal((await call(maintenance, 'POST', 'owner', { ...update, revision: 'c'.repeat(40) })).status, 409);
     assert.equal((await call(maintenance, 'POST', 'owner', update)).status, 202);

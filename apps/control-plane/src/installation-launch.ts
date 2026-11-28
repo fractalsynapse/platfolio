@@ -8,6 +8,7 @@ import type { Store } from '@platfolio/contracts';
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send, spec } from './respond.ts';
 import { installationBootstrap } from './installation-bootstrap.ts';
+import { hubRailwayReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
 
 const collection = '/api/v1/teams/{teamId}/marketplace/installation-launches';
 export const installationAuthorizationCallback = '/api/v1/hosting/installation-authorization/callback';
@@ -24,6 +25,7 @@ type Session = {
   grant?: InstallationAuthorization;
   starting?: boolean;
   failed?: boolean;
+  returnPath?: string;
 };
 const leaseMs = 120_000;
 const leaseDeadline = () => new Date(Date.now() + leaseMs).toISOString();
@@ -168,15 +170,27 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
       scopedOwner('POST', collection, 'authorizeHubInstallation', 'marketplace.manage', async ({ context, teamId, personId }, request) => {
         if (request.bodyError || !validateRequestBody(spec(), 'authorizeHubInstallation', request.body).ok) return badRequest('Choose one installation.');
         prune();
-        const target = (request.body as RequestBodyOf<'authorizeHubInstallation'> | undefined)?.installationId;
+        const input = request.body as RequestBodyOf<'authorizeHubInstallation'> | undefined;
+        const target = input?.installationId;
         const row = target ? await context.store.getInstallationJournal(teamId, personId, target) : undefined;
         if (target && !row) return absent();
         if (row && journalState(row) === 'running') return conflict('Setup is still running. Check progress before retrying.');
         if (row && (row.provider !== config!.provider.id || row.removedAt)) return absent();
-        if (sessions.size >= 500 || (target && sessions.get(target)?.starting)) return conflict('Wait for the active launch before trying again.');
         const id = row?.id ?? randomUUID();
+        let returnPath: string | undefined;
+        const resume = input?.resume;
+        if (resume) {
+          if (resume.action !== 'launch' && !row) return badRequest('Choose an existing installation for this action.');
+          if (resume.action === 'update' && !row?.environments.some(({ name }) => name === resume.environment)) {
+            return badRequest('Choose an installed environment.');
+          }
+          const team = await context.store.getTeam(teamId);
+          if (!team.ok) return absent();
+          returnPath = hubRailwayReturnPath(team.value.name, id, resume, config!.provider.revision);
+        }
+        if (sessions.size >= 500 || (target && sessions.get(target)?.starting)) return conflict('Wait for the active launch before trying again.');
         const pending = config!.provider.authorize();
-        sessions.set(id, { owner: personId, team: teamId, until: Date.now() + 10 * 60_000, pending });
+        sessions.set(id, { owner: personId, team: teamId, until: Date.now() + 10 * 60_000, pending, ...(returnPath ? { returnPath } : {}) });
         return { ...send('authorizeHubInstallation', 201, { id, authorizationUrl: pending.url }), headers: noCache };
       }),
       scopedOwner('GET', collection + '/{launchId}', 'getHubInstallationLaunch', 'marketplace.manage', async ({ teamId, personId, context }, _req, params) => {
@@ -341,7 +355,8 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
           } catch {
             session.failed = true;
           }
-          return { status: 303, body: null, headers: { ...noCache, location: config.returnTo, 'referrer-policy': 'no-referrer' } };
+          const location = session.returnPath ? new URL(session.returnPath, config.returnTo).href : config.returnTo;
+          return { status: 303, body: null, headers: { ...noCache, location, 'referrer-policy': 'no-referrer' } };
         },
       },
     ],

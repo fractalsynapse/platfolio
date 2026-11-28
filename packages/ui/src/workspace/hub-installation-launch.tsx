@@ -10,6 +10,8 @@ import { WorkspaceAction } from './workspace-action.tsx';
 import { WorkspaceChoice } from './workspace-choice.tsx';
 import { WorkspaceField } from './workspace-field.tsx';
 import { WorkspacePanel } from './workspace-panel.tsx';
+import { WorkspaceNavigationContext } from './navigation.ts';
+import { matchWorkspaceRoute } from './routes.ts';
 
 type Maintenance = RequestBodyOf<'maintainHubInstallation'>;
 type MaintenanceChoice = Omit<Extract<Maintenance, { action: 'wipe' }>, 'confirmation'> | Extract<Maintenance, { action: 'update' }>;
@@ -17,11 +19,14 @@ type MaintenanceChoice = Omit<Extract<Maintenance, { action: 'wipe' }>, 'confirm
 const environmentChoices = ['staging', 'production'] as const;
 
 export function HubInstallationLaunch({ teamId }: { readonly teamId: string }) {
+  const navigation = React.useContext(WorkspaceNavigationContext);
+  const route = matchWorkspaceRoute(navigation?.pathname ?? '');
+  const resumed = route.kind === 'team-connections' ? route.railway : undefined;
   const params = React.useMemo(() => ({ teamId }), [teamId]);
   const offer = useOperation('getHubInstallationOffer', { params, key: 'installation-offer-' + teamId });
   const offeredRevision = offer.state.status === 'loaded' ? offer.state.data.revision : undefined;
   const managedFirstSignIn = offer.state.status === 'loaded' && offer.state.data.managedFirstSignIn === true;
-  const [activeId, setActiveId] = React.useState('');
+  const [activeId, setActiveId] = React.useState(resumed?.id ?? '');
   const journals = useOperation('listHubInstallationLaunches', { params, enabled: offer.state.status === 'loaded' });
   const history = journals.state.status === 'loaded' ? journals.state.data : [];
   const selection = history.find(({ id }) => id === activeId);
@@ -30,7 +35,9 @@ export function HubInstallationLaunch({ teamId }: { readonly teamId: string }) {
   const maintain = useCommand('maintainHubInstallation');
   const forget = useCommand('forgetHubInstallation');
   const reveal = useCommand('getHubInstallationFirstSignIn');
-  const [maintenance, setMaintenance] = React.useState<MaintenanceChoice>();
+  const [maintenance, setMaintenance] = React.useState<MaintenanceChoice | undefined>(() =>
+    resumed?.action === 'update' ? { action: 'update', environment: resumed.environment, revision: resumed.revision }
+      : resumed?.action === 'wipe' ? { action: 'wipe' } : undefined);
   const [consent, setConsent] = React.useState<SuccessOf<'authorizeHubInstallation'>>();
   const [workspace, setWorkspace] = React.useState('');
   const [firstSignIn, setFirstSignIn] = React.useState<{ credential: Awaited<ReturnType<typeof createInstallationOwner>>; saved: boolean }>();
@@ -52,7 +59,10 @@ export function HubInstallationLaunch({ teamId }: { readonly teamId: string }) {
   }
 
   async function prepare(installationId?: string, operation?: MaintenanceChoice) {
-    const result = await authorize({ params, ...(installationId ? { body: { installationId } } : {}) });
+    const resume: NonNullable<RequestBodyOf<'authorizeHubInstallation'>>['resume'] =
+      operation?.action === 'update' ? { action: 'update', environment: operation.environment }
+      : { action: operation?.action ?? 'launch' };
+    const result = await authorize({ params, body: { ...(installationId ? { installationId } : {}), resume } });
     if (!result.ok) { setProblem(result.error.message); return; }
     const url = new URL(result.value.authorizationUrl);
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid provider authorization URL');
@@ -155,9 +165,12 @@ export function HubInstallationLaunch({ teamId }: { readonly teamId: string }) {
             </div>
           </li>)}
         </ul>}
-        {!consent && <WorkspaceAction variant="primary" disabled={pending} onClick={() => void run(() => prepare())}>Connect hosting provider</WorkspaceAction>}
+        {!consent && !resumed && <WorkspaceAction variant="primary" disabled={pending} onClick={() => void run(() => prepare())}>Connect hosting provider</WorkspaceAction>}
+        {resumed && progress.state.status === 'failed' && <p role="status">
+          Couldn’t resume the Railway connection. Open Connections and start that action again.
+        </p>}
         {consent && (!report || report.state === 'authorizing') && <p className="ui-workspace-links">
-          <a className="ui-workspace-primary ui-hit-primary" href={consent.authorizationUrl} target="_blank" rel="noopener">Authorize workspace</a>
+          <a className="ui-workspace-primary ui-hit-primary" href={consent.authorizationUrl} rel="noreferrer">Authorize workspace</a>
           <WorkspaceAction onClick={progress.reload}>Check authorization</WorkspaceAction>
         </p>}
         {report?.state === 'authorized' && selection && !report.workspaces.some(({ id }) => id === selection.workspaceId) &&
@@ -213,7 +226,7 @@ export function HubInstallationLaunch({ teamId }: { readonly teamId: string }) {
             : selection
             ? 'Setup paused. Review the last step and resume with a new authorization.'
             : 'Setup did not finish. Check the progress and try a new authorization.'}{' '}
-            {!selection && <WorkspaceAction disabled={pending} onClick={() => void run(() => prepare())}>Try again</WorkspaceAction>}</p>}
+            <WorkspaceAction disabled={pending} onClick={() => void run(() => prepare(selection?.id, maintenance))}>Try again</WorkspaceAction></p>}
           {report.environments.length > 0 && <ul className="ui-workspace-list">
             {report.environments.map(({ name, origin }) => <li key={name}>
               <a href={origin}>Open {name} Platfolio</a>

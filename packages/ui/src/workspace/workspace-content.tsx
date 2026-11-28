@@ -20,7 +20,6 @@ export function WorkspaceContent() {
   const invitations = useOperation('listMyInvitations', { params });
   const profile = useOperation('getAccountProfile', { params });
   const clock = useClock();
-  const reauthenticate = state.status === 'failed' && (state.error.status === 401 || state.error.code === 'auth_unavailable');
   const teams = state.status === 'loaded' ? state.data : empty;
   const team = 'team' in route ? teams.find((item) => item.name === route.team) : undefined;
   const page = workspacePages[workspacePageId(route)];
@@ -34,8 +33,7 @@ export function WorkspaceContent() {
       displayName={profile.state.status === 'loaded' ? profile.state.data.displayName : undefined}
       avatarUrl={profile.state.status === 'loaded' ? profile.state.data.avatarUrl : undefined} signOut={() => navigation?.signOut()} />
     <main id="workspace-content" className="ui-workspace-main" tabIndex={-1}>
-      <OperationState status={state.status} pending="Loading your workspace…" retry={reauthenticate ? navigation?.signIn : reload}
-        retryLabel={reauthenticate ? 'Sign in again' : 'Try again'}
+      <OperationState status={state.status} pending="Loading your workspace…" retry={reload}
         failed={<><h1>Couldn’t open your workspace</h1>{state.status === 'failed' && <p>{ageLabel(state.freshness, clock().toISOString()).text}</p>}</>} />
       {state.status === 'loaded' && <WorkspaceModelContext.Provider value={{ route, teams: state, team, reloadTeams: reload, invitations, profile, hub }}>
         {renderScreen(document, () => ({}))}

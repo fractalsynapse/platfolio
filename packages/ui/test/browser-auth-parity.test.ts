@@ -70,7 +70,7 @@ interface Harness {
   readonly store: Map<string, string>;
 }
 
-const harness = (options: { responses?: IssuerResponse[]; now?: () => number } = {}): Harness => {
+const harness = (options: { responses?: IssuerResponse[]; now?: () => number; sessionExpired?: () => void } = {}): Harness => {
   const store = new Map<string, string>();
   const requests: Harness['requests'] = [];
   const queue = [...(options.responses ?? [])];
@@ -89,6 +89,7 @@ const harness = (options: { responses?: IssuerResponse[]; now?: () => number } =
         return queue.shift() ?? { status: 200, body: JSON.stringify({ access_token: 'AT', expires_in: 300, refresh_token: 'RT', id_token: 'IT' }) };
       },
       ...(options.now === undefined ? {} : { now: options.now }),
+      ...(options.sessionExpired ? { sessionExpired: options.sessionExpired } : {}),
     },
   );
   return { source, requests, store };
@@ -466,8 +467,10 @@ test('a realm that closes the refresh window yields no schedule, and the deadlin
   assert.equal(refreshAt({ nowMs: 1000, expiresIn: 300, refreshExpiresIn: 0 }), undefined, 'refresh_expires_in: 0 means there is nothing to arm');
   const nowMs = 1_700_000_000_000;
   let clock = nowMs;
+  let expired = 0;
   const closed = harness({
     now: () => clock,
+    sessionExpired: () => { expired++; },
     responses: [
       { status: 200, body: JSON.stringify({ access_token: 'AT', expires_in: 300, refresh_expires_in: 0 }) },
       { status: 200, body: JSON.stringify({ access_token: 'SECOND', expires_in: 300, refresh_expires_in: 0 }) },
@@ -481,12 +484,14 @@ test('a realm that closes the refresh window yields no schedule, and the deadlin
   clock = nowMs + 299_000;
   assert.equal(await closed.source.token(), 'AT', 'a token inside its own lifetime is handed over as it is, refresh window closed or not');
   assert.equal(closed.requests.length, opened, 'and no request is opened on someone else\'s schedule');
+  assert.equal(expired, 0);
 
   // Past it, the only honest answer is a refusal that says which bound it hit. This is the case the warning-only
   // design used to miss: with `refresh_expires_in: 0` the imported `refreshAt` schedules nothing at all, so a
   // deadline read from `expires_in` is the sole thing standing between the SDK and an endless stream of 401s.
   clock = nowMs + 300_001;
   await assert.rejects(() => closed.source.token(), /expired and the refresh returned no-refresh-token/);
+  assert.equal(expired, 1);
   assert.equal(closed.requests.length, opened, 'the refusal is computed from the bag, not discovered by asking the realm a third time');
 });
 

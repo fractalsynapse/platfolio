@@ -2947,9 +2947,22 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [installationId]
               properties:
                 installationId: { type: string, format: uuid }
+                resume:
+                  description: The browser action to resume after authorization.
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [action]
+                      properties:
+                        action: { type: string, enum: [launch, wipe] }
+                    - type: object
+                      additionalProperties: false
+                      required: [action, environment]
+                      properties:
+                        action: { const: update }
+                        environment: { type: string, enum: [staging, production] }
       responses:
         '400': { $ref: '#/components/responses/BadRequest' }
         '201':
@@ -3690,6 +3703,15 @@ paths:
       x-platfolio-role: private
       summary: Start Railway authorization in the customer's installation
       security: [{ bearerJwt: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [returnPath]
+              properties:
+                returnPath: { type: string, minLength: 1, maxLength: 480 }
       responses:
         '200':
           description: The one-use Railway authorization URL.
@@ -3701,6 +3723,7 @@ paths:
                 required: [authorizationUrl]
                 properties:
                   authorizationUrl: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
