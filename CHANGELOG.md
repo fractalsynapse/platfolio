@@ -13,6 +13,9 @@ the public policy and open registration when their realm has SMTP. Spokes defaul
 to administrator-managed registration. Dashboard entry attempts to resume an
 existing local identity session before offering sign-in.
 
+Secondary email verification uses a one-use link tied to the signed-in account
+that requested it.
+
 ### Fixed — repair Account profiles during private installation upgrades (#288)
 
 The new identity image updates the existing Keycloak operator realm in place so
