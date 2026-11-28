@@ -2,6 +2,7 @@ import { validateRequestBody } from '@platfolio/api-contract';
 import { EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, type HubSignInTrust } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
+import type { spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized } from './respond.ts';
 
 export const hubProofHeader = 'x-platfolio-hub-proof';
@@ -29,20 +30,24 @@ function forIssuer(token: string, issuer: string): boolean {
 
 export function hubSignIn(
   route: typeof scoped, teamId?: string, trust?: HubSignInTrust, request: typeof fetch = fetch,
+  registration?: ReturnType<typeof spokeSignInRegistration>,
 ): ExtensionDescriptor {
-  const config = trust && IdentityConfigSchema.parse({ issuer: trust.issuer, audience: trust.clientId, cacheTtlSeconds: 60 });
   const keyRequest: typeof fetch = (input, init) => request(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(4000) });
-  const verifier = config && new JwksIdentityProvider({ config,
-    keySource: new EndpointKeySource(config, keyRequest, config.issuer + '/protocol/openid-connect/certs') });
+  const preferred = registration?.trust ?? trust;
+  const candidates = [registration?.trust, trust].filter((option): option is HubSignInTrust => Boolean(option)).map((option) => {
+    const config = IdentityConfigSchema.parse({ issuer: option.issuer, audience: option.clientId, cacheTtlSeconds: 60 });
+    return { trust: option, verifier: new JwksIdentityProvider({ config,
+      keySource: new EndpointKeySource(config, keyRequest, config.issuer + '/protocol/openid-connect/certs') }) };
+  });
 
-  async function enabled(context: KernelContext): Promise<HubSignInTrust | undefined> {
-    if (!teamId || !trust || context.identity.config.issuer === trust.issuer) return;
+  async function enabled(context: KernelContext) {
+    if (!teamId || !preferred) return;
     const saved = await context.store.getHubSignIn(teamId);
-    if (saved && saved.issuer === trust.issuer && saved.clientId === trust.clientId) return trust;
+    return saved && candidates.find(({ trust }) => trust.issuer === saved.issuer && trust.clientId === saved.clientId);
   }
 
-  async function verify(token: string) {
-    if (!trust || !verifier || !forIssuer(token, trust.issuer)) return;
+  async function verify(token: string, { trust, verifier }: typeof candidates[number]) {
+    if (!forIssuer(token, trust.issuer)) return;
     const verified = await verifier.verifyAccessToken(token, { requiredScope });
     if (verified.ok && verified.claims.clientId === trust.clientId) return verified;
   }
@@ -62,17 +67,28 @@ export function hubSignIn(
   const disabled = (operation: string) => send(operation, 409, {
     error: 'hub-sign-in-disabled', message: 'A private owner must enable the configured hub sign-in.',
   });
+  const ownerRoute: typeof route = (method, path, operation, action, handle) =>
+    route(method, path, operation, action, async (scope, request, params) => {
+      if (!teamId || scope.teamId !== teamId) return notFound('private sign-in workspace', '');
+      if (scope.claims.issuer !== scope.context.identity.config.issuer) {
+        return send(operation, 403, { error: 'local-identity-required', message: 'Sign in with the private account to manage hub access.' });
+      }
+      return handle(scope, request, params);
+    });
   return {
     id: 'hub-sign-in',
     requires: ['identity', 'store'],
     onBoot(context) {
-      if (!teamId || !trust) return;
-      if (trust.issuer === context.identity.config.issuer) throw new Error('Private and hub sign-in must use distinct issuers');
+      if (!teamId || !preferred) return;
+      if (candidates.some(({ trust }) => trust.issuer === context.identity.config.issuer)) {
+        throw new Error('Private and hub sign-in must use distinct issuers');
+      }
       context.identity.attachAlternateUserProof(async token => {
-        if (!forIssuer(token, trust.issuer)) return;
+        if (!candidates.some(({ trust }) => forIssuer(token, trust.issuer))) return;
         try {
-          if (!await enabled(context)) return;
-          const proof = await verify(token);
+          const current = await enabled(context);
+          if (!current) return;
+          const proof = await verify(token, current);
           if (!proof) return;
           const linked = await context.store.getPersonByIdentity(proof.claims.issuer, proof.claims.subject);
           if (!linked.ok || linked.value.kind !== 'human') return;
@@ -89,25 +105,30 @@ export function hubSignIn(
         async handle(_request, _params, context) {
           try {
             const current = await enabled(context);
-            return send('getHubSignIn', 200, current ? { enabled: true, ...current, scope: 'openid ' + requiredScope } : { enabled: false });
+            return { ...send('getHubSignIn', 200, current ? { enabled: true, ...current.trust, scope: 'openid ' + requiredScope } : { enabled: false }),
+              headers: { 'cache-control': 'no-store' } };
           } catch {
             return send('getHubSignIn', 503, { error: 'hub-sign-in-unavailable', message: 'Check the private installation database.' });
           }
         },
       },
-      route('PUT', '/api/v1/teams/{teamId}/hub-sign-in', 'updateHubSignIn', 'team.member.manage',
+      ownerRoute('GET', '/api/v1/teams/{teamId}/hub-sign-in', 'getTeamHubSignIn', 'team.member.manage',
+        async ({ context }) => ({
+          ...send('getTeamHubSignIn', 200, { available: Boolean(preferred), enabled: Boolean(await enabled(context)) }),
+          headers: { 'cache-control': 'no-store' },
+        })),
+      ownerRoute('PUT', '/api/v1/teams/{teamId}/hub-sign-in', 'updateHubSignIn', 'team.member.manage',
         async (scope, request) => {
-          if (!teamId || scope.teamId !== teamId) return notFound('private sign-in workspace', '');
-          if (scope.claims.issuer !== scope.context.identity.config.issuer) {
-            return send('updateHubSignIn', 403, { error: 'local-identity-required', message: 'Sign in with the private account to change hub access.' });
-          }
           if (request.bodyError || !validateRequestBody(spec(), 'updateHubSignIn', request.body).ok) {
             return badRequest('Choose whether to enable hub sign-in.');
           }
           const { enabled: activate } = request.body as { enabled: boolean };
-          if (activate && !trust) return disabled('updateHubSignIn');
-          await scope.context.store.setHubSignIn(teamId, activate ? trust : undefined);
-          await scope.context.store.appendAudit({ actorKind: 'user', actorRef: scope.personId, action: 'hub-sign-in.update', target: teamId, detail: { enabled: activate } });
+          if (activate && !preferred) return disabled('updateHubSignIn');
+          if (activate && registration && !await registration.register()) {
+            return send('updateHubSignIn', 503, { error: 'hub-sign-in-unavailable', message: 'Could not register with the hub. Check the hub connection and try again.' });
+          }
+          await scope.context.store.setHubSignIn(scope.teamId, activate ? preferred : undefined);
+          await scope.context.store.appendAudit({ actorKind: 'user', actorRef: scope.personId, action: 'hub-sign-in.update', target: scope.teamId, detail: { enabled: activate } });
           return { status: 204, body: undefined };
         }),
       {
@@ -115,9 +136,10 @@ export function hubSignIn(
         async handle(request, _params, context) {
           const local = await localMember(context, request);
           if (local.response) return local.response;
-          if (!await enabled(context)) return disabled('linkMyHubIdentity');
+          const current = await enabled(context);
+          if (!current) return disabled('linkMyHubIdentity');
           const token = bearerToken(request.headers[hubProofHeader]);
-          const proof = token && await verify(token);
+          const proof = token && await verify(token, current);
           if (!proof) return send('linkMyHubIdentity', 403, { error: 'hub-proof-refused', message: 'Sign in with the configured hub client to link your account.' });
           const linked = await context.store.linkIdentity({ issuer: proof.claims.issuer, subject: proof.claims.subject, personId: local.person.id });
           if (!linked.ok) return send('linkMyHubIdentity', 409, { error: 'identity-link-conflict', message: 'This hub identity could not be linked to this account.' });
@@ -130,9 +152,10 @@ export function hubSignIn(
         async handle(request, params, context) {
           const local = await localMember(context, request);
           if (local.response) return local.response;
-          if (!trust || trust.issuer === context.identity.config.issuer) return notFound('hub sign-in', '');
+          const unlinkTrust = (await enabled(context))?.trust ?? trust ?? registration?.trust;
+          if (!unlinkTrust || unlinkTrust.issuer === context.identity.config.issuer) return notFound('hub sign-in', '');
           const subject = params.subject ?? '';
-          const removed = await context.store.unlinkOwnedIdentity(trust.issuer, subject, local.person.id);
+          const removed = await context.store.unlinkOwnedIdentity(unlinkTrust.issuer, subject, local.person.id);
           if (removed.ok) {
             await context.store.appendAudit({ actorKind: 'user', actorRef: local.person.id, action: 'hub-identity.unlink', target: local.person.id, detail: {} });
           }

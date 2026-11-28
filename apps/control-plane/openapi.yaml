@@ -226,11 +226,31 @@ paths:
   /api/v1/teams/{teamId}/hub-sign-in:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTeamHubSignIn
+      x-platfolio-role: private
+      summary: Read hub sign-in availability and the private owner’s saved setting
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The installation configuration and saved opt-in state.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [available, enabled]
+                properties:
+                  available: { type: boolean }
+                  enabled: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
       operationId: updateHubSignIn
       x-platfolio-role: private
       summary: Enable or disable the configured hub for private sign-in
-      description: A private workspace owner authenticated by the local issuer controls this setting. The installation configures the trusted issuer and its dedicated client outside this request.
+      description: A private workspace owner authenticated by the local issuer controls this setting. A managed installation registers its dedicated client before enabling sign-in. Disabling relies only on private state.
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -249,6 +269,28 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: Registration could not complete. The saved sign-in setting is unchanged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/marketplace/installation-sign-in-client:
+    post:
+      operationId: registerInstallationSignInClient
+      x-platfolio-role: hub
+      summary: Ensure a dedicated hub sign-in client exists for a managed spoke
+      description: The environment-bound grant selects a verified installation journal entry. The hub derives the client ID and callback from that entry.
+      security: [{ installationSignInGrant: [] }]
+      responses:
+        '204': { description: The managed client is registered with the verified configuration. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: Hub identity could not register the client.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/v1/me/hub-identity:
     put:
@@ -3860,6 +3902,10 @@ paths:
 
 components:
   securitySchemes:
+    installationSignInGrant:
+      type: http
+      scheme: bearer
+      description: A hub-issued grant for one installation environment. It authorizes only dedicated client registration.
     hubIdentityProof:
       type: apiKey
       in: header

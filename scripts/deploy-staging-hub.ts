@@ -48,13 +48,14 @@ export function stagingHubPlan(resolveArtifact: (service: string) => string, hos
   const manifest = parsed.manifest;
   for (const name of ['api', 'identity']) {
     manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_MAIL_RELAY_KEY', source: 'preserve' });
+    if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
   }
   const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
   const settings = {
     api: { host: api, env: { ...role, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs', ...launcher } },
     site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },
-    identity: { host: identity, env: { KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
+    identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
       PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
       ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
   };
@@ -123,6 +124,9 @@ async function main() {
   };
   const transport = new HttpRailwayTransport();
   const relayKey = randomBytes(32).toString('base64url');
+  const signInKey = randomBytes(32).toString('base64url');
+  const identitySecret = (service: string, name: string, value: string) =>
+    service === 'identity' ? value : '${{' + physicalServiceName('identity', environment) + '.' + name + '}}';
   const existing = (await listRailwayProjects({ transport, credential }, workspaceId)).filter(({ name }) => name === project);
   if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
     bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
@@ -131,8 +135,8 @@ async function main() {
   const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
     project: { instanceId: plan.instanceId, name: project },
     deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true,
-    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY'
-      ? (service === 'identity' ? relayKey : '${{' + physicalServiceName('identity', environment) + '.PLATFOLIO_MAIL_RELAY_KEY}}')
+    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' ? identitySecret(service, name, relayKey)
+      : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' ? identitySecret(service, name, signInKey)
       : service !== 'identity' ? undefined
       : name === 'PLATFOLIO_INSTALL_OWNER_PASSWORD' ? ownerPassword
       : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,

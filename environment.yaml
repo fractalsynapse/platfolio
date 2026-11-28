@@ -553,6 +553,20 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Hub key for deriving per-environment first sign-in passwords. Keep stable while an installation has an active first sign-in."
+  - name: PLATFOLIO_HUB_SIGN_IN_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Hub deployment key for signed installation registrations and its scoped Keycloak client registrar. Preserve across upgrades."
+  - name: PLATFOLIO_HUB_SIGN_IN_REGISTRATION
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Managed spoke API grant bound to one verified hub installation environment, delivered at launch or upgrade."
   - name: PLATFOLIO_MAIL_RELAY_KEY
     kind: secret
     secret: true

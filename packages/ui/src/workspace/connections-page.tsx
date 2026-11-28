@@ -10,6 +10,6 @@ export function ConnectionsPage(): React.ReactElement {
   return <>
     <WorkspaceHeading title="Connections" />
     <TeamTabs team={team} current="connections" />
-    <TeamConnections key={team.teamId} teamId={team.teamId} teamName={team.name} hub={hub} />
+    <TeamConnections key={team.teamId} teamId={team.teamId} teamName={team.name} owner={team.role === 'owner'} hub={hub} />
   </>;
 }

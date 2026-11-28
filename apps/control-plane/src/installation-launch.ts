@@ -6,7 +6,8 @@ import type { InstallationAuthorization, InstallationAuthorizationRequest, Insta
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { Store } from '@platfolio/contracts';
 import type { scoped } from './capabilities.ts';
-import { badRequest, notFound, send, spec } from './respond.ts';
+import { badRequest, bearerToken, notFound, send, spec } from './respond.ts';
+import { signInRegistrationPath, type managedSignInRegistration } from './hub-sign-in-registration.ts';
 import { installationBootstrap } from './installation-bootstrap.ts';
 import { hubRailwayReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
 
@@ -123,7 +124,7 @@ function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, initial:
 }
 
 export function installationLaunch(scopedRoute: typeof scoped, config?: { provider: InstallationProvider; returnTo: string },
-  key?: string, request: typeof fetch = fetch): ExtensionDescriptor {
+  key?: string, request: typeof fetch = fetch, registrar?: ReturnType<typeof managedSignInRegistration>): ExtensionDescriptor {
   const bootstrap = key && installationBootstrap(key);
   const sessions = new Map<string, Session>();
   const active = new Set<() => void>();
@@ -153,6 +154,19 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
       return () => { clearInterval(cleanup); sessions.clear(); for (const stop of active) stop(); };
     },
     routes: [
+      {
+        method: 'POST', path: signInRegistrationPath, operationId: 'registerInstallationSignInClient',
+        async handle(request, _params, { store }) {
+          const placement = registrar?.verify(bearerToken(request.headers.authorization));
+          if (!config || !registrar || !placement) return absent();
+          if (request.bodyError || request.body !== undefined) return badRequest('This registration uses the installation grant without a request body.');
+          const row = await store.getInstallationJournal(placement.teamId, placement.personId, placement.id);
+          const environment = row?.environments.find(({ name }) => name === placement.environment);
+          if (!environment || !row?.projectId || row.removedAt || row.maintenance?.action === 'wipe' || row.provider !== config.provider.id) return absent();
+          return await registrar.ensure(placement, environment.origin) ? { status: 204, body: undefined }
+            : send('registerInstallationSignInClient', 503, { error: 'hub-sign-in-unavailable', message: 'Hub identity could not register this installation. Try again shortly.' });
+        },
+      },
       scopedOwner('GET', '/api/v1/teams/{teamId}/marketplace/installation-offer', 'getHubInstallationOffer', 'marketplace.manage', async () =>
         send('getHubInstallationOffer', 200, { provider: config!.provider.id, revision: config!.provider.revision,
           ...(bootstrap ? { managedFirstSignIn: true } : {}) })),
@@ -273,6 +287,8 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
               ...(journal.projectId ? { projectId: journal.projectId } : {}),
               verified: journal.environments.map(({ name }) => name), submitted: journal.submitted,
               observeApiOrigin: (environment, origin) => { apiOrigins.set(environment, origin); },
+              ...(registrar ? { hubSignInRegistration: (environment: typeof journal.requested[number]) =>
+                registrar.enrollment(journal, environment) } : {}),
               ...(bootstrap ? { firstSignIn: async (environment: typeof journal.requested[number]) =>
                 journal.managedFirstSignIn?.includes(environment) ? bootstrap.verifier(journal, environment) : { verifier: input.verifier, salt: input.salt } } : {}),
               beforeWrite: (environment) => checkpoint((current) => environment
@@ -328,7 +344,8 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
             if (!audit.ok || !await context.store.saveInstallationJournal(next)) return conflict('Another operation changed this installation.');
             sessions.delete(id);
             const maintain = grant.maintain.bind(grant);
-            const target = { id, name: row.name, projectId: row.projectId, workspaceId: row.workspaceId, requested: row.requested };
+            const target = { id, name: row.name, projectId: row.projectId, workspaceId: row.workspaceId, requested: row.requested,
+              ...(registrar && input.action === 'update' ? { hubSignInRegistration: registrar.enrollment(row, input.environment) } : {}) };
             runInstallation(context.store, next, active, (observer, beforeWrite) => maintain(target, maintenance, observer, beforeWrite));
             return result('maintainHubInstallation', 202, projectProgress(next));
           } finally {

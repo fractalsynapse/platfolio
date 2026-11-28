@@ -105,6 +105,16 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           return { serviceInstanceUpdate: true } as T;
         }
         case 'variableUpsert': {
+          const change = variables?.input as { name: string; value: string };
+          if (change.name === 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION') {
+            assert.deepEqual(change, { projectId, environmentId: 'env-staging', serviceId: 'private-api-staging',
+              name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: 'fixture-upgrade-registration', skipDeploys: true });
+            const api = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-api-staging');
+            assert.ok(api?.variables);
+            assert.equal(revisions.get('private-api-staging'), undefined);
+            Object.assign(api.variables, { PLATFOLIO_HUB_SIGN_IN_REGISTRATION: { defaultValue: change.value } });
+            return { variableUpsert: true } as T;
+          }
           assert.deepEqual(variables?.input, { projectId, environmentId: 'env-staging', serviceId: 'private-site-staging',
             name: 'PLATFOLIO_INSTALLATION_ROLE', value: 'private', skipDeploys: true });
           const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging');
@@ -203,6 +213,7 @@ test('recovery observes the existing deployment and expansion deploys only the n
   };
   const initial: InstallationRecovery = {
     id: 'marked-launch', verified: [], submitted: [],
+    hubSignInRegistration: (environment) => 'fixture-registration-' + environment,
     async beforeWrite(name) { if (name) assert.equal(name, 'staging'); },
   };
   await assert.rejects(grant.recover({ ...input, environments: ['staging'] }, observe, initial), /Connection lost/);
@@ -213,6 +224,10 @@ test('recovery observes the existing deployment and expansion deploys only the n
   await grant.recover({ ...input, environments: ['staging'] }, observe, resumed);
   const staging = run.deployments.get('env-staging');
   assert.ok(staging);
+  const grantedServices = Object.values(staging.services ?? {}).filter((service) => Object.hasOwn(service.variables ?? {}, 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION'));
+  assert.deepEqual(grantedServices.map(({ name }) => name), ['private-api-staging']);
+  const grantedVariables = grantedServices[0]?.variables as Record<string, unknown> | undefined;
+  assert.deepEqual(grantedVariables?.PLATFOLIO_HUB_SIGN_IN_REGISTRATION, { defaultValue: 'fixture-registration-staging' });
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
 
   const expanded = { ...resumed, verified: ['staging'] as const,
@@ -252,11 +267,11 @@ test('maintenance updates the installed environment in place and wipes only the 
   await assert.rejects(grant.maintain(target, { action: 'wipe' }, observe, async () => {}), /unexpected service/);
   delete stagingServices.unmanaged;
   assert.ok(!run.calls.includes('projectDelete'));
-  await grant.maintain(target, { action: 'update', environment: 'staging' }, observe, async () => {});
+  await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, { action: 'update', environment: 'staging' }, observe, async () => {});
   assert.equal(installedSource.image, image);
   assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
     PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' } });
-  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 1);
+  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 2);
   assert.equal(run.siteRoleChecks, 2, 'wait for the new site to serve the repaired role');
   assert.deepEqual(run.deployments.get('env-production'), production);
   assert.deepEqual(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'), existingVault);

@@ -17,6 +17,7 @@ export interface InstallationTarget {
   name: string;
   workspaceId: string;
   requested: readonly InstallationEnvironment[];
+  hubSignInRegistration?: string;
 }
 export type InstallationMaintenance =
   | { action: 'update'; environment: InstallationEnvironment }
@@ -46,6 +47,7 @@ export interface InstallationRecovery {
   verified: readonly InstallationEnvironment[];
   submitted: readonly InstallationEnvironment[];
   firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;
+  hubSignInRegistration?(environment: InstallationEnvironment): string;
   observeApiOrigin?(environment: InstallationEnvironment, origin: string): void;
   beforeWrite(environment?: InstallationEnvironment): Promise<void>;
 }

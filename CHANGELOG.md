@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — register hub sign-in from a private workspace (#288)
+
+Owners can enable hub sign-in in Connections. The hub registers a dedicated Keycloak client
+for the verified spoke environment. Local sign-in and the installed app release pins are preserved.
+
 ### Fixed — use Platfolio branding on Keycloak sign-in (#288)
 
 Managed identity upgrades apply the Platfolio sign-in theme to the operator and administration

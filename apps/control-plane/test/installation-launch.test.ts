@@ -8,6 +8,7 @@ import { createKernel, disposeKernel } from '@platfolio/kernel';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
 import { installationAuthorizationCallback } from '../src/installation-launch.ts';
+import { managedSignInRegistration, signInRegistrationPath } from '../src/hub-sign-in-registration.ts';
 
 test('a hub owner launches through the selected plugin without exposing the grant or bootstrap verifier', async () => {
   const fixture = createIdentityFixture();
@@ -18,6 +19,16 @@ test('a hub owner launches through the selected plugin without exposing the gran
   let interrupt = true;
   let temporaryPasswordActive = true;
   const apiOrigin = 'https://' + ['private-fixture', 'up', 'railway', 'app'].join('.');
+  const siteOrigin = 'https://' + ['site-fixture', 'up', 'railway', 'app'].join('.');
+  let registration: string | undefined;
+  const registered: unknown[] = [];
+  const registrar = managedSignInRegistration('f'.repeat(43), 'https://identity.example.test/realms/platfolio',
+    'https://hub-api.example.test', async (url, init) => {
+      assert.equal(url, 'https://identity.example.test/realms/platfolio/platfolio-hub-sign-in');
+      assert.equal(init?.redirect, 'error');
+      registered.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status: 204 });
+    });
   let unblock!: () => void;
   const provisioned = new Promise<void>((resolve) => { unblock = resolve; });
   const input = {
@@ -38,6 +49,7 @@ test('a hub owner launches through the selected plugin without exposing the gran
           async recover(value, observer, recovery) {
             executions++;
             assert.ok(recovery);
+            registration = recovery.hubSignInRegistration?.('staging');
             await observer.step('Create project', 'WORKING');
             await provisioned;
             await observer.project('project-id');
@@ -54,7 +66,7 @@ test('a hub owner launches through the selected plugin without exposing the gran
               assert.deepEqual(recovery.submitted, ['staging']);
               assert.equal(recovery.projectId, 'project-id');
               recovery.observeApiOrigin?.('staging', apiOrigin);
-              await observer.environment('staging', 'https://private.example.test');
+              await observer.environment('staging', siteOrigin);
             }
             await observer.step('Create project', 'READY');
           },
@@ -66,7 +78,10 @@ test('a hub owner launches through the selected plugin without exposing the gran
             await beforeWrite();
             if (action.action === 'update') {
               assert.equal(action.environment, 'staging');
-              await observer.environment('staging', 'https://private.example.test');
+              assert.equal(target.hubSignInRegistration, registration);
+              await observer.environment('staging', siteOrigin);
+            } else {
+              assert.equal(target.hubSignInRegistration, undefined);
             }
             await observer.step('Verified provider result', 'READY');
           },
@@ -83,6 +98,7 @@ test('a hub owner launches through the selected plugin without exposing the gran
     extensions: buildCapabilities({
       build: { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() },
       marketplaceEnabled: true, installation: { provider: installationProvider, returnTo: 'https://hub.example.test' },
+      hubSignInRegistrar: registrar,
       hubBootstrapKey: 'development-test-key-'.repeat(3),
       hubIdentityFetch: async (url) => {
         assert.equal(url, apiOrigin + '/api/v1/setup');
@@ -154,6 +170,13 @@ test('a hub owner launches through the selected plugin without exposing the gran
     assert.deepEqual(recorded.submitted, ['staging']);
     assert.doesNotMatch(JSON.stringify(recorded), new RegExp(input.ownerEmail));
     assert.ok(!JSON.stringify(recorded).includes(input.verifier) && !JSON.stringify(recorded).includes(input.salt));
+    assert.ok(registration);
+    const { grant } = JSON.parse(registration) as { grant: string };
+    const register = (credential = grant, body?: object) => fetch(origin() + signInRegistrationPath, {
+      method: 'POST', headers: { authorization: 'Bearer ' + credential, ...(body ? { 'content-type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    assert.equal((await register()).status, 404, 'unverified installations cannot register');
 
     // Simulate the last checkpoint of a process that exited before recording its result.
     assert.equal(await app.store.saveInstallationJournal({
@@ -178,6 +201,15 @@ test('a hub owner launches through the selected plugin without exposing the gran
     assert.equal((await call(status, 'PUT', 'owner', input)).status, 202);
     const resumed = await waitFor('ready');
     assert.deepEqual(resumed.environments.map(({ name }) => name), ['staging']);
+    assert.equal((await register('x' + grant.slice(1))).status, 404, 'tampered grant');
+    assert.equal((await register(token('owner'))).status, 404, 'human hub tokens cannot register clients');
+    assert.equal((await register(grant, { origin: 'https://other.example.test' })).status, 400);
+    const otherEnvironment = JSON.parse(registrar.enrollment(recorded, 'production')) as { grant: string };
+    assert.equal((await register(otherEnvironment.grant)).status, 404, 'a grant cannot register an unverified environment');
+    assert.equal((await register()).status, 204);
+    assert.equal((await register()).status, 204);
+    const client = { clientId: 'platfolio-spoke-' + id + '-staging', origin: siteOrigin };
+    assert.deepEqual(registered, [client, client]);
 
     await recovery();
     assert.equal((await call(status, 'PUT', 'owner', input)).status, 409);
@@ -220,13 +252,14 @@ test('a hub owner launches through the selected plugin without exposing the gran
     assert.equal((await call(maintenance, 'POST', 'owner', { action: 'wipe', confirmation: 'wrong-project' })).status, 400);
     assert.equal((await call(maintenance, 'POST', 'owner', { action: 'wipe', confirmation: input.name })).status, 202);
     assert.deepEqual((await waitFor('removed')).environments, []);
+    assert.equal((await register()).status, 404);
     assert.equal((await call(route, 'POST', 'owner', { installationId: id })).status, 404);
     assert.equal((await call(status, 'DELETE', 'member')).status, 403);
     assert.equal((await call(status, 'DELETE', 'owner')).status, 204);
     assert.equal((await call(status, 'GET', 'owner')).status, 404);
     assert.equal(maintenanceCalls, 2);
     const audit = await call('/api/v1/teams/' + teamId + '/activity').then((response) => response.text());
-    assert.ok(!audit.includes(input.verifier));
+    assert.ok(!audit.includes(input.verifier) && !audit.includes(grant));
   } finally {
     unblock();
     await disposeKernel(app);

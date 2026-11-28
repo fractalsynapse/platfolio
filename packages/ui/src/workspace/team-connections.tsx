@@ -7,10 +7,13 @@ import { useOperation } from '../sdk/use-operation.ts';
 import { HubMarketplaceInstallations } from './hub-marketplace-installations.tsx';
 import { HubInstallationLaunch } from './hub-installation-launch.tsx';
 import { MarketplaceConnection } from './marketplace-connection.tsx';
+import { HubSignInSettings } from './hub-sign-in-settings.tsx';
 import { WorkspaceLink } from './workspace-link.tsx';
 import { workspacePaths } from './routes.ts';
 
-export function TeamConnections({ teamId, teamName, hub }: { readonly teamId: string; readonly teamName: string; readonly hub: boolean }) {
+export function TeamConnections({ teamId, teamName, owner, hub }: {
+  readonly teamId: string; readonly teamName: string; readonly owner: boolean; readonly hub: boolean;
+}) {
   const params = React.useMemo(() => ({ teamId }), [teamId]);
   const setup = useOperation('getStarterLaunchSetup', { params, key: `starter-setup-${teamId}`, enabled: !hub });
   const clock = useClock();
@@ -32,6 +35,7 @@ export function TeamConnections({ teamId, teamName, hub }: { readonly teamId: st
       <div className="ui-setup-steps" aria-label="Installation setup">
         <StarterLaunchSetup teamId={teamId} setup={setup.state.data} refresh={setup.reload} />
         <MarketplaceConnection key={teamId} teamId={teamId} />
+        {owner && <HubSignInSettings teamId={teamId} />}
       </div>
       <p><WorkspaceLink href={workspacePaths.launchForTeam(teamName)}>Set up Starter Web</WorkspaceLink></p>
     </>}

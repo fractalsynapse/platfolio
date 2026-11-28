@@ -166,11 +166,16 @@ account creates no local person or membership. Disabling hub sign-in or removing
 workspace membership blocks access through the hub. The local account can unlink its proof
 without reaching the hub.
 
-Configure `PLATFOLIO_HUB_IDENTITY_ISSUER` and `PLATFOLIO_HUB_IDENTITY_CLIENT` on the
-private API. Register that public client in the hub Keycloak realm with PKCE S256, the private
-site's exact `/callback` redirect and web origin, and an access-token audience matching the
-dedicated client ID. Assign the `platfolio.hub-sign-in` client scope and retain the `basic`
-scope so access tokens contain a subject. Disable direct grants and service accounts.
+On hub-managed installations, the owner opts in from **Connections → Hub sign-in**. Launch
+and in-place upgrade deliver a registration grant scoped to one journaled environment. The
+hub derives the client ID and redirect from that verified environment. Keycloak provisions a
+public client that requires PKCE S256 and carries only its own audience, the `basic` scope, and
+`platfolio.hub-sign-in`. Registration completes before the spoke enables the setting. Retries
+reuse the same managed client. Local opt-out works even when the hub is unavailable.
+
+Independently configured installations can still supply `PLATFOLIO_HUB_IDENTITY_ISSUER` and
+`PLATFOLIO_HUB_IDENTITY_CLIENT`. A saved opt-in for that client continues working after an
+upgrade. The next explicit opt-in uses automatic registration when the hub manages the spoke.
 [Keycloak access-token subject mapping](https://www.keycloak.org/docs/26.8.1/server_admin/)
 
 The private owner enables or disables access with `PUT /api/v1/teams/{teamId}/hub-sign-in`.
