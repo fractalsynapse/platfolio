@@ -326,8 +326,10 @@ checklist deliberately, in daylight, with Path 1 completed in order.**
 ## Platfolio authentication theme
 
 The `platfolio` login theme inherits Keycloak’s native authentication templates. The identity image
-copies the same generated tokens and component styles that the React workspace uses. The layer
-also styles form fields, validation, and password visibility controls. The release candidate records
+includes the Platfolio wordmark and the React workspace's favicon, generated tokens and component styles. The layer
+also styles form fields, validation, and password visibility controls. The managed identity image
+selects the login theme in the operator and administration realms on startup, including when
+upgrading an existing realm. The release candidate records
 the identity image digest alongside the API and site digests. [Keycloak theme guide](https://www.keycloak.org/ui-customization/themes)
 
 Build and start the local identity image with the development Compose overlay. Seed the operator
@@ -339,7 +341,7 @@ pnpm run identity:seed
 pnpm run identity:theme --enable-self-service --local-mailpit
 ```
 
-For an existing hosted realm, deploy the candidate’s identity image first. Run `identity:theme`
+To change an existing hosted operator realm’s account policy, deploy the candidate’s identity image first. Run `identity:theme`
 with its HTTPS origin, exact `--realm`, `--allow-remote`, and administrator credentials in the
 operator environment. The command selects the theme and disables any existing `account-console`
 client without reseeding users. The identity image disables the Account Console feature and retains the

@@ -104,6 +104,8 @@ jobs:
           cmp packages/ui/src/tokens.css identity-tokens.css
           docker cp identity-smoke:/opt/keycloak/themes/platfolio/login/resources/css/components.css identity-components.css
           cmp packages/ui/src/components/components.css identity-components.css
+          docker cp identity-smoke:/opt/keycloak/themes/platfolio/login/resources/img/platfolio-wordmark.png identity-wordmark.png
+          cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png identity-wordmark.png
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/realms/platfolio")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: text/html' "http://$address/realms/master/account/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: application/json' "http://$address/realms/master/account/")" = 401
@@ -184,15 +186,30 @@ jobs:
             curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 "$origin/realms/platfolio" >/dev/null
             pnpm run identity:pkce:smoke --local-owner-profile --base="$origin" --ui-origin="$PLATFOLIO_SITE_ORIGIN" "$@"
           }
+          admin_login() {
+            curl --fail --silent --get "$1/realms/master/protocol/openid-connect/auth" \
+              --data-urlencode client_id=security-admin-console --data-urlencode "redirect_uri=$1/admin/master/console/" \
+              --data-urlencode response_type=code --data-urlencode scope=openid \
+              --data-urlencode code_challenge_method=S256 --data-urlencode code_challenge=0000000000000000000000000000000000000000000
+          }
           identity=identity-upgrade-legacy
           start_identity --mount "type=bind,source=$legacy_realm,target=/opt/keycloak/data/import/platfolio-realm.json,readonly" \
             "$IDENTITY_IMAGE" start --import-realm --http-enabled=true --hostname-strict=false
           smoke --expect-account-unavailable
+          admin_login "http://$(docker port "$identity" 8080/tcp)" > admin-login.html
+          if grep -Fq '/login/platfolio/css/auth.css' admin-login.html; then exit 1; fi
           for attempt in 1 2; do
             docker stop "$identity" >/dev/null
             identity="identity-upgrade-repaired-$attempt"
             start_identity "$IDENTITY_IMAGE" start-private --http-enabled=true --hostname-strict=false
             smoke --expect-verified-email --expect-profile-attribute=upgradeFixture
+            origin="http://$(docker port "$identity" 8080/tcp)"
+            admin_login "$origin" > admin-login.html
+            css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth\.css' admin-login.html)"
+            curl --fail --silent "$origin$css_path" > admin-auth.css
+            grep -Fq '../img/platfolio-wordmark.png' admin-auth.css
+            curl --fail --silent "$origin${css_path%/css/auth.css}/img/platfolio-wordmark.png" > admin-wordmark.png
+            cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png admin-wordmark.png
             count="$(docker logs "$identity" 2>&1 | grep -Ec 'Platfolio operator profile migration [0-9]+ applied' || true)"
             test "$count" -eq "$((2 - attempt))"
           done

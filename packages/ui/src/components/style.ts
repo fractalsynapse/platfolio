@@ -321,11 +321,6 @@ export const COMPONENT_RULES = [
     why: 'Keep the color-ring logo square beside the wordmark.',
   },
   {
-    selector: '.ui-auth-wordmark::before',
-    declarations: ['display: grid;', 'flex: none;', 'place-items: center;', 'inline-size: 2.15rem;', 'aspect-ratio: 1;', 'background: var(--ui-color-brand);', 'color: var(--ui-color-onAccent);', 'border-radius: 0.55rem;', 'font-weight: 750;'],
-    why: 'Identify Platfolio in the sign-in theme.',
-  },
-  {
     selector: '.ui-workspace-avatar',
     declarations: ['display: grid;', 'place-content: center;', 'justify-items: center;', 'gap: 0.1em;', 'inline-size: 2.15rem;', 'aspect-ratio: 1;', 'margin-inline: auto;', 'border-radius: 50%;', 'background: var(--ui-color-accent-surface);', 'color: var(--ui-color-accent);', 'font-size: 0.78rem;', 'font-weight: 750;'],
     why: 'Give the account menu a compact fallback avatar.',
@@ -748,11 +743,6 @@ export const COMPONENT_RULES = [
     selector: '.ui-auth-card h1',
     declarations: ['margin: 0 0 1.4rem;', 'font-size: 1.88rem;', 'line-height: 1.12;', 'letter-spacing: -0.042em;', 'overflow-wrap: anywhere;'],
     why: 'Match the title on the mockup authentication cards.',
-  },
-  {
-    selector: '.ui-auth-wordmark::before',
-    declarations: ['content: "P" / "";'],
-    why: 'Add the decorative mark to the wordmark rendered by Keycloak.',
   },
   {
     selector: '.ui-workspace-form-panel',

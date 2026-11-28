@@ -35,6 +35,7 @@ COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
 COPY --chown=1000:0 packages/ui/src/tokens.css packages/ui/src/components/components.css /opt/keycloak/themes/platfolio/login/resources/css/
+COPY --chown=1000:0 apps/site/public/favicon.ico /opt/keycloak/themes/platfolio/login/resources/img/
 COPY --from=private-realm --chown=1000:0 /realm/ /opt/keycloak/platfolio-private/
 COPY --from=provider --chown=1000:0 /operator-profile.jar /opt/keycloak/providers/
 COPY --chmod=755 apps/identity/entrypoint.sh /opt/keycloak/bin/platfolio-entrypoint.sh
