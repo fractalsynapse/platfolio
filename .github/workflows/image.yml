@@ -109,6 +109,9 @@ jobs:
           wordmark=apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png
           docker cp "identity-smoke:$resources/img/platfolio-wordmark-$(digest "$wordmark").png" identity-wordmark.png
           cmp "$wordmark" identity-wordmark.png
+          logo=apps/site/public/platfolio-logo.svg
+          docker cp "identity-smoke:$resources/img/platfolio-logo-$(digest "$logo").svg" identity-logo.svg
+          cmp "$logo" identity-logo.svg
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/realms/platfolio")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: text/html' "http://$address/realms/master/account/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: application/json' "http://$address/realms/master/account/")" = 401
@@ -211,8 +214,11 @@ jobs:
             css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth-[a-f0-9]{16}\.css' admin-login.html)"
             curl --fail --silent "$origin$css_path" > admin-auth.css
             wordmark="$(grep -Eo 'platfolio-wordmark-[a-f0-9]{16}\.png' admin-auth.css)"
+            logo="$(grep -Eo 'platfolio-logo-[a-f0-9]{16}\.svg' admin-auth.css)"
             curl --fail --silent "$origin${css_path%/css/*}/img/$wordmark" > admin-wordmark.png
             cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png admin-wordmark.png
+            curl --fail --silent "$origin${css_path%/css/*}/img/$logo" > admin-logo.svg
+            cmp apps/site/public/platfolio-logo.svg admin-logo.svg
             count="$(docker logs "$identity" 2>&1 | grep -Ec 'Platfolio operator profile migration [0-9]+ applied' || true)"
             test "$count" -eq "$((2 - attempt))"
           done

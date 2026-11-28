@@ -8,7 +8,7 @@ change; entries describe merged intent, not aspirations.
 ### Fixed — use Platfolio branding on Keycloak sign-in (#288)
 
 Managed identity upgrades apply the Platfolio sign-in theme to the operator and administration
-realms. The sign-in header uses the Platfolio wordmark with its color ring. Browsers fetch the new
+realms. The sign-in header uses the Platfolio color-ring logo and wordmark. Browsers fetch the new
 branding when the packaged theme assets change.
 
 ### Fixed — repair the private site role on upgrade (#288)
