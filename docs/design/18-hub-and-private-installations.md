@@ -630,10 +630,12 @@ release for the new environment.
 
 An owner reauthorizes the original workspace from Connections for an update or removal.
 An update selects one installed environment and uses the current pinned installer.
-Platfolio replaces the application service images in place, preserving configuration,
-service IDs, domains and storage. Database and OpenBao image changes require their own
-upgrade procedure. An update verifies the new deployments and the build served by the site
-and API before recording the release.
+Platfolio replaces the application service images in place, preserving customer settings,
+service IDs, domains and storage. The update sets the private role on the selected
+environment's site service, including on installations created before the role was configured.
+Database and OpenBao image changes require their own upgrade procedure. Before recording the
+release, the update verifies the new deployments, the site and API builds, and the private role
+in the site's public runtime configuration.
 The Keycloak image applies the [operator profile migration](05-identity.md) as it starts.
 Existing owners can sign in again to load Profile and Emails with the new claims.
 

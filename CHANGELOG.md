@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — repair the private site role on upgrade (#288)
+
+Upgrading an existing spoke sets the private role on its site service and verifies the running
+site uses it. This makes Railway's authorization result visible on older spokes after reconnecting.
+
 ### Fixed — resume Railway setup and sign in directly (#288)
 
 Railway authorization returns to the originating team and action in Platfolio. The public header

@@ -28,6 +28,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   let created: object | undefined;
   let challenge = '';
   let interrupted = false;
+  let siteRoleChecks = 0;
   const revisions = new Map<string, number>();
   const request: typeof fetch = async (url, options) => {
     if (url === railwayIssuer + '/oauth/token') {
@@ -36,10 +37,19 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.equal(createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url'), challenge);
       return Response.json({ access_token: 'fixture-oauth-grant', expires_in: 3600, scope: 'openid workspace:admin' });
     }
-    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio)$/);
+    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|config\.js|realms\/platfolio)$/);
     assert.equal(options?.redirect, 'error');
     assert.equal(options?.headers, undefined);
     if (/\/version(?:\.json)?$/.test(String(url))) return Response.json({ commit: 'a'.repeat(40) });
+    if (String(url).endsWith('/config.js')) {
+      assert.equal(url, 'https://private-site-staging.up.railway.app/config.js');
+      assert.equal(revisions.get('private-site-staging'), 1);
+      const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging');
+      const variables = site?.variables as { PLATFOLIO_INSTALLATION_ROLE?: { defaultValue?: string } } | undefined;
+      const role = variables?.PLATFOLIO_INSTALLATION_ROLE;
+      const overlay = ++siteRoleChecks === 1 ? {} : { installationRole: role?.defaultValue };
+      return new Response('window.__PLATFOLIO_SITE_CONFIG__ = ' + JSON.stringify(overlay) + ';\n');
+    }
     return String(url).endsWith('/readyz') ? Response.json({ checks: [{ name: 'database', status: 'ok' }] }) : new Response(null, { status: 200 });
   };
   const transport: RailwayTransport = {
@@ -94,6 +104,15 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           Object.assign(service.source, source);
           return { serviceInstanceUpdate: true } as T;
         }
+        case 'variableUpsert': {
+          assert.deepEqual(variables?.input, { projectId, environmentId: 'env-staging', serviceId: 'private-site-staging',
+            name: 'PLATFOLIO_INSTALLATION_ROLE', value: 'private', skipDeploys: true });
+          const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging');
+          assert.ok(site?.variables);
+          assert.equal(revisions.get('private-site-staging'), undefined);
+          Object.assign(site.variables, { PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' } });
+          return { variableUpsert: true } as T;
+        }
         case 'serviceInstanceDeploy': {
           const name = String(variables?.serviceId);
           revisions.set(name, (revisions.get(name) ?? 0) + 1);
@@ -132,7 +151,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, calls, deployments, environments, observer, completed };
+  return { grant, calls, deployments, environments, observer, completed, get siteRoleChecks() { return siteRoleChecks; } };
 }
 
 for (const environments of [['staging'], ['production'], ['staging', 'production']] satisfies InstallationEnvironment[][]) {
@@ -221,6 +240,7 @@ test('maintenance updates the installed environment in place and wipes only the 
   const production = structuredClone(run.deployments.get('env-production'));
   const site = Object.values(staging?.services ?? {}).find(({ name }) => name === 'private-site-staging');
   assert.ok(site?.source);
+  assert.equal(Object.hasOwn(site.variables ?? {}, 'PLATFOLIO_INSTALLATION_ROLE'), false);
   const installedSource = site.source as { image: string };
   installedSource.image = 'example.test/prior@sha256:' + 'a'.repeat(64);
   const existingVault = structuredClone(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'));
@@ -234,6 +254,10 @@ test('maintenance updates the installed environment in place and wipes only the 
   assert.ok(!run.calls.includes('projectDelete'));
   await grant.maintain(target, { action: 'update', environment: 'staging' }, observe, async () => {});
   assert.equal(installedSource.image, image);
+  assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
+    PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' } });
+  assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 1);
+  assert.equal(run.siteRoleChecks, 2, 'wait for the new site to serve the repaired role');
   assert.deepEqual(run.deployments.get('env-production'), production);
   assert.deepEqual(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'), existingVault);
   assert.equal(run.calls.filter((name) => name === 'templateDeployV2').length, 2);
