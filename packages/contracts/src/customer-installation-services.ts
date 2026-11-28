@@ -10,6 +10,7 @@ export const customerInstallationServices = {
 } as const;
 
 export const installationWorkerReadiness = '/readyz';
+export const privateInstallationRole = { name: 'PLATFOLIO_INSTALLATION_ROLE', value: 'private' } as const;
 
 export function customerInstallationNames(environment: string) {
   const place = (service: keyof typeof customerInstallationServices) => physicalServiceName(customerInstallationServices[service], environment);

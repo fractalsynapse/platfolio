@@ -2,9 +2,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { InstallationCheckpointObserver, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
-import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness } from './customer-installation-services.ts';
+import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole } from './customer-installation-services.ts';
 import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
-import { configureRailwayService, deployRailwayService } from './railway-service.ts';
+import { configureRailwayService, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
 import { HttpRailwayTransport } from './railway-transport.ts';
 
@@ -117,7 +117,12 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
             }
             if (!revision || logical === 'identity') return true;
             const build = await probe(logical === 'site' ? '/version.json' : '/version');
-            return build.ok && (await build.json() as { commit?: string }).commit === revision;
+            if (!build.ok || (await build.json() as { commit?: string }).commit !== revision) return false;
+            if (logical !== 'site') return true;
+            const overlay = await probe('/config.js');
+            if (!overlay.ok) return false;
+            const json = /^window\.__PLATFOLIO_SITE_CONFIG__ = ([\s\S]+);\s*$/.exec(await overlay.text())?.[1];
+            return json !== undefined && (JSON.parse(json) as { installationRole?: string } | null)?.installationRole === privateInstallationRole.value;
           }).catch(() => false);
         return healthy ? { logical, origin } : undefined;
       }));
@@ -294,13 +299,17 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
       throw new Error('The database or secret storage requires a separate upgrade procedure');
     }
   }
-  // Leave all configuration, service identities, storage and networking in place.
+  // Preserve customer configuration, service identities, storage and networking.
   for (const name of upgrade) {
     const current = existing.find(({ serviceName }) => serviceName === name)!;
     const image = desired.find((item) => item.name === name)!.source!.image!;
     const scope = { environmentId: placement.id, serviceId: current.serviceId };
     const label = `Update ${name}`;
     await observe.step(label, 'WORKING');
+    if (name === names.site) {
+      await beforeWrite();
+      await writeRailwayVariable(access, { projectId: project.id, ...scope, ...privateInstallationRole });
+    }
     await beforeWrite();
     if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });
     await beforeWrite();

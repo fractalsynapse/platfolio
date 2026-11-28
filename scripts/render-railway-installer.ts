@@ -1,4 +1,4 @@
-import { customerInstallationNames, installationWorkerReadiness } from '../packages/contracts/src/customer-installation-services.ts';
+import { customerInstallationNames, installationWorkerReadiness, privateInstallationRole } from '../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../packages/contracts/src/railway-template.ts';
 import { RAILWAY_AUTHORIZATION_CALLBACK } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { createHash } from 'node:crypto';
@@ -80,7 +80,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
       }, { port: plan.identity.port, start: '/opt/keycloak/bin/platfolio-entrypoint.sh start-private', health: '/realms/platfolio' }),
       [resourceId(api)]: service(api, apiImage, variables({ ...plan.api.env, ...fromManifest(plan.api), PORT: String(plan.api.port),
         PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
-        PLATFOLIO_ALLOWED_ORIGINS: publicOrigin(site), PLATFOLIO_SCM_DRIVER: 'git', PLATFOLIO_INSTALLATION_ROLE: 'private',
+        PLATFOLIO_ALLOWED_ORIGINS: publicOrigin(site), PLATFOLIO_SCM_DRIVER: 'git', [privateInstallationRole.name]: privateInstallationRole.value,
         PLATFOLIO_INSTALL_OWNER_SUBJECT: ownerSubject, PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: key,
         PLATFOLIO_PRIVATE_SETUP_KEY: reference(identity, 'PLATFOLIO_PRIVATE_SETUP_KEY'),
         PLATFOLIO_MAIL_RELAY_KEY: reference(identity, 'PLATFOLIO_MAIL_RELAY_KEY'),
@@ -88,7 +88,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
       }), { port: plan.api.port, health: plan.api.healthPath ?? '/readyz' }),
       [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, PORT: String(plan.site.port),
         PLATFOLIO_SITE_ORIGIN: publicOrigin(site), PLATFOLIO_URL: publicOrigin(api), PLATFOLIO_IDENTITY_ISSUER: issuer,
-        PLATFOLIO_INSTALLATION_ROLE: 'private',
+        [privateInstallationRole.name]: privateInstallationRole.value,
       }), { port: plan.site.port, health: plan.site.healthPath ?? '/status' }),
       [resourceId(vault)]: service(vault, openBaoImage, variables({ RAILWAY_RUN_UID: '0', BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault) }),
         { start: openBaoStart, volume: openBaoData }),
