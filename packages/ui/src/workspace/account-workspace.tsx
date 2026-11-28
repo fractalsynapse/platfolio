@@ -23,6 +23,7 @@ export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTa
   const save = useCommand('configureInstallationMail');
   const canConfigure = mail.state.status === 'loaded' && mail.state.data.canConfigure;
   const configured = mail.state.status === 'loaded' && mail.state.data.configured;
+  const relay = mail.state.status === 'loaded' ? mail.state.data.relay : undefined;
   const setup = useOperation('getPrivateSetup', { params, enabled: !canConfigure && !hub && tab === 'emails' });
   const managesSmtp = setup.state.status === 'loaded' && setup.state.data.smtpRequired;
   const person = useOperation('getCurrentPerson', { params, enabled: managesSmtp });
@@ -35,11 +36,11 @@ export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTa
       <SectionNav label="Account settings" links={Object.entries(accountTabs)
         .filter(([id]) => id !== 'administration' || canConfigure || tab === id)
         .map(([id, item]) => ({ ...item, current: id === tab }))} />
-      {tab === 'administration' ? <WorkspacePanel title="Installation email" form>
+      {tab === 'administration' ? <WorkspacePanel title={hub ? 'Hub email' : 'Private installation email'} form>
         {canConfigure ? <>
           <p>One relay sends account emails and app notifications. Saving sends a test to your account email.</p>
           {configured && <p>An SMTP relay is configured.</p>}
-          <SmtpForm save={async body => (await save({ params, body })).ok} confirmed={() => { setSaved(true); mail.reload(); }} />
+          <SmtpForm relay={relay} save={async body => (await save({ params, body })).ok} confirmed={() => { setSaved(true); mail.reload(); }} />
           {saved && <p role="status">SMTP relay verified and saved.</p>}
         </> : <p>{mail.state.status === 'loaded' ? 'Sign in as the local installation administrator to manage the SMTP relay.'
           : mail.state.status === 'failed' ? 'Couldn’t load mail settings. Try again or check the identity service.' : 'Loading mail settings…'}</p>}

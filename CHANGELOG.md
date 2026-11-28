@@ -9,6 +9,7 @@ change; entries describe merged intent, not aspirations.
 
 Account → Administration saves one SMTP relay per installation. Account emails, invitations,
 and app notifications use that relay, and an unsuccessful test leaves the previous settings active.
+The form shows the active host, port, user, and sender with an empty password field.
 
 ### Added — public account self-service (#288)
 

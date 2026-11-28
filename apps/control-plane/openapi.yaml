@@ -389,6 +389,16 @@ paths:
                 properties:
                   canConfigure: { type: boolean }
                   configured: { type: boolean }
+                  relay:
+                    description: Active SMTP settings visible to the local installation administrator.
+                    type: object
+                    additionalProperties: false
+                    required: [host, port]
+                    properties:
+                      host: { type: string, minLength: 1, maxLength: 253 }
+                      port: { type: integer, minimum: 1, maximum: 65535 }
+                      user: { type: string, minLength: 1, maxLength: 320 }
+                      from: { type: string, minLength: 1, maxLength: 254 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': &installation-mail-unavailable

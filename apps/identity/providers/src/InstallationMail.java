@@ -37,7 +37,8 @@ public final class InstallationMail {
     }
 
     public record Relay(String host, Integer port, String user, String password, String from) {}
-    public record Settings(boolean canConfigure, boolean configured) {}
+    public record Settings(boolean canConfigure, boolean configured, RelaySettings relay) {}
+    public record RelaySettings(String host, int port, String user, String from) {}
     public record Message(List<String> to, String subject, String text, String html, String replyTo, String correlationId) {}
     public record VerifiedPrimary(String email) {}
 
@@ -81,8 +82,21 @@ public final class InstallationMail {
 
     Response settings(UserModel user) {
         boolean administrator = canConfigure(user);
-        return Response.ok(new Settings(administrator, administrator && configured()))
+        boolean available = administrator && configured();
+        return Response.ok(new Settings(administrator, available, available ? relaySettings() : null))
             .header("Cache-Control", "no-store").build();
+    }
+
+    private RelaySettings relaySettings() {
+        var config = realm.getSmtpConfig();
+        int fallbackPort = "true".equals(config.get("ssl")) ? 465 : 25;
+        int port;
+        try {
+            port = Integer.parseInt(config.getOrDefault("port", Integer.toString(fallbackPort)));
+        } catch (NumberFormatException exception) {
+            port = fallbackPort;
+        }
+        return new RelaySettings(config.get("host"), port, config.get("user"), config.get("from"));
     }
 
     Response save(UserModel user, Relay input) {
