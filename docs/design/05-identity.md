@@ -326,11 +326,14 @@ checklist deliberately, in daylight, with Path 1 completed in order.**
 ## Platfolio authentication theme
 
 The `platfolio` login theme inherits Keycloak’s native authentication templates. The identity image
-includes the Platfolio wordmark and the React workspace's favicon, generated tokens and component styles. The layer
+includes the standalone Platfolio logo and wordmark alongside the React workspace's favicon, generated tokens and component styles. The layer
 also styles form fields, validation, and password visibility controls. The managed identity image
 selects the login theme in the operator and administration realms on startup, including when
 upgrading an existing realm. The release candidate records
 the identity image digest alongside the API and site digests. [Keycloak theme guide](https://www.keycloak.org/ui-customization/themes)
+
+The build derives the stylesheet and branding asset filenames from their contents, so a new image serves
+updated branding even when a browser has cached the earlier assets.
 
 Build and start the local identity image with the development Compose overlay. Seed the operator
 realm once, then apply the theme and direct development mail to Mailpit.
