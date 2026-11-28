@@ -22,14 +22,17 @@ export function WorkspaceHeader({ teams, team, invitationCount, displayName, ava
   const active = teams.find(({ name }) => name === team) ?? teams[0];
   return <header className="ui-workspace-header">
     <div className="ui-workspace-header-inner">
-    <WorkspaceMenu kind="wordmark" label="Platfolio navigation" trigger={<BrandLabel />}>
-      <a className="ui-workspace-item ui-hit-primary" href="/">Home</a>
-      <a className="ui-workspace-item ui-hit-primary" href={templatePaths.catalog}>Templates</a>
-      {active && <div className="ui-workspace-menu-section">
-        {teamSectionLinks(active, undefined, true, hub).map(({ href, label }) =>
-          <WorkspaceLink key={href} className="ui-workspace-item ui-hit-primary" href={href}>{label}</WorkspaceLink>)}
-      </div>}
-    </WorkspaceMenu>
+    <div className="ui-workspace-brand">
+      <WorkspaceMenu kind="navigation" label="Platfolio navigation" trigger={<span className="ui-workspace-nav-icon" aria-hidden="true" />}>
+        <a className="ui-workspace-item ui-hit-primary" href="/">Home</a>
+        <a className="ui-workspace-item ui-hit-primary" href={templatePaths.catalog}>Templates</a>
+        {active && <div className="ui-workspace-menu-section">
+          {teamSectionLinks(active, undefined, true, hub).map(({ href, label }) =>
+            <WorkspaceLink key={href} className="ui-workspace-item ui-hit-primary" href={href}>{label}</WorkspaceLink>)}
+        </div>}
+      </WorkspaceMenu>
+      <BrandLabel />
+    </div>
     <nav aria-label="Workspace" className="ui-workspace-tools">
       <WorkspaceMenu kind="selector" align="end" label={active ? `Switch team, current team ${active.name}` : 'Switch team'} trigger={<><span className="ui-workspace-team-label">{active?.name ?? 'Choose team'}</span><span aria-hidden="true">▾</span></>}>
         {teams.length ? teams.map((item) => <WorkspaceLink key={item.teamId} href={workspacePaths.team(item.name)}

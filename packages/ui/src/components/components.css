@@ -3,7 +3,7 @@
  * packages/ui/src/components/style.ts and it is the only one.
  *
  * Source: packages/ui/src/components/style.ts
- * Input digest: sha256/f9590e7e0d482499
+ * Input digest: sha256/305e15f30b915125
  *
  * Reproduce with `pnpm run ui:css`; `pnpm run ui:css:check` fails when this stops matching the module. The
  * numbers in here are not literals: they reference the custom properties in ../tokens.css, which is what makes
@@ -321,6 +321,13 @@
   padding: 0.4rem 1rem;
 }
 
+/* Keep the navigation button and wordmark together. */
+.ui-workspace-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
 /* Keep the workspace selector beside the user icon. */
 .ui-workspace-tools {
   display: flex;
@@ -359,19 +366,35 @@
   cursor: pointer;
 }
 
-/* The logo and avatar open menus without an extra button frame. */
-.ui-workspace-trigger[data-kind="wordmark"], .ui-workspace-trigger[data-kind="avatar"] {
+/* The avatar opens its menu without an extra button frame. */
+.ui-workspace-trigger[data-kind="avatar"] {
   background: transparent;
   border: 0;
   padding: 0;
   gap: 0.45rem;
 }
 
-/* Match the mockup wordmark. */
-.ui-workspace-trigger[data-kind="wordmark"], .ui-workspace-wordmark {
-  font-size: 1.07rem;
-  font-weight: 750;
-  white-space: nowrap;
+/* Give the workspace navigation icon a full button target. */
+.ui-workspace-trigger[data-kind="navigation"] {
+  inline-size: 2.75rem;
+  justify-content: center;
+  padding-inline: 0;
+}
+
+/* Draw the outer two lines of the navigation icon. */
+.ui-workspace-nav-icon {
+  display: grid;
+  align-items: center;
+  inline-size: 1.125rem;
+  block-size: 0.875rem;
+  border-block: 2px solid currentColor;
+}
+
+/* Draw the center line in the same color as the outer lines. */
+.ui-workspace-nav-icon::before {
+  content: '';
+  block-size: 2px;
+  background: currentColor;
 }
 
 /* The selector uses the same appearance as the form controls in the mockup. */
@@ -418,11 +441,11 @@
   white-space: nowrap;
 }
 
-/* Keep the color-ring logo square beside the wordmark. */
+/* Keep the supplied wordmark compact and preserve its proportions. */
 .ui-workspace-mark {
   display: block;
   flex: none;
-  inline-size: 2.15rem;
+  inline-size: 8rem;
   block-size: auto;
 }
 

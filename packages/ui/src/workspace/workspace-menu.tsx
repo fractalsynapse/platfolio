@@ -7,7 +7,7 @@ interface WorkspaceMenuProps {
   readonly children: React.ReactNode;
   readonly align?: 'end';
   readonly hover?: boolean;
-  readonly kind?: 'wordmark' | 'selector' | 'avatar';
+  readonly kind?: 'navigation' | 'selector' | 'avatar';
 }
 
 /** A disclosure contains ordinary links, so Tab works without a menu-role keyboard model. */

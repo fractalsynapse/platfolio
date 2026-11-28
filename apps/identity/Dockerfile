@@ -35,14 +35,12 @@ COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
 COPY --chown=1000:0 packages/ui/src/tokens.css packages/ui/src/components/components.css /opt/keycloak/themes/platfolio/login/resources/css/
-COPY --chown=1000:0 apps/site/public/favicon.ico apps/site/public/platfolio-logo.svg /opt/keycloak/themes/platfolio/login/resources/img/
+COPY --chown=1000:0 apps/site/public/favicon.ico apps/site/public/platfolio-wordmark.png /opt/keycloak/themes/platfolio/login/resources/img/
 RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \
-    && logo="platfolio-logo-$(fingerprint resources/img/platfolio-logo.svg).svg" \
     && mv resources/img/platfolio-wordmark.png "resources/img/$wordmark" \
-    && mv resources/img/platfolio-logo.svg "resources/img/$logo" \
-    && sed -i -e "s/platfolio-wordmark\.png/$wordmark/" -e "s/platfolio-logo\.svg/$logo/" resources/css/auth.css \
+    && sed -i "s/platfolio-wordmark\.png/$wordmark/" resources/css/auth.css \
     && for style in tokens components auth; do \
          asset="$style-$(fingerprint "resources/css/$style.css").css"; \
          mv "resources/css/$style.css" "resources/css/$asset" \
