@@ -126,11 +126,14 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
         <span className="ui-setup-status">{setup.railway === 'connected' ? 'Connected' : 'Connection required'}</span>
       </div>
       {setup.openBao !== 'ready' && <p>Unlock OpenBao to connect Railway.</p>}
-      {setup.openBao === 'ready' && setup.railway !== 'connected' && <>
+      {setup.openBao === 'ready' && <>
         <p>Review the requested access in Railway. Your authorization is stored in your OpenBao.</p>
         {!setup.canWipeData && <p>In Railway, select only the Starter Web project.</p>}
-        <WorkspaceAction type="button" variant="primary" disabled={pending} onClick={() => void run(beginConsent)}>Connect Railway</WorkspaceAction>
+        <WorkspaceAction type="button" variant={setup.railway === 'connected' ? 'secondary' : 'primary'} disabled={pending}
+          onClick={() => void run(beginConsent)}>{setup.railway === 'connected' ? 'Reconnect Railway' : 'Connect Railway'}</WorkspaceAction>
       </>}
+      {navigation?.railwayResult === 'connected' && setup.railway === 'connected' && <p role="status">Railway authorization saved.</p>}
+      {navigation?.railwayResult === 'retry' && <p role="status">Railway authorization didn’t finish. Try connecting again.</p>}
     </section>
     {problem && <p role="alert">{problem}</p>}
   </>;

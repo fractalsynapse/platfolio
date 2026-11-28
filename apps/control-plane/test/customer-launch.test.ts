@@ -49,6 +49,10 @@ test('a saved Railway grant that cannot refresh offers reconnection with the ori
   assert.equal(await oauth.complete({ code: 'fixture-code', state: authorization.searchParams.get('state')!, issuer, error: '' }), true);
   assert.equal(await oauth.connection(), 'connected');
   assert.equal(version, 2);
+  const reconnect = new URL(await oauth.begin());
+  assert.equal(await oauth.complete({ code: '', state: reconnect.searchParams.get('state')!, issuer, error: 'access_denied' }), false);
+  assert.equal(await oauth.connection(), 'connected');
+  assert.equal(version, 2, 'a cancelled reconnect leaves the saved grant in place');
 });
 
 test('customer launch is owner scoped and passes only the intended fields to a private worker', async () => {
@@ -67,6 +71,7 @@ test('customer launch is owner scoped and passes only the intended fields to a p
   let brandOutcome = 'requested';
   let legacyWorker = false;
   let identityPolicyNeedsRecovery = false;
+  const railwayState = 'r'.repeat(43);
   const domain = { host: 'preview.example.test', dnsStatus: 'pending', certificateStatus: 'pending', records: [] };
   const config = {
     get teamId() { return teamId; },
@@ -95,6 +100,8 @@ test('customer launch is owner scoped and passes only the intended fields to a p
       return Response.json({ state: 'running' });
     }
     if (last?.action === 'marketplace-status') return Response.json({ state: 'disconnected' });
+    if (last?.action === 'authorize') return Response.json({ authorizationUrl: 'https://backboard.railway.com/oauth/auth?state=' + railwayState });
+    if (last?.action === 'callback') return Response.json((last.body as { code: string }).code === 'fixture-authorized');
     if (last?.action === 'marketplace-enroll') return Response.json('enrolled');
     if (last?.action === 'start') return Response.json({ error: 'marketplace-claim-required' }, { status: 409 });
     if (last?.action === 'domains-list') return Response.json({ outcome: 'listed', domains: [domain] });
@@ -183,6 +190,21 @@ test('customer launch is owner scoped and passes only the intended fields to a p
     assert.equal(response.status, 303);
     assert.equal(response.headers.get('location'), siteOrigin + '/dashboard/launch?railway=retry');
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+
+    const returnPath = '/dashboard/teams/launch-team/connections';
+    const authorize = (actor: string, destination: string) => fetch(path + '/railway', {
+      method: 'POST', headers: headers(actor), body: JSON.stringify({ returnPath: destination }),
+    });
+    assert.equal((await authorize('other', returnPath)).status, 404);
+    assert.equal((await authorize('owner', '/dashboard/teams/another/connections')).status, 400);
+    assert.equal((await authorize('owner', returnPath)).status, 200);
+    const finish = (code: string) => fetch(api + '/railway/callback?state=' + railwayState + '&code=' + code, { redirect: 'manual' });
+    const connected = await finish('fixture-authorized');
+    assert.equal(connected.status, 303);
+    assert.equal(connected.headers.get('location'), siteOrigin + returnPath + '?railway=connected');
+    assert.equal(connected.headers.get('cache-control'), 'no-store');
+    assert.equal((await authorize('owner', returnPath)).status, 200);
+    assert.equal((await finish('fixture-refused')).headers.get('location'), siteOrigin + returnPath + '?railway=retry');
 
     const managed = await kernel.store.recordHostedStarter({
       ...ids, teamId, name: 'starter-web', template: 'starter-web', state: 'live',

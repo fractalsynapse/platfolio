@@ -212,8 +212,8 @@ test('a reload re-authenticates: the session never persisted, and the spent hand
   assert.ok(requests.at(-1)!.code_verifier === midVerifier, 'the verifier that reached the realm is the one the tab was holding, read once');
 });
 
-test('the PKCE handoff restores a workspace path only after the matching callback', async () => {
-  const path = '/dashboard/teams/example/instances/sample/environments/staging';
+test('the PKCE handoff restores the workspace path and Railway result only after the matching callback', async () => {
+  const path = '/dashboard/teams/example/connections?railway=connected';
   const { source, store, requests } = harness();
   const authorize = new URL(await source.begin(path));
   const state = authorize.searchParams.get('state') ?? '';
@@ -228,7 +228,8 @@ test('the PKCE handoff restores a workspace path only after the matching callbac
   assert.equal(await source.complete(new URLSearchParams({ code: 'CODE', state }), receive), 'no-handoff');
   assert.equal(requests.length, 1);
 
-  for (const external of ['//example.test/dashboard', 'https://example.test/dashboard', '/dashboard/../callback', '/dashboard/teams/example\n']) {
+  for (const external of ['//example.test/dashboard', 'https://example.test/dashboard', '/dashboard/../callback', '/dashboard/teams/example\n',
+    '/dashboard/teams/example/connections?railway=connected&next=https://example.test', '/dashboard?railway=connected']) {
     const unsafe = harness();
     const next = new URL(await unsafe.source.begin(external));
     const nonce = next.searchParams.get('state') ?? '';

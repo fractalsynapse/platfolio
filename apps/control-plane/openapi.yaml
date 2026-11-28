@@ -3701,7 +3701,7 @@ paths:
     post:
       operationId: beginStarterRailwayAuthorization
       x-platfolio-role: private
-      summary: Start Railway authorization in the customer's installation
+      summary: Connect or reconnect Railway in the customer's installation
       security: [{ bearerJwt: [] }]
       requestBody:
         content:
@@ -3742,7 +3742,7 @@ paths:
         - { name: error, in: query, schema: { type: string } }
       responses:
         '303':
-          description: Continue in the originating Platfolio installation.
+          description: Resume the originating installation setup page with the Railway connection outcome.
           headers:
             location: { schema: { type: string, format: uri } }
         '404': { $ref: '#/components/responses/NotFound' }

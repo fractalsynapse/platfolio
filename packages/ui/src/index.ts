@@ -154,7 +154,7 @@ export {
 export { StarterLaunchScreen } from './screens/starter-launch.tsx';
 
 export { Workspace } from './workspace/workspace.tsx';
-export { workspacePaths, workspaceReturnPath } from './workspace/routes.ts';
+export { railwayReturnResult, workspacePaths, workspaceReturnPath } from './workspace/routes.ts';
 export { WorkspaceEntry } from './workspace/workspace-entry.tsx';
 export { PublicHeader } from './workspace/public-header.tsx';
 export { Breadcrumbs } from './workspace/breadcrumbs.tsx';

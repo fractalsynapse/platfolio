@@ -1659,7 +1659,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           if (input) {
             const team = await context.store.getTeam(teamId);
             const route = matchWorkspaceRoute(path ?? '');
-            if (!path || !team.ok || (route.kind !== 'launch' &&
+            if (!path || path.includes('?') || !team.ok || (route.kind !== 'launch' &&
                 (!(route.kind === 'team-launch' || route.kind === 'team-connections' || route.kind === 'instance-setup') ||
                   route.team !== team.value.name))) return badRequest('Choose a page in this workspace to return to.');
           }
@@ -1682,7 +1682,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           if (destination) railwayReturn = undefined;
           const result = await customer.call('callback', { code, state, issuer, error });
           const location = new URL(destination && destination.until > Date.now() ? destination.path : customer.returnTo, customer.returnTo);
-          if (!destination) location.searchParams.set('railway', result.ok && result.body === true ? 'connected' : 'retry');
+          location.searchParams.set('railway', result.ok && result.body === true ? 'connected' : 'retry');
           return { status: 303, body: null, headers: { location: location.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } };
         },
       },
