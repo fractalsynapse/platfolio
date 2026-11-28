@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "8.8.0",
-  "bump": "MINOR 8.7.0 -> 8.8.0 (surface diff: 0 removed, 0 widened, 11 added, 0 reordered)",
-  "digest": "9f9cdb1349e8c06d",
+  "version": "8.9.0",
+  "bump": "MINOR 8.8.0 -> 8.9.0 (surface diff: 0 removed, 0 widened, 2 added, 0 reordered)",
+  "digest": "68c18b2d2006f98b",
   "declarations": [
     "attestation.d.ts: action: z.ZodEnum<{",
     "attestation.d.ts: action: z.ZodEnum<{",
@@ -1445,6 +1445,8 @@
     "installation-provider.d.ts: export type InstallationMaintenance = {",
     "installation-provider.d.ts: export {};",
     "installation-provider.d.ts: firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;",
+    "installation-provider.d.ts: hubSignInRegistration?(environment: InstallationEnvironment): string;",
+    "installation-provider.d.ts: hubSignInRegistration?: string;",
     "installation-provider.d.ts: id: string;",
     "installation-provider.d.ts: id: string;",
     "installation-provider.d.ts: id: string;",

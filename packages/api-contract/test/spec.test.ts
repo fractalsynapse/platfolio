@@ -32,7 +32,8 @@ test('the shipped spec is internally true', () => {
   ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
-    const scheme = installationOperations.has(guarded.operationId) ? 'marketplaceCredential' : 'bearerJwt';
+    const scheme = guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
+      : installationOperations.has(guarded.operationId) ? 'marketplaceCredential' : 'bearerJwt';
     const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof'] : [scheme];
     assert.deepEqual(guarded.security, expected, `${guarded.operationId} must declare exactly ${expected.join(' and ')}`);
   }

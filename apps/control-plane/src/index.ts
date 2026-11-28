@@ -12,6 +12,7 @@ import { isReleaseTag } from './release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
 import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
+import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
 
 export { ROUTE_MANIFEST };
@@ -30,6 +31,8 @@ export interface BootConfig {
   infrastructure?: readonly import('@platfolio/kernel').HostingPlugin[];
   customerLaunch?: CustomerLaunchConfig;
   hubIdentity?: HubSignInTrust;
+  hubSignInKey?: string;
+  spokeSignInRegistration?: string;
   privateSetupKey?: string;
   hubBootstrapKey?: string;
   jwksUri?: string;
@@ -118,6 +121,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   return {
     ...(env.PLATFOLIO_MAIL_RELAY_KEY ? { mailRelayKey: env.PLATFOLIO_MAIL_RELAY_KEY } : {}),
     ...(hubIdentity ? { hubIdentity } : {}),
+    ...(env.PLATFOLIO_HUB_SIGN_IN_KEY ? { hubSignInKey: env.PLATFOLIO_HUB_SIGN_IN_KEY } : {}),
+    ...(env.PLATFOLIO_HUB_SIGN_IN_REGISTRATION ? { spokeSignInRegistration: env.PLATFOLIO_HUB_SIGN_IN_REGISTRATION } : {}),
     ...(env.PLATFOLIO_PRIVATE_SETUP_KEY ? { privateSetupKey: env.PLATFOLIO_PRIVATE_SETUP_KEY } : {}),
     ...(env.PLATFOLIO_HUB_BOOTSTRAP_KEY ? { hubBootstrapKey: env.PLATFOLIO_HUB_BOOTSTRAP_KEY } : {}),
     issuer: env.PLATFOLIO_IDENTITY_ISSUER as string,
@@ -275,7 +280,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     throw new Error('Private email setup requires a private owner workspace and its Keycloak setup grant');
   }
   const hubIdentity = config.hubIdentity && hubSignInConfig(config.hubIdentity.issuer, config.hubIdentity.clientId);
-  if (hubIdentity && (!installationTeamId || marketplaceEnabled || !storeUrl || hubIdentity.issuer === config.issuer)) {
+  const spokeRegistration = config.spokeSignInRegistration && spokeSignInRegistration(config.spokeSignInRegistration, fetchImpl);
+  if ((hubIdentity || spokeRegistration) && (!installationTeamId || marketplaceEnabled || !storeUrl || hubIdentity?.issuer === config.issuer ||
+    (spokeRegistration && spokeRegistration.trust.issuer === config.issuer))) {
     throw new Error('Hub identity requires a private workspace with a database and a distinct issuer');
   }
   if (ownerSubject && (!storeUrl || marketplaceEnabled || !installationTeamId)) {
@@ -284,6 +291,11 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   const installation = config.installationProvider ?? (config.installation && {
     provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
   });
+  if (config.hubSignInKey && (!marketplaceEnabled || !config.installation)) {
+    throw new Error('The hub sign-in registration key requires the managed hub installer');
+  }
+  const hubRegistrar = config.hubSignInKey && config.installation && managedSignInRegistration(
+    config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
   let running: KernelContext | undefined;
   const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance) => {
@@ -314,7 +326,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     // that exists only in the operator's head. An empty list is passed through rather than dropped, so "no list"
     // has one spelling all the way down to the transport.
     server: { host: config.host, port: config.port, cors: { allowedOrigins: [...config.cors?.allowedOrigins ?? []],
-      ...(hubIdentity ? { allowedHeaders: ['authorization', 'content-type', hubProofHeader] } : {}) } },
+      ...(hubIdentity || spokeRegistration ? { allowedHeaders: ['authorization', 'content-type', hubProofHeader] } : {}) } },
     extensions: [
       ...(ownerSubject && installationTeamId ? [{
         id: 'installation-owner',
@@ -345,6 +357,8 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         ...(config.starterLaunch ? { starterLaunch: config.starterLaunch } : {}),
         ...(launch ? { customerLaunch: launch } : {}),
         ...(hubIdentity ? { hubIdentity } : {}),
+        ...(spokeRegistration ? { spokeSignInRegistration: spokeRegistration } : {}),
+        ...(hubRegistrar ? { hubSignInRegistrar: hubRegistrar } : {}),
         hubIdentityFetch: fetchImpl,
         ...(config.privateSetupKey && ownerSubject && installationTeamId ? { privateSetup: {
           issuer: config.issuer, teamId: installationTeamId, ownerSubject, clientSecret: config.privateSetupKey,

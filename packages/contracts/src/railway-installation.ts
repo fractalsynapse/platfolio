@@ -21,7 +21,8 @@ export interface RailwayInstallationConfig {
   installer?: RailwayTemplateConfig;
 }
 
-function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment, input?: InstallationLaunchInput) {
+function forEnvironment(config: RailwayTemplateConfig, environment: InstallationEnvironment, input?: InstallationLaunchInput,
+  hubSignInRegistration?: string) {
   const names = customerInstallationNames(environment);
   const staging = customerInstallationNames('staging');
   const source = config.services ?? {};
@@ -60,6 +61,7 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
       set('RAILWAY_WORKSPACE_ID', input.workspaceId);
       delete variables.PLATFOLIO_LAUNCH_APP_PROJECT;
     }
+    if (hubSignInRegistration && logical === 'api') set('PLATFOLIO_HUB_SIGN_IN_REGISTRATION', hubSignInRegistration);
     return [key, placed];
   }));
   return { ...config, services } satisfies RailwayTemplateConfig;
@@ -185,7 +187,7 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
   const { templateId, serializedConfig } = await pinnedInstaller(access, config);
   const plans = await Promise.all(input.environments.filter((name) => !recovery?.verified.includes(name))
     .map(async (name) => ({ name, config: forEnvironment(serializedConfig, name,
-      { ...input, ...await recovery?.firstSignIn?.(name) }) })));
+      { ...input, ...await recovery?.firstSignIn?.(name) }, recovery?.hubSignInRegistration?.(name)) })));
   await step('Verify the pinned installer', 'READY');
 
   const { name, workspaceId } = input;
@@ -309,6 +311,11 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     if (name === names.site) {
       await beforeWrite();
       await writeRailwayVariable(access, { projectId: project.id, ...scope, ...privateInstallationRole });
+    }
+    if (name === names.api && target.hubSignInRegistration) {
+      await beforeWrite();
+      await writeRailwayVariable(access, { projectId: project.id, ...scope,
+        name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: target.hubSignInRegistration });
     }
     await beforeWrite();
     if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });

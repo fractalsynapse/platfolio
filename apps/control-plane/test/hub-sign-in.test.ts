@@ -5,6 +5,7 @@ import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { buildCapabilities } from '../src/capabilities.ts';
 import { customerLaunch } from '../src/customer-launch.ts';
 import { hubProofHeader } from '../src/hub-sign-in.ts';
+import { managedSignInRegistration, spokeSignInRegistration } from '../src/hub-sign-in-registration.ts';
 
 function value<T>(result: StoreResult<T>): T {
   assert.ok(result.ok);
@@ -95,4 +96,61 @@ test('hub sign-in uses explicit trust and links, and a hub outage leaves local o
   assert.equal(keyRequests, observed, 'local owner authentication, disabling hub sign-in, and unlinking never request hub keys');
   assert.equal((await toggle(localToken('owner'), true)).status, 204);
   assert.equal((await call('/me', hubMember)).status, 401);
+});
+
+test('a managed spoke registers with the hub before saving the local owner opt-in', async (t) => {
+  const local = createIdentityFixture({ kid: 'managed-spoke' });
+  const teamId = 'team-managed-spoke';
+  const issuer = 'https://identity.example.test/realms/platfolio';
+  const hub = 'https://hub-api.example.test';
+  const previous = { issuer, clientId: 'previous-spoke-client' };
+  const issuerRegistration = managedSignInRegistration('f'.repeat(43), issuer, hub, fetch);
+  const binding = { id: '410eb311-514b-49e8-93ae-ac44fa884943', teamId: 'hub-team', personId: 'hub-owner' };
+  let requests = 0;
+  let status = 503;
+  const registration = spokeSignInRegistration(issuerRegistration.enrollment(binding, 'staging'), async (endpoint, init) => {
+    assert.equal(endpoint, hub + '/api/v1/marketplace/installation-sign-in-client');
+    assert.equal(init?.redirect, 'error');
+    const proof = new Headers(init?.headers).get('authorization')?.slice(7);
+    assert.deepEqual(issuerRegistration.verify(proof), { ...binding, environment: 'staging' });
+    requests++;
+    return new Response(null, { status });
+  });
+  const kernel = await createKernel({
+    identity: defaultIdentityConfig(local), identityKeys: [local.jwk], provider: 'fake', store: { driver: 'memory' }, server: { port: 0 },
+    extensions: buildCapabilities({
+      build: { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() },
+      customerLaunch: customerLaunch({ teamId, siteOrigin: 'https://spoke.example.test', workerUrl: 'http://127.0.0.1:1',
+        workerKey: 'fixture-key-fixture-key-fixture-key' }, fetch),
+      hubIdentity: previous, spokeSignInRegistration: registration,
+    }),
+  });
+  t.after(() => disposeKernel(kernel));
+  const owner = value(await kernel.store.resolvePerson({ issuer: local.issuer, subject: 'owner' })).person;
+  const member = value(await kernel.store.resolvePerson({ issuer: local.issuer, subject: 'member' })).person;
+  value(await kernel.store.seedInstallationTeam({ id: teamId, name: 'workspace', personId: owner.id }));
+  value(await kernel.store.putTeamMember({ teamId, personId: member.id, role: 'member' }));
+  const path = '/teams/' + teamId + '/hub-sign-in';
+  const call = (suffix: string, subject?: string, enabled?: boolean) => fetch('http://127.0.0.1:' + kernel.server.address.port + '/api/v1' + suffix, {
+    method: enabled === undefined ? 'GET' : 'PUT',
+    headers: { ...(subject ? { authorization: 'Bearer ' + signToken(local, { subject, scope: 'platfolio.user' }) } : {}),
+      ...(enabled === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(enabled === undefined ? {} : { body: JSON.stringify({ enabled }) }),
+  });
+  assert.deepEqual(await (await call(path, 'owner')).json(), { available: true, enabled: false });
+  assert.equal((await call(path, 'member', true)).status, 403);
+  assert.equal(requests, 0);
+  assert.equal((await call(path, 'owner', true)).status, 503);
+  assert.deepEqual(await (await call('/auth/hub')).json(), { enabled: false });
+  await kernel.store.setHubSignIn(teamId, previous);
+  assert.equal((await (await call('/auth/hub')).json() as { clientId: string }).clientId, previous.clientId);
+  assert.equal((await call(path, 'owner', true)).status, 503);
+  assert.deepEqual(await kernel.store.getHubSignIn(teamId), previous);
+  status = 204;
+  assert.equal((await call(path, 'owner', true)).status, 204);
+  assert.deepEqual(await kernel.store.getHubSignIn(teamId), registration.trust);
+  status = 503;
+  assert.equal((await call(path, 'owner', false)).status, 204);
+  assert.deepEqual(await (await call('/auth/hub')).json(), { enabled: false });
+  assert.equal(requests, 3, 'opt-out and reads do not contact the hub');
 });
