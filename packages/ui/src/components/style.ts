@@ -254,6 +254,11 @@ export const COMPONENT_RULES = [
     why: 'Place the wordmark and workspace controls on the same measured bar.',
   },
   {
+    selector: '.ui-workspace-brand',
+    declarations: ['display: flex;', 'align-items: center;', 'gap: 0.55rem;'],
+    why: 'Keep the navigation button and wordmark together.',
+  },
+  {
     selector: '.ui-workspace-tools',
     declarations: ['display: flex;', 'align-items: center;', 'justify-content: flex-end;', 'gap: 0.55rem;', 'min-inline-size: 0;', 'flex: 1 1 auto;'],
     why: 'Keep the workspace selector beside the user icon.',
@@ -262,6 +267,11 @@ export const COMPONENT_RULES = [
     selector: '.ui-workspace-tools > .ui-workspace-menu:first-child',
     declarations: ['flex: 0 1 14rem;'],
     why: 'Let the workspace selector use the mockup’s full width on desktop and shrink on phones.',
+  },
+  {
+    selector: '.ui-workspace-tools > .ui-workspace-menu:last-child',
+    declarations: ['flex: none;', 'min-inline-size: var(--ui-target-primary);'],
+    why: 'Reserve the account button’s full target so its trigger cannot overflow on phones.',
   },
   {
     selector: '.ui-workspace-menu',
@@ -279,14 +289,25 @@ export const COMPONENT_RULES = [
     why: 'Give each workspace action a matching, readable control.',
   },
   {
-    selector: '.ui-workspace-trigger[data-kind="wordmark"], .ui-workspace-trigger[data-kind="avatar"]',
+    selector: '.ui-workspace-trigger[data-kind="avatar"]',
     declarations: ['background: transparent;', 'border: 0;', 'padding: 0;', 'gap: 0.45rem;'],
-    why: 'The logo and avatar open menus without an extra button frame.',
+    why: 'The avatar opens its menu without an extra button frame.',
   },
   {
-    selector: '.ui-workspace-trigger[data-kind="wordmark"], .ui-workspace-wordmark',
-    declarations: ['font-size: 1.07rem;', 'font-weight: 750;', 'white-space: nowrap;'],
-    why: 'Match the mockup wordmark.',
+    selector: '.ui-workspace-trigger[data-kind="navigation"]',
+    declarations: ['inline-size: 2.75rem;', 'justify-content: center;', 'padding-inline: 0;'],
+    why: 'Give the workspace navigation icon a full button target.',
+  },
+  {
+    selector: '.ui-workspace-nav-icon',
+    declarations: ['display: grid;', 'align-items: center;', 'inline-size: 1.125rem;', 'block-size: 0.875rem;',
+      'border-block: 2px solid currentColor;'],
+    why: 'Draw the outer two lines of the navigation icon.',
+  },
+  {
+    selector: '.ui-workspace-nav-icon::before',
+    declarations: ["content: '';", 'block-size: 2px;', 'background: currentColor;'],
+    why: 'Draw the center line in the same color as the outer lines.',
   },
   {
     selector: '.ui-workspace-trigger[data-kind="selector"]',
@@ -317,8 +338,8 @@ export const COMPONENT_RULES = [
   },
   {
     selector: '.ui-workspace-mark',
-    declarations: ['display: block;', 'flex: none;', 'inline-size: 2.15rem;', 'block-size: auto;'],
-    why: 'Keep the color-ring logo square beside the wordmark.',
+    declarations: ['display: block;', 'flex: none;', 'inline-size: 8rem;', 'block-size: auto;'],
+    why: 'Keep the supplied wordmark compact and preserve its proportions.',
   },
   {
     selector: '.ui-workspace-avatar',

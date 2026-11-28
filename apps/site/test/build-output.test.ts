@@ -88,8 +88,9 @@ test('the static landing page checks the header session before showing its only 
   assert.match(html, /<title>Platfolio\b[^<]*<\/title>/, 'the HTML names the product in the browser title');
 });
 
-test('the site serves the Platfolio logo and declares its favicon on public and workspace pages', () => {
-  assert.match(readPage('/'), /<img\b[^>]*\bsrc="\/platfolio-logo\.svg"[^>]*\balt=""/);
+test('the site serves the Platfolio wordmark and declares its favicon on public and workspace pages', () => {
+  assert.match(readPage('/'), /<img\b[^>]*\bsrc="\/platfolio-wordmark\.png"[^>]*\balt="Platfolio"/);
+  assert.deepEqual(fs.readFileSync(path.join(DIST, 'platfolio-wordmark.png')), fs.readFileSync(new URL('../public/platfolio-wordmark.png', import.meta.url)));
   for (const route of ['/', '/dashboard', '/callback']) {
     const [head] = readPage(route).split('</head>', 1);
     assert.ok(head);
