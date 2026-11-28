@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/ae40c30ddecbd57f
+ * Input digest: sha256/8db4820e748ba965
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1156,7 +1156,18 @@ export interface ApiRequestBodies {
   acquireMarketplacePlatformRelease: MarketplacePlatformAcquisitionInput;
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
   authorizeHubInstallation: {
-    installationId: string;
+    installationId?: string;
+    /** The browser action to resume after authorization. */
+    resume?: ({
+      action: 'launch' | 'wipe';
+    } | {
+      action: 'update';
+      environment: 'staging' | 'production';
+    });
+  };
+  /** POST /api/v1/teams/{teamId}/starter-launch/railway */
+  beginStarterRailwayAuthorization: {
+    returnPath: string;
   };
   /** PUT /api/v1/instances/{instanceId}/bindings/{capability} */
   bindCapability: {
@@ -1466,6 +1477,7 @@ export interface ApiResponses {
     '200': {
       authorizationUrl: string;
     };
+    '400': Error;
     '401': Error;
     '403': Error;
     '404': Error;

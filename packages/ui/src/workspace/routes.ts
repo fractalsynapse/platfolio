@@ -71,13 +71,24 @@ export type WorkspaceRoute =
   | { kind: 'team-activity'; team: string }
   | { kind: 'team-members'; team: string }
   | { kind: 'team-invitations'; team: string }
-  | { kind: 'team-connections'; team: string }
+  | { kind: 'team-connections'; team: string; railway?: RailwayReturn }
   | { kind: 'templates'; team: string }
   | { kind: 'team-launch'; team: string; template?: PrivateLaunchTemplate; release?: TemplateReleaseSelection }
   | { kind: 'instance'; team: string; instance: string }
   | { kind: 'instance-setup'; team: string; instance: string }
   | { kind: 'instance-status'; team: string; instance: string }
   | { kind: 'environment'; team: string; instance: string; environment: string; tab: EnvironmentTab };
+
+type HubResume = NonNullable<RequestBodyOf<'authorizeHubInstallation'>>['resume'];
+type RailwayReturn = { id: string } & (
+  | { action: 'launch' | 'wipe' }
+  | { action: 'update'; environment: 'staging' | 'production'; revision: string }
+);
+
+export function hubRailwayReturnPath(team: string, id: string, resume: NonNullable<HubResume>, revision: string) {
+  const action = resume.action === 'update' ? `update/${resume.environment}/${revision}` : resume.action;
+  return `${workspacePaths.teamConnections(team)}/railway/${id}/${action}`;
+}
 
 export function isPrivateWorkspaceRoute(route: WorkspaceRoute): boolean {
   return 'instance' in route || route.kind === 'team-launch' || route.kind === 'templates' || route.kind === 'notifications';
@@ -105,6 +116,8 @@ const privateLaunch = pathPattern(workspacePaths.launchForTeam(oneSegment) + '/(
 const pinnedLaunch = pathPattern(workspacePaths.launchForTeam(oneSegment) +
   '(?:/(' + privateLaunchTemplates.join('|') + '))?/([0-9]+\\.[0-9]+\\.[0-9]+)/([a-f0-9]{40})');
 const teamPatterns = routePatterns(teamRoutes, [oneSegment]);
+const hubRailwayReturn = pathPattern(workspacePaths.teamConnections(oneSegment) +
+  '/railway/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})/(launch|wipe|update/(staging|production)/([a-f0-9]{40}))');
 const instancePatterns = routePatterns(instanceRoutes, [oneSegment, oneSegment]);
 const environmentSuffixes = Object.keys(environmentTabs).filter((tab) => tab !== 'overview').join('|');
 const environmentPattern = pathPattern(`${workspacePaths.environment(oneSegment, oneSegment, oneSegment)}(?:/(${environmentSuffixes}))?`);
@@ -116,6 +129,16 @@ export function matchWorkspaceRoute(path: string): WorkspaceRoute {
   }
   for (const tab of Object.keys(accountTabs) as (keyof typeof accountTabs)[]) {
     if (pathname === accountTabs[tab].href) return { kind: 'account', tab };
+  }
+  const [, returnTeam, returnId, returnAction, returnEnvironment, returnRevision] = hubRailwayReturn.exec(pathname) ?? [];
+  if (returnTeam && returnId) {
+    if (returnAction === 'launch' || returnAction === 'wipe') {
+      return { kind: 'team-connections', team: returnTeam, railway: { id: returnId, action: returnAction } };
+    }
+    if ((returnEnvironment === 'staging' || returnEnvironment === 'production') && returnRevision) {
+      return { kind: 'team-connections', team: returnTeam,
+        railway: { id: returnId, action: 'update', environment: returnEnvironment, revision: returnRevision } };
+    }
   }
   const [, pinnedTeam, pinnedTemplate, version, revision] = pinnedLaunch.exec(pathname) ?? [];
   if (pinnedTeam && version && revision) return { kind: 'team-launch', team: pinnedTeam,

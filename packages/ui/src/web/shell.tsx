@@ -11,6 +11,7 @@ import {
   type BrowserAuthSource,
   type Digest,
   type HandoffStore,
+  type HubSignIn,
   type IssuerRequest,
   type RandomBytes,
   type BrowserAuthConfig,
@@ -71,6 +72,7 @@ export interface ShellCapabilities {
   readonly random: RandomBytes;
   readonly handoff: HandoffStore;
   readonly now?: () => number;
+  readonly sessionExpired?: () => void;
 }
 
 export interface ShellContext {
@@ -154,6 +156,7 @@ export function createShellContext(endpoints: ShellEndpoints, capabilities: Shel
     random: capabilities.random,
     handoff: capabilities.handoff,
     ...(capabilities.now === undefined ? {} : { now: capabilities.now }),
+    ...(capabilities.sessionExpired ? { sessionExpired: capabilities.sessionExpired } : {}),
   });
   const transport = new PollTransport({ baseUrl: endpoints.apiBaseUrl });
   const signals = createSignalBus();
@@ -174,6 +177,18 @@ export function createShellContext(endpoints: ShellEndpoints, capabilities: Shel
   };
   created.set(key, context);
   return context;
+}
+
+export async function discoverHubSignIn(transport: Transport): Promise<HubSignIn | undefined> {
+  const result = await transport.call('getHubSignIn', { params: {} });
+  if (result.ok && result.value.enabled && result.value.issuer && result.value.clientId && result.value.scope) {
+    const { issuer, clientId, scope } = result.value;
+    return { issuer, clientId, scope };
+  }
+}
+
+export function discoverPublicHubSignIn(baseUrl: string) {
+  return discoverHubSignIn(new PollTransport({ baseUrl }));
 }
 
 /** How many page contexts exist. A gate and a test read this instead of trusting the comment above. */

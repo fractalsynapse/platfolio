@@ -5,7 +5,11 @@ export function PublicHeader({ signIn = false }: { readonly signIn?: boolean }):
   return <header className="ui-workspace-header">
     <div className="ui-workspace-header-inner">
       <a className="ui-workspace-wordmark ui-hit-primary" href="/"><BrandLabel /></a>
-      {signIn && <a className="ui-workspace-secondary ui-hit-primary" href="/sign-in">Sign in</a>}
+      {signIn && <>
+        <span data-anonymous-session hidden><a className="ui-workspace-secondary ui-hit-primary" href="/sign-in">Sign in</a></span>
+        <span data-workspace-session hidden><a className="ui-workspace-secondary ui-hit-primary" href="/dashboard">Workspace</a></span>
+        <span data-hub-session hidden><a className="ui-workspace-secondary ui-hit-primary" href="/dashboard?provider=hub">Use a hub account</a></span>
+      </>}
     </div>
   </header>;
 }

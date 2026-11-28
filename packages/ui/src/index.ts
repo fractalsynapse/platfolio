@@ -87,6 +87,7 @@ export { WEB_BOUNDARY_DIR } from './web/index.ts';
  */
 export {
   authPolicy,
+  beginPublicSessionCheck,
   createBrowserAuthSource,
   createTokenBag,
   createVerifierWith,
@@ -107,6 +108,8 @@ export {
 } from './web/browser-auth.ts';
 export {
   createShellContext,
+  discoverHubSignIn,
+  discoverPublicHubSignIn,
   resetShellContextForTests,
   ShellContextConflict,
   shellContextCount,

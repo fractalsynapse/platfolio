@@ -964,7 +964,7 @@ for (const assertion of TYPE_ASSERTIONS) {
         const visible = stripComments(page.text, true);
         const directives = visible.match(/client:(?:load|visible|idle|media|only)/g) ?? [];
         if (directives.length > 1) hits.push(`${page.rel}: ${String(directives.length)} client:* directives on one page — D65 allows one island per page`);
-        if (/index\.astro$/.test(page.rel) && directives.length > 0) hits.push(`${page.rel}: the landing route hydrates (${directives.join(', ')}), and "the landing page ships no JavaScript" was the reason Astro was chosen`);
+        if (/index\.astro$/.test(page.rel) && directives.length > 0) hits.push(`${page.rel}: the public route hydrates (${directives.join(', ')}); the session-aware header does not need a React island`);
       }
 
       // (2) One door for the contexts. `createShellContext` is memoised on its configuration and refuses a second,
@@ -1120,7 +1120,7 @@ for (const assertion of TYPE_ASSERTIONS) {
       const varNames = srcOf('apps/site/src/lib/site-config.ts')?.match(/'[A-Z][A-Z0-9_]{6,}'/g) ?? [];
       if (varNames.length === 0) hits.push('apps/site/src/lib/site-config.ts names no environment variable, so the shell is not reading its configuration from the deploy (D47)');
 
-      // (7) If the artifact is present, read it: the zero-JS claim and the one-island claim are about what a browser
+      // (7) If the artifact is present, read it: the anonymous header and the one-island claim are about what a browser
       // receives, and a source rule cannot show what a bundler did. `pnpm run site:build` produces it;
       // apps/site/test/build-output.test.ts asserts on it in every run of `pnpm run test`.
       const dist = path.join(SITE_ROOT, 'dist');
@@ -1128,7 +1128,8 @@ for (const assertion of TYPE_ASSERTIONS) {
         const landing = path.join(dist, 'index.html');
         if (fs.existsSync(landing)) {
           const html = fs.readFileSync(landing, 'utf8');
-          if (/<script[\s>]/i.test(html)) hits.push('apps/site/dist/index.html ships a script tag, so the landing route is not the zero-JS page D65 chose Astro for (measured in the artifact, not the config)');
+          if (!/data-anonymous-session(?:="true")? hidden/.test(html)) hits.push('apps/site/dist/index.html displays the sign-in link before the issuer session is checked');
+          if ((html.match(/>Sign in<\/a>/g) ?? []).length !== 1) hits.push('apps/site/dist/index.html must have one sign-in link in the public header');
           if (html.includes('astro-island')) hits.push('apps/site/dist/index.html contains an island element');
         }
         const dash = path.join(dist, 'dashboard/index.html');
@@ -1158,7 +1159,7 @@ for (const assertion of TYPE_ASSERTIONS) {
           }
         }
       } else {
-        g.notes.push('artifact half not measured in this run: apps/site/dist is absent (run `pnpm run site:build`). The source rules above ran; the zero-JS and island-count claims are asserted by apps/site/test/build-output.test.ts, which builds first and is part of `pnpm run test`.');
+        g.notes.push('artifact half not measured in this run: apps/site/dist is absent (run `pnpm run site:build`). The anonymous header and island count are checked in apps/site/test/build-output.test.ts.');
       }
 
       if (hits.length) fail(g, ...[...new Set(hits)]);
@@ -1170,7 +1171,7 @@ for (const assertion of TYPE_ASSERTIONS) {
         'one persistence door (D67): sessionStorage appears only in the injected handoff, and localStorage/indexedDB/cookie appear nowhere',
         'no push vocabulary, no timer in the shell, no colour literal or redeclared token in app CSS, no committed endpoint',
         'no width query and no hand-declared container in app CSS: the content primitives (' + CONTENT_CLASSES.join(', ') + ') are the only owner of a measure or a threshold (rule 2, #267 item 5)',
-        fs.existsSync(dist) ? `and the built artifact was read too: zero scripts on /, one island on /dashboard, no Node-only chain in the ${String(chunksCount(dist))} emitted chunks` : 'artifact not built in this run (see the note above)',
+        fs.existsSync(dist) ? `and the built artifact was read too: one session-aware sign-in link and no island on /, one island on /dashboard, no Node-only chain in the ${String(chunksCount(dist))} emitted chunks` : 'artifact not built in this run (see the note above)',
       );
     }
   }

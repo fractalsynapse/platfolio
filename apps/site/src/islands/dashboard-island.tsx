@@ -1,16 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, isHubSignInCallback, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, discoverHubSignIn, isHubSignInCallback, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
 import { endpointsForIsland, runtimeConfigFrom, type SitePublicConfig } from '../lib/site-config.ts';
-import { browserCapabilities } from '../lib/browser-capabilities.ts';
-import type { HubSignIn, ShellContext } from '@platfolio/ui';
-
-async function discoverHub(shell: ShellContext): Promise<HubSignIn | undefined> {
-  const result = await shell.transport.call('getHubSignIn', { params: {} });
-  if (result.ok && result.value.enabled && result.value.issuer && result.value.clientId && result.value.scope) {
-    const { issuer, clientId, scope } = result.value;
-    return { issuer, clientId, scope };
-  }
-}
+import { browserCapabilities, relayPublicSessionResult } from '../lib/browser-capabilities.ts';
+import type { ShellContext } from '@platfolio/ui';
 
 interface DashboardIslandProps {
   readonly config: SitePublicConfig;
@@ -19,30 +11,35 @@ interface DashboardIslandProps {
 
 export default function DashboardIsland({ config, callback }: DashboardIslandProps) {
   const endpoints = useMemo(() => endpointsForIsland(config, runtimeConfigFrom(globalThis)), [config]);
-  const shell = useMemo(() => createShellContext(endpoints, browserCapabilities()), [endpoints]);
+  const sessionExpired = useRef<() => void>(() => {});
+  const shell: ShellContext = useMemo(() => createShellContext(endpoints, {
+    ...browserCapabilities(), sessionExpired: () => sessionExpired.current(),
+  }), [endpoints]);
   const [pathname, setPathname] = useState(() => globalThis.location.pathname);
   const [signedIn, setSignedIn] = useState(() => shell.auth.signedIn());
-  const shouldResume = !callback && !signedIn && !!workspaceReturnPath(pathname);
   const [problem, setProblem] = useState('');
-  const [completing, setCompleting] = useState(callback === true || shouldResume);
-  const [beginning, setBeginning] = useState(false);
   const exchanged = useRef(false);
-  const attemptedResume = useRef(false);
-  const [hub, setHub] = useState<HubSignIn>();
+  const beginning = useRef(false);
+
+  const beginSignIn = useCallback(async (path: string, withHub = false) => {
+    if (beginning.current) return;
+    beginning.current = true;
+    setSignedIn(false);
+    try {
+      const hub = withHub ? await discoverHubSignIn(shell.transport) : undefined;
+      const target = workspaceReturnPath(path) ?? workspacePaths.home;
+      globalThis.location.replace(await shell.auth.begin(target, undefined, hub));
+    } catch {
+      setProblem('Couldn’t reach sign-in. Check the connection to your identity provider.');
+    }
+  }, [shell]);
+  sessionExpired.current = () => { void beginSignIn(globalThis.location.pathname); };
 
   useEffect(() => {
-    if (!shouldResume || attemptedResume.current) return;
-    attemptedResume.current = true;
-    void shell.auth.begin(pathname, 'resume').then((url) => globalThis.location.replace(url))
-      .catch(() => setCompleting(false));
-  }, [shell, shouldResume, pathname]);
-
-  useEffect(() => {
-    if (signedIn || completing) return;
-    let current = true;
-    void discoverHub(shell).then((option) => { if (current) setHub(option); }).catch(() => {});
-    return () => { current = false; };
-  }, [shell, signedIn, completing]);
+    if (callback || signedIn || globalThis.parent !== globalThis.window) return;
+    const params = new URLSearchParams(globalThis.location.search);
+    void beginSignIn(pathname, params.get('provider') === 'hub');
+  }, [beginSignIn, callback, pathname, signedIn]);
 
   useEffect(() => {
     const restore = () => setPathname(globalThis.location.pathname);
@@ -53,50 +50,41 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
   useEffect(() => {
     if (!callback || exchanged.current) return;
     exchanged.current = true;
+    if (relayPublicSessionResult()) return;
     const params = new URLSearchParams(globalThis.location.search);
     if (params.size === 0) {
-      globalThis.history.replaceState(null, '', workspacePaths.home);
-      setPathname(workspacePaths.home);
-      setCompleting(false);
+      globalThis.location.replace('/');
       return;
     }
     void (async () => {
       const hubCallback = isHubSignInCallback(params);
-      const option = hubCallback ? await discoverHub(shell) : undefined;
+      const option = hubCallback ? await discoverHubSignIn(shell.transport) : undefined;
       let destination: string = workspacePaths.home;
       const status = await shell.auth.complete(params, path => { destination = path; }, option);
       globalThis.history.replaceState(null, '', destination);
       setPathname(destination);
-      if (status === 'interaction-required') return;
+      if (status === 'interaction-required') {
+        await beginSignIn(destination);
+        return;
+      }
       if (status !== 'signed-in') {
-        setProblem('Sign-in could not finish. Try again.');
+        setProblem('Sign-in could not finish.');
         return;
       }
       if (hubCallback && !(await shell.transport.call('getCurrentPerson', { params: {} }, shell.auth)).ok) {
         shell.auth.signOut();
-        setProblem('This hub account has no private access. Sign in with your private account.');
+        await beginSignIn(destination);
         return;
       }
       setSignedIn(true);
     })().catch(() => {
       globalThis.history.replaceState(null, '', workspacePaths.home);
       setPathname(workspacePaths.home);
-      setProblem('Sign-in could not finish. Try again.');
-    }).finally(() => setCompleting(false));
-  }, [shell, callback]);
+      setProblem('Sign-in could not finish.');
+    });
+  }, [beginSignIn, shell, callback]);
 
-  const beginSignIn = (provider?: HubSignIn) => {
-    if (beginning) return;
-    setProblem('');
-    setBeginning(true);
-    const target = workspaceReturnPath(pathname) ?? workspacePaths.home;
-    void shell.auth.begin(target, undefined, provider).then((url) => globalThis.location.assign(url))
-      .catch(() => { setBeginning(false); setProblem('Sign-in could not start. Try again.'); });
-  };
-
-  const begin = () => beginSignIn();
-  if (!signedIn) return <WorkspaceEntry begin={begin} completing={completing} beginning={beginning} problem={problem}
-    {...(hub ? { beginHub: () => beginSignIn(hub) } : {})} />;
+  if (!signedIn) return <WorkspaceEntry problem={problem} />;
 
   const navigate = (path: string) => {
     if (path === pathname || !workspaceReturnPath(path)) return;
@@ -105,7 +93,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
     globalThis.scrollTo(0, 0);
   };
   const signOut = () => globalThis.location.assign(shell.auth.signOut() ?? '/');
-  const workspace = <Workspace pathname={pathname} navigate={navigate} signIn={begin} signOut={signOut}
+  const workspace = <Workspace pathname={pathname} navigate={navigate} signOut={signOut}
     {...(endpoints.installationRole ? { installationRole: endpoints.installationRole } : {})} />;
   return shell.wrap(endpoints.installationRole === 'private' ? <PrivateSetupGate>{workspace}</PrivateSetupGate> : workspace);
 }

@@ -3,6 +3,7 @@ import * as React from 'react';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import { useCommand } from '../sdk/use-operation.ts';
 import { createOwnerKey, recoverOwnerFile, sealOwnerRecovery, type OwnerRecoveryKey } from './launch-recovery.ts';
+import { WorkspaceNavigationContext } from '../workspace/navigation.ts';
 
 type Setup = SuccessOf<'getStarterLaunchSetup'>;
 const labels: Record<Setup['openBao'], string> = {
@@ -14,6 +15,7 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
   const initialize = useCommand('initializeStarterOpenBao');
   const unlock = useCommand('unlockStarterOpenBao');
   const authorize = useCommand('beginStarterRailwayAuthorization');
+  const navigation = React.useContext(WorkspaceNavigationContext);
   const owner = React.useRef<OwnerRecoveryKey | undefined>(undefined);
   const saved = React.useRef<string | undefined>(undefined);
   const [phase, setPhase] = React.useState<'key' | 'prepared' | 'recovery'>('key');
@@ -70,7 +72,7 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
   }
 
   async function beginConsent() {
-    const response = await authorize({ params });
+    const response = await authorize({ params, ...(navigation ? { body: { returnPath: navigation.pathname } } : {}) });
     if (!response.ok) throw new Error('Authorization unavailable');
     const url = new URL(response.value.authorizationUrl);
     if (url.origin !== 'https://backboard.railway.com' || url.pathname !== '/oauth/auth') throw new Error('Authorization URL is invalid');

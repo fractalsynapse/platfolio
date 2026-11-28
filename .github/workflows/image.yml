@@ -84,7 +84,9 @@ jobs:
           curl --fail --silent "$origin/version.json" > site-version.json
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' site-version.json
           curl --fail --silent "$origin/" > site-landing.html
-          if grep -q '<script' site-landing.html; then exit 1; fi
+          grep -Eq 'data-anonymous-session(="true")? hidden' site-landing.html
+          test "$(grep -o '>Sign in</a>' site-landing.html | wc -l)" -eq 1
+          if grep -q '<astro-island' site-landing.html; then exit 1; fi
           curl --fail --silent "$origin/dashboard" | grep -q '<astro-island'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/callback?state=smoke")" = 200
           curl --fail --silent "$origin/config.js" | grep -F 'window.__PLATFOLIO_SITE_CONFIG__'

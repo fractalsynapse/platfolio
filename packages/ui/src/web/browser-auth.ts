@@ -258,7 +258,7 @@ export interface BrowserAuthSource {
  */
 export function createBrowserAuthSource(
   config: BrowserAuthConfig,
-  deps: { request: IssuerRequest; digest: Digest; random: RandomBytes; handoff: HandoffStore; now?: () => number },
+  deps: { request: IssuerRequest; digest: Digest; random: RandomBytes; handoff: HandoffStore; now?: () => number; sessionExpired?: () => void },
 ): BrowserAuthSource {
   const clientId = config.clientId ?? WEB_CLIENT_ID;
   const scope = config.scope ?? LOGIN_SCOPES;
@@ -290,7 +290,7 @@ export function createBrowserAuthSource(
    * would land as a `TypeError` inside a request rather than as an auth answer, in the one path a person cannot
    * retry their way out of. A closed-over function has no receiver to lose.
    */
-  const refreshSession = async (): Promise<'refreshed' | 'no-refresh-token' | 'refused'> => {
+  const refresh = async (): Promise<'refreshed' | 'no-refresh-token' | 'refused'> => {
     const held = bag.get();
     const refresh = held?.refresh;
     if (refresh === undefined) return 'no-refresh-token';
@@ -304,6 +304,8 @@ export function createBrowserAuthSource(
       return 'refused';
     }
   };
+  let refreshing: ReturnType<typeof refresh> | undefined;
+  const refreshSession = () => refreshing ??= refresh().finally(() => { refreshing = undefined; });
 
   return {
     config: { clientId, scope, callbackUrl },
@@ -379,6 +381,7 @@ export function createBrowserAuthSource(
       if (expired || warned) {
         const outcome = await refreshSession();
         if (outcome !== 'refreshed') {
+          if (expired) deps.sessionExpired?.();
           throw new Error(expired
             ? `the access token expired and the refresh returned ${outcome}`
             : `the access token aged out and the refresh returned ${outcome}`);
@@ -402,6 +405,21 @@ export function createBrowserAuthSource(
       return endSessionUrl({ endSessionEndpoint: active.endpoints.endSession, idToken: held.idToken, postLogoutRedirectUri: callbackUrl, clientId: active.clientId });
     },
     clearedOnSignOut: () => cleared,
+  };
+}
+
+/** The public header checks the issuer session in memory and discards the result after deciding what to render. */
+export async function beginPublicSessionCheck(
+  config: BrowserAuthConfig,
+  deps: Pick<Parameters<typeof createBrowserAuthSource>[1], 'request' | 'digest' | 'random'>,
+) {
+  const pending = new Map<string, string>();
+  const auth = createBrowserAuthSource(config, { ...deps, handoff: {
+    read: key => pending.get(key), write: (key, value) => { pending.set(key, value); }, drop: key => { pending.delete(key); },
+  } });
+  return {
+    url: await auth.begin(workspacePaths.home, 'resume'),
+    finish: (query: string) => auth.complete(new URLSearchParams(query)),
   };
 }
 

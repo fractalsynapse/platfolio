@@ -76,13 +76,14 @@ after(() => {
   if (built) fs.rmSync(DIST, { recursive: true, force: true });
 });
 
-test('the landing page emits no client JavaScript at all', () => {
+test('the static landing page checks the header session before showing its only sign-in link', () => {
   const html = readPage('/');
   assert.match(html, /^<!doctype html>/i);
-  assert.ok(!/<script[\s>]/i.test(html), 'a landing page that ships a script tag is not the claim Astro was chosen for');
+  assert.match(html, /<script src="\/config\.js">/);
+  assert.match(html, /data-public-session-config=/);
+  assert.match(html, /data-anonymous-session(?:="true")? hidden/);
+  assert.equal((html.match(/>Sign in<\/a>/g) ?? []).length, 1);
   assert.ok(!html.includes('astro-island'), 'the marketing route must not hydrate anything');
-  assert.ok(!html.includes('type="module"'));
-  assert.ok(!html.includes('modulepreload'));
   assert.ok(html.includes('<style>') || /<link rel="stylesheet"/.test(html), 'the page must still be styled -- tokens travel in CSS, not JS');
   assert.match(html, /<title>Platfolio\b[^<]*<\/title>/, 'the HTML names the product in the browser title');
 });

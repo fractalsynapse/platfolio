@@ -78,3 +78,12 @@ export const browserCapabilities = () => ({
   random: webCryptoRandom,
   handoff: sessionStorageHandoff,
 });
+
+/** Framed silent checks return to the public header. Interactive callbacks stay in their own tab. */
+export function relayPublicSessionResult(): boolean {
+  if (globalThis.parent === globalThis.window) return false;
+  const query = globalThis.location.search;
+  globalThis.history.replaceState(null, '', globalThis.location.pathname);
+  globalThis.parent.postMessage(query, globalThis.location.origin);
+  return true;
+}
