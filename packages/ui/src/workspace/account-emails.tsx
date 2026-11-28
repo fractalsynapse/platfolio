@@ -18,7 +18,6 @@ export function AccountEmails(): React.ReactElement {
   const { profile } = useWorkspaceModel();
   const clock = useClock();
   const [address, setAddress] = React.useState('');
-  const [code, setCode] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const [message, setMessage] = React.useState<{ text: string; failed: boolean }>();
 
@@ -33,9 +32,8 @@ export function AccountEmails(): React.ReactElement {
       }
       emails.acceptConfirmed(result.value);
       if (body.action === 'make-primary') profile.reload();
-      setCode('');
       setAddress('');
-      setMessage({ text: body.action === 'add' ? 'Check that inbox for a verification code.' : 'Email settings saved.', failed: false });
+      setMessage({ text: body.action === 'add' ? 'Open the verification link in the browser where you’re signed in.' : 'Email settings saved.', failed: false });
     } finally {
       setPending(false);
     }
@@ -58,17 +56,7 @@ export function AccountEmails(): React.ReactElement {
           {!primary && loaded.data.multipleEmails &&
             <WorkspaceAction type="button" disabled={pending} onClick={() => void save({ action: 'remove', email })}>Remove</WorkspaceAction>}
           {!primary && !verified && loaded.data.multipleEmails &&
-            <form className="ui-workspace-form" onSubmit={(event) => {
-              event.preventDefault();
-              void save({ action: 'verify', email, code: code.trim() });
-            }}>
-              <WorkspaceField id="verify-email-code" label="Verification code">
-                <input id="verify-email-code" value={code} autoComplete="one-time-code" minLength={24} maxLength={24} required
-                  onChange={(event) => setCode(event.target.value)} />
-              </WorkspaceField>
-              <WorkspaceAction type="submit" disabled={pending}>Verify email</WorkspaceAction>
-              <WorkspaceAction type="button" disabled={pending} onClick={() => void save({ action: 'add', email })}>Resend code</WorkspaceAction>
-            </form>}
+            <WorkspaceAction type="button" disabled={pending} onClick={() => void save({ action: 'add', email })}>Resend verification link</WorkspaceAction>}
         </li>)}
       </ul>
       {loaded.data.multipleEmails && <form className="ui-workspace-form" onSubmit={(event) => {
@@ -78,7 +66,7 @@ export function AccountEmails(): React.ReactElement {
         <WorkspaceField id="add-account-email" label="Add email address">
           <input id="add-account-email" type="email" maxLength={254} value={address} required onChange={(event) => setAddress(event.target.value)} />
         </WorkspaceField>
-        <WorkspaceAction type="submit" variant="primary" disabled={pending}>Send verification code</WorkspaceAction>
+        <WorkspaceAction type="submit" variant="primary" disabled={pending}>Send verification link</WorkspaceAction>
       </form>}
       {message && <p role={message.failed ? 'alert' : 'status'}>{message.text}</p>}
     </>}

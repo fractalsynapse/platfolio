@@ -109,6 +109,15 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
         public Response updateAddresses(AddressRequest request) {
             var user = operator();
             if (user == null) return status(401);
+            return updateAddresses(user, request);
+        }
+
+        Response verifyLinkedAddress(UserModel user, String proof) {
+            if (!operatorAccount(user)) return status(401);
+            return updateAddresses(user, new AddressRequest("verify", user.getFirstAttribute(PENDING), proof));
+        }
+
+        private Response updateAddresses(UserModel user, AddressRequest request) {
             if (!realm.getAttribute(PUBLIC_POLICY, false)) return status(403);
             if (request == null || request.action() == null) return status(400);
             var email = OperatorEmailUniqueness.normalize(request.email());
@@ -168,7 +177,9 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             var entropy = new byte[18];
             RANDOM.nextBytes(entropy);
             var code = BASE64.encodeToString(entropy);
-            var message = "Your Platfolio verification code is " + code + ". Enter it in Account → Emails within 15 minutes.";
+            var action = new SecondaryEmailLink(user.getId(), code, Time.currentTime() + LINK_SECONDS);
+            var message = "Verify your secondary Platfolio email by opening this link in the browser where you’re signed in. It expires in 15 minutes.\n\n"
+                + link(action);
             try {
                 session.getProvider(EmailSenderProvider.class).send(config, email, "Verify your Platfolio email", message, null);
             } catch (EmailException exception) {
@@ -241,11 +252,15 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             if (auth == null || !WEB_CLIENT.equals(auth.token().getIssuedFor())) return null;
             var account = auth.token().getResourceAccess("account");
             var user = auth.user();
+            return account != null && account.isUserInRole("manage-account") && operatorAccount(user) ? user : null;
+        }
+
+        private boolean operatorAccount(UserModel user) {
             var api = realm.getClientByClientId("platfolio-api");
             var role = api == null ? null : api.getRole("platfolio.user");
-            return account != null && account.isUserInRole("manage-account") && user.isEnabled()
+            return "platfolio".equals(realm.getName()) && user.isEnabled()
                 && role != null && user.hasRole(role)
-                && user.getServiceAccountClientLink() == null && user.getFederationLink() == null ? user : null;
+                && user.getServiceAccountClientLink() == null && user.getFederationLink() == null;
         }
 
         private String link(DefaultActionToken token) {

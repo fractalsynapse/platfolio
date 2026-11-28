@@ -122,6 +122,8 @@ realm in Keycloak. The next identity startup applies the policy to the existing 
 Spokes default to `managed` and can select `public` in the identity service deployment.
 With the public policy, exercise registration, verification of the primary address, adding
 and verifying a secondary address, promoting it, and password reset with a staging mailbox.
+Open the secondary verification link in the browser signed in to the account that requested it.
+Test that opening the link when signed out or signed in as someone else leaves the address unverified.
 Use the promoted address for the next sign-in and check that reloading Account resumes the
 signed-in session. Verify password recovery on a disposable operator account.
 Existing unverified operators can keep signing in and request verification from Account.
