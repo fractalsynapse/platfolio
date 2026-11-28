@@ -269,6 +269,11 @@ export const COMPONENT_RULES = [
     why: 'Let the workspace selector use the mockup’s full width on desktop and shrink on phones.',
   },
   {
+    selector: '.ui-workspace-tools > .ui-workspace-menu:last-child',
+    declarations: ['flex: none;', 'min-inline-size: var(--ui-target-primary);'],
+    why: 'Reserve the account button’s full target so its trigger cannot overflow on phones.',
+  },
+  {
     selector: '.ui-workspace-menu',
     declarations: ['position: relative;', 'min-inline-size: 0;'],
     why: 'Anchor each disclosure to its own trigger.',
