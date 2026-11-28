@@ -1,6 +1,7 @@
 import { Stack } from '../layout/index.ts';
 import * as React from 'react';
 import { AccountEmails } from './account-emails.tsx';
+import { AccountHub } from './account-hub.tsx';
 import { AccountIdentity } from './account-identity.tsx';
 import { AccountPassword } from './account-password.tsx';
 import { NotificationEmailPreference } from './notification-email-preference.tsx';
@@ -18,7 +19,8 @@ import { SmtpForm } from './smtp-form.tsx';
 const params = {};
 
 export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTabs }): React.ReactElement {
-  const hub = React.useContext(WorkspaceNavigationContext)?.installationRole === 'hub';
+  const navigation = React.useContext(WorkspaceNavigationContext);
+  const hub = navigation?.installationRole === 'hub';
   const mail = useOperation('getInstallationMail', { params });
   const save = useCommand('configureInstallationMail');
   const canConfigure = mail.state.status === 'loaded' && mail.state.data.canConfigure;
@@ -34,6 +36,7 @@ export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTa
     <WorkspaceHeading title="Account" />
     <div className="ui-account-settings">
       <SectionNav label="Account settings" links={Object.entries(accountTabs)
+        .filter(([id]) => id !== 'hub' || Boolean(navigation?.hubAccount))
         .filter(([id]) => id !== 'administration' || canConfigure || tab === id)
         .map(([id, item]) => ({ ...item, current: id === tab }))} />
       {tab === 'administration' ? <WorkspacePanel title={hub ? 'Hub email' : 'Private installation email'} form>
@@ -49,7 +52,8 @@ export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTa
           <NotificationEmailPreference />
           {!hub && <WorkspaceLink href={workspacePaths.notifications} className="ui-workspace-secondary ui-hit-primary">Manage notification rules</WorkspaceLink>}
         </Stack>
-      </WorkspacePanel> : tab === 'password' ? <AccountPassword /> : tab === 'emails' ? <AccountEmails /> : <AccountIdentity />}
+      </WorkspacePanel> : tab === 'hub' && navigation?.hubAccount ? <AccountHub account={navigation.hubAccount} />
+        : tab === 'password' ? <AccountPassword /> : tab === 'emails' ? <AccountEmails /> : <AccountIdentity />}
       {tab === 'emails' && !canConfigure && managesSmtp && owner && <WorkspacePanel title="Private SMTP relay" form>
         <PrivateSmtpForm teamId={owner.teamId} confirmed={() => { setSaved(true); setup.reload(); }} />
         {saved && <p role="status">SMTP relay verified and saved.</p>}

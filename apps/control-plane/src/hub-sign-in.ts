@@ -34,6 +34,7 @@ export function hubSignIn(
 ): ExtensionDescriptor {
   const keyRequest: typeof fetch = (input, init) => request(input, { ...init, redirect: 'error', signal: AbortSignal.timeout(4000) });
   const preferred = registration?.trust ?? trust;
+  const knownIssuers = new Set([registration?.trust.issuer, trust?.issuer].filter(issuer => issuer !== undefined));
   const candidates = [registration?.trust, trust].filter((option): option is HubSignInTrust => Boolean(option)).map((option) => {
     const config = IdentityConfigSchema.parse({ issuer: option.issuer, audience: option.clientId, cacheTtlSeconds: 60 });
     return { trust: option, verifier: new JwksIdentityProvider({ config,
@@ -132,6 +133,20 @@ export function hubSignIn(
           return { status: 204, body: undefined };
         }),
       {
+        method: 'GET', path: '/api/v1/me/hub-identity', operationId: 'getMyHubIdentity',
+        async handle(request, _params, context) {
+          const local = await localMember(context, request);
+          if (local.response) return local.response;
+          const current = await enabled(context);
+          const identities = knownIssuers.size ? await context.store.listIdentities(local.person.id) : [];
+          return {
+            ...send('getMyHubIdentity', 200, { canLink: Boolean(current),
+              links: identities.filter(identity => knownIssuers.has(identity.issuer)).map(({ issuer, subject }) => ({ issuer, subject })) }),
+            headers: { 'cache-control': 'no-store' },
+          };
+        },
+      },
+      {
         method: 'PUT', path: '/api/v1/me/hub-identity', operationId: 'linkMyHubIdentity',
         async handle(request, _params, context) {
           const local = await localMember(context, request);
@@ -152,10 +167,10 @@ export function hubSignIn(
         async handle(request, params, context) {
           const local = await localMember(context, request);
           if (local.response) return local.response;
-          const unlinkTrust = (await enabled(context))?.trust ?? trust ?? registration?.trust;
-          if (!unlinkTrust || unlinkTrust.issuer === context.identity.config.issuer) return notFound('hub sign-in', '');
+          const issuer = request.query.get('issuer') ?? ((await enabled(context))?.trust ?? trust ?? registration?.trust)?.issuer;
+          if (!issuer || !knownIssuers.has(issuer) || issuer === context.identity.config.issuer) return notFound('hub sign-in', '');
           const subject = params.subject ?? '';
-          const removed = await context.store.unlinkOwnedIdentity(unlinkTrust.issuer, subject, local.person.id);
+          const removed = await context.store.unlinkOwnedIdentity(issuer, subject, local.person.id);
           if (removed.ok) {
             await context.store.appendAudit({ actorKind: 'user', actorRef: local.person.id, action: 'hub-identity.unlink', target: local.person.id, detail: {} });
           }

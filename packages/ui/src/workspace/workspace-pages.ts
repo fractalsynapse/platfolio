@@ -40,6 +40,8 @@ export const workspacePages = {
   'workspace.account-profile': page('workspace.account-profile', 'Account profile', AccountPage, ['updateAccountProfile']),
   'workspace.account-emails': page('workspace.account-emails', 'Account email', AccountPage),
   'workspace.account-password': page('workspace.account-password', 'Account password', AccountPage),
+  'workspace.account-hub': page('workspace.account-hub', 'Hub account', AccountPage,
+    ['getMyHubIdentity', 'getHubSignIn', 'linkMyHubIdentity', 'unlinkMyHubIdentity']),
   'workspace.account-notifications': page('workspace.account-notifications', 'Account notifications', AccountPage,
     ['getMyNotificationEmail', 'updateMyNotificationEmail']),
   'workspace.account-administration': page('workspace.account-administration', 'Mail administration', AccountPage,

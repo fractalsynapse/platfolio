@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/9db469df323df1bd
+ * Input digest: sha256/a5e39543f9ba4432
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -861,6 +861,8 @@ export interface ApiParameters {
   getLatestAttestation: {
     instanceId: string;
   };
+  /** GET /api/v1/me/hub-identity */
+  getMyHubIdentity: Record<string, never>;
   /** GET /api/v1/me/notification-email */
   getMyNotificationEmail: Record<string, never>;
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
@@ -1115,6 +1117,7 @@ export interface ApiParameters {
   /** DELETE /api/v1/me/hub-identity/{subject} */
   unlinkMyHubIdentity: {
     subject: string;
+    issuer?: string;
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao/unlock */
   unlockStarterOpenBao: {
@@ -1852,6 +1855,18 @@ export interface ApiResponses {
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: {
     '200': AttestationRecord;
+    '401': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/me/hub-identity */
+  getMyHubIdentity: {
+    '200': {
+      canLink: boolean;
+      links: Array<{
+        issuer: string;
+        subject: string;
+      }>;
+    };
     '401': Error;
     '404': Error;
   };
@@ -2770,6 +2785,8 @@ export const ENDPOINTS = {
   getInstanceHostingState: { method: 'get', path: '/api/v1/instances/{instanceId}/hosting' },
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: { method: 'get', path: '/api/v1/instances/{instanceId}/latest-attestation' },
+  /** GET /api/v1/me/hub-identity */
+  getMyHubIdentity: { method: 'get', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/me/notification-email */
   getMyNotificationEmail: { method: 'get', path: '/api/v1/me/notification-email' },
   /** GET /api/v1/teams/{teamId}/marketplace/connection */

@@ -61,11 +61,17 @@ export interface FreshnessSource {
   readonly kind: TransportKind;
 }
 
+export interface OperationInput<O extends OperationId> {
+  readonly params: ParamsOf<O>;
+  readonly body?: RequestBodyOf<O>;
+  readonly hubIdentityProof?: O extends 'linkMyHubIdentity' ? string : never;
+}
+
 export interface Transport {
   readonly kind: TransportKind;
   call<O extends OperationId>(
     op: O,
-    input: { params: ParamsOf<O>; body?: RequestBodyOf<O> },
+    input: OperationInput<O>,
     auth?: AuthSource,
     signal?: AbortSignal,
   ): Promise<Result<SuccessOf<O>>>;

@@ -590,3 +590,32 @@ test('a hub callback is bound to the chosen issuer and client without changing l
   assert.equal(h.requests[2]?.url, endpointsForIssuer(ISSUER).token);
   assert.equal(h.requests[2]?.form.client_id, WEB_CLIENT_ID);
 });
+
+test('linking redeems a separate one-use hub proof and keeps the initiating private session', async () => {
+  const hub = { issuer: 'https://hub.example.test/realms/marketplace', clientId: 'private-fixture', scope: 'openid platfolio.hub-sign-in' };
+  const h = harness({ responses: [
+    { status: 200, body: JSON.stringify({ access_token: 'PRIVATE', expires_in: 3600 }) },
+    { status: 200, body: JSON.stringify({ access_token: 'HUB-PROOF', expires_in: 3600 }) },
+  ] });
+  await assert.rejects(h.source.beginHubLink(hub), /private account/);
+  await signIn(h);
+  const link = await h.source.beginHubLink(hub);
+  const url = new URL(link.url);
+  assert.equal(url.origin, new URL(hub.issuer).origin);
+  assert.equal(url.searchParams.get('state'), link.state);
+  assert.equal(url.searchParams.get('client_id'), hub.clientId);
+  assert.equal(url.searchParams.get('scope'), hub.scope);
+  assert.equal(h.store.size, 0, 'linking persists neither the verifier nor either access token');
+  const callback = new URLSearchParams({ code: 'LINK-CODE', state: link.state, iss: hub.issuer });
+  await assert.rejects(link.finish(new URLSearchParams({ code: 'LINK-CODE', state: link.state, iss: ISSUER })), /could not be verified/);
+  await assert.rejects(link.finish(new URLSearchParams({ code: 'LINK-CODE', state: 'different-state', iss: hub.issuer })), /could not be verified/);
+  assert.equal(h.requests.length, 1);
+  assert.equal(await link.finish(callback), 'HUB-PROOF');
+  assert.equal(h.requests.at(-1)?.url, endpointsForIssuer(hub.issuer).token);
+  assert.equal(await h.source.token(), 'PRIVATE');
+  await assert.rejects(link.finish(callback), /could not be verified/);
+  const abandoned = await h.source.beginHubLink(hub);
+  h.source.signOut();
+  await assert.rejects(abandoned.finish(new URLSearchParams({ code: 'LATER-CODE', state: abandoned.state, iss: hub.issuer })), /could not be verified/);
+  assert.equal(h.requests.length, 2);
+});

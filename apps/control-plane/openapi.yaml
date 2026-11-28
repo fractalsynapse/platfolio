@@ -293,6 +293,34 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
 
   /api/v1/me/hub-identity:
+    get:
+      operationId: getMyHubIdentity
+      x-platfolio-role: private
+      summary: Read hub account link status using the signed-in local account
+      description: Returns the caller's own removable hub subjects even when hub sign-in is off.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The current link status and whether a new hub proof can be linked.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [canLink, links]
+                properties:
+                  canLink: { type: boolean }
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [issuer, subject]
+                      properties:
+                        issuer: { type: string, format: uri }
+                        subject: { type: string, minLength: 1 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
       operationId: linkMyHubIdentity
       x-platfolio-role: private
@@ -309,6 +337,7 @@ paths:
   /api/v1/me/hub-identity/{subject}:
     parameters:
       - { name: subject, in: path, required: true, schema: { type: string, minLength: 1 } }
+      - { name: issuer, in: query, required: false, schema: { type: string, format: uri } }
     delete:
       operationId: unlinkMyHubIdentity
       x-platfolio-role: private

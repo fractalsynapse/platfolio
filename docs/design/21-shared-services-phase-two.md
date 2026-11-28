@@ -179,9 +179,14 @@ upgrade. The next explicit opt-in uses automatic registration when the hub manag
 [Keycloak access-token subject mapping](https://www.keycloak.org/docs/26.8.1/server_admin/)
 
 The private owner enables or disables access with `PUT /api/v1/teams/{teamId}/hub-sign-in`.
+Private members manage their own link in **Account → Hub account** while signed in with their
+private account. A separate browser window completes the hub's PKCE flow while the private
+session stays in memory. Linking preserves the private session and its existing membership.
+Unlinking is available even after the owner disables hub sign-in and does not contact the hub.
 The local member sends their local bearer token in `Authorization` and the dedicated hub
 access token in `X-Platfolio-Hub-Proof` to `PUT /api/v1/me/hub-identity`. Use the local bearer
-token to unlink a proof with `DELETE /api/v1/me/hub-identity/{subject}`. The sign-in page
+token to read the link status with `GET /api/v1/me/hub-identity` or unlink a proof with
+`DELETE /api/v1/me/hub-identity/{subject}`. The sign-in page
 shows the hub option after the local API reports it enabled.
 
 Run `pnpm exec tsx scripts/smoke-hub-sign-in.ts` to verify the flow using separate local

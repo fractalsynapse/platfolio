@@ -140,6 +140,20 @@ test('a refusal the document declares comes back as the stable code, not a throw
   });
 });
 
+test('only the account-link operation sends the second proof, in its declared header', async () => {
+  await withServer(() => ({ status: 204 }), async (baseUrl, seen) => {
+    const transport = new PollTransport({ baseUrl });
+    const input = { params: {}, hubIdentityProof: 'test-hub-proof' };
+    assert.deepEqual(await transport.call('linkMyHubIdentity', input, auth), { ok: true, value: undefined });
+    await transport.call('getMyHubIdentity', { params: {} }, auth);
+    assert.equal(seen[0]?.url, ENDPOINTS.linkMyHubIdentity.path);
+    assert.equal(seen[0]?.headers.authorization, 'Bearer a-token-from-the-shell');
+    assert.equal(seen[0]?.headers['x-platfolio-hub-proof'], 'Bearer test-hub-proof');
+    assert.equal(seen[0]?.body, '');
+    assert.equal(seen[1]?.headers['x-platfolio-hub-proof'], undefined);
+  });
+});
+
 test('an operation id that is not in the table is refused before anything reaches the socket', async () => {
   await withServer(() => ({ status: 200, body: [] }), async (baseUrl, seen) => {
     const transport = new PollTransport({ baseUrl });
