@@ -42,6 +42,8 @@ export const workspacePages = {
   'workspace.account-password': page('workspace.account-password', 'Account password', AccountPage),
   'workspace.account-notifications': page('workspace.account-notifications', 'Account notifications', AccountPage,
     ['getMyNotificationEmail', 'updateMyNotificationEmail']),
+  'workspace.account-administration': page('workspace.account-administration', 'Mail administration', AccountPage,
+    ['getInstallationMail', 'configureInstallationMail']),
   'workspace.templates': page('workspace.templates', 'Choose template', TemplatesPage, ['listInstallableTemplates'], true),
   'workspace.team-launch': page('workspace.team-launch', 'Set up a platform', StarterSetupPage, [...starterReads, ...setupReads, ...hubLaunchReads], true),
   'workspace.team-members': page('workspace.team-members', 'Team members', TeamMembershipPage,

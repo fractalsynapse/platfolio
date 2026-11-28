@@ -553,6 +553,20 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Hub key for deriving per-environment first sign-in passwords. Keep stable while an installation has an active first sign-in."
+  - name: PLATFOLIO_MAIL_RELAY_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Installation-local sender and verified-primary lookup grant from the API to its own Keycloak. It cannot read or change SMTP settings."
+  - name: PLATFOLIO_MAIL_ADMIN_SUBJECT
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Exact local Keycloak subject authorized to configure SMTP on existing realms. New realms bind their first owner on import."
   - name: PLATFOLIO_LAUNCH_APP_PROJECT
     kind: value
     secret: false

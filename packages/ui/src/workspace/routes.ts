@@ -22,6 +22,7 @@ export const workspacePaths = {
   accountEmails: '/dashboard/account/emails',
   accountPassword: '/dashboard/account/password',
   accountNotifications: '/dashboard/account/notifications',
+  mailAdministration: '/dashboard/account/administration',
   invitations: '/dashboard/invitations',
   notifications: '/dashboard/notifications',
   launch: '/dashboard/launch',
@@ -46,6 +47,7 @@ export const accountTabs = {
   emails: { label: 'Emails', href: workspacePaths.accountEmails },
   password: { label: 'Password', href: workspacePaths.accountPassword },
   notifications: { label: 'Notifications', href: workspacePaths.accountNotifications },
+  administration: { label: 'Administration', href: workspacePaths.mailAdministration },
 } as const;
 
 export const teamSections = {

@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/e6600375a7fd7770
+ * Input digest: sha256/811d9a58b771d5eb
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -738,6 +738,8 @@ export interface ApiParameters {
     iss?: string;
     error?: string;
   };
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: Record<string, never>;
   /** PUT /api/v1/teams/{teamId}/setup/smtp */
   configurePrivateSmtp: {
     teamId: string;
@@ -840,6 +842,8 @@ export interface ApiParameters {
   };
   /** GET /api/v1/auth/hub */
   getHubSignIn: Record<string, never>;
+  /** GET /api/v1/administration/mail */
+  getInstallationMail: Record<string, never>;
   /** GET /api/v1/instances/{instanceId} */
   getInstance: {
     instanceId: string;
@@ -1166,6 +1170,14 @@ export interface ApiRequestBodies {
   bindSharedIdentity: {
     providerInstanceId: string;
     clientType: 'public' | 'confidential';
+  };
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: {
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    from: string;
   };
   /** PUT /api/v1/teams/{teamId}/setup/smtp */
   configurePrivateSmtp: {
@@ -1513,6 +1525,14 @@ export interface ApiResponses {
     '303': void;
     '404': Error;
   };
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/teams/{teamId}/setup/smtp */
   configurePrivateSmtp: {
     '204': void;
@@ -1752,6 +1772,16 @@ export interface ApiResponses {
       clientId?: string;
       scope?: string;
     };
+    '503': Error;
+  };
+  /** GET /api/v1/administration/mail */
+  getInstallationMail: {
+    '200': {
+      canConfigure: boolean;
+      configured: boolean;
+    };
+    '401': Error;
+    '403': Error;
     '503': Error;
   };
   /** GET /api/v1/instances/{instanceId} */
@@ -2633,6 +2663,8 @@ export const ENDPOINTS = {
   completeHubInstallationAuthorization: { method: 'get', path: '/api/v1/hosting/installation-authorization/callback' },
   /** GET /api/v1/railway/callback */
   completeStarterRailwayAuthorization: { method: 'get', path: '/api/v1/railway/callback' },
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: { method: 'put', path: '/api/v1/administration/mail' },
   /** PUT /api/v1/teams/{teamId}/setup/smtp */
   configurePrivateSmtp: { method: 'put', path: '/api/v1/teams/{teamId}/setup/smtp' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
@@ -2685,6 +2717,8 @@ export const ENDPOINTS = {
   getHubInstallationOffer: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installation-offer' },
   /** GET /api/v1/auth/hub */
   getHubSignIn: { method: 'get', path: '/api/v1/auth/hub' },
+  /** GET /api/v1/administration/mail */
+  getInstallationMail: { method: 'get', path: '/api/v1/administration/mail' },
   /** GET /api/v1/instances/{instanceId} */
   getInstance: { method: 'get', path: '/api/v1/instances/{instanceId}' },
   /** GET /api/v1/instances/{instanceId}/environments/{environment} */

@@ -12,6 +12,7 @@ import { isReleaseTag } from './release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
 import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
+import { identityMail, privateSetupMailKey } from './identity-mail.ts';
 
 export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
@@ -44,6 +45,7 @@ export interface BootConfig {
   /** Absent unless PLATFOLIO_EMAIL_DRIVER names one. There is no default: an unconfigured control plane has
    *  no sender at all, rather than one that mails people under an identity no operator chose. */
   email?: import('@platfolio/kernel').EmailConfigInput;
+  mailRelayKey?: string;
   notificationDirectory?: { client: string; secret: string };
   /**
    * Source control (D22, git driver per D50). Absent means the kernel's `none` driver: the repository
@@ -114,6 +116,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   }
   const hubIdentity = hubSignInConfig(env.PLATFOLIO_HUB_IDENTITY_ISSUER, env.PLATFOLIO_HUB_IDENTITY_CLIENT);
   return {
+    ...(env.PLATFOLIO_MAIL_RELAY_KEY ? { mailRelayKey: env.PLATFOLIO_MAIL_RELAY_KEY } : {}),
     ...(hubIdentity ? { hubIdentity } : {}),
     ...(env.PLATFOLIO_PRIVATE_SETUP_KEY ? { privateSetupKey: env.PLATFOLIO_PRIVATE_SETUP_KEY } : {}),
     ...(env.PLATFOLIO_HUB_BOOTSTRAP_KEY ? { hubBootstrapKey: env.PLATFOLIO_HUB_BOOTSTRAP_KEY } : {}),
@@ -291,6 +294,8 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     const { platformId, version, descriptorDigest, images } = release;
     return { selection: { platformId, version, descriptorDigest }, images };
   })] : []);
+  const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
+  const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);
   const ctx = await createKernel({
     ...(config.role !== 'hub' && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
       ? { provider: 'fake' }
@@ -298,7 +303,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     custody: 'strict',
     identity,
     store: storeConfig,
-    ...(config.email === undefined ? {} : { email: config.email }),
+    ...(relay ? { email: { transport: relay.transport } } : config.email === undefined ? {} : { email: config.email }),
     // The driver choice `configFromEnv` computes must actually reach the kernel. It did not: `email` was
     // forwarded and `scm` was not, so a correctly configured git or github-app driver never existed at runtime
     // and the operations answered 503. Found by running them against a live control plane, not by reading the
@@ -334,7 +339,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         ...(marketplaceEnabled && installation ? { installation } : {}),
         ...(marketplaceEnabled && config.hubBootstrapKey ? { hubBootstrapKey: config.hubBootstrapKey } : {}),
         accountIssuer: { issuer: config.issuer, request: fetchImpl },
-        ...(config.notificationDirectory ? { notificationDirectory: keycloakNotificationDirectory(config.issuer,
+        ...(relay ? { notificationDirectory: relay.directory } : config.notificationDirectory ? { notificationDirectory: keycloakNotificationDirectory(config.issuer,
           config.notificationDirectory.client, config.notificationDirectory.secret, fetchImpl) } : {}),
         ...(config.cors?.allowedOrigins.length === 1 ? { invitationOrigin: config.cors.allowedOrigins[0]! } : {}),
         ...(config.starterLaunch ? { starterLaunch: config.starterLaunch } : {}),

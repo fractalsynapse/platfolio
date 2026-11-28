@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — configure installation email once (#288)
+
+Account → Administration saves one SMTP relay per installation. Account emails, invitations,
+and app notifications use that relay, and an unsuccessful test leaves the previous settings active.
+
 ### Added — public account self-service (#288)
 
 Set a profile avatar URL, verify email addresses, promote a verified address to

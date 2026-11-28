@@ -53,7 +53,8 @@ export function notificationEmail(authorize: Authorize, now: () => Date, directo
   const path = '/api/v1/me/notification-email';
   const unavailable = (): Response_ => ({ status: 503,
     body: { error: 'notification-email-unavailable', message: 'This installation cannot verify your email delivery settings right now. Try again later.' } });
-  const available = (context: KernelContext) => directory !== undefined && context.email.driver !== 'none';
+  const available = async (context: KernelContext) => directory !== undefined && context.email.driver !== 'none' &&
+    (await directory.ready?.() ?? true);
   const response = (operation: string, ready: boolean, enabled: boolean): Response_ => ({
     ...send(operation, 200, { available: ready, enabled }), headers: { 'cache-control': 'no-store' },
   });
@@ -69,7 +70,7 @@ export function notificationEmail(authorize: Authorize, now: () => Date, directo
           const person = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
           if (!person.ok) return unavailable();
           const preference = await context.store.getNotificationEmailPreference(person.value.person.id);
-          return response('getMyNotificationEmail', available(context), preference !== undefined);
+          return response('getMyNotificationEmail', await available(context), preference !== undefined);
         },
       }, {
         method: 'PUT', path, operationId: 'updateMyNotificationEmail',
@@ -79,8 +80,9 @@ export function notificationEmail(authorize: Authorize, now: () => Date, directo
           const body = request.body as { enabled?: unknown } | undefined;
           if (request.bodyError || typeof body?.enabled !== 'boolean' || Object.keys(body).length !== 1) return badRequest('Choose whether to receive notification emails');
           const { issuer, subject } = auth.claims;
+          const ready = await available(context);
           if (body.enabled) {
-            if (!available(context) || !directory || issuer !== directory.issuer) return unavailable();
+            if (!ready || !directory || issuer !== directory.issuer) return unavailable();
             try {
               if (!await directory.verifiedPrimary(subject)) return badRequest('Verify your primary email before enabling notification emails');
             } catch { return unavailable(); }
@@ -89,7 +91,7 @@ export function notificationEmail(authorize: Authorize, now: () => Date, directo
           if (!person.ok || person.value.person.kind !== 'human') return unavailable();
           const saved = await context.store.setNotificationEmailPreference(person.value.person.id,
             body.enabled ? { issuer, subject, enabledAt: now().toISOString() } : null);
-          return saved ? response('updateMyNotificationEmail', available(context), body.enabled) : unavailable();
+          return saved ? response('updateMyNotificationEmail', ready, body.enabled) : unavailable();
         },
       },
     ],
@@ -97,7 +99,7 @@ export function notificationEmail(authorize: Authorize, now: () => Date, directo
       if (!directory || context.email.driver === 'none') return;
       let pending: Promise<void> | undefined;
       const observe = () => {
-        pending ??= deliverNotificationEmails(context, directory, now(), siteOrigin)
+        pending ??= available(context).then(ready => ready ? deliverNotificationEmails(context, directory, now(), siteOrigin) : undefined)
           .catch(() => { context.logger.warn('Could not process the notification email queue. Will retry.'); })
           .finally(() => { pending = undefined; });
       };

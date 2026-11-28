@@ -17,6 +17,8 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -82,6 +84,54 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
         }
 
         @GET
+        @Path("relay")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response relay() {
+            var user = operator();
+            return user == null ? status(401) : installationMail().settings(user);
+        }
+
+        @POST
+        @Path("relay")
+        @Consumes(MediaType.APPLICATION_JSON)
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response saveRelay(InstallationMail.Relay request) {
+            var user = operator();
+            return user == null ? status(401) : installationMail().save(user, request);
+        }
+
+        @GET
+        @Path("delivery")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response deliveryStatus(@HeaderParam("Authorization") String credential) {
+            if (!installationMail().authorized(credential)) return status(401);
+            return status(installationMail().configured() ? 204 : 503);
+        }
+
+        @POST
+        @Path("delivery")
+        @Consumes(MediaType.APPLICATION_JSON)
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response deliver(@HeaderParam("Authorization") String credential, InstallationMail.Message message) {
+            if (!installationMail().authorized(credential)) return status(401);
+            return installationMail().deliver(message);
+        }
+
+        @GET
+        @Path("delivery/verified-primary/{subject}")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response verifiedPrimary(@HeaderParam("Authorization") String credential, @PathParam("subject") String subject) {
+            if (!installationMail().authorized(credential)) return status(401);
+            var user = session.users().getUserById(realm, subject);
+            if (user == null || !operatorAccount(user) || !user.isEmailVerified() || user.getEmail() == null) return status(404);
+            return Response.ok(new InstallationMail.VerifiedPrimary(user.getEmail())).header("Cache-Control", "no-store").build();
+        }
+
+        private InstallationMail installationMail() {
+            return new InstallationMail(session, realm);
+        }
+
+        @GET
         @Path("addresses")
         @Produces(MediaType.APPLICATION_JSON)
         public Response addresses() {
@@ -99,7 +149,7 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
                 var pending = user.getFirstAttribute(PENDING);
                 if (pending != null) addresses.add(new Address(pending, false, false));
             }
-            return Response.ok(new Emails(enabled, enabled, addresses)).header("Cache-Control", "no-store").build();
+            return Response.ok(new Emails(canVerifyPrimary(), enabled, addresses)).header("Cache-Control", "no-store").build();
         }
 
         @POST
@@ -218,7 +268,7 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             if (request == null || request.action() == null) return status(400);
             boolean verification = "verify-primary".equals(request.action());
             if (!verification && !"reset-password".equals(request.action())) return status(400);
-            if (verification ? !realm.getAttribute(PUBLIC_POLICY, false) : !realm.isResetPasswordAllowed()) return status(403);
+            if (verification ? !canVerifyPrimary() : !realm.isResetPasswordAllowed()) return status(403);
             if (user.getEmail() == null || verification == user.isEmailVerified()) return status(409);
             if (realm.getSmtpConfig().getOrDefault("host", "").isBlank()) return status(503);
 
@@ -246,6 +296,10 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             }
         }
 
+        private boolean canVerifyPrimary() {
+            return realm.getAttribute(PUBLIC_POLICY, false) || installationMail().verifiedSetup();
+        }
+
         private UserModel operator() {
             if (!"platfolio".equals(realm.getName())) return null;
             var auth = new AppAuthManager.BearerTokenAuthenticator(session).setAudience("account").authenticate();
@@ -269,7 +323,7 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
                 .queryParam("key", token.serialize(session, realm, uri)).build(realm.getName()).toString();
         }
 
-        private static Response status(int status) {
+        static Response status(int status) {
             var response = Response.status(status).header("Cache-Control", "no-store");
             if (status != 204) response.type(MediaType.APPLICATION_JSON_TYPE);
             return response.build();

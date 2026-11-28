@@ -43,6 +43,7 @@ export function accountProfile(authorize: Authorize, issuer?: AccountIssuer): Ex
   const accountPath = issuer && new URL(issuer.issuer.replace(/\/$/, '') + '/account/');
   const emailPath = issuer && new URL(issuer.issuer.replace(/\/$/, '') + '/platfolio-account-email');
   const addressPath = emailPath && new URL(emailPath.href + '/addresses');
+  const mailPath = emailPath && new URL(emailPath.href + '/relay');
 
   async function fetchAccount(credential: string, method: 'GET' | 'POST', body?: unknown) {
     if (!issuer || !accountPath) return;
@@ -125,10 +126,45 @@ export function accountProfile(authorize: Authorize, issuer?: AccountIssuer): Ex
     };
   }
 
+  function installationMail(method: 'GET' | 'PUT', operationId: 'getInstallationMail' | 'configureInstallationMail'): RouteDefinition {
+    return {
+      method, path: '/api/v1/administration/mail', operationId,
+      async handle(request, _params, context) {
+        const auth = await authorize(context, request);
+        if (!auth.ok) return auth.response;
+        const credential = bearerToken(request.headers.authorization);
+        if (!credential) return unauthorized('no-credentials');
+        if (method === 'PUT' && (request.bodyError || !validateRequestBody(spec(), operationId, request.body).ok)) {
+          return badRequest('Enter a valid SMTP host, port, sender and credentials.');
+        }
+        const input = method === 'PUT' ? request.body as RequestBodyOf<'configureInstallationMail'> : undefined;
+        const response = await emailRequest(mailPath, credential, input);
+        switch (response?.status) {
+          case 200: {
+            const settings = await response.json().catch(() => undefined) as Partial<SuccessOf<'getInstallationMail'>> | undefined;
+            if (typeof settings?.canConfigure === 'boolean' && typeof settings.configured === 'boolean') {
+              return { ...send(operationId, 200, { canConfigure: settings.canConfigure, configured: settings.configured }),
+                headers: { 'cache-control': 'no-store' } };
+            }
+            break;
+          }
+          case 204: return send(operationId, 204, undefined);
+          case 400: return badRequest('Check the SMTP settings and your account email address.');
+          case 401: return unauthorized('account-permission');
+          case 403: return send(operationId, 403, { error: 'mail-administration-required', message: 'Sign in as the local installation administrator.' });
+        }
+        return { status: 503, body: { error: 'installation-mail-unavailable',
+          message: input ? 'Couldn’t send the test email. Check the SMTP settings and try again.' : 'Couldn’t read mail settings. Check the installation’s identity service.' } };
+      },
+    };
+  }
+
   return {
     id: 'account-profile',
     requires: ['identity'],
     routes: [
+      installationMail('GET', 'getInstallationMail'),
+      installationMail('PUT', 'configureInstallationMail'),
       emailAddresses('GET', 'getAccountEmails'),
       emailAddresses('POST', 'updateAccountEmails'),
       {

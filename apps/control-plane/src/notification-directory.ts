@@ -1,6 +1,7 @@
 import { EmailAddressSchema } from '@platfolio/contracts';
 
 export interface NotificationDirectory {
+  ready?(): Promise<boolean>;
   issuer: string;
   verifiedPrimary(subject: string): Promise<string | undefined>;
 }

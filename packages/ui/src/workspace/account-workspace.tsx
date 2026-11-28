@@ -11,14 +11,19 @@ import { SectionNav } from './section-nav.tsx';
 import { WorkspaceHeading } from './workspace-heading.tsx';
 import { Breadcrumbs } from './breadcrumbs.tsx';
 import { WorkspaceNavigationContext } from './navigation.ts';
-import { useOperation } from '../sdk/use-operation.ts';
+import { useCommand, useOperation } from '../sdk/use-operation.ts';
 import { PrivateSmtpForm } from './private-smtp-form.tsx';
+import { SmtpForm } from './smtp-form.tsx';
 
 const params = {};
 
 export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTabs }): React.ReactElement {
   const hub = React.useContext(WorkspaceNavigationContext)?.installationRole === 'hub';
-  const setup = useOperation('getPrivateSetup', { params, enabled: !hub && tab === 'emails' });
+  const mail = useOperation('getInstallationMail', { params });
+  const save = useCommand('configureInstallationMail');
+  const canConfigure = mail.state.status === 'loaded' && mail.state.data.canConfigure;
+  const configured = mail.state.status === 'loaded' && mail.state.data.configured;
+  const setup = useOperation('getPrivateSetup', { params, enabled: !canConfigure && !hub && tab === 'emails' });
   const managesSmtp = setup.state.status === 'loaded' && setup.state.data.smtpRequired;
   const person = useOperation('getCurrentPerson', { params, enabled: managesSmtp });
   const owner = person.state.status === 'loaded' && person.state.data.teams.find(({ role }) => role === 'owner');
@@ -27,14 +32,24 @@ export function AccountWorkspace({ tab }: { readonly tab: keyof typeof accountTa
     <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Account' }]} />
     <WorkspaceHeading title="Account" />
     <div className="ui-account-settings">
-      <SectionNav label="Account settings" links={Object.entries(accountTabs).map(([id, item]) => ({ ...item, current: id === tab }))} />
-      {tab === 'notifications' ? <WorkspacePanel title="Notification routing" form>
+      <SectionNav label="Account settings" links={Object.entries(accountTabs)
+        .filter(([id]) => id !== 'administration' || canConfigure || tab === id)
+        .map(([id, item]) => ({ ...item, current: id === tab }))} />
+      {tab === 'administration' ? <WorkspacePanel title="Installation email" form>
+        {canConfigure ? <>
+          <p>One relay sends account emails and app notifications. Saving sends a test to your account email.</p>
+          {configured && <p>An SMTP relay is configured.</p>}
+          <SmtpForm save={async body => (await save({ params, body })).ok} confirmed={() => { setSaved(true); mail.reload(); }} />
+          {saved && <p role="status">SMTP relay verified and saved.</p>}
+        </> : <p>{mail.state.status === 'loaded' ? 'Sign in as the local installation administrator to manage the SMTP relay.'
+          : mail.state.status === 'failed' ? 'Couldn’t load mail settings. Try again or check the identity service.' : 'Loading mail settings…'}</p>}
+      </WorkspacePanel> : tab === 'notifications' ? <WorkspacePanel title="Notification routing" form>
         <Stack>
           <NotificationEmailPreference />
           {!hub && <WorkspaceLink href={workspacePaths.notifications} className="ui-workspace-secondary ui-hit-primary">Manage notification rules</WorkspaceLink>}
         </Stack>
       </WorkspacePanel> : tab === 'password' ? <AccountPassword /> : tab === 'emails' ? <AccountEmails /> : <AccountIdentity />}
-      {tab === 'emails' && managesSmtp && owner && <WorkspacePanel title="Private SMTP relay" form>
+      {tab === 'emails' && !canConfigure && managesSmtp && owner && <WorkspacePanel title="Private SMTP relay" form>
         <PrivateSmtpForm teamId={owner.teamId} confirmed={() => { setSaved(true); setup.reload(); }} />
         {saved && <p role="status">SMTP relay verified and saved.</p>}
       </WorkspacePanel>}

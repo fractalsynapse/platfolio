@@ -23,7 +23,8 @@ const realm = {
   sslRequired: 'external',
   registrationAllowed: false,
   resetPasswordAllowed: passwordRecovery,
-  ...(passwordRecovery ? { attributes: passwordResetAttributes, smtpServer: {
+  attributes: { ...(passwordRecovery ? passwordResetAttributes : {}), 'platfolio.mailAdminSubject': '${PLATFOLIO_INSTALL_OWNER_SUBJECT}' },
+  ...(passwordRecovery ? { smtpServer: {
     host: '${PLATFOLIO_SMTP_HOST}', port: '${PLATFOLIO_SMTP_PORT}', from: '${PLATFOLIO_EMAIL_FROM}',
     fromDisplayName: 'Platfolio', auth: 'true', authType: 'basic', starttls: 'true', ssl: 'false',
     user: '${PLATFOLIO_SMTP_USER}', password: '${PLATFOLIO_SMTP_PASSWORD}',
