@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, discoverHubSignIn, isHubSignInCallback, railwayReturnResult, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
 import { endpointsForIsland, runtimeConfigFrom, type SitePublicConfig } from '../lib/site-config.ts';
 import { browserCapabilities, relayPublicSessionResult } from '../lib/browser-capabilities.ts';
+import { startHubAccountLink, relayHubAccountLink } from '../lib/hub-account-link.ts';
 import type { ShellContext } from '@platfolio/ui';
 
 interface DashboardIslandProps {
@@ -58,7 +59,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
   useEffect(() => {
     if (!callback || exchanged.current) return;
     exchanged.current = true;
-    if (relayPublicSessionResult()) return;
+    if (relayHubAccountLink() || relayPublicSessionResult()) return;
     const params = new URLSearchParams(globalThis.location.search);
     if (params.size === 0) {
       globalThis.location.replace('/');
@@ -101,7 +102,15 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
     globalThis.scrollTo(0, 0);
   };
   const signOut = () => globalThis.location.assign(shell.auth.signOut() ?? '/');
+  const signInLocally = () => {
+    shell.auth.signOut();
+    void beginSignIn(pathname);
+  };
   const workspace = <Workspace pathname={pathname} navigate={navigate} signOut={signOut}
+    {...(endpoints.installationRole === 'private' ? { hubAccount: {
+      localSession: shell.auth.hasLocalSession(),
+      link: () => startHubAccountLink(shell), signInLocally,
+    } } : {})}
     {...(railwayResult ? { railwayResult } : {})}
     {...(endpoints.installationRole ? { installationRole: endpoints.installationRole } : {})} />;
   return shell.wrap(endpoints.installationRole === 'private' ? <PrivateSetupGate>{workspace}</PrivateSetupGate> : workspace);

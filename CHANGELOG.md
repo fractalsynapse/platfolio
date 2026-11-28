@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — link a hub account from a private spoke (#288)
+
+Spoke members can link or unlink their hub account in Account → Hub account.
+The hub sign-in window leaves the active private session and its team roles intact.
+
 ### Added — register hub sign-in from a private workspace (#288)
 
 Owners can enable hub sign-in in Connections. The hub registers a dedicated Keycloak client

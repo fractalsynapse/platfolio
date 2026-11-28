@@ -141,6 +141,7 @@ export const workspaceFixtureRoutes = (() => {
     'workspace.account-emails': workspacePaths.accountEmails,
   'workspace.account-administration': workspacePaths.mailAdministration,
     'workspace.account-password': workspacePaths.accountPassword,
+    'workspace.account-hub': workspacePaths.accountHub,
     'workspace.account-notifications': workspacePaths.accountNotifications,
     'workspace.templates': workspacePaths.templates(team),
     'workspace.team-launch': workspacePaths.launchForTeam(team),

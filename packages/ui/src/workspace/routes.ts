@@ -21,6 +21,7 @@ export const workspacePaths = {
   account: '/dashboard/account',
   accountEmails: '/dashboard/account/emails',
   accountPassword: '/dashboard/account/password',
+  accountHub: '/dashboard/account/hub',
   accountNotifications: '/dashboard/account/notifications',
   mailAdministration: '/dashboard/account/administration',
   invitations: '/dashboard/invitations',
@@ -46,6 +47,7 @@ export const accountTabs = {
   profile: { label: 'Profile', href: workspacePaths.account },
   emails: { label: 'Emails', href: workspacePaths.accountEmails },
   password: { label: 'Password', href: workspacePaths.accountPassword },
+  hub: { label: 'Hub account', href: workspacePaths.accountHub },
   notifications: { label: 'Notifications', href: workspacePaths.accountNotifications },
   administration: { label: 'Administration', href: workspacePaths.mailAdministration },
 } as const;
@@ -91,7 +93,8 @@ export function hubRailwayReturnPath(team: string, id: string, resume: NonNullab
 }
 
 export function isPrivateWorkspaceRoute(route: WorkspaceRoute): boolean {
-  return 'instance' in route || route.kind === 'team-launch' || route.kind === 'templates' || route.kind === 'notifications';
+  return 'instance' in route || route.kind === 'team-launch' || route.kind === 'templates' || route.kind === 'notifications' ||
+    (route.kind === 'account' && route.tab === 'hub');
 }
 
 const staticRoutes = {

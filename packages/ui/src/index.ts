@@ -92,6 +92,7 @@ export {
   createTokenBag,
   createVerifierWith,
   endpointsForIssuer,
+  hubAccountLinkState,
   isHubSignInCallback,
   pkceChallengeWith,
   type BrowserAuthConfig,

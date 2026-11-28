@@ -57,11 +57,15 @@ test('hub sign-in uses explicit trust and links, and a hub outage leaves local o
   const hubMember = hubToken('owner');
   assert.deepEqual(await (await call('/auth/hub')).json(), { enabled: false });
   assert.equal((await call('/me', hubMember)).status, 401);
+  assert.equal((await call(subjectLink, hubMember)).status, 401);
+  assert.equal((await call(subjectLink, localToken('outside'))).status, 404);
+  assert.deepEqual(await (await call(subjectLink, localToken('member'))).json(), { canLink: false, links: [] });
   assert.equal((await call(subjectLink, localToken('member'), 'PUT', undefined, hubMember)).status, 409);
   assert.equal(keyRequests, 0);
   assert.equal((await toggle(localToken('member'), true)).status, 403);
   assert.equal((await toggle(localToken('owner'), true)).status, 204);
   assert.deepEqual(await (await call('/auth/hub')).json(), { enabled: true, ...trust, scope: 'openid platfolio.hub-sign-in' });
+  assert.deepEqual(await (await call(subjectLink, localToken('member'))).json(), { canLink: true, links: [] });
 
   // Valid dedicated JWT, matching private subject and email, and no link. None creates a person or role.
   assert.equal((await call('/me', hubMember)).status, 401);
@@ -75,6 +79,10 @@ test('hub sign-in uses explicit trust and links, and a hub outage leaves local o
     hubToken('owner', trust.clientId, trust.clientId, 'openid platfolio.user'),
   ]) assert.equal((await call(subjectLink, localToken('member'), 'PUT', undefined, wrong)).status, 403);
   assert.equal((await call(subjectLink, localToken('member'), 'PUT', undefined, hubMember)).status, 204);
+  const links = [{ issuer: trust.issuer, subject: 'owner' }];
+  assert.deepEqual(await (await call(subjectLink, localToken('member'))).json(), { canLink: true, links });
+  assert.deepEqual(await (await call(subjectLink, localToken('owner'))).json(), { canLink: true, links: [] });
+  assert.equal((await call(subjectLink, hubMember)).status, 401);
   assert.equal((await call(subjectLink, localToken('owner'), 'PUT', undefined, hubMember)).status, 409);
   const account = await call('/me', hubMember);
   assert.equal(account.status, 200);
@@ -92,7 +100,10 @@ test('hub sign-in uses explicit trust and links, and a hub outage leaves local o
   assert.equal((await localOwner.json() as { personId: string }).personId, owner.id);
   assert.equal((await toggle(localToken('owner'), false)).status, 204);
   assert.equal((await call('/me', hubMember)).status, 401);
-  assert.equal((await call(subjectLink + '/owner', localToken('member'), 'DELETE')).status, 204);
+  assert.deepEqual(await (await call(subjectLink, localToken('member'))).json(), { canLink: false, links });
+  assert.equal((await call(subjectLink + '/member?issuer=' + encodeURIComponent(local.issuer), localToken('member'), 'DELETE')).status, 404);
+  assert.equal((await call(subjectLink + '/owner?issuer=' + encodeURIComponent(trust.issuer), localToken('member'), 'DELETE')).status, 204);
+  assert.deepEqual(await (await call(subjectLink, localToken('member'))).json(), { canLink: false, links: [] });
   assert.equal(keyRequests, observed, 'local owner authentication, disabling hub sign-in, and unlinking never request hub keys');
   assert.equal((await toggle(localToken('owner'), true)).status, 204);
   assert.equal((await call('/me', hubMember)).status, 401);
