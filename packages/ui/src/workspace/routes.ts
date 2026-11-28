@@ -160,8 +160,21 @@ export function matchWorkspaceRoute(path: string): WorkspaceRoute {
   return { kind: 'unavailable' };
 }
 
-/** OAuth return destinations are local workspace paths with a bounded length. */
+export function railwayReturnResult(search: string): 'connected' | 'retry' | undefined {
+  if (search === '?railway=connected') return 'connected';
+  if (search === '?railway=retry') return 'retry';
+}
+
+/** OAuth return destinations are local workspace paths, with an optional Railway outcome on setup pages. */
 export function workspaceReturnPath(path: string | undefined): string | undefined {
-  if (!path || path.length > 480 || /[^a-z0-9./-]/.test(path)) return undefined;
-  return matchWorkspaceRoute(path).kind === 'unavailable' ? undefined : path;
+  if (!path || path.length > 480) return undefined;
+  const query = path.indexOf('?');
+  const pathname = query === -1 ? path : path.slice(0, query);
+  if (/[^a-z0-9./-]/.test(pathname)) return undefined;
+  const route = matchWorkspaceRoute(pathname);
+  if (query === -1) return route.kind === 'unavailable' ? undefined : pathname;
+  if (route.kind === 'launch' || route.kind === 'team-launch' || route.kind === 'instance-setup' ||
+      (route.kind === 'team-connections' && !route.railway)) {
+    return railwayReturnResult(path.slice(query)) ? path : undefined;
+  }
 }

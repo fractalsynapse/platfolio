@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, discoverHubSignIn, isHubSignInCallback, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
+import { PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, discoverHubSignIn, isHubSignInCallback, railwayReturnResult, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
 import { endpointsForIsland, runtimeConfigFrom, type SitePublicConfig } from '../lib/site-config.ts';
 import { browserCapabilities, relayPublicSessionResult } from '../lib/browser-capabilities.ts';
 import type { ShellContext } from '@platfolio/ui';
@@ -9,13 +9,18 @@ interface DashboardIslandProps {
   readonly callback?: boolean;
 }
 
+function workspaceLocation() {
+  const { pathname, search } = globalThis.location;
+  return { pathname, search };
+}
+
 export default function DashboardIsland({ config, callback }: DashboardIslandProps) {
   const endpoints = useMemo(() => endpointsForIsland(config, runtimeConfigFrom(globalThis)), [config]);
   const sessionExpired = useRef<() => void>(() => {});
   const shell: ShellContext = useMemo(() => createShellContext(endpoints, {
     ...browserCapabilities(), sessionExpired: () => sessionExpired.current(),
   }), [endpoints]);
-  const [pathname, setPathname] = useState(() => globalThis.location.pathname);
+  const [{ pathname, search }, setLocation] = useState(workspaceLocation);
   const [signedIn, setSignedIn] = useState(() => shell.auth.signedIn());
   const [problem, setProblem] = useState('');
   const exchanged = useRef(false);
@@ -33,16 +38,19 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
       setProblem('Couldn’t reach sign-in. Check the connection to your identity provider.');
     }
   }, [shell]);
-  sessionExpired.current = () => { void beginSignIn(globalThis.location.pathname); };
+  const railwayResult = endpoints.installationRole === 'private' && workspaceReturnPath(pathname + search)
+    ? railwayReturnResult(search) : undefined;
+  const returnPath = railwayResult ? pathname + search : pathname;
+  sessionExpired.current = () => { void beginSignIn(returnPath); };
 
   useEffect(() => {
     if (callback || signedIn || globalThis.parent !== globalThis.window) return;
     const params = new URLSearchParams(globalThis.location.search);
-    void beginSignIn(pathname, params.get('provider') === 'hub');
-  }, [beginSignIn, callback, pathname, signedIn]);
+    void beginSignIn(returnPath, params.get('provider') === 'hub');
+  }, [beginSignIn, callback, returnPath, signedIn]);
 
   useEffect(() => {
-    const restore = () => setPathname(globalThis.location.pathname);
+    const restore = () => setLocation(workspaceLocation());
     globalThis.addEventListener('popstate', restore);
     return () => globalThis.removeEventListener('popstate', restore);
   }, []);
@@ -62,7 +70,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
       let destination: string = workspacePaths.home;
       const status = await shell.auth.complete(params, path => { destination = path; }, option);
       globalThis.history.replaceState(null, '', destination);
-      setPathname(destination);
+      setLocation(workspaceLocation());
       if (status === 'interaction-required') {
         await beginSignIn(destination);
         return;
@@ -79,7 +87,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
       setSignedIn(true);
     })().catch(() => {
       globalThis.history.replaceState(null, '', workspacePaths.home);
-      setPathname(workspacePaths.home);
+      setLocation(workspaceLocation());
       setProblem('Sign-in could not finish.');
     });
   }, [beginSignIn, shell, callback]);
@@ -87,13 +95,14 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
   if (!signedIn) return <WorkspaceEntry problem={problem} />;
 
   const navigate = (path: string) => {
-    if (path === pathname || !workspaceReturnPath(path)) return;
+    if (path === returnPath || !workspaceReturnPath(path)) return;
     globalThis.history.pushState(null, '', path);
-    setPathname(path);
+    setLocation(workspaceLocation());
     globalThis.scrollTo(0, 0);
   };
   const signOut = () => globalThis.location.assign(shell.auth.signOut() ?? '/');
   const workspace = <Workspace pathname={pathname} navigate={navigate} signOut={signOut}
+    {...(railwayResult ? { railwayResult } : {})}
     {...(endpoints.installationRole ? { installationRole: endpoints.installationRole } : {})} />;
   return shell.wrap(endpoints.installationRole === 'private' ? <PrivateSetupGate>{workspace}</PrivateSetupGate> : workspace);
 }

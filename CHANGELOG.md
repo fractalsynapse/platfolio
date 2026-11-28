@@ -11,6 +11,9 @@ Railway authorization returns to the originating team and action in Platfolio. T
 checks the issuer session before showing Sign in, and protected pages go directly to Keycloak
 when authentication is required.
 
+Private installations can reconnect Railway while the existing grant is active. The originating
+setup page shows whether the renewal succeeded.
+
 ### Fixed — configure installation email once (#288)
 
 Account → Administration saves one SMTP relay per installation. Account emails, invitations,
