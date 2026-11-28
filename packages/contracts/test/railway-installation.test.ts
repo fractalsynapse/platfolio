@@ -226,7 +226,8 @@ test('recovery observes the existing deployment and expansion deploys only the n
   assert.ok(staging);
   const grantedServices = Object.values(staging.services ?? {}).filter((service) => Object.hasOwn(service.variables ?? {}, 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION'));
   assert.deepEqual(grantedServices.map(({ name }) => name), ['private-api-staging']);
-  assert.deepEqual(grantedServices[0]?.variables?.PLATFOLIO_HUB_SIGN_IN_REGISTRATION, { defaultValue: 'fixture-registration-staging' });
+  const grantedVariables = grantedServices[0]?.variables as Record<string, unknown> | undefined;
+  assert.deepEqual(grantedVariables?.PLATFOLIO_HUB_SIGN_IN_REGISTRATION, { defaultValue: 'fixture-registration-staging' });
   assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
 
   const expanded = { ...resumed, verified: ['staging'] as const,
