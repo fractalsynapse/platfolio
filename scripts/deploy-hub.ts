@@ -116,7 +116,9 @@ function dnsReport(domains: ApplyResult['domains'], output?: string) {
     markdown.push('### ' + code(host), '', 'DNS ' + code(dnsStatus) + ' · TLS ' + code(certificateStatus), '');
     if (!records?.length) markdown.push('Railway has returned no records for this hostname.', '');
     for (const record of records ?? []) {
-      markdown.push(`- ${code(record.type)} · Zone ${code(record.zone)} · Name ${code(record.host)} · Full name ${code(record.fqdn)} · Value ${code(record.value)}`);
+      const observed = record.status === 'requires-update' && record.current && record.current !== record.value
+        ? ` · Current value ${code(record.current)}` : '';
+      markdown.push(`- ${code(record.type)} · Zone ${code(record.zone)} · Name ${code(record.host)} · Full name ${code(record.fqdn)} · Value ${code(record.value)} · Status ${code(record.status)}${observed}`);
     }
     markdown.push('');
   }
