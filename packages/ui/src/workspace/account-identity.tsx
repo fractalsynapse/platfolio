@@ -55,7 +55,9 @@ export function AccountIdentity(): React.ReactElement {
           'Ask a Platfolio owner to check the identity settings.'}</>} />
       {state.status === 'loaded' && <form className="ui-workspace-form" onSubmit={(event) => void submit(event)}>
           <WorkspaceField id="account-username" label="Username">
-            <input id="account-username" autoComplete="username" minLength={3} maxLength={255} value={username ?? state.data.username} onChange={(event) => { setUsername(event.target.value); setSaved(false); }} required />
+            <input id="account-username" autoComplete="off" data-lpignore="true" data-1p-ignore="true"
+              minLength={3} maxLength={255} value={username ?? state.data.username}
+              onChange={(event) => { setUsername(event.target.value); setSaved(false); }} required />
           </WorkspaceField>
           <WorkspaceField id="account-avatar-url" label="Avatar image URL">
             <input id="account-avatar-url" type="url" placeholder="https://" maxLength={2048}
