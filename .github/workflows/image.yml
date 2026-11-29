@@ -345,28 +345,37 @@ jobs:
           path: release-candidate.json
           if-no-files-found: error
 
-  deploy-staging-hub:
-    name: Deploy platfolio-hub staging
+  deploy-hub:
+    name: Deploy ${{ github.event_name == 'workflow_dispatch' && 'isolated hub preview' || 'platfolio-hub staging' }}
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true'
-    uses: ./.github/workflows/hub-deploy.yml
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'preview-hub' || 'staging-hub' }}
+    concurrency:
+      group: deploy-platfolio-hub-${{ github.event_name == 'workflow_dispatch' && 'preview' || 'staging' }}
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
-    with:
-      target: staging
-      artifact-id: ${{ needs.build.outputs.candidate-artifact }}
-    secrets:
-      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-
-  deploy-preview-hub:
-    name: Deploy isolated hub preview
-    needs: build
-    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true'
-    uses: ./.github/workflows/hub-deploy.yml
-    permissions:
-      contents: read
-      actions: read
-    with:
-      target: preview
-      artifact-id: ${{ needs.build.outputs.candidate-artifact }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/platfolio-hub-deploy
+        with:
+          target: ${{ github.event_name == 'workflow_dispatch' && 'preview' || 'staging' }}
+          artifact-id: ${{ needs.build.outputs.candidate-artifact }}
+          railway-token: ${{ github.event_name == 'workflow_dispatch' && secrets.PLATFOLIO_PREVIEW_RAILWAY_TOKEN || github.event_name == 'push' && secrets.RAILWAY_TOKEN || '' }}
+          owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
+          keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
+        env:
+          RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+          PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
+          PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
+          PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
+          PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
+          PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
+          PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
+          PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}

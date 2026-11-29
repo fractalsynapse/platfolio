@@ -232,6 +232,8 @@ these environment variables and secrets before enabling deployment.
   Staging and production can use the repository's existing Railway workspace grant when both projects
   belong to that workspace. Use independently generated bootstrap passwords and keep them in the
   operator's credential store.
+- Preview uses `PLATFOLIO_PREVIEW_RAILWAY_TOKEN` in its GitHub environment. Each deploy job reads its
+  own environment secrets and passes them to the shared deployment action.
 - Production launcher variables `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`.
   Register the client against the production API's `/api/v1/hosting/installation-authorization/callback`.
   CI renders the image-only installer and embeds its digest. The hub creates its first-sign-in bootstrap
