@@ -208,7 +208,8 @@ One thing, one home (and the DNS/origin state both realms carry is recorded ther
 3. Prepare the release PR from `staging` to `main` for the maintainer. After the merge, wait for both
    **Production** and **Image** to pass on the exact `main` commit. The maintainer cuts the bare stable
    tag on that commit. An approved stable tag deploys the existing `main` candidate by digest through
-   the same hub job. Prerelease tags still record provenance. GitHub Release publication is separate.
+   the same hub job. The tag run validates the prior successful checks for that commit and records
+   provenance. Prerelease tags also record provenance. GitHub Release publication is separate.
 4. Use the production hub UI to launch a private Platfolio into the authorized workspace. Select
    **Production**, finish first sign-in and SMTP setup, initialize OpenBao under that installation's
    custody, then verify enrollment and deployment of a pinned catalog release. Record the hub commit,

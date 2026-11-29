@@ -74,6 +74,7 @@ jobs:
 
   gate:
     name: Production checks
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -93,6 +94,7 @@ jobs:
 
   experiment-e9:
     name: E9 kernel experiment
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -111,7 +113,7 @@ jobs:
 
   release-gate:
     name: Release tag policy
-    needs: [classify_tag, gate, experiment-e9]
+    needs: classify_tag
     if: needs.classify_tag.outputs.kind == 'release'
     runs-on: ubuntu-latest
     steps:
