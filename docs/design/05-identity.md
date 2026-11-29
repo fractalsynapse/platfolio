@@ -325,12 +325,19 @@ checklist deliberately, in daylight, with Path 1 completed in order.**
 
 ## Platfolio authentication theme
 
-The `platfolio` login theme inherits Keycloak’s native authentication templates. The identity image
+The `platfolio` login theme inherits Keycloak’s native authentication layout. Its sign-in form places
+**Forgot password?** beside **Sign in**. A realm with password recovery enabled opens Keycloak’s reset
+form. During first setup, the link explains how to retrieve the temporary private owner password or
+ask the installation administrator to recover an account. The identity image
 includes the standalone Platfolio logo and wordmark alongside the React workspace's favicon, generated tokens and component styles. The layer
 also styles form fields, validation, and password visibility controls. The managed identity image
 selects the login theme in the operator and administration realms on startup, including when
 upgrading an existing realm. The release candidate records
 the identity image digest alongside the API and site digests. [Keycloak theme guide](https://www.keycloak.org/ui-customization/themes)
+
+The hub’s operator sign-in offers **Create an account** and shows an email setup message until public
+registration is enabled. Spoke sign-in offers password recovery and uses the installation’s existing
+account policy.
 
 The build derives the stylesheet and branding asset filenames from their contents, so a new image serves
 updated branding even when a browser has cached the earlier assets.

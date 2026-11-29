@@ -1,7 +1,7 @@
 {
   "name": "platfolio",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "description": "platfolio control plane. Design phase: this manifest exists to make repository tooling and CI gates reproducible, not to publish a package.",
   "packageManager": "pnpm@12.4.2",
