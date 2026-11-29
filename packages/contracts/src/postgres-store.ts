@@ -1,7 +1,15 @@
+import type { HubSignInTrust, Identity } from './persistence.ts';
+import {
+  MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAliasSchema, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, MarketplaceReleasePublicationSchema,
+  type MarketplacePlatformAcquisitionInput, type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplaceReleasePublication,
+} from './marketplace-release.ts';
+import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
+import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import { z } from 'zod';
+import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
 import {
-  HostedStarterSchema, NotificationRuleSchema, rollupState, type NewNotificationRule, type NotificationRule, type HostedStarter, type NewHostedStarter, type HostedAppCheck,
+  HostedStarterSchema, MarketplaceInstallationSchema, NotificationRuleSchema, rollupState, type NewNotificationRule, type NotificationRule, type HostedStarter, type NewHostedStarter, type HostedAppCheck,
   ArtifactRecordSchema, AttestationRecordSchema, AuditEntrySchema, BindingRecordSchema, CapabilityOfferSchema, CapabilityShareSchema, DispatchRecordSchema, IdentitySchema, PersonSchema, TeamMemberSchema, InstanceEnvironmentStateSchema, InstanceSchema, InvitationSchema, ProviderConnectionSchema, RepoConnectionSchema, TeamSchema, newId,
   type ArtifactRecord, type AttestationRecord, type AuditEntry, type BindingRecord, type CapabilityOffer, type NewBinding, type NewCapabilityOffer, type NewCapabilityShare, type DispatchRecord, type Instance, type InstanceEnvironmentState, type Invitation, type NewInvitation, type ProviderConnection, type RepoConnection, type Store, type StoreError, type NewInstance, type StoreResult, type Team, type Person, type TeamMember, type TeamRole,
 } from './persistence.ts';
@@ -87,6 +95,44 @@ export class PostgresStore implements Store {
     return `${this.schema}.${table}`;
   }
 
+  async listInstallationJournals(teamId: string, personId: string) {
+    const result = await this.pool.query(
+      `SELECT document FROM ${this.q('installation_journals')} WHERE team_id = $1 AND person_id = $2 ORDER BY name, id`, [teamId, personId]);
+    return result.rows.map(({ document }) => InstallationJournalSchema.parse(document));
+  }
+
+  async getInstallationJournal(teamId: string, personId: string, id: string) {
+    if (!z.uuid().safeParse(id).success) return;
+    const result = await this.pool.query(
+      `SELECT document FROM ${this.q('installation_journals')} WHERE team_id = $1 AND person_id = $2 AND id = $3`, [teamId, personId, id]);
+    const first = result.rows[0];
+    return first ? InstallationJournalSchema.parse(first.document) : undefined;
+  }
+
+  async forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean> {
+    if (!z.uuid().safeParse(id).success) return false;
+    const result = await this.pool.query(`DELETE FROM ${this.q('installation_journals')}
+      WHERE team_id = $1 AND person_id = $2 AND id = $3 AND version = $4
+        AND document->>'removedAt' IS NOT NULL AND document->>'maintenance' IS NULL`, [teamId, personId, id, version]);
+    return result.rowCount === 1;
+  }
+
+  async saveInstallationJournal(input: InstallationJournal): Promise<boolean> {
+    const parsed = InstallationJournalSchema.safeParse(input);
+    if (this.closed || !parsed.success) return false;
+    const next = parsed.data;
+    const table = this.q('installation_journals');
+    const fields = [next.id, next.teamId, next.personId, next.workspaceId, next.provider, next.name, next.version, next];
+    const result = next.version === 0
+      ? await this.pool.query(
+        `INSERT INTO ${table} (id, team_id, person_id, workspace_id, provider, name, version, document)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`, fields)
+      : await this.pool.query(
+        `UPDATE ${table} SET version = $7, document = $8 WHERE id = $1 AND team_id = $2 AND person_id = $3
+         AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`, fields);
+    return result.rowCount === 1;
+  }
+
   describe() {
     return { driver: this.driver, contract: CONTRACT_VERSION, schemaReady: this.ready };
   }
@@ -139,6 +185,18 @@ export class PostgresStore implements Store {
     return result.rowCount === 1;
   }
 
+  async listMarketplaceInstallations(teamId: string) {
+    const result = await this.pool.query(
+      `SELECT installation_id AS "installationId",
+              CASE WHEN disconnected THEN 'disconnected'
+                   WHEN registry_digest IS NOT NULL THEN 'connected'
+                   WHEN enrollment_digest IS NOT NULL THEN 'pending'
+                   ELSE 'linked' END AS state
+       FROM ${this.q('marketplace_links')} WHERE team_id = $1 ORDER BY installation_id`, [teamId],
+    );
+    return result.rows.map((row) => MarketplaceInstallationSchema.parse(row));
+  }
+
   async disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE ${this.q('marketplace_links')}
@@ -170,6 +228,136 @@ export class PostgresStore implements Store {
     return result.rowCount === 1;
   }
 
+  async listMarketplacePlatformAliases() {
+    const result = await this.pool.query(
+      `SELECT id, variant, legacy_template AS "legacyTemplate" FROM ${this.q('marketplace_platforms')}
+       WHERE legacy_template IS NOT NULL ORDER BY id`,
+    );
+    return result.rows.map((row) => MarketplacePlatformAliasSchema.parse(row));
+  }
+
+  async createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation) {
+    const platform = MarketplacePublisherPlatformSchema.parse({ ...input, id: newId('platform'), publisherTeamId: teamId });
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('marketplace_platforms')} (id, variant, publisher_team_id, slug, title)
+       SELECT $1, $2, id, $4, $5 FROM ${this.q('teams')} WHERE id = $3
+       ON CONFLICT (publisher_team_id, slug) DO NOTHING`,
+      [platform.id, platform.variant, teamId, platform.slug, platform.title],
+    );
+    if (result.rowCount === 1) return ok(platform);
+    const team = await this.getTeam(teamId);
+    return team.ok ? err({ code: 'conflict', reason: 'A platform with that slug already exists for this team.' }) : err(team);
+  }
+
+  async getMarketplacePublisherPlatform(teamId: string, platformId: string) {
+    const result = await this.pool.query(
+      `SELECT id, variant, slug, title, publisher_team_id AS "publisherTeamId" FROM ${this.q('marketplace_platforms')}
+       WHERE id = $1 AND publisher_team_id = $2`, [platformId, teamId],
+    );
+    return result.rows[0] ? MarketplacePublisherPlatformSchema.parse(result.rows[0]) : undefined;
+  }
+
+  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor) {
+    const descriptor = MarketplacePlatformDescriptorSchema.parse(input);
+    const args = [descriptor.platformId, descriptor.version, descriptor, teamId];
+    const platforms = this.q('marketplace_platforms');
+    const releases = this.q('marketplace_platform_releases');
+    const result = await this.pool.query(
+      `INSERT INTO ${releases} (platform_id, version, descriptor)
+       SELECT id, $2, $3 FROM ${platforms} WHERE id = $1 AND publisher_team_id = $4
+       ON CONFLICT (platform_id, version) DO NOTHING`, args,
+    );
+    if (result.rowCount === 1) return 'created';
+    const previous = await this.pool.query(
+      `SELECT release.descriptor = $3::jsonb AS matches FROM ${releases} AS release
+       JOIN ${platforms} AS platform ON platform.id = release.platform_id
+       WHERE release.platform_id = $1 AND release.version = $2 AND platform.publisher_team_id = $4`, args,
+    );
+    const existing = previous.rows[0];
+    return existing ? (existing.matches ? 'existing' : 'conflict') : 'not-found';
+  }
+
+  async listMarketplacePublishedPlatformReleases() {
+    const result = await this.pool.query(
+      `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
+              release.descriptor
+       FROM ${this.q('marketplace_platform_releases')} AS release
+       JOIN ${this.q('marketplace_platforms')} AS platform ON platform.id = release.platform_id`,
+    );
+    return result.rows.map(({ descriptor, ...platform }) => ({
+      platform: MarketplacePublisherPlatformSchema.parse(platform),
+      descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
+    }));
+  }
+
+  async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through)
+       SELECT platform.id, buyer.id, $4::timestamptz FROM ${this.q('marketplace_platforms')} AS platform
+       JOIN ${this.q('teams')} AS buyer ON buyer.id = $3
+       WHERE platform.publisher_team_id = $1 AND platform.id = $2
+       ON CONFLICT (platform_id, buyer_team_id) DO UPDATE SET eligible_through = EXCLUDED.eligible_through`,
+      [publisherTeamId, platformId, buyerTeamId, through]);
+    return result.rowCount === 1;
+  }
+
+  async hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput) {
+    const result = await this.pool.query(
+      `SELECT 1 FROM ${this.q('marketplace_links')} AS link
+       JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
+       WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
+         AND receipt.platform_id = $3 AND receipt.version = $4 AND receipt.descriptor_digest = $5`,
+      [installationId, registryDigest, release.platformId, release.version, release.descriptorDigest]);
+    return result.rowCount === 1;
+  }
+
+  async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
+       SELECT $3, link.team_id, $4, $5, $6 FROM ${this.q('marketplace_links')} AS link
+       WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
+         AND (NOT $7::boolean OR EXISTS (
+           SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
+           WHERE term.platform_id = $4 AND term.buyer_team_id = link.team_id AND term.eligible_through > now()
+         ) OR EXISTS (
+           SELECT 1 FROM ${this.q('marketplace_platform_acquisitions')} AS prior
+           WHERE prior.platform_id = $4 AND prior.team_id = link.team_id AND prior.version = $5 AND prior.descriptor_digest = $6
+         ))
+       FOR SHARE OF link
+       ON CONFLICT (team_id, platform_id, version) DO UPDATE SET descriptor_digest = receipt.descriptor_digest
+       WHERE receipt.descriptor_digest = EXCLUDED.descriptor_digest
+       RETURNING id, team_id AS "teamId", acquired_at AS "acquiredAt"`,
+      [installationId, registryDigest, newId('acquisition'), release.platformId, release.version, release.descriptorDigest, requiresMaintenance],
+    );
+    const saved = result.rows[0];
+    return saved ? { id: String(saved.id), teamId: String(saved.teamId), acquiredAt: iso(saved.acquiredAt) } : undefined;
+  }
+
+  async listMarketplaceReleases() {
+    const result = await this.pool.query(
+      `SELECT template, version, revision, installer, image FROM ${this.q('marketplace_releases')}`,
+    );
+    return result.rows.map(({ image, ...release }) => MarketplaceReleasePublicationSchema.parse({
+      ...release, ...(image === null ? {} : { image }),
+    }));
+  }
+
+  async publishMarketplaceRelease(release: MarketplaceReleasePublication) {
+    const { template, version, revision, installer, image } = release;
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('marketplace_releases')} (template, version, revision, installer, image)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (template, version) DO NOTHING`,
+      [template, version, revision, installer, image ?? null],
+    );
+    if (result.rowCount === 1) return 'created';
+    const existing = await this.pool.query(
+      `SELECT 1 FROM ${this.q('marketplace_releases')}
+       WHERE template = $1 AND version = $2 AND revision = $3 AND installer = $4 AND image IS NOT DISTINCT FROM $5::text`,
+      [template, version, revision, installer, image ?? null],
+    );
+    return existing.rowCount === 1 ? 'existing' : 'conflict';
+  }
+
   async verifyMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
     const result = await this.pool.query(
       `SELECT installation_id FROM ${this.q('marketplace_links')}
@@ -192,6 +380,26 @@ export class PostgresStore implements Store {
       throw error;
     }
     return ok(team);
+  }
+
+  async seedInstallationTeam({ id, name, personId }: { id: string; name: string; personId: string }) {
+    const admitted = admit(TeamSchema, { id, name, createdAt: new Date().toISOString() }, 'installation team');
+    if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
+    const now = admitted.value.createdAt;
+    const result = await this.pool.query(
+      `WITH inserted AS (
+         INSERT INTO ${this.q('teams')} (id, name, created_at)
+         SELECT $1,$2,$3::timestamptz FROM ${this.q('persons')} WHERE id = $4
+         ON CONFLICT DO NOTHING
+         RETURNING id, name, created_at
+       ), membership AS (
+         INSERT INTO ${this.q('team_members')} (team_id, person_id, role, added_at)
+         SELECT id,$4,'owner',$3::timestamptz FROM inserted
+       )
+       SELECT id, name, created_at FROM inserted`, [id, name, now, personId]);
+    if (result.rows[0]) return this.asTeam(result.rows[0] as Row);
+    const existing = await this.getTeam(id);
+    return existing.ok && existing.value.name === name ? existing : err({ code: 'conflict', reason: 'The predefined installation team could not be created' });
   }
 
   async getTeam(id: string) {
@@ -237,6 +445,44 @@ export class PostgresStore implements Store {
     return ok(i);
   }
 
+  async recordMarketplaceInstall(instance: Instance, verified: VerifiedMarketplaceInstall): Promise<StoreResult<Instance>> {
+    const admitted = admit(MarketplaceInstallRecordSchema, { instance, verified }, 'marketplace install');
+    if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
+    const { receipt, plan } = admitted.value.verified;
+    try {
+      await this.pool.query(
+        `WITH installed AS (
+           INSERT INTO ${this.q('instances')}
+             (id, team_id, name, template, template_repo, template_commit, state, provider, created_at, updated_at, marketplace_receipt, desired_plan_hash)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10::jsonb,$11)
+           RETURNING id
+         )
+         INSERT INTO ${this.q('plans')} (instance_id, plan_hash, plan, registered_at)
+         SELECT id, $11, $12::jsonb, now() FROM installed WHERE $11 IS NOT NULL`,
+        [instance.id, instance.teamId, instance.name, instance.template, instance.templateRef?.repo ?? null,
+          instance.templateRef?.commitSha ?? null, instance.state, instance.provider, instance.createdAt,
+          JSON.stringify(receipt), plan?.planHash ?? null, plan ? JSON.stringify(plan) : null],
+      );
+    } catch (error) {
+      const code = (error as { code?: string }).code;
+      if (code === '23503') return err({ code: 'not-found', what: 'team', id: instance.teamId });
+      if (code === '23505') return err({ code: 'conflict', reason: 'This name already belongs to an instance' });
+      throw error;
+    }
+    return ok(instance);
+  }
+
+  async getMarketplaceInstall(teamId: string, name: string) {
+    const row = (await this.pool.query(
+      `SELECT * FROM ${this.q('instances')} WHERE team_id = $1 AND name = $2 AND marketplace_receipt IS NOT NULL`,
+      [teamId, name],
+    )).rows[0] as Row | undefined;
+    if (!row) return undefined;
+    const instance = this.asInstance(row);
+    if (!instance.ok) throw new Error('The stored marketplace instance is invalid');
+    return { instance: instance.value, receipt: MarketplaceAcquisitionReceiptSchema.parse(row.marketplace_receipt) };
+  }
+
   async recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>> {
     const client = await this.pool.connect();
     let committed = false;
@@ -253,7 +499,7 @@ export class PostgresStore implements Store {
       if (input.state !== 'live' && !current) return err({ code: 'not-found', what: 'hosted starter', id: input.name });
       const replacement = input.state === 'live' && current?.state === 'removed';
       if (existing && (!current || (!replacement && current.project_id !== input.projectId) || existing.template !== input.template ||
-          existing.template_commit !== input.templateRef.commitSha || existing.template_repo !== input.templateRef.repo)) {
+          (!replacement && existing.template_commit !== input.templateRef.commitSha) || existing.template_repo !== input.templateRef.repo)) {
         return err({ code: 'conflict', reason: 'This name already belongs to a different instance' });
       }
       if (existing && current && Date.parse(iso(current.observed_at)) >= Date.parse(input.observedAt)) {
@@ -276,11 +522,14 @@ export class PostgresStore implements Store {
       const observation = admit(HostedStarterSchema, {
         instanceId, projectId: input.projectId, state: input.state, observedAt: input.observedAt,
         deploymentId: input.state === 'live' ? input.deploymentId : current?.deployment_id,
-        origin: input.state === 'live' ? input.origin : current?.origin,
+        origin: input.state === 'live' ? input.origin : current?.origin ?? undefined,
       }, 'hosted starter');
       if (!observation.accepted) return err({ code: 'conflict', reason: observation.reason });
       if (existing) {
-        await client.query(`UPDATE ${this.q('instances')} SET state = $2, updated_at = $3 WHERE id = $1`, [instanceId, state, now]);
+        await client.query(
+          `UPDATE ${this.q('instances')} SET state = $2, updated_at = $3, template_commit = $4 WHERE id = $1`,
+          [instanceId, state, now, input.templateRef.commitSha],
+        );
       } else {
         await client.query(
           `INSERT INTO ${this.q('instances')} (id, team_id, name, template, template_repo, template_commit, state, provider, created_at, updated_at)
@@ -293,7 +542,7 @@ export class PostgresStore implements Store {
          VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (instance_id) DO UPDATE SET project_id = EXCLUDED.project_id, deployment_id = EXCLUDED.deployment_id,
            origin = EXCLUDED.origin, state = EXCLUDED.state, observed_at = EXCLUDED.observed_at`,
-        [instanceId, input.projectId, observation.value.deploymentId, observation.value.origin, input.state, input.observedAt],
+        [instanceId, input.projectId, observation.value.deploymentId, observation.value.origin ?? null, input.state, input.observedAt],
       );
       await client.query(
         `INSERT INTO ${this.q('instance_environments')} (instance_id, environment, state, updated_at)
@@ -322,7 +571,7 @@ export class PostgresStore implements Store {
     const row = (await this.pool.query(`SELECT * FROM ${this.q('hosted_starters')} WHERE instance_id = $1`, [instanceId])).rows[0] as Row | undefined;
     if (!row) return err({ code: 'not-found', what: 'hosted starter', id: instanceId });
     const parsed = admit(HostedStarterSchema, {
-      instanceId, projectId: row.project_id, deploymentId: row.deployment_id, origin: row.origin, state: row.state, observedAt: iso(row.observed_at),
+      instanceId, projectId: row.project_id, deploymentId: row.deployment_id, origin: row.origin ?? undefined, state: row.state, observedAt: iso(row.observed_at),
     }, 'hosted starter row');
     return parsed.accepted ? ok(parsed.value) : err({ code: 'conflict', reason: parsed.reason });
   }
@@ -468,16 +717,21 @@ export class PostgresStore implements Store {
     return admitted.accepted ? ok(admitted.value) : err({ code: 'conflict', reason: admitted.reason });
   }
 
-  async publishCapability(offer: NewCapabilityOffer) {
+  publishCapability(offer: NewCapabilityOffer) { return this.saveCapabilityOffer(offer, false); }
+  ensureCapabilityOffer(offer: NewCapabilityOffer) { return this.saveCapabilityOffer(offer, true); }
+
+  private async saveCapabilityOffer(offer: NewCapabilityOffer, preserve: boolean) {
     const admitted = admit(CapabilityOfferSchema, { ...offer, publishedAt: offer.publishedAt ?? new Date().toISOString() }, 'capability offer');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const o = admitted.value;
     try {
-      await this.pool.query(
+      const conflict = preserve ? 'DO NOTHING' : 'DO UPDATE SET outputs = EXCLUDED.outputs, published_at = now()';
+      const saved = await this.pool.query(
         `INSERT INTO ${this.q('capability_offers')} (instance_id, capability, team_id, outputs, published_at)
          VALUES ($1,$2,$3,$4::jsonb,$5)
-         ON CONFLICT (instance_id, capability) DO UPDATE SET outputs = EXCLUDED.outputs, published_at = now()`,
+         ON CONFLICT (instance_id, capability) ${conflict}`,
         [o.instanceId, o.capability, o.teamId, JSON.stringify(o.outputs), o.publishedAt]);
+      if (saved.rowCount === 0) return await this.getCapabilityOffer(o.instanceId, o.capability);
     } catch (error) {
       if ((error as { code?: string }).code === '23503') return err({ code: 'not-found', what: 'instance', id: o.instanceId });
       throw error;
@@ -562,20 +816,27 @@ export class PostgresStore implements Store {
     return values(rows.map((r) => this.asOffer(r)));
   }
 
-  async bindCapability(binding: NewBinding) {
+  bindCapability(binding: NewBinding) { return this.saveCapabilityBinding(binding, false); }
+  ensureCapabilityBinding(binding: NewBinding) { return this.saveCapabilityBinding(binding, true); }
+
+  private async saveCapabilityBinding(binding: NewBinding, preserve: boolean) {
     const admitted = admit(BindingRecordSchema, { ...binding, boundAt: binding.boundAt ?? new Date().toISOString() }, 'binding');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const b = admitted.value;
     try {
-      await this.pool.query(
+      const conflict = preserve ? 'DO NOTHING' : `DO UPDATE SET provider_instance_id = EXCLUDED.provider_instance_id,
+        destinations = EXCLUDED.destinations, state = EXCLUDED.state, bound_at = now(), bound_by = EXCLUDED.bound_by`;
+      const saved = await this.pool.query(
         `INSERT INTO ${this.q('capability_bindings')} (consumer_instance_id, capability, provider_instance_id, destinations, state, bound_at, bound_by)
          VALUES ($1,$2,$3,$4::jsonb,$5,$6,$7)
-         ON CONFLICT (consumer_instance_id, capability) DO UPDATE SET provider_instance_id = EXCLUDED.provider_instance_id,
-                                                                    destinations = EXCLUDED.destinations, state = EXCLUDED.state,
-                                                                    bound_at = now(), bound_by = EXCLUDED.bound_by`,
+         ON CONFLICT (consumer_instance_id, capability) ${conflict}`,
         [b.consumerInstanceId, b.capability, b.providerInstanceId, JSON.stringify(b.destinations), b.state, b.boundAt, b.boundBy]);
+      if (saved.rowCount === 0) return await this.getBinding(b.consumerInstanceId, b.capability);
     } catch (error) {
       const code = (error as { code?: string }).code;
+      if (code === '23503' && (error as { table?: string }).table === 'identity_client_reservations') {
+        return err({ code: 'conflict', reason: 'Revoke the identity client before replacing this binding.' });
+      }
       if (code === '23503') return err({ code: 'not-found', what: 'capability offer', id: `${b.providerInstanceId}/${b.capability}` });
       if (code === '23514') return err({ code: 'conflict', reason: 'the provider instance cannot be deleted while this binding exists (RESTRICT)' });
       throw error;
@@ -611,36 +872,78 @@ export class PostgresStore implements Store {
   }
 
   async unbindCapability(consumerInstanceId: string, capability: string) {
-    const removed = await this.pool.query(`DELETE FROM ${this.q('capability_bindings')} WHERE consumer_instance_id = $1 AND capability = $2`, [consumerInstanceId, capability]);
+    let removed;
+    try {
+      removed = await this.pool.query(`DELETE FROM ${this.q('capability_bindings')} WHERE consumer_instance_id = $1 AND capability = $2`, [consumerInstanceId, capability]);
+    } catch (error) {
+      if ((error as { code?: string }).code === '23503' && capability === 'identity') {
+        return err({ code: 'conflict', reason: 'Revoke the identity client before removing this binding.' });
+      }
+      throw error;
+    }
     if ((removed.rowCount ?? 0) === 0) return err({ code: 'not-found', what: 'binding', id: `${consumerInstanceId}/${capability}` });
     return ok({ removed: true });
   }
 
-  async resolvePerson(input: { issuer: string; subject: string; kind?: Person['kind']; label?: string }) {
-    const existing = await this.pool.query(`SELECT person_id FROM ${this.q('identities')} WHERE issuer = $1 AND subject = $2`, [input.issuer, input.subject]);
-    const found = (existing.rows as Row[])[0];
-    if (found) {
-      const person = await this.getPerson(String(found.person_id));
-      if (person.ok) return ok({ person: person.value, created: false });
-    }
-    const id = newId('person');
+  async reserveIdentityClient(input: IdentityClientTarget) {
+    const target = IdentityClientTargetSchema.parse(input);
+    const { consumerInstanceId, providerInstanceId, boundAt, environment, teamId } = target;
     try {
-      await this.pool.query(`INSERT INTO ${this.q('persons')} (id, kind, label) VALUES ($1,$2,$3)`, [id, input.kind ?? 'human', input.label ?? null]);
+      const result = await this.pool.query(`INSERT INTO ${this.q('identity_client_reservations')}
+        (consumer_instance_id, provider_instance_id, bound_at, environment, target)
+        SELECT b.consumer_instance_id, b.provider_instance_id, b.bound_at, $4, $6::jsonb
+        FROM ${this.q('capability_bindings')} b
+        JOIN ${this.q('instances')} consumer ON consumer.id = b.consumer_instance_id
+        JOIN ${this.q('instances')} provider ON provider.id = b.provider_instance_id
+        WHERE b.consumer_instance_id = $1 AND b.provider_instance_id = $2 AND b.capability = 'identity'
+          AND date_trunc('milliseconds', b.bound_at) = $3::timestamptz AND b.state = 'bound'
+          AND consumer.team_id = $5 AND provider.team_id = $5
+          AND consumer.state NOT IN ('deprovisioning', 'removed') AND provider.state NOT IN ('deprovisioning', 'removed')
+        ON CONFLICT (consumer_instance_id, environment) DO NOTHING RETURNING target`,
+      [consumerInstanceId, providerInstanceId, boundAt, environment, teamId, JSON.stringify(target)]);
+      return result.rows.length ? target : await this.getIdentityClient(consumerInstanceId, environment);
     } catch (error) {
-      // A concurrent first request can win the insert. Re-read instead of failing someone's login, because the
-      // losing request knows the person exists by definition of having looked.
-      if ((error as { code?: string }).code === '23505') {
-        const again = await this.pool.query(`SELECT person_id FROM ${this.q('identities')} WHERE issuer = $1 AND subject = $2`, [input.issuer, input.subject]);
-        const row = (again.rows as Row[])[0];
-        if (row) {
-          const person = await this.getPerson(String(row.person_id));
-          if (person.ok) return ok({ person: person.value, created: false });
-        }
-      }
+      if ((error as { code?: string }).code === '23503') return undefined;
       throw error;
     }
-    const linked = await this.linkIdentity({ personId: id, issuer: input.issuer, subject: input.subject });
-    if (!linked.ok) return err({ code: 'conflict', reason: `identity link refused: ${reasonOf(linked)}` });
+  }
+
+  async getIdentityClient(consumerInstanceId: string, environment: IdentityClientTarget['environment']) {
+    const result = await this.pool.query(`SELECT target FROM ${this.q('identity_client_reservations')}
+      WHERE consumer_instance_id = $1 AND environment = $2`, [consumerInstanceId, environment]);
+    const row = result.rows[0];
+    return row ? IdentityClientTargetSchema.parse(row.target) : undefined;
+  }
+
+  async releaseIdentityClient(input: IdentityClientTarget) {
+    const target = IdentityClientTargetSchema.parse(input);
+    await this.pool.query(`DELETE FROM ${this.q('identity_client_reservations')}
+      WHERE consumer_instance_id = $1 AND environment = $2 AND target = $3::jsonb`,
+    [target.consumerInstanceId, target.environment, JSON.stringify(target)]);
+  }
+
+  async resolvePerson(input: { issuer: string; subject: string; kind?: Person['kind']; label?: string }) {
+    const existing = await this.getPersonByIdentity(input.issuer, input.subject);
+    if (existing.ok) return ok({ person: existing.value, created: false });
+    const id = newId('person');
+    const client = await this.pool.connect();
+    let linked: StoreResult<Identity>;
+    try {
+      await client.query('BEGIN');
+      await client.query(`INSERT INTO ${this.q('persons')} (id, kind, label) VALUES ($1,$2,$3)`, [id, input.kind ?? 'human', input.label ?? null]);
+      linked = await this.writeIdentity({ personId: id, issuer: input.issuer, subject: input.subject }, client);
+      await client.query(linked.ok ? 'COMMIT' : 'ROLLBACK');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (!linked.ok) {
+      // A concurrent first sign-in may have linked the proof while this transaction was opening.
+      const winner = await this.getPersonByIdentity(input.issuer, input.subject);
+      return winner.ok ? ok({ person: winner.value, created: false }) : err({ code: 'conflict', reason: `identity link refused: ${reasonOf(linked)}` });
+    }
     const created = await this.getPerson(id);
     return created.ok ? ok({ person: created.value, created: true }) : err({ code: 'conflict', reason: reasonOf(created) });
   }
@@ -662,23 +965,39 @@ export class PostgresStore implements Store {
   }
 
   async linkIdentity(input: { personId: string; issuer: string; subject: string }) {
+    return this.writeIdentity(input, this.pool);
+  }
+
+  private async writeIdentity(input: { personId: string; issuer: string; subject: string }, db: Pick<Pool, 'query'>) {
     const admitted = admit(IdentitySchema, { ...input, verifiedAt: new Date().toISOString() }, 'identity');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const i = admitted.value;
     try {
-      await this.pool.query(
-        `INSERT INTO ${this.q('identities')} (issuer, subject, person_id, verified_at) VALUES ($1,$2,$3,$4)
-         ON CONFLICT (issuer, subject) DO UPDATE SET person_id = EXCLUDED.person_id, verified_at = now()`,
-        [i.issuer, i.subject, i.personId, i.verifiedAt]);
+      const { rows } = await db.query(
+        `INSERT INTO ${this.q('identities')} AS stored (issuer, subject, person_id, verified_at) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (issuer, subject) DO UPDATE SET verified_at = EXCLUDED.verified_at
+         WHERE stored.person_id = EXCLUDED.person_id RETURNING verified_at`,
+        [i.issuer, i.subject, i.personId, i.verifiedAt],
+      );
+      return rows[0] ? ok({ ...i, verifiedAt: iso(rows[0].verified_at) }) : err({ code: 'conflict', reason: 'identity already linked' });
     } catch (error) {
       if ((error as { code?: string }).code === '23503') return err({ code: 'not-found', what: 'person', id: i.personId });
       throw error;
     }
-    return ok(i);
   }
 
   async unlinkIdentity(issuer: string, subject: string) {
-    const removed = await this.pool.query(`DELETE FROM ${this.q('identities')} WHERE issuer = $1 AND subject = $2`, [issuer, subject]);
+    return this.removeIdentity(issuer, subject);
+  }
+
+  async unlinkOwnedIdentity(issuer: string, subject: string, personId: string) {
+    return this.removeIdentity(issuer, subject, personId);
+  }
+
+  private async removeIdentity(issuer: string, subject: string, expectedPersonId?: string) {
+    const removed = await this.pool.query(
+      `DELETE FROM ${this.q('identities')} WHERE issuer = $1 AND subject = $2 AND ($3::text IS NULL OR person_id = $3)`,
+      [issuer, subject, expectedPersonId ?? null]);
     if ((removed.rowCount ?? 0) === 0) return err({ code: 'not-found', what: 'identity', id: `${issuer}/${subject}` });
     return ok({ removed: true });
   }
@@ -696,6 +1015,24 @@ export class PostgresStore implements Store {
     const row = rows[0];
     if (!row) return err({ code: 'not-found', what: 'person', id: `${issuer}/${subject}` });
     return this.getPerson(String(row.person_id));
+  }
+
+  async getHubSignIn(teamId: string) {
+    const { rows } = await this.pool.query<{ issuer: string; client_id: string }>(
+      `SELECT issuer, client_id FROM ${this.q('hub_sign_in')} WHERE team_id = $1`, [teamId]);
+    const row = rows[0];
+    return row && { issuer: row.issuer, clientId: row.client_id };
+  }
+
+  async setHubSignIn(teamId: string, trust: HubSignInTrust | undefined) {
+    if (!trust) {
+      await this.pool.query(`DELETE FROM ${this.q('hub_sign_in')} WHERE team_id = $1`, [teamId]);
+      return;
+    }
+    await this.pool.query(
+      `INSERT INTO ${this.q('hub_sign_in')} (team_id, issuer, client_id) VALUES ($1,$2,$3)
+       ON CONFLICT (team_id) DO UPDATE SET issuer = EXCLUDED.issuer, client_id = EXCLUDED.client_id`,
+      [teamId, trust.issuer, trust.clientId]);
   }
 
   async createInvitation(input: NewInvitation) {
@@ -946,10 +1283,17 @@ export class PostgresStore implements Store {
     if (!plan || typeof plan !== 'object') return err({ code: 'conflict', reason: 'plan must be an object' });
     if (!/^[0-9a-f]{64}$/.test(planHash)) return err({ code: 'conflict', reason: `plan hash is not a bare 64-hex digest: ${planHash.slice(0, 24)}` });
     try {
-      await this.pool.query(
-        `INSERT INTO ${this.q('plans')} (instance_id, plan_hash, plan, registered_at) VALUES ($1,$2,$3::jsonb, now())
+      const result = await this.pool.query(
+        `INSERT INTO ${this.q('plans')} (instance_id, plan_hash, plan, registered_at)
+         SELECT id,$2,$3::jsonb,now() FROM ${this.q('instances')}
+         WHERE id = $1 AND (marketplace_receipt IS NULL OR marketplace_receipt->>'variant' = 'starter-template')
          ON CONFLICT (instance_id) DO UPDATE SET plan_hash = EXCLUDED.plan_hash, plan = EXCLUDED.plan, registered_at = now()`,
         [instanceId, planHash, JSON.stringify(plan)]);
+      if (!result.rowCount) {
+        return (await this.getInstance(instanceId)).ok
+          ? err({ code: 'conflict', reason: 'The verified marketplace image plan is immutable' })
+          : err({ code: 'not-found', what: 'instance', id: instanceId });
+      }
     } catch (error) {
       if ((error as { code?: string }).code === '23503') return err({ code: 'not-found', what: 'instance', id: instanceId });
       throw error;

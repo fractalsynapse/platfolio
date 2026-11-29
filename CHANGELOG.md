@@ -5,6 +5,214 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.7.0]
+
+Release candidate following `0.6.0`. The hub and private installation roles use separate identity
+and secret storage. The release adds a classified marketplace, pinned installation packages, and
+opt-in hub account linking. Hosted production acceptance follows the [release runbook](docs/MAINTAINING.md#official-hub-and-private-spoke-release).
+
+### Added — share the hub deployment pipeline across environments (#288)
+
+Staging, isolated preview and tagged production releases use the same deployment renderer.
+Deployments expose Railway's DNS requirements in the run summary and an operator artifact.
+The app Domains screen explains how to publish the required records.
+
+### Added — link a hub account from a private spoke (#288)
+
+Spoke members can link or unlink their hub account in Account → Hub account.
+The hub sign-in window leaves the active private session and its team roles intact.
+
+### Added — register hub sign-in from a private workspace (#288)
+
+Owners can enable hub sign-in in Connections. The hub registers a dedicated Keycloak client
+for the verified spoke environment. Local sign-in and the installed app release pins are preserved.
+
+### Fixed — use Platfolio branding on Keycloak sign-in (#288)
+
+Managed identity upgrades apply the Platfolio sign-in theme to the operator and administration
+realms. The sign-in header uses the Platfolio color-ring logo and wordmark. Browsers fetch the new
+branding when the packaged theme assets change.
+
+### Fixed — repair the private site role on upgrade (#288)
+
+Upgrading an existing spoke sets the private role on its site service and verifies the running
+site uses it. This makes Railway's authorization result visible on older spokes after reconnecting.
+
+### Fixed — resume Railway setup and sign in directly (#288)
+
+Railway authorization returns to the originating team and action in Platfolio. The public header
+checks the issuer session before showing Sign in, and protected pages go directly to Keycloak
+when authentication is required.
+
+Private installations can reconnect Railway while the existing grant is active. The originating
+setup page shows whether the renewal succeeded.
+
+### Fixed — configure installation email once (#288)
+
+Account → Administration saves one SMTP relay per installation. Account emails, invitations,
+and app notifications use that relay, and an unsuccessful test leaves the previous settings active.
+The form shows the active host, port, user, and sender with an empty password field.
+
+### Added — public account self-service (#288)
+
+Set a profile avatar URL, verify email addresses, promote a verified address to
+primary, and request a password reset link from Account. Hub deployments select
+the public policy and open registration when their realm has SMTP. Spokes default
+to administrator-managed registration. Dashboard entry attempts to resume an
+existing local identity session before offering sign-in.
+
+Secondary email verification uses a one-use link tied to the signed-in account
+that requested it.
+
+### Fixed — repair Account profiles during private installation upgrades (#288)
+
+The new identity image updates the existing Keycloak operator realm in place so
+Profile and Emails work after the owner signs in again. The upgrade preserves the
+owner's account, password, email verification and custom profile fields.
+
+### Fixed — make the staging hub workspace role-aware (#288)
+
+The hub shows its private Platfolio launcher and marketplace connections. App deployment
+and app notification controls appear in private workspaces. New operator realms grant the
+signed-in user the Keycloak account access that powers Profile and Emails.
+
+### Fixed — probe staging OpenBao with its initialization status path (#288)
+
+Railway checks the private OpenBao service on its configured port with a plain endpoint path
+that responds before initialization. CI reports a redacted failure as a check annotation for staged rollout diagnosis.
+
+### Fixed — apply staging hub dependencies before service startup (#288)
+
+Hub CI configures the start commands and health checks on new services, then wires Postgres and
+mounts OpenBao storage before starting the hub. A retry can recover an unhealthy staging apply.
+
+### Added — hub and private installation roles (#288)
+
+The staging hub runs its own Keycloak and OpenBao and is deployed through a dedicated CI workflow.
+OpenAPI restricts hub provisioning to the pinned private Platfolio launcher and gives private
+installations the application deployment operations. The hosted renderer accepts separate deployment
+settings alongside normal Docker Compose.
+
+### Added — private owner and email setup (#288)
+
+Connections can reveal the temporary password for a new private environment until the
+owner changes it. New private workspaces require a verified SMTP relay for password recovery
+before regular workspace operations open. Owners can manage the relay from Account → Emails
+and forget a private installation after its removal is verified.
+
+### Added — optional private hub sign-in (#288)
+
+A private owner can opt in to a dedicated hub OpenID Connect client. Local members link
+their own accounts using both verified identities. Local membership controls access, and
+private owner authentication remains independent of the hub.
+
+### Fixed — compatibility during a private worker rollout (#288)
+
+The Shared Identity policy status is requested by the control plane. Existing APIs can continue
+to read setup from an updated worker. An updated API also accepts the original setup response
+from an older worker.
+
+### Fixed — allow provider verification to finish over HTTP (#288)
+
+Authorized hosting apply and Shared Identity placement and revocation allow the private worker
+to finish verification after the default 30-second socket timeout would have closed the request.
+
+### Added — Shared Identity delivery to pinned Railway installs (#288)
+
+The private worker can deliver OpenBao’s client configuration to the verified web service in a
+Marketplace OCI install. Placement and revocation verify a new deployment of the same image pin.
+Owners can encrypt an initial application realm manager grant to the private worker instead of
+writing it directly to OpenBao.
+
+### Added — customer-side Shared Identity client placement (#288)
+
+Private installations can register a per-environment Keycloak client and place its configuration in
+customer OpenBao. Retries retain the registered client. A pending or placed client protects the
+original binding until the worker verifies revocation. Owners can apply the updated worker policy
+through the encrypted recovery flow in Connections.
+
+### Added — Shared Identity binding intent (#288)
+
+Teams can publish the reviewed Shared Identity release's output contract and record a same-team
+consumer binding through the API. The existing dependency record protects the provider from
+removal. Client registration and credential placement follow in Phase 2.
+
+### Fixed — Railway reconnection in private installations (#288)
+
+- Show the Railway connection action when the worker can no longer use or refresh its saved grant.
+- Offer redeploy for applied environments in the private workspace's hosting panel.
+- Keep managed PostgreSQL private when the provider template includes a public TCP proxy.
+
+### Fixed — environment wiring for OCI marketplace installs (#288)
+
+- Validate the bundled environment registry against its Compose recipe and apply its defaults,
+  credential names, and database references in the environments it declares.
+
+### Added — gated marketplace artifact delivery (#288)
+
+Publisher teams can publish a deployment bundle with pinned OCI images. Private installations can
+prepare the release without publisher source access. Maintenance coverage gates new acquisitions.
+Existing receipts retain access to their exact manifests and layers.
+
+### Added — receipt-backed private marketplace installs (#288)
+
+Private installation owners can prepare a named instance from an exact marketplace acquisition.
+The private installer verifies the Git commit and the registry manifest digests before image
+provisioning. Shared services and hosted applications retain the verified image plan for retries.
+Starter templates retain the acquired commit in the customer's repository for the source workflow.
+
+### Added — team-owned platform publications and exact free acquisitions (#288)
+
+Marketplace team owners can publish immutable versions for all three platform variants. Published
+versions appear in the classified catalog and an enrolled installation can acquire a version by its
+descriptor digest. The buyer's team receives one durable receipt for that release. New listings keep
+artifact coordinates behind acquisition. Existing marketplace endpoints and pins remain compatible.
+
+### Added — classified marketplace platform catalog (#288)
+
+The hub exposes a platform listing and release history alongside the existing template endpoints.
+Starter Web and Starter Worker are starter templates. Shared Identity is a shared service. A forward
+migration assigns stable platform IDs while keeping the original release rows and pins. Legacy catalog
+and claim responses keep their existing shape. The hosted-application variant is reserved for the
+first publisher-built application release.
+
+- Show the four-color Platfolio logo in the site and workspace headers, and use it as the browser tab icon (#332).
+
+- Save the private owner’s temporary password before launch and show it when the installation is ready, so an expired first sign-in can be restarted without redeploying (#288).
+
+- Redeploy Shared Identity at its installed release from the staging Deployments page, and restore it without replacing its Keycloak credentials or database (#288).
+
+- Public template pages show the latest published versions and source pins from the hub catalog (#288).
+
+- The hub can publish new versions of its free templates without a Platfolio release. Connected private installations refresh the catalog and keep the release approved for each app when resuming, restoring, or redeploying it (#288).
+
+- Install and redeploy Starter Worker from a private Platfolio. The worker runs in its own staging project with persistent storage and no public ingress (#288).
+
+- Private installations discover the hub’s three pinned templates and can deploy Shared Identity with Keycloak and private PostgreSQL in a dedicated Railway staging project (#288).
+
+- Show Starter Web’s verified wipe receipt directly on Manage app (#288).
+
+- Confirm Starter Web removal after Railway stops listing the project. Retrying a wipe can confirm an earlier deletion without sending it again (#288).
+
+- Update one private Platfolio environment or remove its entire installation from Connections. Both actions reauthorize the recorded workspace and verify the result before closing the journal (#288).
+
+- Apply the mockup’s shared page spacing, account layout, resource rows, and deployment history across the workspace. Browse the published templates on Astro pages and manage an installed Starter Web app from its own management page (#288).
+
+- Match the Your teams page to the mockup, including team instance counts and the pending invitation card. The existing Starter Web launch links share one screen (#288).
+- Bring the Keycloak theme, team and account pages, activity and notification panels, invitations, and template picker closer to the approved workspace mockup (#288).
+- Keep private installation progress across hub restarts. Owners can reauthorize and resume setup or add an environment in the same project without modifying previously installed environments (#288).
+- Launch private Platfolio from Connections. Choose an approved workspace, name the project, and deploy staging, production, or both through the hosting provider API. Download the first sign-in password and a separate troubleshooting report (#288).
+- Show the provider-neutral hosting controls on each app's management page. Starter Web and planned instances share verified keep-data and wipe-data controls, and the Starter release runner uses an injected source deployment adapter (#288).
+- Verify that workloads stop and storage remains for keep-data removal. Wipe requires confirmed project deletion and provider read-back (#288).
+- Resolve hosting from the instance's registered provider. Private worker and workflow execution use the infrastructure contract, and repository plans can target staging, production, or both (#288).
+- Compose workspace routes with shared page, navigation, field, action, and layout components. Profile edits update the avatar from the same confirmed account response (#288).
+- Fresh private Platfolio realms can offer themed password recovery using the owner's STARTTLS relay. Password reset links expire after 15 minutes (#288).
+- Private installation owners get the mockup's connection cards for secret storage, Railway, and the marketplace. A fresh private Keycloak can start with the owner account alone, and the launcher can verify an exact staging project when names repeat (#288).
+- Fresh private vaults let owners restore the launcher policy with two recovery shares using OpenBao's authenticated recovery API (#288).
+- The private identity image can create its operator realm and initial sign-in on first boot using installation-local inputs (#288).
+- Private installations can register their own Railway callback after OpenBao is ready. A new Starter Web launch configured for the marketplace uses a saved claim, including after hub disconnection (#288).
+- Hub team owners can create one-time marketplace connection codes, see when their private installations enroll, and revoke marketplace access from Connections (#288).
+
 ## [0.6.0]
 
 Release baseline `0.5.0..4ceb67c`. The candidate includes the themed Keycloak image and the

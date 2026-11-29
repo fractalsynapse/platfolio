@@ -3,7 +3,7 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { ENDPOINTS } from '@platfolio/api-contract/generated/types';
 import type { OperationId, ParamsOf } from '@platfolio/api-contract/generated/types';
-import { PollTransport, type AuthSource } from '../src/index.ts';
+import { createPublicMarketplaceCatalog, PollTransport, type AuthSource } from '../src/index.ts';
 
 /**
  * #258, over a socket.
@@ -81,6 +81,18 @@ test('the generated table drives a real HTTP request end to end', async () => {
   });
 });
 
+test('the public catalog uses the generated read without sending credentials', async () => {
+  await withServer(() => ({ status: 200, body: [] }), async (baseUrl, seen) => {
+    const catalog = createPublicMarketplaceCatalog(baseUrl);
+    assert.deepEqual(await catalog.read(), { ok: true, value: [] });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0]?.method, 'GET');
+    assert.equal(seen[0]?.url, ENDPOINTS.getPublicMarketplaceCatalog.path);
+    assert.equal(seen[0]?.headers.authorization, undefined);
+    assert.equal(seen[0]?.headers.cookie, undefined);
+  });
+});
+
 test('a path parameter is substituted, encoded, and arrives as one segment', async () => {
   await withServer(() => ({ status: 200, body: [] }), async (baseUrl, seen) => {
     const transport = new PollTransport({ baseUrl });
@@ -125,6 +137,20 @@ test('a refusal the document declares comes back as the stable code, not a throw
     const transport = new PollTransport({ baseUrl });
     const result = await transport.call('destroyInstance', { params: { instanceId: '01ABC' } }, auth);
     assert.deepEqual(result, { ok: false, error: { status: 409, code: 'capability_in_use', message: 'two dependants' } });
+  });
+});
+
+test('only the account-link operation sends the second proof, in its declared header', async () => {
+  await withServer(() => ({ status: 204 }), async (baseUrl, seen) => {
+    const transport = new PollTransport({ baseUrl });
+    const input = { params: {}, hubIdentityProof: 'test-hub-proof' };
+    assert.deepEqual(await transport.call('linkMyHubIdentity', input, auth), { ok: true, value: undefined });
+    await transport.call('getMyHubIdentity', { params: {} }, auth);
+    assert.equal(seen[0]?.url, ENDPOINTS.linkMyHubIdentity.path);
+    assert.equal(seen[0]?.headers.authorization, 'Bearer a-token-from-the-shell');
+    assert.equal(seen[0]?.headers['x-platfolio-hub-proof'], 'Bearer test-hub-proof');
+    assert.equal(seen[0]?.body, '');
+    assert.equal(seen[1]?.headers['x-platfolio-hub-proof'], undefined);
   });
 });
 

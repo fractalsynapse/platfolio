@@ -1,7 +1,10 @@
+import type { InstallationJournal } from './installation-journal.ts';
 import { randomUUID } from 'node:crypto';
 import { AttestationSchema, type Attestation } from './attestation.ts';
 import { RepoConnectionSchema, reasonOf, type DispatchRecord, type Store, type StoreError, type StoreResult } from './persistence.ts';
 import { checkBindingPolicy } from './binding-policy.ts';
+import { samplePlan } from './conformance.ts';
+import { marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisition } from './marketplace-release.ts';
 
 /**
  * The Store conformance suite -- the same cases for the memory double and Postgres (docs/design/10 OD8).
@@ -83,6 +86,123 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return { store, team: team.value, instance: instance.value };
   };
 
+  await add('installation checkpoints are credential-free and use a scoped compare-and-swap', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('installation-journal') }), 'team');
+    const person = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id }), 'person').person;
+    const row: InstallationJournal = {
+      id: randomUUID(), teamId: team.id, personId: person.id, provider: 'fixture', workspaceId: team.id,
+      name: 'platfolio', revision: 'a'.repeat(40), requested: ['staging'], submitted: [], events: [],
+      environments: [], state: 'running', version: 0, leaseUntil: new Date().toISOString(),
+    };
+    const created = await store.saveInstallationJournal(row);
+    const blocked = await store.saveInstallationJournal({ ...row, id: randomUUID() });
+    const contenders = await Promise.all([
+      store.saveInstallationJournal({ ...row, version: 1, submitted: ['staging'] }),
+      store.saveInstallationJournal({ ...row, version: 1, projectId: 'second-writer' }),
+    ]);
+    const foreign = await store.getInstallationJournal(team.id, 'another-person', row.id);
+    const credential = await store.saveInstallationJournal({ ...row, version: 2, verifier: 'must-not-persist' } as InstallationJournal);
+    const read = await store.listInstallationJournals(team.id, person.id);
+    const accepted = created && !blocked && contenders.filter(Boolean).length === 1 && !foreign && !credential &&
+      read.length === 1 && read[0]?.version === 1;
+    return accepted ? { status: 'pass', detail: 'scoped, fenced, and strict' }
+      : { status: 'fail', detail: 'journal scope, version, or credential rejection differed' };
+  });
+
+  await add('verified installation removal frees the workspace name and retains history', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('removal-journal') }), 'team');
+    const person = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id }), 'person').person;
+    const row: InstallationJournal = {
+      id: randomUUID(), teamId: team.id, personId: person.id, provider: 'fixture', workspaceId: team.id,
+      name: 'platfolio', revision: 'a'.repeat(40), requested: ['staging'], submitted: ['staging'], events: [],
+      environments: [], state: 'running', projectId: 'isolated-project', version: 0, leaseUntil: new Date().toISOString(),
+    };
+    const created = await store.saveInstallationJournal(row);
+    const removed = await store.saveInstallationJournal({ ...row, state: 'ready', removedAt: new Date().toISOString(), version: 1 });
+    const reused = await store.saveInstallationJournal({ ...row, id: randomUUID() });
+    const history = await store.listInstallationJournals(team.id, person.id);
+    const accepted = created && removed && reused && history.length === 2 && history.some(({ removedAt }) => removedAt !== undefined);
+    return accepted ? { status: 'pass', detail: 'one active reservation with removal history' }
+      : { status: 'fail', detail: 'installation name reservation did not follow removal' };
+  });
+
+  await add('maintenance expiration preserves the exact team acquisition and blocks a new one', async () => {
+    const store = await fresh();
+    const seller = mustOk(await store.createTeam({ name: tName('marketplace-seller') }), 'seller');
+    const buyer = mustOk(await store.createTeam({ name: tName('marketplace-buyer') }), 'buyer');
+    const platform = mustOk(await store.createMarketplacePlatform(seller.id, {
+      slug: 'maintained-service', title: 'Maintained service', variant: 'shared-service',
+    }), 'platform');
+    const installation = randomUUID();
+    const code = 'e'.repeat(64);
+    const credential = 'f'.repeat(64);
+    const connection = await store.issueMarketplaceEnrollment(buyer.id, installation, code, '2099-01-01T00:00:00Z') &&
+      await store.redeemMarketplaceEnrollment(installation, code, credential, new Date().toISOString());
+    const first = { platformId: platform.id, version: '1.0.0', descriptorDigest: 'a'.repeat(64) };
+    const second = { ...first, version: '1.1.0', descriptorDigest: 'b'.repeat(64) };
+    if (!connection || await store.acquireMarketplacePlatformRelease(installation, credential, first, true) ||
+        await store.setMarketplaceMaintenance(buyer.id, platform.id, buyer.id, '2099-01-01T00:00:00Z') ||
+        !await store.setMarketplaceMaintenance(seller.id, platform.id, buyer.id, '2099-01-01T00:00:00Z')) {
+      return { status: 'fail', detail: 'maintenance authority escaped the publisher or an uncovered claim was accepted' };
+    }
+    const acquired = await store.acquireMarketplacePlatformRelease(installation, credential, first, true);
+    const ended = await store.setMarketplaceMaintenance(seller.id, platform.id, buyer.id, '2000-01-01T00:00:00Z');
+    const retained = await store.acquireMarketplacePlatformRelease(installation, credential, first, true);
+    const independent = acquired && ended && retained?.id === acquired.id &&
+      await store.hasMarketplaceAcquisition(installation, credential, first) &&
+      !await store.hasMarketplaceAcquisition(installation, credential, second) &&
+      !await store.acquireMarketplacePlatformRelease(installation, credential, second, true) &&
+      !await store.hasMarketplaceAcquisition(installation, code, first);
+    return independent ? { status: 'pass', detail: 'coverage and prior receipt coexist with distinct authorization' }
+      : { status: 'fail', detail: 'an acquisition leaked or was lost after coverage ended' };
+  });
+
+  await add('marketplace installs retain the receipt and immutable image plan atomically', async () => {
+    const store = await fresh();
+    const owner = mustOk(await store.createTeam({ name: tName('marketplace-install') }), 'team');
+    const id = 'inst-' + randomUUID();
+    const plan = samplePlan({ instanceId: id, teamId: owner.id, provider: 'railway', planHash });
+    const descriptor = {
+      platformId: 'example.portal', version: '1.4.0', installer: 'compose-image@1',
+      source: { repo: 'platfolio-fixtures/portal', revision: 'a'.repeat(40) },
+      images: [`ghcr.io/acme/api:1.4.0@sha256:${'a'.repeat(64)}`],
+    };
+    const now = new Date().toISOString();
+    const receipt: MarketplacePlatformAcquisition = {
+      id: 'acquisition-' + randomUUID(), teamId: 'hub-team', acquiredAt: now, variant: 'hosted-application',
+      release: { ...descriptor, descriptorDigest: marketplacePlatformDescriptorDigest(descriptor) },
+    };
+    const instance = {
+      id, teamId: owner.id, provider: plan.provider, name: 'marketplace-portal', template: descriptor.platformId,
+      templateRef: { repo: descriptor.source.repo, commitSha: descriptor.source.revision },
+      state: 'pending' as const, createdAt: now, updatedAt: now, desiredPlanHash: planHash,
+    };
+    const contender = { ...instance, id: 'inst-' + randomUUID() };
+    const invalid = await store.recordMarketplaceInstall(instance, { receipt, plan: { ...plan, teamId: 'different-team' } });
+    if (invalid.ok || await store.getMarketplaceInstall(owner.id, instance.name)) {
+      return { status: 'fail', detail: 'a plan scoped to another team reserved the instance' };
+    }
+    const writes = await Promise.all([
+      store.recordMarketplaceInstall(instance, { receipt, plan }),
+      store.recordMarketplaceInstall(contender, { receipt, plan: { ...plan, instanceId: contender.id } }),
+    ]);
+    const winner = await store.getMarketplaceInstall(owner.id, instance.name);
+    if (!winner || winner.receipt.id !== receipt.id || writes.filter(({ ok }) => ok).length !== 1) {
+      return { status: 'fail', detail: 'one instance and its receipt must win' };
+    }
+    const winnerId = winner.instance.id;
+    const stored = await store.getPlan(winnerId);
+    const loserPlan = await store.getPlan(winnerId === id ? contender.id : id);
+    const overwritten = await store.putPlan(winnerId, plan, 'c'.repeat(64));
+    const outside = await store.getMarketplaceInstall('another-team', instance.name);
+    const intact = !outside && stored.ok && stored.value.planHash === planHash &&
+      (stored.value.plan as { instanceId: string }).instanceId === winnerId && !loserPlan.ok && !overwritten.ok;
+    return intact ? { status: 'pass', detail: 'receipt and immutable plan share the same scoped instance' }
+      : { status: 'fail', detail: 'the receipt or plan leaked, was overwritten, or was committed only in part' };
+  });
+
   await add('marketplace links preserve team scope and remain revoked on connect replay', async () => {
     const store = await fresh();
     const owner = mustOk(await store.createTeam({ name: tName('marketplace-owner') }), 'owner');
@@ -99,6 +219,31 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       !await store.marketplaceInstallationConnected(owner.id, id);
     return valid ? { status: 'pass', detail: 'owner scoped, disconnected, replay refused' }
       : { status: 'fail', detail: 'marketplace ownership or revocation differed' };
+  });
+
+  await add('installation workspace seeds once and preserves later ownership changes', async () => {
+    const store = await fresh();
+    const issuer = 'https://installation.example.test';
+    const subject = randomUUID();
+    const first = mustOk(await store.resolvePerson({ issuer, subject }), 'first owner').person;
+    const next = mustOk(await store.resolvePerson({ issuer, subject: randomUUID() }), 'next owner').person;
+    const input = { id: `team-${subject}`, name: tName('workspace'), personId: first.id };
+    const seeded = await Promise.all([store.seedInstallationTeam(input), store.seedInstallationTeam(input)]);
+    if (seeded.some((result) => !result.ok || result.value.id !== input.id)) {
+      throw new Error('Concurrent start did not establish the same workspace');
+    }
+    const owners = await store.listTeamMembers(input.id);
+    if (owners.length !== 1 || owners[0]?.personId !== first.id || owners[0]?.role !== 'owner') {
+      throw new Error('Workspace did not start with exactly one owner');
+    }
+    mustOk(await store.putTeamMember({ teamId: input.id, personId: next.id, role: 'owner' }), 'new owner');
+    mustOk(await store.changeTeamMember(input.id, next.id, first.id, null), 'remove first owner');
+    mustOk(await store.seedInstallationTeam(input), 'restart');
+    const foreign = await store.seedInstallationTeam({ ...input, id: `team-${randomUUID()}` });
+    if (foreign.ok || (await store.listTeamMembers(input.id)).some(({ personId }) => personId === first.id)) {
+      throw new Error('Install replay changed access or claimed a workspace with an occupied name');
+    }
+    return { status: 'pass', detail: 'Concurrent starts converge and later ownership survives restart' };
   });
 
   await add('membership changes keep an acting owner and refuse a former owner', async () => {
@@ -123,41 +268,43 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return { status: 'pass', detail: 'owner checked at write, concurrent demotion leaves an owner, access revoked on removal' };
   });
 
-  await add('verified hosted starter updates are ordered, team-scoped and durable', async () => {
-    const { store, team, instance: unrelated } = await seed();
-    const peer = mustOk(await store.createTeam({ name: tName('starter-peer') }), 'peer team');
-    const registration = {
-      teamId: team.id, name: 'starter-web', template: 'starter-web',
-      templateRef: { repo: 'platfolio-fixtures/starter-web', commitSha: 'e'.repeat(40) },
-      state: 'live' as const, projectId: randomUUID(), deploymentId: randomUUID(),
-      origin: 'https://starter.up.railway.app', observedAt: '2026-11-24T00:00:00.000Z',
-    };
-    const [first, replay] = (await Promise.all([
-      store.recordHostedStarter(registration), store.recordHostedStarter(registration),
-    ])).map((result) => mustOk(result, 'register'));
-    if (!first || first.id !== replay?.id) throw new Error('The same deployment acquired multiple instances');
-    if ((await store.recordHostedStarter({ ...registration, teamId: peer.id })).ok ||
-        (await store.recordHostedStarter({ ...registration, name: unrelated.name })).ok ||
-        (await store.listInstances(peer.id)).length) throw new Error('Registration adopted a different app or team');
-    const idle = mustOk(await store.recordHostedStarter({ ...registration, state: 'paused', observedAt: '2026-11-24T00:00:01.000Z' }), 'keep');
-    await store.recordHostedStarter(registration);
-    const paused = mustOk(await store.getInstanceEnvironment(first.id, 'staging'), 'staging state');
-    if (idle.state !== 'paused' || paused.state !== 'paused' || (await store.getInstanceEnvironment(first.id, 'production')).ok) {
-      throw new Error('A stale report or extra environment changed the result');
-    }
-    const restored = mustOk(await store.recordHostedStarter({
-      ...registration, deploymentId: randomUUID(), observedAt: '2026-11-24T00:00:02.000Z',
-    }), 'restore');
-    const hosting = mustOk(await store.getHostedStarter(first.id), 'read hosting');
-    if (restored.id !== first.id || restored.state !== 'live' || hosting.deploymentId === registration.deploymentId) {
-      throw new Error('Restore lost the instance or its new deployment');
-    }
-    const activity = await store.recentAuditForTargets([first.id], 3);
-    if (activity.map(({ action }) => action).join(',') !== 'hosting.verified,hosting.paused,hosting.verified') {
-      throw new Error('Verified transitions did not appear once each in the app audit');
-    }
-    return { status: 'pass', detail: 'one app, isolated scope, ordered retain and restore' };
-  });
+  for (const template of ['starter-web', 'starter-worker'] as const) {
+    await add(`verified ${template} updates are ordered, team-scoped and durable`, async () => {
+      const { store, team, instance: unrelated } = await seed();
+      const peer = mustOk(await store.createTeam({ name: tName('starter-peer') }), 'peer team');
+      const registration = {
+        teamId: team.id, name: template, template,
+        templateRef: { repo: `platfolio-fixtures/${template}`, commitSha: 'e'.repeat(40) },
+        state: 'live' as const, projectId: randomUUID(), deploymentId: randomUUID(),
+        ...(template === 'starter-web' ? { origin: 'https://starter.up.railway.app' } : {}), observedAt: '2026-11-24T00:00:00.000Z',
+      };
+      const [first, replay] = (await Promise.all([
+        store.recordHostedStarter(registration), store.recordHostedStarter(registration),
+      ])).map((result) => mustOk(result, 'register'));
+      if (!first || first.id !== replay?.id) throw new Error('The same deployment acquired multiple instances');
+      if ((await store.recordHostedStarter({ ...registration, teamId: peer.id })).ok ||
+          (await store.recordHostedStarter({ ...registration, name: unrelated.name })).ok ||
+          (await store.listInstances(peer.id)).length) throw new Error('Registration adopted a different app or team');
+      const idle = mustOk(await store.recordHostedStarter({ ...registration, state: 'paused', observedAt: '2026-11-24T00:00:01.000Z' }), 'keep');
+      await store.recordHostedStarter(registration);
+      const paused = mustOk(await store.getInstanceEnvironment(first.id, 'staging'), 'staging state');
+      if (idle.state !== 'paused' || paused.state !== 'paused' || (await store.getInstanceEnvironment(first.id, 'production')).ok) {
+        throw new Error('A stale report or extra environment changed the result');
+      }
+      const restored = mustOk(await store.recordHostedStarter({
+        ...registration, deploymentId: randomUUID(), observedAt: '2026-11-24T00:00:02.000Z',
+      }), 'restore');
+      const hosting = mustOk(await store.getHostedStarter(first.id), 'read hosting');
+      if (restored.id !== first.id || restored.state !== 'live' || hosting.deploymentId === registration.deploymentId || hosting.origin !== registration.origin) {
+        throw new Error('Restore lost the instance or its new deployment');
+      }
+      const activity = await store.recentAuditForTargets([first.id], 3);
+      if (activity.map(({ action }) => action).join(',') !== 'hosting.verified,hosting.paused,hosting.verified') {
+        throw new Error('Verified transitions did not appear once each in the app audit');
+      }
+      return { status: 'pass', detail: 'one app, isolated scope, ordered retain and restore' };
+    });
+  }
 
   await add('hosted availability records confirmed outages and ignores stale deployments', async () => {
     const { store, team } = await seed();
@@ -266,18 +413,41 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       !await store.redeemMarketplaceEnrollment(id, 'first', 'credential', expiration) &&
       await store.issueMarketplaceEnrollment(owner.id, id, 'second', expiration) &&
       !await store.redeemMarketplaceEnrollment(id, 'first', 'credential', before);
+    const pending = await store.listMarketplaceInstallations(owner.id);
+    const outside = await store.listMarketplaceInstallations(peer.id);
     const redemptions = await Promise.all([
       store.redeemMarketplaceEnrollment(id, 'second', 'credential', before),
       store.redeemMarketplaceEnrollment(id, 'second', 'credential', before),
     ]);
+    const connected = await store.listMarketplaceInstallations(owner.id);
     const ended = redemptions.filter(Boolean).length === 1 &&
       await store.verifyMarketplaceCredential(id, 'credential') &&
       !await store.verifyMarketplaceCredential(randomUUID(), 'credential') &&
       !await store.issueMarketplaceEnrollment(owner.id, id, 'third', expiration) &&
       await store.disconnectMarketplaceInstallation(owner.id, id) &&
       !await store.verifyMarketplaceCredential(id, 'credential');
-    return valid && ended ? { status: 'pass', detail: 'expires, atomically spends, and revokes' }
+    const disconnected = await store.listMarketplaceInstallations(owner.id);
+    const observed = [pending, connected, disconnected].every((list, index) => list.length === 1 &&
+      list[0]?.installationId === id && list[0].state === ['pending', 'connected', 'disconnected'][index] &&
+      Object.keys(list[0]).length === 2) && outside.length === 0;
+    return valid && ended && observed ? { status: 'pass', detail: 'expires, atomically spends, and revokes' }
       : { status: 'fail', detail: 'marketplace enrollment or machine authorization differed' };
+  });
+
+  await add('marketplace release versions are immutable under concurrent publication', async () => {
+    const store = await fresh();
+    const release = { template: 'starter-worker', version: '2.0.0', installer: 'starter-worker@1',
+      revision: '1'.repeat(40) } as const;
+    const changed = { ...release, revision: '2'.repeat(40) };
+    const alternatives = [release, changed];
+    const results = await Promise.all(alternatives.map((item) => store.publishMarketplaceRelease(item)));
+    const winner = alternatives[results.indexOf('created')];
+    const list = await store.listMarketplaceReleases();
+    const valid = winner && results.includes('conflict') && list.length === 1 && list[0]?.revision === winner.revision &&
+      await store.publishMarketplaceRelease(winner) === 'existing' &&
+      await store.publishMarketplaceRelease({ ...changed, version: '2.0.1' }) === 'created';
+    return valid ? { status: 'pass', detail: 'version pin is write-once and a retry is safe' }
+      : { status: 'fail', detail: 'publication changed or duplicated an existing version' };
   });
 
   await add('team and instance round-trip, ids assigned by the store', async () => {
@@ -359,6 +529,14 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     if (twin.person.id === first.person.id) {
       return { status: 'fail', detail: 'two issuers that mint the same sub were collapsed into one person -- the exact defect this change removes' };
     }
+    const concurrentProof = { issuer: 'https://idp-a.test/realms/t', subject: 'concurrent-' + randomUUID() };
+    const before = (await store.listPersons()).length;
+    const parallel = (await Promise.all([store.resolvePerson(concurrentProof), store.resolvePerson(concurrentProof)]))
+      .map(result => mustOk(result, 'parallel first sign-in'));
+    if (parallel[0]!.person.id !== parallel[1]!.person.id || parallel.filter(({ created }) => created).length !== 1 ||
+        (await store.listPersons()).length !== before + 1) {
+      return { status: 'fail', detail: 'concurrent sign-ins did not resolve to a single person' };
+    }
     const identitiesA = await store.listIdentities(first.person.id);
     if (identitiesA.length !== 1) return { status: 'fail', detail: `person A lists ${String(identitiesA.length)} identities` };
 
@@ -378,6 +556,17 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     const person = mustOk(await store.resolvePerson({ issuer: 'https://first.test', subject: 'p1' }), 'first proof');
     mustOk(await store.putTeamMember({ teamId: team.id, personId: person.person.id, role: 'member' }), 'member');
     mustOk(await store.linkIdentity({ personId: person.person.id, issuer: 'https://second.test', subject: 'p1' }), 'second proof');
+
+    const other = mustOk(await store.resolvePerson({ issuer: 'https://first.test', subject: 'p2' }), 'unrelated local person');
+    const conflicting = await store.linkIdentity({ personId: other.person.id, issuer: 'https://second.test', subject: 'p1' });
+    if (conflicting.ok || conflicting.code !== 'conflict') return { status: 'fail', detail: 'an existing proof was reassigned' };
+    if (await store.getHubSignIn(team.id)) return { status: 'fail', detail: 'hub sign-in started enabled' };
+    const trust = { issuer: 'https://second.test', clientId: 'private-fixture' };
+    await store.setHubSignIn(team.id, trust);
+    const saved = await store.getHubSignIn(team.id);
+    if (saved?.issuer !== trust.issuer || saved.clientId !== trust.clientId) return { status: 'fail', detail: 'hub opt-in was not saved' };
+    await store.setHubSignIn(team.id, undefined);
+    if (await store.getHubSignIn(team.id)) return { status: 'fail', detail: 'hub opt-out remained enabled' };
 
     const viaSecond = mustOk(await store.getPersonByIdentity('https://second.test', 'p1'), 'resolve by second proof');
     if (viaSecond.id !== person.person.id) return { status: 'fail', detail: 'the second proof resolved to a different person' };
@@ -421,11 +610,26 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       instanceId: providerInst.id, teamId: team.id, capability: 'identity',
       outputs: [{ output: 'issuer', kind: 'url', state: 'issued-and-placed' }, { output: 'client_secret', kind: 'secret', state: 'not-issued' }],
     }), 'publishCapability');
-    mustOk(await store.bindCapability({
+    const binding = mustOk(await store.bindCapability({
       consumerInstanceId: consumerInst.id, capability: 'identity', providerInstanceId: offer.instanceId,
       destinations: [{ output: 'issuer', into: ['OIDC_ISSUER'] }, { output: 'client_secret', into: ['OIDC_CLIENT_SECRET'] }],
       boundBy: 'person-test',
     }), 'bindCapability');
+    const preservedOffer = mustOk(await store.ensureCapabilityOffer({ ...offer, outputs: [] }), 'preserve offer');
+    const preservedBinding = mustOk(await store.ensureCapabilityBinding({ ...binding, destinations: [] }), 'preserve binding');
+    if (preservedOffer.outputs.length !== offer.outputs.length || preservedBinding.destinations.length !== binding.destinations.length ||
+        preservedOffer.publishedAt !== offer.publishedAt || preservedBinding.boundAt !== binding.boundAt) {
+      return { status: 'fail', detail: 'preserve mode replaced metadata on an existing offer or binding' };
+    }
+    const target = { teamId: team.id, consumerInstanceId: consumerInst.id, providerInstanceId: providerInst.id,
+      boundAt: binding.boundAt, environment: 'staging', providerEnvironment: 'production', clientType: 'confidential' } as const;
+    const [first, second] = await Promise.all([store.reserveIdentityClient(target), store.reserveIdentityClient(target)]);
+    if (!first || first.boundAt !== target.boundAt || !second || second.providerInstanceId !== first.providerInstanceId ||
+        (await store.unbindCapability(consumerInst.id, 'identity')).ok || (await store.bindCapability(binding)).ok) {
+      return { status: 'fail', detail: 'a reserved client must keep its original dependency through retries and concurrent binding changes' };
+    }
+    await store.releaseIdentityClient(target);
+    if (await store.getIdentityClient(consumerInst.id, 'staging')) return { status: 'fail', detail: 'the revoked reservation is still present' };
     const consumers = await store.listConsumers(providerInst.id);
     if (consumers.length !== 1 || consumers[0]?.consumerInstanceId !== consumerInst.id) {
       return { status: 'fail', detail: `listConsumers gave ${JSON.stringify(consumers.map((c) => c.consumerInstanceId))}` };

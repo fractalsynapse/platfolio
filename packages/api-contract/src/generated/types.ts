@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/ac68bc98ba9c2436
+ * Input digest: sha256/a5e39543f9ba4432
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -18,6 +18,58 @@
  * measured, not reasoned from habit). Someone who wants both should write `import type { Error as ApiError }`,
  * or reach for the whole surface with `import type * as Api` and use `Api.Error`.
  */
+
+export interface AccountEmails {
+  selfVerification: boolean;
+  multipleEmails: boolean;
+  addresses: Array<{
+    email: string;
+    primary: boolean;
+    verified: boolean;
+  }>;
+}
+
+export interface ApplyResult {
+  instanceId: string;
+  planHash: string;
+  verified: boolean;
+  services: Array<{
+    name: string;
+    environment: string;
+    externalId: string;
+    status: 'pending' | 'building' | 'deploying' | 'live' | 'stopped' | 'failed' | 'crashed' | 'sleeping' | 'awaiting-approval' | 'removed';
+    rawStatus?: string;
+    image: string;
+    numReplicas: number;
+  }>;
+  domains: Array<{
+    host: string;
+    dnsStatus: 'pending' | 'verified' | 'failed';
+    certificateStatus: 'pending' | 'issued' | 'failed';
+    records?: Array<{
+      host: string;
+      fqdn: string;
+      zone: string;
+      type: 'A' | 'CNAME' | 'TXT' | 'NS';
+      value: string;
+      current?: string;
+      status: 'requires-update' | 'propagated' | 'unspecified';
+      purpose: 'traffic' | 'ownership' | 'challenge' | 'unspecified';
+    }>;
+    targetService: string;
+  }>;
+  failures: Array<{
+    step: string;
+    code: string;
+    message: string;
+  }>;
+  notes?: Array<{
+    step: string;
+    code: string;
+    message: string;
+  }>;
+  noop: boolean;
+}
 
 export interface Attestation {
   dispatchId: string;
@@ -130,6 +182,19 @@ export interface CurrentPerson {
   }>;
 }
 
+export interface DeleteResult {
+  instanceId: string;
+  removed: string[];
+  orphans: string[];
+  failures?: Array<{
+    step: string;
+    code: string;
+    message: string;
+  }>;
+  releasedWithProject?: string[];
+  retained?: string[];
+}
+
 export interface DispatchIntent {
   instanceId: string;
   teamId: string;
@@ -176,8 +241,61 @@ export interface HostedStarter {
   projectId: string;
   deploymentId: string;
   state: 'live' | 'paused' | 'removed';
-  origin: string;
+  origin?: string;
   observedAt: string;
+}
+
+export interface HostingRemovalRequest {
+  data: 'keep' | 'wipe';
+  confirmation?: string;
+}
+
+export interface HubInstallationJournal {
+  id: string;
+  name: string;
+  workspaceId: string;
+  state: 'running' | 'failed' | 'ready' | 'removed';
+  maintenance?: 'update' | 'wipe';
+  maintenanceEnvironment?: 'staging' | 'production';
+  canRemove?: boolean;
+  installed?: Array<{
+    name: 'staging' | 'production';
+    revision: string;
+  }>;
+  requested: ('staging' | 'production')[];
+  verified: ('staging' | 'production')[];
+}
+
+export interface HubInstallationLaunch {
+  state: 'authorizing' | 'authorized' | 'running' | 'ready' | 'failed' | 'removed';
+  projectId?: string;
+  workspaces: Array<{
+    id: string;
+    name: string;
+  }>;
+  events: Array<{
+    at: string;
+    step: string;
+    state: 'WORKING' | 'READY' | 'FAILED';
+  }>;
+  environments: Array<{
+    name: 'staging' | 'production';
+    origin: string;
+  }>;
+}
+
+export interface IdentityClientPlacement {
+  state: 'unconfigured' | 'pending' | 'placed' | 'revoked';
+  clientId?: string;
+}
+
+export interface InstallationLaunchInput {
+  workspaceId: string;
+  name: string;
+  environments: ('staging' | 'production')[];
+  ownerEmail: string;
+  verifier: string;
+  salt: string;
 }
 
 export interface Instance {
@@ -194,7 +312,7 @@ export interface Instance {
   };
   /** The rollup, not the truth: production's state when a production environment exists, otherwise the worst among the environments (#179). `InstanceResponse.environments` is what actually happened per place. */
   state: 'pending' | 'provisioning' | 'live' | 'degraded' | 'paused' | 'failed' | 'deprovisioning' | 'removed';
-  provider: 'railway' | 'fake';
+  provider: string;
   desiredPlanHash?: string;
   lastAppliedPlanHash?: string;
   createdAt: string;
@@ -215,7 +333,7 @@ export interface InstanceResponse {
   };
   /** The rollup, not the truth: production's state when a production environment exists, otherwise the worst among the environments (#179). `InstanceResponse.environments` is what actually happened per place. */
   state: 'pending' | 'provisioning' | 'live' | 'degraded' | 'paused' | 'failed' | 'deprovisioning' | 'removed';
-  provider: 'railway' | 'fake';
+  provider: string;
   desiredPlanHash?: string;
   lastAppliedPlanHash?: string;
   createdAt: string;
@@ -251,6 +369,207 @@ export interface Invitation {
   emailError?: string;
 }
 
+export interface MarketplaceArtifactAcquisition {
+  id: string;
+  teamId: string;
+  acquiredAt: string;
+  variant: 'starter-template' | 'shared-service' | 'hosted-application';
+  release: {
+    platformId: string;
+    version: string;
+    images: string[];
+    installer: string;
+    descriptorDigest: string;
+    bundle: {
+      compose: string;
+      inventory: string;
+      offer: 'free' | 'maintenance';
+    };
+  };
+}
+
+export interface MarketplaceArtifactGrant {
+  registry: string;
+  namespace: string;
+  username: 'platfolio';
+  password: string;
+  expiresAt: string;
+}
+
+export interface MarketplaceArtifactVersion {
+  version: string;
+}
+
+export interface MarketplaceBundlePublication {
+  version: string;
+  bundle: {
+    compose: string;
+    inventory: string;
+    offer: 'free' | 'maintenance';
+  };
+  images: string[];
+}
+
+export interface MarketplaceInstall {
+  instance: {
+    id: string;
+    teamId: string;
+    name: string;
+    template: string;
+    templateRef?: {
+      repo: string;
+      commitSha: string;
+    };
+    state: 'pending' | 'provisioning' | 'live' | 'degraded' | 'paused' | 'failed' | 'deprovisioning' | 'removed';
+    provider: string;
+    desiredPlanHash?: string;
+    lastAppliedPlanHash?: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+  receiptId: string;
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  variant: 'starter-template' | 'shared-service' | 'hosted-application';
+}
+
+export interface MarketplaceInstallInput {
+  name: string;
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  sourceRepository?: string;
+}
+
+export interface MarketplaceInstallation {
+  installationId: string;
+  state: 'pending' | 'connected' | 'linked' | 'disconnected';
+}
+
+export interface MarketplaceMaintenanceInput {
+  buyerTeamId: string;
+  through: string;
+}
+
+export interface MarketplacePlatform {
+  id: string;
+  title: string;
+  variant: 'starter-template' | 'shared-service' | 'hosted-application';
+  publisherTeamId?: string;
+  slug?: string;
+  latestRelease: {
+    platformId: string;
+    version: string;
+    source?: {
+      repo: string;
+      revision: string;
+    };
+    images: string[];
+    installer: string;
+    descriptorDigest: string;
+    bundle?: {
+      compose: string;
+      inventory: string;
+      offer: 'free' | 'maintenance';
+    };
+    offer?: 'free' | 'maintenance';
+  };
+}
+
+export interface MarketplacePlatformAcquisition {
+  id: string;
+  teamId: string;
+  acquiredAt: string;
+  variant: 'starter-template' | 'shared-service' | 'hosted-application';
+  release: {
+    platformId: string;
+    version: string;
+    source: {
+      repo: string;
+      revision: string;
+    };
+    images: string[];
+    installer: string;
+    descriptorDigest: string;
+  };
+}
+
+export interface MarketplacePlatformAcquisitionInput {
+  platformId: string;
+  version: string;
+  descriptorDigest: string;
+}
+
+export interface MarketplacePlatformCreation {
+  slug: string;
+  title: string;
+  variant: 'starter-template' | 'shared-service' | 'hosted-application';
+}
+
+export interface MarketplacePlatformPublication {
+  version: string;
+  source: {
+    repo: string;
+    revision: string;
+  };
+  images: string[];
+}
+
+export interface MarketplacePlatformRelease {
+  platformId: string;
+  version: string;
+  source?: {
+    repo: string;
+    revision: string;
+  };
+  images: string[];
+  installer: string;
+  descriptorDigest: string;
+  bundle?: {
+    compose: string;
+    inventory: string;
+    offer: 'free' | 'maintenance';
+  };
+  offer?: 'free' | 'maintenance';
+}
+
+export interface MarketplacePublisherPlatform {
+  slug: string;
+  title: string;
+  variant: 'starter-template' | 'shared-service' | 'hosted-application';
+  id: string;
+  publisherTeamId: string;
+}
+
+export interface MarketplaceRelease {
+  version: string;
+  revision: string;
+  template: 'starter-web' | 'starter-worker' | 'shared-identity';
+  installer: string;
+  image?: string;
+  repo: string;
+  priceMinor: 0;
+  installable: boolean;
+}
+
+export interface MarketplaceReleasePublication {
+  version: string;
+  revision: string;
+  template: 'starter-web' | 'starter-worker' | 'shared-identity';
+  installer: string;
+  image?: string;
+}
+
+export interface MarketplaceReleaseSelection {
+  version: string;
+  revision: string;
+}
+
 export interface NotificationRule {
   id: string;
   instanceId: string;
@@ -278,6 +597,42 @@ export type Slug = string;
 
 export interface StarterBrandChange {
   value: string;
+}
+
+export interface StateSnapshot {
+  instanceId: string;
+  projectExternalId: string;
+  capturedAt: string;
+  services: Array<{
+    name: string;
+    environment: string;
+    externalId: string;
+    status: 'pending' | 'building' | 'deploying' | 'live' | 'stopped' | 'failed' | 'crashed' | 'sleeping' | 'awaiting-approval' | 'removed';
+    rawStatus?: string;
+    image: string;
+    numReplicas: number;
+  }>;
+  domains: Array<{
+    host: string;
+    dnsStatus: 'pending' | 'verified' | 'failed';
+    certificateStatus: 'pending' | 'issued' | 'failed';
+    records?: Array<{
+      host: string;
+      fqdn: string;
+      zone: string;
+      type: 'A' | 'CNAME' | 'TXT' | 'NS';
+      value: string;
+      current?: string;
+      status: 'requires-update' | 'propagated' | 'unspecified';
+      purpose: 'traffic' | 'ownership' | 'challenge' | 'unspecified';
+    }>;
+    targetService: string;
+  }>;
+  ceilings: Array<{
+    name: string;
+    cpu: number;
+    memoryMB: number;
+  }>;
 }
 
 export interface TeamWithRole {
@@ -325,11 +680,27 @@ export interface ApiParameters {
   acceptInvitation: {
     invitationId: string;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/bundle-acquisitions */
+  acquireMarketplaceArtifactRelease: {
+    installationId: string;
+  };
+  /** POST /api/v1/marketplace/installations/{installationId}/acquisitions */
+  acquireMarketplacePlatformRelease: {
+    installationId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/hosting/apply */
+  applyInstanceHostingPlan: {
+    instanceId: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: {
     instanceId: string;
     environment: string;
     hostname: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
+  authorizeHubInstallation: {
+    teamId: string;
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
@@ -340,6 +711,10 @@ export interface ApiParameters {
     instanceId: string;
     capability: string;
   };
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
+  bindSharedIdentity: {
+    instanceId: string;
+  };
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: {
     installationId: string;
@@ -349,12 +724,25 @@ export interface ApiParameters {
     teamId: string;
     installationId: string;
   };
+  /** GET /api/v1/hosting/installation-authorization/callback */
+  completeHubInstallationAuthorization: {
+    state?: string;
+    code?: string;
+    iss?: string;
+    error?: string;
+  };
   /** GET /api/v1/railway/callback */
   completeStarterRailwayAuthorization: {
     state?: string;
     code?: string;
     iss?: string;
     error?: string;
+  };
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: Record<string, never>;
+  /** PUT /api/v1/teams/{teamId}/setup/smtp */
+  configurePrivateSmtp: {
+    teamId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: {
@@ -369,6 +757,10 @@ export interface ApiParameters {
   createInstance: Record<string, never>;
   /** POST /api/v1/teams/{teamId}/invitations */
   createInvitation: {
+    teamId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms */
+  createMarketplacePlatform: {
     teamId: string;
   };
   /** POST /api/v1/instances/{instanceId}/notification-rules */
@@ -401,6 +793,13 @@ export interface ApiParameters {
   enrollPrivateMarketplaceConnection: {
     teamId: string;
   };
+  /** DELETE /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  forgetHubInstallation: {
+    teamId: string;
+    launchId: string;
+  };
+  /** GET /api/v1/me/emails */
+  getAccountEmails: Record<string, never>;
   /** GET /api/v1/me/profile */
   getAccountProfile: Record<string, never>;
   /** GET /api/v1/me */
@@ -409,6 +808,11 @@ export interface ApiParameters {
   getDispatchPlan: {
     instanceId: string;
     dispatchId: string;
+  };
+  /** POST /api/v1/marketplace/installations/{installationId}/catalog */
+  getEnrolledMarketplaceCatalog: {
+    installationId: string;
+    format?: 'releases';
   };
   /** GET /healthz */
   getHealth: Record<string, never>;
@@ -421,6 +825,25 @@ export interface ApiParameters {
     instanceId: string;
     environment: string;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/first-sign-in/{environment} */
+  getHubInstallationFirstSignIn: {
+    teamId: string;
+    launchId: string;
+    environment: 'staging' | 'production';
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  getHubInstallationLaunch: {
+    teamId: string;
+    launchId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-offer */
+  getHubInstallationOffer: {
+    teamId: string;
+  };
+  /** GET /api/v1/auth/hub */
+  getHubSignIn: Record<string, never>;
+  /** GET /api/v1/administration/mail */
+  getInstallationMail: Record<string, never>;
   /** GET /api/v1/instances/{instanceId} */
   getInstance: {
     instanceId: string;
@@ -430,21 +853,37 @@ export interface ApiParameters {
     instanceId: string;
     environment: string;
   };
+  /** GET /api/v1/instances/{instanceId}/hosting */
+  getInstanceHostingState: {
+    instanceId: string;
+  };
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: {
     instanceId: string;
   };
+  /** GET /api/v1/me/hub-identity */
+  getMyHubIdentity: Record<string, never>;
   /** GET /api/v1/me/notification-email */
   getMyNotificationEmail: Record<string, never>;
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
   getPrivateMarketplaceConnection: {
     teamId: string;
   };
+  /** GET /api/v1/setup */
+  getPrivateSetup: Record<string, never>;
+  /** GET /api/v1/marketplace/catalog */
+  getPublicMarketplaceCatalog: Record<string, never>;
   /** GET /readyz */
   getReady: Record<string, never>;
+  /** GET /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  getSharedIdentityClient: {
+    instanceId: string;
+    environment: 'production' | 'staging';
+  };
   /** GET /api/v1/teams/{teamId}/starter-launch */
   getStarterLaunch: {
     teamId: string;
+    template?: 'shared-identity' | 'starter-worker';
   };
   /** GET /api/v1/teams/{teamId}/starter-launch/setup */
   getStarterLaunchSetup: {
@@ -452,6 +891,10 @@ export interface ApiParameters {
   };
   /** GET /status */
   getStatus: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/hub-sign-in */
+  getTeamHubSignIn: {
+    teamId: string;
+  };
   /** GET /version */
   getVersion: Record<string, never>;
   /** GET /api/v1/whoami */
@@ -465,6 +908,17 @@ export interface ApiParameters {
     teamId: string;
     installationId: string;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/pulls */
+  issueMarketplacePullGrant: {
+    installationId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
+  issueMarketplaceUploadGrant: {
+    teamId: string;
+    platformId: string;
+  };
+  /** PUT /api/v1/me/hub-identity */
+  linkMyHubIdentity: Record<string, never>;
   /** GET /api/v1/audit */
   listAudit: {
     limit?: number;
@@ -486,6 +940,10 @@ export interface ApiParameters {
     instanceId: string;
     environment: string;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches */
+  listHubInstallationLaunches: {
+    teamId: string;
+  };
   /** GET /api/v1/templates */
   listInstallableTemplates: Record<string, never>;
   /** GET /api/v1/instances */
@@ -494,6 +952,16 @@ export interface ApiParameters {
   listInvitations: {
     teamId: string;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/installations */
+  listMarketplaceInstallations: {
+    teamId: string;
+  };
+  /** GET /api/v1/marketplace/platforms/{platformId}/releases */
+  listMarketplacePlatformReleases: {
+    platformId: string;
+  };
+  /** GET /api/v1/marketplace/platforms */
+  listMarketplacePlatforms: Record<string, never>;
   /** GET /api/v1/me/invitations */
   listMyInvitations: Record<string, never>;
   /** GET /api/v1/me/notifications */
@@ -514,10 +982,42 @@ export interface ApiParameters {
   };
   /** GET /api/v1/teams */
   listTeams: Record<string, never>;
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
+  maintainHubInstallation: {
+    teamId: string;
+    launchId: string;
+  };
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  placeSharedIdentityClient: {
+    instanceId: string;
+    environment: 'production' | 'staging';
+  };
   /** POST /api/v1/attestations */
   postAttestation: Record<string, never>;
+  /** POST /api/v1/teams/{teamId}/marketplace/installs */
+  preparePrivateMarketplaceInstall: {
+    teamId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
+    instanceId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
+  publishMarketplaceArtifactBundle: {
+    teamId: string;
+    platformId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
+  publishMarketplacePlatformRelease: {
+    teamId: string;
+    platformId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/releases */
+  publishMarketplaceRelease: {
+    teamId: string;
+  };
+  /** PUT /api/v1/instances/{instanceId}/capability/identity */
+  publishSharedIdentityCapability: {
     instanceId: string;
   };
   /** PUT /api/v1/instances/{instanceId}/plan */
@@ -542,13 +1042,20 @@ export interface ApiParameters {
   redeployInstance: {
     instanceId: string;
   };
+  /** POST /api/v1/marketplace/installation-sign-in-client */
+  registerInstallationSignInClient: Record<string, never>;
   /** POST /api/v1/instances/{instanceId}/plan/from-repository */
   registerPlanFromRepository: {
+    instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/hosting/removal */
+  removeInstanceHosting: {
     instanceId: string;
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
   removeStarterLaunch: {
     teamId: string;
+    template?: 'shared-identity' | 'starter-worker';
   };
   /** DELETE /api/v1/teams/{teamId}/members/{personId} */
   removeTeamMember: {
@@ -559,6 +1066,8 @@ export interface ApiParameters {
   reportArtifact: {
     instanceId: string;
   };
+  /** POST /api/v1/me/email-actions */
+  requestAccountEmailAction: Record<string, never>;
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: {
     instanceId: string;
@@ -570,14 +1079,30 @@ export interface ApiParameters {
     teamId: string;
     invitationId: string;
   };
+  /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  revokeSharedIdentityClient: {
+    instanceId: string;
+    environment: 'production' | 'staging';
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
+  setMarketplaceMaintenance: {
+    teamId: string;
+    platformId: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     instanceId: string;
     capability: string;
   };
+  /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  startHubInstallation: {
+    teamId: string;
+    launchId: string;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch */
   startStarterLaunch: {
     teamId: string;
+    template?: 'shared-identity' | 'starter-worker';
   };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: {
@@ -589,16 +1114,27 @@ export interface ApiParameters {
     instanceId: string;
     capability: string;
   };
+  /** DELETE /api/v1/me/hub-identity/{subject} */
+  unlinkMyHubIdentity: {
+    subject: string;
+    issuer?: string;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao/unlock */
   unlockStarterOpenBao: {
     teamId: string;
   };
+  /** POST /api/v1/me/emails */
+  updateAccountEmails: Record<string, never>;
   /** PUT /api/v1/me/profile */
   updateAccountProfile: Record<string, never>;
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: {
     instanceId: string;
     environment: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/hub-sign-in */
+  updateHubSignIn: {
+    teamId: string;
   };
   /** PUT /api/v1/me/notification-email */
   updateMyNotificationEmail: Record<string, never>;
@@ -623,6 +1159,25 @@ export interface ApiParameters {
 export interface ApiRequestBodies {
   /** POST /api/v1/me/invitations/{invitationId}/accept */
   acceptInvitation: Record<string, never>;
+  /** POST /api/v1/marketplace/installations/{installationId}/bundle-acquisitions */
+  acquireMarketplaceArtifactRelease: MarketplacePlatformAcquisitionInput;
+  /** POST /api/v1/marketplace/installations/{installationId}/acquisitions */
+  acquireMarketplacePlatformRelease: MarketplacePlatformAcquisitionInput;
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
+  authorizeHubInstallation: {
+    installationId?: string;
+    /** The browser action to resume after authorization. */
+    resume?: ({
+      action: 'launch' | 'wipe';
+    } | {
+      action: 'update';
+      environment: 'staging' | 'production';
+    });
+  };
+  /** POST /api/v1/teams/{teamId}/starter-launch/railway */
+  beginStarterRailwayAuthorization: {
+    returnPath: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/bindings/{capability} */
   bindCapability: {
     providerInstanceId: string;
@@ -630,6 +1185,27 @@ export interface ApiRequestBodies {
       output: string;
       into: string[];
     }>;
+  };
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
+  bindSharedIdentity: {
+    providerInstanceId: string;
+    clientType: 'public' | 'confidential';
+  };
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: {
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    from: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/setup/smtp */
+  configurePrivateSmtp: {
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    from: string;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
@@ -642,6 +1218,8 @@ export interface ApiRequestBodies {
     name: string;
     /** Catalog identifier, e.g. starter-web */
     template: string;
+    /** An installed hosting provider identifier. */
+    provider?: string;
     templateRef?: {
       repo: string;
       commitSha: string;
@@ -653,6 +1231,8 @@ export interface ApiRequestBodies {
     role?: 'owner' | 'member';
     ttlDays?: number;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms */
+  createMarketplacePlatform: MarketplacePlatformCreation;
   /** POST /api/v1/instances/{instanceId}/notification-rules */
   createNotificationRule: {
     event: 'deployment-failed' | 'app-outage' | 'secret-updated';
@@ -671,8 +1251,33 @@ export interface ApiRequestBodies {
   initializeStarterOpenBao: {
     publicKey: string;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/pulls */
+  issueMarketplacePullGrant: MarketplacePlatformAcquisitionInput;
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
+  issueMarketplaceUploadGrant: MarketplaceArtifactVersion;
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
+  maintainHubInstallation: ({
+    action: 'update';
+    environment: 'staging' | 'production';
+    revision: string;
+  } | {
+    action: 'wipe';
+    confirmation: string;
+  });
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  placeSharedIdentityClient: {
+    providerEnvironment: 'production' | 'staging';
+    /** Optional initial customer configuration. Seal only the realm manager client ID and secret to the private worker key returned by the owner setup operation. */
+    setup?: {
+      issuer: string;
+      redirectUri: string;
+      realmGrant: string;
+    };
+  };
   /** POST /api/v1/attestations */
   postAttestation: Attestation;
+  /** POST /api/v1/teams/{teamId}/marketplace/installs */
+  preparePrivateMarketplaceInstall: MarketplaceInstallInput;
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     capability: string;
@@ -682,6 +1287,12 @@ export interface ApiRequestBodies {
       state?: 'not-issued' | 'issued-and-placed' | 'placement-unknown' | 're-issue-required';
     }>;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
+  publishMarketplaceArtifactBundle: MarketplaceBundlePublication;
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
+  publishMarketplacePlatformRelease: MarketplacePlatformPublication;
+  /** POST /api/v1/teams/{teamId}/marketplace/releases */
+  publishMarketplaceRelease: MarketplaceReleasePublication;
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: {
     /** An InfraPlan, whose own `planHash` is the authority. Carries topology and digests; never a credential value (D4). */
@@ -711,7 +1322,13 @@ export interface ApiRequestBodies {
     path?: string;
     /** The pinned production overlay. Default `compose.prod.yaml`. Absent is allowed only when every service in `path` already carries a digest; otherwise the refusal says which service is unpinned. */
     overlayPath?: string;
+    /** YAML or JSON with separate Platfolio deployment settings. Commit references and secret names only. */
+    configuration?: string;
+    /** Environments to plan. Omit to include every enabled environment. */
+    environments?: ('staging' | 'production')[];
   };
+  /** POST /api/v1/instances/{instanceId}/hosting/removal */
+  removeInstanceHosting: HostingRemovalRequest;
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
   removeStarterLaunch: {
     data: 'keep' | 'wipe';
@@ -729,10 +1346,24 @@ export interface ApiRequestBodies {
     sourceRef?: string;
     version?: string;
   };
+  /** POST /api/v1/me/email-actions */
+  requestAccountEmailAction: {
+    action: 'verify-primary' | 'reset-password';
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
+  setMarketplaceMaintenance: MarketplaceMaintenanceInput;
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     /** A team id, or `*` to offer it to every team. Recorded, never implied. */
     toTeamId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  startHubInstallation: InstallationLaunchInput;
+  /** POST /api/v1/teams/{teamId}/starter-launch */
+  startStarterLaunch: {
+    release?: MarketplaceReleaseSelection;
+    /** Shared Identity bootstrap material encrypted to the private worker for first setup. Restoring a verified installation uses its existing database and credentials. */
+    bootstrap?: string;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: {
@@ -745,13 +1376,28 @@ export interface ApiRequestBodies {
   unlockStarterOpenBao: {
     recovery: string;
   };
+  /** POST /api/v1/me/emails */
+  updateAccountEmails: ({
+    action: 'add' | 'make-primary' | 'remove';
+    email: string;
+  } | {
+    action: 'verify';
+    email: string;
+    code: string;
+  });
   /** PUT /api/v1/me/profile */
   updateAccountProfile: {
     username: string;
     displayName: string;
+    /** HTTPS image URL or an empty string to remove it. */
+    avatarUrl?: string;
   };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: StarterBrandChange;
+  /** PUT /api/v1/teams/{teamId}/hub-sign-in */
+  updateHubSignIn: {
+    enabled: boolean;
+  };
   /** PUT /api/v1/me/notification-email */
   updateMyNotificationEmail: {
     enabled: boolean;
@@ -787,6 +1433,32 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/bundle-acquisitions */
+  acquireMarketplaceArtifactRelease: {
+    '200': MarketplaceArtifactAcquisition;
+    '400': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/marketplace/installations/{installationId}/acquisitions */
+  acquireMarketplacePlatformRelease: {
+    '200': MarketplacePlatformAcquisition;
+    '400': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/hosting/apply */
+  applyInstanceHostingPlan: {
+    '200': ApplyResult;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: {
     '200': HostedCustomDomain;
@@ -797,11 +1469,24 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
+  authorizeHubInstallation: {
+    '201': {
+      id: string;
+      authorizationUrl: string;
+    };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
     '200': {
       authorizationUrl: string;
     };
+    '400': Error;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -813,6 +1498,15 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '404': Error;
+  };
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
+  bindSharedIdentity: {
+    '200': BindingRecord;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
   };
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: {
@@ -842,10 +1536,32 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** GET /api/v1/hosting/installation-authorization/callback */
+  completeHubInstallationAuthorization: {
+    '303': void;
+    '404': Error;
+  };
   /** GET /api/v1/railway/callback */
   completeStarterRailwayAuthorization: {
     '303': void;
     '404': Error;
+  };
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/setup/smtp */
+  configurePrivateSmtp: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': void;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: {
@@ -880,6 +1596,15 @@ export interface ApiResponses {
         reason?: string;
       };
     };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms */
+  createMarketplacePlatform: {
+    '201': MarketplacePublisherPlatform;
     '400': Error;
     '401': Error;
     '403': Error;
@@ -949,6 +1674,21 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** DELETE /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  forgetHubInstallation: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** GET /api/v1/me/emails */
+  getAccountEmails: {
+    '200': AccountEmails;
+    '401': Error;
+    '403': Error;
+    '503': void;
+  };
   /** GET /api/v1/me/profile */
   getAccountProfile: {
     '200': {
@@ -956,6 +1696,7 @@ export interface ApiResponses {
       displayName: string;
       email: string;
       emailVerified: boolean;
+      avatarUrl?: string;
     };
     '401': Error;
     '403': Error;
@@ -977,6 +1718,12 @@ export interface ApiResponses {
     '401': Error;
     '404': Error;
     '409': Error;
+  };
+  /** POST /api/v1/marketplace/installations/{installationId}/catalog */
+  getEnrolledMarketplaceCatalog: {
+    '200': MarketplaceRelease[];
+    '400': Error;
+    '404': Error;
   };
   /** GET /healthz */
   getHealth: {
@@ -1010,6 +1757,61 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/first-sign-in/{environment} */
+  getHubInstallationFirstSignIn: {
+    '200': {
+      temporaryPassword: string;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': void;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  getHubInstallationLaunch: {
+    '200': HubInstallationLaunch;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-offer */
+  getHubInstallationOffer: {
+    '200': {
+      provider: string;
+      revision: string;
+      managedFirstSignIn?: boolean;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/auth/hub */
+  getHubSignIn: {
+    '200': {
+      enabled: boolean;
+      issuer?: string;
+      clientId?: string;
+      scope?: string;
+    };
+    '503': Error;
+  };
+  /** GET /api/v1/administration/mail */
+  getInstallationMail: {
+    '200': {
+      canConfigure: boolean;
+      configured: boolean;
+      /** Active SMTP settings visible to the local installation administrator. */
+      relay?: {
+        host: string;
+        port: number;
+        user?: string;
+        from?: string;
+      };
+    };
+    '401': Error;
+    '403': Error;
+    '503': Error;
+  };
   /** GET /api/v1/instances/{instanceId} */
   getInstance: {
     '200': InstanceResponse;
@@ -1040,9 +1842,31 @@ export interface ApiResponses {
     '401': Error;
     '404': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/hosting */
+  getInstanceHostingState: {
+    '200': StateSnapshot;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: {
     '200': AttestationRecord;
+    '401': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/me/hub-identity */
+  getMyHubIdentity: {
+    '200': {
+      canLink: boolean;
+      links: Array<{
+        issuer: string;
+        subject: string;
+      }>;
+    };
     '401': Error;
     '404': Error;
   };
@@ -1071,10 +1895,34 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** GET /api/v1/setup */
+  getPrivateSetup: {
+    '200': {
+      smtpRequired: boolean;
+      smtpConfigured: boolean;
+      temporaryPasswordActive: boolean;
+    };
+    '503': void;
+  };
+  /** GET /api/v1/marketplace/catalog */
+  getPublicMarketplaceCatalog: {
+    '200': MarketplaceRelease[];
+    '503': Error;
+  };
   /** GET /readyz */
   getReady: {
     '200': Ready;
     '503': Ready;
+  };
+  /** GET /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  getSharedIdentityClient: {
+    '200': IdentityClientPlacement;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** GET /api/v1/teams/{teamId}/starter-launch */
   getStarterLaunch: {
@@ -1082,9 +1930,12 @@ export interface ApiResponses {
       state: 'idle' | 'running' | 'ready' | 'failed' | 'removing' | 'kept' | 'wiped';
       template: string;
       revision: string;
+      version?: string;
       registration?: 'pending' | 'recorded' | 'conflict';
       instanceName?: string;
       projectId?: string;
+      /** The project identified by the verified permanent removal receipt. */
+      removedProjectId?: string;
       deploymentId?: string;
       origin?: string;
       retainedVolumes: string[];
@@ -1096,6 +1947,7 @@ export interface ApiResponses {
         detail?: string;
       }>;
     };
+    '400': Error;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -1108,6 +1960,7 @@ export interface ApiResponses {
       railway: 'connect' | 'connected';
       workerKey: string;
       canWipeData?: boolean;
+      identityPolicyNeedsRecovery?: boolean;
     };
     '401': Error;
     '403': Error;
@@ -1119,6 +1972,16 @@ export interface ApiResponses {
     '200': {
       status: 'ok';
     };
+  };
+  /** GET /api/v1/teams/{teamId}/hub-sign-in */
+  getTeamHubSignIn: {
+    '200': {
+      available: boolean;
+      enabled: boolean;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
   };
   /** GET /version */
   getVersion: {
@@ -1152,6 +2015,30 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/pulls */
+  issueMarketplacePullGrant: {
+    '200': MarketplaceArtifactGrant;
+    '400': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
+  issueMarketplaceUploadGrant: {
+    '200': MarketplaceArtifactGrant;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/me/hub-identity */
+  linkMyHubIdentity: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
   /** GET /api/v1/audit */
   listAudit: {
     '200': AuditEntry[];
@@ -1184,17 +2071,19 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
-  /** GET /api/v1/templates */
-  listInstallableTemplates: {
-    '200': Array<{
-      template: string;
-      repo: string;
-      version: string;
-      revision: string;
-      priceMinor: 0;
-    }>;
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches */
+  listHubInstallationLaunches: {
+    '200': HubInstallationJournal[];
     '401': Error;
     '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/templates */
+  listInstallableTemplates: {
+    '200': MarketplaceRelease[];
+    '401': Error;
+    '403': Error;
+    '503': Error;
   };
   /** GET /api/v1/instances */
   listInstances: {
@@ -1207,6 +2096,25 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/installations */
+  listMarketplaceInstallations: {
+    '200': MarketplaceInstallation[];
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/marketplace/platforms/{platformId}/releases */
+  listMarketplacePlatformReleases: {
+    '200': MarketplacePlatformRelease[];
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/marketplace/platforms */
+  listMarketplacePlatforms: {
+    '200': MarketplacePlatform[];
+    '404': Error;
+    '503': Error;
   };
   /** GET /api/v1/me/invitations */
   listMyInvitations: {
@@ -1275,6 +2183,25 @@ export interface ApiResponses {
     }>;
     '401': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
+  maintainHubInstallation: {
+    '202': HubInstallationLaunch;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  placeSharedIdentityClient: {
+    '200': IdentityClientPlacement;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/attestations */
   postAttestation: {
     '202': {
@@ -1286,12 +2213,61 @@ export interface ApiResponses {
     '401': Error;
     '409': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/installs */
+  preparePrivateMarketplaceInstall: {
+    '200': MarketplaceInstall;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     '200': CapabilityOffer;
     '400': Error;
     '401': Error;
     '404': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
+  publishMarketplaceArtifactBundle: {
+    '200': MarketplacePlatformRelease;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
+  publishMarketplacePlatformRelease: {
+    '200': MarketplacePlatformRelease;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/releases */
+  publishMarketplaceRelease: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/instances/{instanceId}/capability/identity */
+  publishSharedIdentityCapability: {
+    '200': CapabilityOffer;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: {
@@ -1359,6 +2335,13 @@ export interface ApiResponses {
     };
     '502': Error;
   };
+  /** POST /api/v1/marketplace/installation-sign-in-client */
+  registerInstallationSignInClient: {
+    '204': void;
+    '400': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/plan/from-repository */
   registerPlanFromRepository: {
     '200': {
@@ -1391,15 +2374,28 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** POST /api/v1/instances/{instanceId}/hosting/removal */
+  removeInstanceHosting: {
+    '200': DeleteResult;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
   removeStarterLaunch: {
     '200': {
       state: 'idle' | 'running' | 'ready' | 'failed' | 'removing' | 'kept' | 'wiped';
       template: string;
       revision: string;
+      version?: string;
       registration?: 'pending' | 'recorded' | 'conflict';
       instanceName?: string;
       projectId?: string;
+      /** The project identified by the verified permanent removal receipt. */
+      removedProjectId?: string;
       deploymentId?: string;
       origin?: string;
       retainedVolumes: string[];
@@ -1441,6 +2437,16 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** POST /api/v1/me/email-actions */
+  requestAccountEmailAction: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '409': Error;
+    '429': void;
+    '503': void;
+  };
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: {
     '200': {
@@ -1458,6 +2464,25 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  revokeSharedIdentityClient: {
+    '200': IdentityClientPlacement;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
+  setMarketplaceMaintenance: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     '200': CapabilityShare;
@@ -1466,15 +2491,27 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  startHubInstallation: {
+    '202': HubInstallationLaunch;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch */
   startStarterLaunch: {
     '200': {
       state: 'idle' | 'running' | 'ready' | 'failed' | 'removing' | 'kept' | 'wiped';
       template: string;
       revision: string;
+      version?: string;
       registration?: 'pending' | 'recorded' | 'conflict';
       instanceName?: string;
       projectId?: string;
+      /** The project identified by the verified permanent removal receipt. */
+      removedProjectId?: string;
       deploymentId?: string;
       origin?: string;
       retainedVolumes: string[];
@@ -1486,9 +2523,11 @@ export interface ApiResponses {
         detail?: string;
       }>;
     };
+    '400': Error;
     '401': Error;
     '403': Error;
     '404': Error;
+    '409': Error;
     '503': Error;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
@@ -1513,6 +2552,14 @@ export interface ApiResponses {
     '204': void;
     '401': Error;
     '404': Error;
+    '409': Error;
+  };
+  /** DELETE /api/v1/me/hub-identity/{subject} */
+  unlinkMyHubIdentity: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao/unlock */
   unlockStarterOpenBao: {
@@ -1523,6 +2570,16 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** POST /api/v1/me/emails */
+  updateAccountEmails: {
+    '200': AccountEmails;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '409': Error;
+    '429': void;
+    '503': void;
+  };
   /** PUT /api/v1/me/profile */
   updateAccountProfile: {
     '200': {
@@ -1530,6 +2587,7 @@ export interface ApiResponses {
       displayName: string;
       email: string;
       emailVerified: boolean;
+      avatarUrl?: string;
     };
     '400': Error;
     '401': Error;
@@ -1541,6 +2599,16 @@ export interface ApiResponses {
     '202': {
       state: 'requested';
     };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/hub-sign-in */
+  updateHubSignIn: {
+    '204': void;
     '400': Error;
     '401': Error;
     '403': Error;
@@ -1629,18 +2697,34 @@ export interface Endpoint {
 export const ENDPOINTS = {
   /** POST /api/v1/me/invitations/{invitationId}/accept */
   acceptInvitation: { method: 'post', path: '/api/v1/me/invitations/{invitationId}/accept' },
+  /** POST /api/v1/marketplace/installations/{installationId}/bundle-acquisitions */
+  acquireMarketplaceArtifactRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/bundle-acquisitions' },
+  /** POST /api/v1/marketplace/installations/{installationId}/acquisitions */
+  acquireMarketplacePlatformRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/acquisitions' },
+  /** POST /api/v1/instances/{instanceId}/hosting/apply */
+  applyInstanceHostingPlan: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/apply' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
+  authorizeHubInstallation: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installation-launches' },
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/railway' },
   /** PUT /api/v1/instances/{instanceId}/bindings/{capability} */
   bindCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/{capability}' },
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
+  bindSharedIdentity: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/identity/intent' },
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/claim' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/claim */
   claimFreeMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}/claim' },
+  /** GET /api/v1/hosting/installation-authorization/callback */
+  completeHubInstallationAuthorization: { method: 'get', path: '/api/v1/hosting/installation-authorization/callback' },
   /** GET /api/v1/railway/callback */
   completeStarterRailwayAuthorization: { method: 'get', path: '/api/v1/railway/callback' },
+  /** PUT /api/v1/administration/mail */
+  configureInstallationMail: { method: 'put', path: '/api/v1/administration/mail' },
+  /** PUT /api/v1/teams/{teamId}/setup/smtp */
+  configurePrivateSmtp: { method: 'put', path: '/api/v1/teams/{teamId}/setup/smtp' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
   /** POST /api/v1/instances/{instanceId}/dispatches */
@@ -1649,6 +2733,8 @@ export const ENDPOINTS = {
   createInstance: { method: 'post', path: '/api/v1/instances' },
   /** POST /api/v1/teams/{teamId}/invitations */
   createInvitation: { method: 'post', path: '/api/v1/teams/{teamId}/invitations' },
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms */
+  createMarketplacePlatform: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms' },
   /** POST /api/v1/instances/{instanceId}/notification-rules */
   createNotificationRule: { method: 'post', path: '/api/v1/instances/{instanceId}/notification-rules' },
   /** POST /api/v1/teams */
@@ -1663,36 +2749,64 @@ export const ENDPOINTS = {
   disconnectMarketplaceInstallation: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/connection' },
+  /** DELETE /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  forgetHubInstallation: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
+  /** GET /api/v1/me/emails */
+  getAccountEmails: { method: 'get', path: '/api/v1/me/emails' },
   /** GET /api/v1/me/profile */
   getAccountProfile: { method: 'get', path: '/api/v1/me/profile' },
   /** GET /api/v1/me */
   getCurrentPerson: { method: 'get', path: '/api/v1/me' },
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: { method: 'get', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}' },
+  /** POST /api/v1/marketplace/installations/{installationId}/catalog */
+  getEnrolledMarketplaceCatalog: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/catalog' },
   /** GET /healthz */
   getHealth: { method: 'get', path: '/healthz' },
   /** GET /api/v1/instances/{instanceId}/status */
   getHostedAppStatus: { method: 'get', path: '/api/v1/instances/{instanceId}/status' },
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   getHostedStarterBrand: { method: 'get', path: '/api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand' },
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/first-sign-in/{environment} */
+  getHubInstallationFirstSignIn: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/first-sign-in/{environment}' },
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  getHubInstallationLaunch: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-offer */
+  getHubInstallationOffer: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installation-offer' },
+  /** GET /api/v1/auth/hub */
+  getHubSignIn: { method: 'get', path: '/api/v1/auth/hub' },
+  /** GET /api/v1/administration/mail */
+  getInstallationMail: { method: 'get', path: '/api/v1/administration/mail' },
   /** GET /api/v1/instances/{instanceId} */
   getInstance: { method: 'get', path: '/api/v1/instances/{instanceId}' },
   /** GET /api/v1/instances/{instanceId}/environments/{environment} */
   getInstanceEnvironment: { method: 'get', path: '/api/v1/instances/{instanceId}/environments/{environment}' },
+  /** GET /api/v1/instances/{instanceId}/hosting */
+  getInstanceHostingState: { method: 'get', path: '/api/v1/instances/{instanceId}/hosting' },
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: { method: 'get', path: '/api/v1/instances/{instanceId}/latest-attestation' },
+  /** GET /api/v1/me/hub-identity */
+  getMyHubIdentity: { method: 'get', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/me/notification-email */
   getMyNotificationEmail: { method: 'get', path: '/api/v1/me/notification-email' },
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
   getPrivateMarketplaceConnection: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/connection' },
+  /** GET /api/v1/setup */
+  getPrivateSetup: { method: 'get', path: '/api/v1/setup' },
+  /** GET /api/v1/marketplace/catalog */
+  getPublicMarketplaceCatalog: { method: 'get', path: '/api/v1/marketplace/catalog' },
   /** GET /readyz */
   getReady: { method: 'get', path: '/readyz' },
+  /** GET /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  getSharedIdentityClient: { method: 'get', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
   /** GET /api/v1/teams/{teamId}/starter-launch */
   getStarterLaunch: { method: 'get', path: '/api/v1/teams/{teamId}/starter-launch' },
   /** GET /api/v1/teams/{teamId}/starter-launch/setup */
   getStarterLaunchSetup: { method: 'get', path: '/api/v1/teams/{teamId}/starter-launch/setup' },
   /** GET /status */
   getStatus: { method: 'get', path: '/status' },
+  /** GET /api/v1/teams/{teamId}/hub-sign-in */
+  getTeamHubSignIn: { method: 'get', path: '/api/v1/teams/{teamId}/hub-sign-in' },
   /** GET /version */
   getVersion: { method: 'get', path: '/version' },
   /** GET /api/v1/whoami */
@@ -1701,6 +2815,12 @@ export const ENDPOINTS = {
   initializeStarterOpenBao: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/openbao' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment */
   issueMarketplaceEnrollment: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment' },
+  /** POST /api/v1/marketplace/installations/{installationId}/pulls */
+  issueMarketplacePullGrant: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/pulls' },
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
+  issueMarketplaceUploadGrant: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads' },
+  /** PUT /api/v1/me/hub-identity */
+  linkMyHubIdentity: { method: 'put', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/audit */
   listAudit: { method: 'get', path: '/api/v1/audit' },
   /** GET /api/v1/capabilities */
@@ -1711,12 +2831,20 @@ export const ENDPOINTS = {
   listConsumers: { method: 'get', path: '/api/v1/instances/{instanceId}/consumers' },
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
   listHostedCustomDomains: { method: 'get', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains' },
+  /** GET /api/v1/teams/{teamId}/marketplace/installation-launches */
+  listHubInstallationLaunches: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installation-launches' },
   /** GET /api/v1/templates */
   listInstallableTemplates: { method: 'get', path: '/api/v1/templates' },
   /** GET /api/v1/instances */
   listInstances: { method: 'get', path: '/api/v1/instances' },
   /** GET /api/v1/teams/{teamId}/invitations */
   listInvitations: { method: 'get', path: '/api/v1/teams/{teamId}/invitations' },
+  /** GET /api/v1/teams/{teamId}/marketplace/installations */
+  listMarketplaceInstallations: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installations' },
+  /** GET /api/v1/marketplace/platforms/{platformId}/releases */
+  listMarketplacePlatformReleases: { method: 'get', path: '/api/v1/marketplace/platforms/{platformId}/releases' },
+  /** GET /api/v1/marketplace/platforms */
+  listMarketplacePlatforms: { method: 'get', path: '/api/v1/marketplace/platforms' },
   /** GET /api/v1/me/invitations */
   listMyInvitations: { method: 'get', path: '/api/v1/me/invitations' },
   /** GET /api/v1/me/notifications */
@@ -1729,10 +2857,24 @@ export const ENDPOINTS = {
   listTeamMembers: { method: 'get', path: '/api/v1/teams/{teamId}/members' },
   /** GET /api/v1/teams */
   listTeams: { method: 'get', path: '/api/v1/teams' },
+  /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
+  maintainHubInstallation: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance' },
+  /** PUT /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  placeSharedIdentityClient: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
   /** POST /api/v1/attestations */
   postAttestation: { method: 'post', path: '/api/v1/attestations' },
+  /** POST /api/v1/teams/{teamId}/marketplace/installs */
+  preparePrivateMarketplaceInstall: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installs' },
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: { method: 'post', path: '/api/v1/instances/{instanceId}/capability' },
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
+  publishMarketplaceArtifactBundle: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles' },
+  /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
+  publishMarketplacePlatformRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases' },
+  /** POST /api/v1/teams/{teamId}/marketplace/releases */
+  publishMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/releases' },
+  /** PUT /api/v1/instances/{instanceId}/capability/identity */
+  publishSharedIdentityCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/identity' },
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: { method: 'put', path: '/api/v1/instances/{instanceId}/plan' },
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
@@ -1743,32 +2885,50 @@ export const ENDPOINTS = {
   redeployHostedStarter: { method: 'post', path: '/api/v1/instances/{instanceId}/environments/{environment}/deployments' },
   /** POST /api/v1/instances/{instanceId}/redeploy */
   redeployInstance: { method: 'post', path: '/api/v1/instances/{instanceId}/redeploy' },
+  /** POST /api/v1/marketplace/installation-sign-in-client */
+  registerInstallationSignInClient: { method: 'post', path: '/api/v1/marketplace/installation-sign-in-client' },
   /** POST /api/v1/instances/{instanceId}/plan/from-repository */
   registerPlanFromRepository: { method: 'post', path: '/api/v1/instances/{instanceId}/plan/from-repository' },
+  /** POST /api/v1/instances/{instanceId}/hosting/removal */
+  removeInstanceHosting: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/removal' },
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
   removeStarterLaunch: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/remove' },
   /** DELETE /api/v1/teams/{teamId}/members/{personId} */
   removeTeamMember: { method: 'delete', path: '/api/v1/teams/{teamId}/members/{personId}' },
   /** POST /api/v1/instances/{instanceId}/artifacts */
   reportArtifact: { method: 'post', path: '/api/v1/instances/{instanceId}/artifacts' },
+  /** POST /api/v1/me/email-actions */
+  requestAccountEmailAction: { method: 'post', path: '/api/v1/me/email-actions' },
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: { method: 'delete', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId}' },
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: { method: 'delete', path: '/api/v1/teams/{teamId}/invitations/{invitationId}' },
+  /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
+  revokeSharedIdentityClient: { method: 'delete', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
+  /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
+  setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares' },
+  /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
+  startHubInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
   /** POST /api/v1/teams/{teamId}/starter-launch */
   startStarterLaunch: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch' },
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: { method: 'post', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger' },
   /** DELETE /api/v1/instances/{instanceId}/bindings/{capability} */
   unbindCapability: { method: 'delete', path: '/api/v1/instances/{instanceId}/bindings/{capability}' },
+  /** DELETE /api/v1/me/hub-identity/{subject} */
+  unlinkMyHubIdentity: { method: 'delete', path: '/api/v1/me/hub-identity/{subject}' },
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao/unlock */
   unlockStarterOpenBao: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/openbao/unlock' },
+  /** POST /api/v1/me/emails */
+  updateAccountEmails: { method: 'post', path: '/api/v1/me/emails' },
   /** PUT /api/v1/me/profile */
   updateAccountProfile: { method: 'put', path: '/api/v1/me/profile' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand' },
+  /** PUT /api/v1/teams/{teamId}/hub-sign-in */
+  updateHubSignIn: { method: 'put', path: '/api/v1/teams/{teamId}/hub-sign-in' },
   /** PUT /api/v1/me/notification-email */
   updateMyNotificationEmail: { method: 'put', path: '/api/v1/me/notification-email' },
   /** PUT /api/v1/instances/{instanceId}/notification-rules/{ruleId} */

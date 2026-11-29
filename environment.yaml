@@ -12,7 +12,7 @@ variables:
   - name: BAO_LOCAL_CONFIG
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
     note: "OpenBao private listener and Raft storage settings. Contains no recovery material."
   - name: CONTROL_PLANE_BASE
@@ -33,6 +33,24 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "read by the tenant application (starter-web); platfolio resolves the production value from the database reference"
+  - name: PLATFOLIO_HUB_API_HOST
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Public control plane hostname for the selected hub CI target."
+  - name: PLATFOLIO_HUB_AUTH_HOST
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Public Keycloak hostname for the selected hub CI target."
+  - name: PLATFOLIO_HUB_SITE_HOST
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: ci:env
+    note: "Public site hostname for the selected hub CI target."
   - name: KC_ADMIN_PASSWORD
     kind: secret
     secret: true
@@ -351,7 +369,7 @@ variables:
     secret: false
     environments: all
     deployedTo: railway:variable
-    note: "Optional mail relay configured on the installation API service. The development overlay can use Mailpit."
+    note: "Optional relay for the installation API or a fresh private Keycloak realm. The development API overlay can use Mailpit."
   - name: PLATFOLIO_EXPIRES_AT
     kind: value
     secret: false
@@ -412,6 +430,43 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "resolved from the hosted identity capability, not typed (D34)"
+  - name: PLATFOLIO_HUB_DEPLOY_ENABLED
+    kind: value
+    secret: false
+    environments: [staging]
+    enum: ['true', 'false']
+    deployedTo: ci:env
+    note: "Repository variable that can enable the staging hub job after CI and Railway are configured."
+  - name: PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: ci:env
+    note: "Permits a reviewed branch dispatch to publish and deploy an isolated preview hub."
+  - name: PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED
+    kind: value
+    secret: false
+    environments: [production]
+    deployedTo: ci:env
+    note: "Permits a stable tag that passed the release policy to deploy the production hub."
+  - name: PLATFOLIO_PREVIEW_RAILWAY_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Dedicated Railway workspace grant for the reviewed preview environment."
+  - name: PLATFOLIO_HUB_IDENTITY_ISSUER
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Optional exact hub Keycloak realm issuer configured by a private operator"
+  - name: PLATFOLIO_HUB_IDENTITY_CLIENT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Optional dedicated public hub client for this installation"
   - name: PLATFOLIO_IDENTITY_REALM
     kind: value
     secret: false
@@ -436,18 +491,114 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "the local mailbox reader; absent in production (D46)"
+  - name: PLATFOLIO_INSTALLATION_ROLE
+    kind: value
+    secret: false
+    environments: all
+    enum: [hub, private]
+    deployedTo: railway:variable
+    note: "Selects the API and Cordis operation surface and the site's workspace navigation. Unset preserves the role-less legacy surface."
+  - name: PLATFOLIO_ACCOUNT_POLICY
+    kind: value
+    secret: false
+    environments: all
+    enum: [public, managed]
+    deployedTo: railway:variable
+    note: "Operator Keycloak policy. The hub selects public in each environment. New spokes default to managed and can opt into public account registration."
   - name: PLATFOLIO_MARKETPLACE_ENABLED
     kind: value
     secret: false
     environments: all
     deployedTo: railway:variable
     note: "Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof."
+  - name: PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset."
   - name: PLATFOLIO_REGISTRY_ORIGIN
     kind: value
     secret: false
     environments: all
     deployedTo: railway:variable
     note: "Installation owner's fixed HTTPS hub origin for the private worker. The browser cannot override it."
+  - name: PLATFOLIO_INSTALL_OWNER_EMAIL
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Initial operator email for the opt-in private Keycloak realm import. The address starts unverified."
+  - name: PLATFOLIO_INSTALL_OWNER_SUBJECT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "A generated Keycloak subject that binds the first workspace owner to their private issuer."
+  - name: PLATFOLIO_INSTALL_OWNER_PASSWORD
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Installation-local generated initial operator password for the opt-in private Keycloak realm import."
+  - name: PLATFOLIO_INSTALL_OWNER_VERIFIER
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Salted Keycloak bootstrap verifier computed in the owner's browser. No reusable password crosses the hub."
+  - name: PLATFOLIO_INSTALL_OWNER_SALT
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Salt for the private Keycloak bootstrap verifier."
+  - name: PLATFOLIO_PRIVATE_SETUP_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Installation-local Keycloak realm setup credential, referenced by the private API."
+  - name: PLATFOLIO_HUB_BOOTSTRAP_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Hub key for deriving per-environment first sign-in passwords. Keep stable while an installation has an active first sign-in."
+  - name: PLATFOLIO_HUB_SIGN_IN_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Hub deployment key for signed installation registrations and its scoped Keycloak client registrar. Preserve across upgrades."
+  - name: PLATFOLIO_HUB_SIGN_IN_REGISTRATION
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Managed spoke API grant bound to one verified hub installation environment, delivered at launch or upgrade."
+  - name: PLATFOLIO_MAIL_RELAY_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Installation-local sender and verified-primary lookup grant from the API to its own Keycloak. It cannot read or change SMTP settings."
+  - name: PLATFOLIO_MAIL_ADMIN_SUBJECT
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Exact local Keycloak subject authorized to configure SMTP on existing realms. New realms bind their first owner on import."
   - name: PLATFOLIO_LAUNCH_APP_PROJECT
     kind: value
     secret: false
@@ -478,18 +629,73 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Private customer installation worker origin."
+  - name: PLATFOLIO_ARTIFACT_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Public HTTPS origin for the marketplace OCI gateway, shared by the hub API and gateway."
+  - name: PLATFOLIO_ARTIFACT_BACKEND
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Private Distribution origin used by the marketplace hub and gateway."
+  - name: PLATFOLIO_ARTIFACT_KEY
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:shared-variable
+    note: "Operator-supplied signing key shared by the marketplace hub and gateway. Rotate to end all outstanding grants."
+  - name: PLATFOLIO_RAILWAY_INSTALL_REVISION
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "The exact CI revision verified in the hub's Railway installer."
+  - name: PLATFOLIO_RAILWAY_INSTALL_TEMPLATE
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "The Railway template code offered to hub team owners."
+  - name: PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Canonical SHA-256 of the published installer config for the pinned release."
+  - name: PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Credential-free installer artifact for the hub. Its source revision and config digest must match the configured candidate."
+  - name: PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Public PKCE OAuth client for new installations; no offline grant."
+  - name: PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Exact hub API callback for the short-lived installation authorization."
   - name: PLATFOLIO_RAILWAY_OAUTH_CALLBACK
     kind: value
     secret: false
     environments: [staging]
     deployedTo: railway:variable
-    note: "Exact HTTPS callback registered for this customer installation."
+    note: "Exact HTTPS callback for this installation, registered by its private worker when no client ID is supplied."
   - name: PLATFOLIO_RAILWAY_OAUTH_CLIENT
     kind: value
     secret: false
     environments: [staging]
     deployedTo: railway:variable
-    note: "Railway public OAuth client ID for this installation."
+    note: "Optional Railway public OAuth client ID. Leave unset for customer-local dynamic registration."
   - name: PLATFOLIO_NOTIFICATION_DIRECTORY_CLIENT
     kind: value
     secret: false
@@ -509,7 +715,7 @@ variables:
     secret: true
     environments: [staging]
     deployedTo: railway:variable
-    note: "Local AppRole secret limited to the Railway and marketplace credential records."
+    note: "Local AppRole secret limited to this installation's Railway grant, Railway OAuth registration and marketplace credential records."
   - name: PLATFOLIO_OPENBAO_URL
     kind: value
     secret: false
@@ -548,19 +754,19 @@ variables:
     secret: false
     environments: all
     deployedTo: railway:variable
-    note: "Optional mail relay configured on the installation API service. The development overlay can use Mailpit."
+    note: "Optional relay for the installation API or a fresh private Keycloak realm. The development API overlay can use Mailpit."
   - name: PLATFOLIO_SMTP_PASSWORD
     kind: secret
     secret: true
     environments: [staging, production]
     deployedTo: railway:variable
-    note: "Optional mail relay configured on the installation API service. The development overlay can use Mailpit."
+    note: "Optional relay for the installation API or a fresh private Keycloak realm. The development API overlay can use Mailpit."
   - name: PLATFOLIO_SMTP_PORT
     kind: value
     secret: false
     environments: all
     deployedTo: railway:variable
-    note: "Optional mail relay configured on the installation API service. The development overlay can use Mailpit."
+    note: "Optional relay for the installation API or a fresh private Keycloak realm. The development API overlay can use Mailpit."
   - name: PLATFOLIO_SMTP_SECURE
     kind: value
     secret: false
@@ -578,7 +784,7 @@ variables:
     secret: false
     environments: [staging, production]
     deployedTo: railway:variable
-    note: "Optional mail relay configured on the installation API service. The development overlay can use Mailpit."
+    note: "Optional relay for the installation API or a fresh private Keycloak realm. The development API overlay can use Mailpit."
   - name: PLATFOLIO_STARTER_HEALTH_URL
     kind: value
     secret: false
@@ -611,22 +817,40 @@ variables:
     environments: all
     deployedTo: ci:env
     note: "referenced by .github/workflows/development.yml, .github/workflows/integration.yml, compose.dev.yaml"
-  - name: POSTGRES_PASSWORD
+  - name: PGDATA
     kind: value
     secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "PostgreSQL uses a subdirectory of the Railway volume so initialization can leave the mount’s lost+found directory intact."
+  - name: POSTGRES_PASSWORD
+    kind: secret
+    secret: true
     environments: all
-    deployedTo: github:environment-secret
-    note: "a container password on loopback/CI; no real service listens"
+    deployedTo: railway:variable
+    note: "Railway generates the private installation’s database password. Development and CI use disposable values."
   - name: RAILWAY_API_TOKEN
     kind: secret
     secret: true
     environments: [development]
     deployedTo: host:shell
     note: "Workspace token forwarded in memory to the customer-side Railway CLI process."
+  - name: RAILWAY_PRIVATE_DOMAIN
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Railway supplies the service DNS name for same-environment private connections."
+  - name: RAILWAY_PUBLIC_DOMAIN
+    kind: value
+    secret: false
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Railway supplies the generated domain for each browser-facing installation service."
   - name: RAILWAY_RUN_UID
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
     note: "Allows the OpenBao entrypoint to prepare its volume before dropping privileges."
   - name: RAILWAY_TOKEN

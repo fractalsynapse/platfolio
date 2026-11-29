@@ -1,5 +1,13 @@
+import type {
+  MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
+  MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
+} from './marketplace-release.ts';
+import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
+import type { InstallationJournal } from './installation-journal.ts';
 import { z } from 'zod';
+import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
+import { HostingProviderIdSchema } from './infra.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
 
 /**
@@ -88,7 +96,7 @@ export const InstanceSchema = z.object({
   }).strict().optional(),
   state: InstanceStateSchema,
   /** The provider is a swappable capability (D1); the instance records which one it is on. */
-  provider: z.enum(['railway', 'fake']).default('railway'),
+  provider: HostingProviderIdSchema.default('railway'),
   desiredPlanHash: z.string().optional(),
   lastAppliedPlanHash: z.string().optional(),
   createdAt: z.string().min(1),
@@ -102,7 +110,7 @@ export const HostedStarterSchema = z.object({
   projectId: z.uuid(),
   deploymentId: z.uuid(),
   state: z.enum(['live', 'paused', 'removed']),
-  origin: z.url({ protocol: /^https$/ }).max(240),
+  origin: z.url({ protocol: /^https$/ }).max(240).optional(),
   observedAt: z.iso.datetime(),
 }).strict();
 export type HostedStarter = z.infer<typeof HostedStarterSchema>;
@@ -129,6 +137,12 @@ export const NotificationRuleSchema = z.object({
 }).strict();
 export type NotificationRule = z.infer<typeof NotificationRuleSchema>;
 export type NewNotificationRule = Omit<NotificationRule, 'id' | 'createdAt'> & { id?: string };
+
+export const MarketplaceInstallationSchema = z.object({
+  installationId: z.uuid(),
+  state: z.enum(['pending', 'connected', 'linked', 'disconnected']),
+}).strict();
+export type MarketplaceInstallation = z.infer<typeof MarketplaceInstallationSchema>;
 
 /** Repository facts. `actionRef` is the pinned commit -- the trust anchor is a SHA, never a tag (D30 law 3). */
 export const RepoConnectionSchema = z.object({
@@ -352,6 +366,8 @@ export const IdentitySchema = z.object({
 }).strict();
 export type Identity = z.infer<typeof IdentitySchema>;
 
+export type HubSignInTrust = { issuer: string; clientId: string };
+
 
 /**
  * One environment's state. The instance keeps a rollup field for compatibility and for "is this thing
@@ -496,7 +512,7 @@ export function reasonOf(error: StoreError): string {
 }
 
 export interface NewTeam { name: string }
-export interface NewInstance { teamId: string; name: string; template: string; templateRef?: { repo: string; commitSha: string }; state?: InstanceState; provider?: 'railway' | 'fake' }
+export interface NewInstance { teamId: string; name: string; template: string; templateRef?: { repo: string; commitSha: string }; state?: InstanceState; provider?: Instance['provider'] }
 
 /**
  * The capability. Deliberately free of `query`, `transaction`, `pool` and `row` -- a second implementation
@@ -523,24 +539,46 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
+  getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
+  saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
+  forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
+
   readonly driver: string;
   describe(): { driver: string; contract: string; schemaReady: boolean };
   ping(): Promise<boolean>;
 
   /** First ownership wins. A tombstoned link requires a new installation ID to connect again. */
   connectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean>;
+  listMarketplaceInstallations(teamId: string): Promise<MarketplaceInstallation[]>;
   marketplaceInstallationConnected(teamId: string, installationId: string): Promise<boolean>;
   disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean>;
   issueMarketplaceEnrollment(teamId: string, installationId: string, enrollmentDigest: string, expiresAt: string): Promise<boolean>;
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
+  listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;
+  createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation): Promise<StoreResult<MarketplacePublisherPlatform>>;
+  getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
+  publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
+  listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
+  acquireMarketplacePlatformRelease(installationId: string, registryDigest: string,
+    release: MarketplacePlatformAcquisitionInput, requiresMaintenance?: boolean): Promise<MarketplacePlatformAcquisitionRecord | undefined>;
+  hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;
+  setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string): Promise<boolean>;
+  listMarketplaceReleases(): Promise<MarketplaceReleasePublication[]>;
+  publishMarketplaceRelease(release: MarketplaceReleasePublication): Promise<'created' | 'existing' | 'conflict'>;
   verifyMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean>;
 
   createTeam(input: NewTeam): Promise<StoreResult<Team>>;
+  /** Create the installation workspace and its first owner together. A retry must preserve later membership changes. */
+  seedInstallationTeam(input: { id: string; name: string; personId: string }): Promise<StoreResult<Team>>;
   getTeam(id: string): Promise<StoreResult<Team>>;
   /** Oldest first: teams are a small, stable listing, not a feed. */
   listTeams(): Promise<Team[]>;
 
   createInstance(input: NewInstance): Promise<StoreResult<Instance>>;
+  /** Atomically retain the verified acquisition and its initial image plan with the new instance. */
+  recordMarketplaceInstall(instance: Instance, verified: VerifiedMarketplaceInstall): Promise<StoreResult<Instance>>;
+  getMarketplaceInstall(teamId: string, name: string): Promise<{ instance: Instance; receipt: MarketplacePlatformAcquisition } | undefined>;
   getInstance(id: string): Promise<StoreResult<Instance>>;
   /** Atomically register verified staging evidence. Never adopt a pre-existing instance or another team's project. */
   recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>>;
@@ -593,6 +631,8 @@ export interface Store {
   // ---------- capability bindings (#176, D42) ----------
   /** Idempotent by instance+capability: republishing refreshes outputs rather than accumulating offers. */
   publishCapability(offer: NewCapabilityOffer): Promise<StoreResult<CapabilityOffer>>;
+  /** Create an offer once, or return the offer already recorded for that instance and capability. */
+  ensureCapabilityOffer(offer: NewCapabilityOffer): Promise<StoreResult<CapabilityOffer>>;
   getCapabilityOffer(instanceId: string, capability: string): Promise<StoreResult<CapabilityOffer>>;
   listCapabilityOffers(teamId?: string): Promise<CapabilityOffer[]>;
 
@@ -605,11 +645,16 @@ export interface Store {
 
   /** Validated against offers and shares by `checkBindingPolicy` before it is ever reached. */
   bindCapability(binding: NewBinding): Promise<StoreResult<BindingRecord>>;
+  /** Record a dependency once, or return the binding already recorded for the consumer and capability. */
+  ensureCapabilityBinding(binding: NewBinding): Promise<StoreResult<BindingRecord>>;
   getBinding(consumerInstanceId: string, capability: string): Promise<StoreResult<BindingRecord>>;
   listBindings(consumerInstanceId: string): Promise<BindingRecord[]>;
   /** The deletion guard's question, answered: who consumes this provider? */
   listConsumers(providerInstanceId: string, capability?: string): Promise<BindingRecord[]>;
   unbindCapability(consumerInstanceId: string, capability: string): Promise<StoreResult<{ removed: boolean }>>;
+  reserveIdentityClient(target: IdentityClientTarget): Promise<IdentityClientTarget | undefined>;
+  getIdentityClient(consumerInstanceId: string, environment: IdentityClientTarget['environment']): Promise<IdentityClientTarget | undefined>;
+  releaseIdentityClient(target: IdentityClientTarget): Promise<void>;
 
   /**
    * Membership. `put` is idempotent by (teamId, subject): re-adding a member updates the role rather than
@@ -637,8 +682,11 @@ export interface Store {
   /** A person may hold several proofs; dropping one must not orphan the teams the person belongs to. */
   linkIdentity(input: { personId: string; issuer: string; subject: string }): Promise<StoreResult<Identity>>;
   unlinkIdentity(issuer: string, subject: string): Promise<StoreResult<{ removed: boolean }>>;
+  unlinkOwnedIdentity(issuer: string, subject: string, personId: string): Promise<StoreResult<{ removed: boolean }>>;
   listIdentities(personId: string): Promise<Identity[]>;
   getPersonByIdentity(issuer: string, subject: string): Promise<StoreResult<Person>>;
+  getHubSignIn(teamId: string): Promise<HubSignInTrust | undefined>;
+  setHubSignIn(teamId: string, trust: HubSignInTrust | undefined): Promise<void>;
 
   // ---------- membership ----------
   putTeamMember(member: Omit<TeamMember, 'addedAt'> & { addedAt?: string }): Promise<StoreResult<TeamMember>>;

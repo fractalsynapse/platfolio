@@ -34,6 +34,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { execFileSync } from 'node:child_process';
 import { LAYOUT_PRIMITIVE_SLOTS, LAYOUT_SLOTS, PRIMITIVES } from '../packages/ui/src/layout/primitives.ts';
 import { CONTENT_CLASSES, CONTENT_SLOTS, CONTENT_TABLE, type ContentPrimitive } from '../packages/ui/src/layout/content.ts';
@@ -662,6 +663,43 @@ const FORBIDDEN_EVENTS: readonly (readonly [RegExp, string])[] = [
   }
 }
 
+/* ------------------------------------------------------------------ component file ownership */
+
+{
+  const g = gate('component-files', 'one React component per file');
+  const sources = listSources(SRC, (rel) => rel.endsWith('.tsx'));
+  const problems: string[] = [];
+  for (const { rel, text } of sources) {
+    const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const components: string[] = [];
+    function inspect(node: ts.Node): void {
+      if (ts.isFunctionDeclaration(node) && node.name && /^[A-Z]/.test(node.name.text) && node.body) {
+        components.push(node.name.text);
+      }
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && /^[A-Z]/.test(node.name.text) && node.initializer &&
+          (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer) ||
+            (ts.isCallExpression(node.initializer) && /(?:^|\.)(memo|forwardRef)$/.test(node.initializer.expression.getText(source))))) {
+        components.push(node.name.text);
+      }
+      if (ts.isCallExpression(node) && node.expression.getText(source) === 'defineComponent') {
+        const definition = node.arguments[0];
+        if (definition && ts.isObjectLiteralExpression(definition)) {
+          const render = definition.properties.find((property) => property.name?.getText(source) === 'render');
+          if (render && (ts.isMethodDeclaration(render) ||
+              (ts.isPropertyAssignment(render) && (ts.isArrowFunction(render.initializer) || ts.isFunctionExpression(render.initializer))))) {
+            components.push(`registered render at line ${source.getLineAndCharacterOfPosition(render.getStart(source)).line + 1}`);
+          }
+        }
+      }
+      ts.forEachChild(node, inspect);
+    }
+    inspect(source);
+    if (components.length > 1) problems.push(`${rel}: ${components.join(', ')} share a component file`);
+  }
+  if (problems.length) fail(g, ...problems);
+  else pass(g, `${sources.length} React source files checked`);
+}
+
 /* ------------------------------------------------------------------ rule 5's witness: no push fiction */
 
 {
@@ -793,7 +831,7 @@ const TYPE_ASSERTIONS: readonly TypeAssertion[] = [
 /**
  * The flags a fixture is compiled with. They are the UI project's flags, spelled out rather than inherited from
  * `packages/ui/tsconfig.json`, and the reason is measured: a fixture imports `packages/ui/src/index.ts`, which
- * imports the registry, which imports `components/instances.tsx`. Without `--jsx` the control fixtures failed with
+ * imports the registry, which imports the registered TSX components. Without `--jsx` the control fixtures failed with
  * TS6142 on a file they do not name, and a *control* that cannot compile makes its paired refusal meaningless --
  * the exact coin-flip defect 11 §3 prices. Keeping the flag list here and the flag list in the config in two
  * places is a real cost; `test/gates-falsify.test.ts` pays it back by asserting the control side of every pair.
@@ -926,7 +964,7 @@ for (const assertion of TYPE_ASSERTIONS) {
         const visible = stripComments(page.text, true);
         const directives = visible.match(/client:(?:load|visible|idle|media|only)/g) ?? [];
         if (directives.length > 1) hits.push(`${page.rel}: ${String(directives.length)} client:* directives on one page — D65 allows one island per page`);
-        if (/index\.astro$/.test(page.rel) && directives.length > 0) hits.push(`${page.rel}: the landing route hydrates (${directives.join(', ')}), and "the landing page ships no JavaScript" was the reason Astro was chosen`);
+        if (/index\.astro$/.test(page.rel) && directives.length > 0) hits.push(`${page.rel}: the public route hydrates (${directives.join(', ')}); the session-aware header does not need a React island`);
       }
 
       // (2) One door for the contexts. `createShellContext` is memoised on its configuration and refuses a second,
@@ -1082,7 +1120,7 @@ for (const assertion of TYPE_ASSERTIONS) {
       const varNames = srcOf('apps/site/src/lib/site-config.ts')?.match(/'[A-Z][A-Z0-9_]{6,}'/g) ?? [];
       if (varNames.length === 0) hits.push('apps/site/src/lib/site-config.ts names no environment variable, so the shell is not reading its configuration from the deploy (D47)');
 
-      // (7) If the artifact is present, read it: the zero-JS claim and the one-island claim are about what a browser
+      // (7) If the artifact is present, read it: the anonymous header and the one-island claim are about what a browser
       // receives, and a source rule cannot show what a bundler did. `pnpm run site:build` produces it;
       // apps/site/test/build-output.test.ts asserts on it in every run of `pnpm run test`.
       const dist = path.join(SITE_ROOT, 'dist');
@@ -1090,7 +1128,8 @@ for (const assertion of TYPE_ASSERTIONS) {
         const landing = path.join(dist, 'index.html');
         if (fs.existsSync(landing)) {
           const html = fs.readFileSync(landing, 'utf8');
-          if (/<script[\s>]/i.test(html)) hits.push('apps/site/dist/index.html ships a script tag, so the landing route is not the zero-JS page D65 chose Astro for (measured in the artifact, not the config)');
+          if (!/data-anonymous-session(?:="true")? hidden/.test(html)) hits.push('apps/site/dist/index.html displays the sign-in link before the issuer session is checked');
+          if ((html.match(/>Sign in<\/a>/g) ?? []).length !== 1) hits.push('apps/site/dist/index.html must have one sign-in link in the public header');
           if (html.includes('astro-island')) hits.push('apps/site/dist/index.html contains an island element');
         }
         const dash = path.join(dist, 'dashboard/index.html');
@@ -1120,7 +1159,7 @@ for (const assertion of TYPE_ASSERTIONS) {
           }
         }
       } else {
-        g.notes.push('artifact half not measured in this run: apps/site/dist is absent (run `pnpm run site:build`). The source rules above ran; the zero-JS and island-count claims are asserted by apps/site/test/build-output.test.ts, which builds first and is part of `pnpm run test`.');
+        g.notes.push('artifact half not measured in this run: apps/site/dist is absent (run `pnpm run site:build`). The anonymous header and island count are checked in apps/site/test/build-output.test.ts.');
       }
 
       if (hits.length) fail(g, ...[...new Set(hits)]);
@@ -1132,7 +1171,7 @@ for (const assertion of TYPE_ASSERTIONS) {
         'one persistence door (D67): sessionStorage appears only in the injected handoff, and localStorage/indexedDB/cookie appear nowhere',
         'no push vocabulary, no timer in the shell, no colour literal or redeclared token in app CSS, no committed endpoint',
         'no width query and no hand-declared container in app CSS: the content primitives (' + CONTENT_CLASSES.join(', ') + ') are the only owner of a measure or a threshold (rule 2, #267 item 5)',
-        fs.existsSync(dist) ? `and the built artifact was read too: zero scripts on /, one island on /dashboard, no Node-only chain in the ${String(chunksCount(dist))} emitted chunks` : 'artifact not built in this run (see the note above)',
+        fs.existsSync(dist) ? `and the built artifact was read too: one session-aware sign-in link and no island on /, one island on /dashboard, no Node-only chain in the ${String(chunksCount(dist))} emitted chunks` : 'artifact not built in this run (see the note above)',
       );
     }
   }

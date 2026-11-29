@@ -1,8 +1,11 @@
+import { OperationState } from './operation-state.tsx';
 import * as React from 'react';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useOperation } from '../sdk/use-operation.ts';
 import { ActivityFeed } from './activity-feed.tsx';
+import { ActivityHistory } from './activity-history.tsx';
+import { WorkspacePanel } from './workspace-panel.tsx';
 
 type Status = SuccessOf<'getHostedAppStatus'>;
 const labels: Record<Status['state'], string> = {
@@ -23,20 +26,20 @@ export function AppStatus({ instanceId }: { readonly instanceId: string }) {
   const params = React.useMemo(() => ({ instanceId }), [instanceId]);
   const { state, reload } = useOperation('getHostedAppStatus', { params, key: `app-status-${instanceId}` });
   const clock = useClock();
-  if (state.status === 'pending') return <p role="status">Loading app status…</p>;
-  if (state.status === 'failed') return state.error.status === 404 ? <p>App checks begin once a hosted deployment has been verified.</p>
-    : <p role="status">Couldn’t read app status.{' '}
-      <button type="button" className="ui-workspace-trigger ui-hit-primary" onClick={reload}>Try again</button>
-    </p>;
+  if (state.status !== 'loaded') {
+    if (state.status === 'failed' && state.error.status === 404) return <p>App checks begin once a hosted deployment has been verified.</p>;
+    return <OperationState status={state.status} pending="Loading app status…" failed="Couldn’t read app status." retry={reload} />;
+  }
   const { checkedAt, updates } = state.data;
+  const now = clock();
+  const observation = ageLabel(state.freshness, now.toISOString());
   return <>
-    <section aria-label="Availability">
-      <h2>Staging</h2>
-      <p><strong>{labels[state.data.state]}</strong></p>
+    <WorkspacePanel title="Service checks" observation={observation.text} stale={observation.mayBeStale}>
+      <p><strong>Staging</strong>{' '}<span className="ui-setup-status" data-tone={state.data.state === 'up' ? 'success' : 'attention'}>{labels[state.data.state]}</span></p>
       {checkedAt && <p>Last app check <time dateTime={checkedAt}>{new Date(checkedAt).toLocaleString()}</time></p>}
-      <p className="ui-workspace-meta">{ageLabel(state.freshness, clock().toISOString()).text}</p>
-    </section>
+    </WorkspacePanel>
     <ActivityFeed title="Status updates" empty="No outages or planned stops have been recorded."
-      entries={updates.map(({ id, at, state }) => ({ id, at, title: updateLabels[state] }))} />
+      history={<ActivityHistory timestamps={updates.map(({ at }) => at)} now={now} noun="status updates" tone="attention" />}
+      entries={updates.map(({ id, at, state }) => ({ id, at, title: updateLabels[state], label: state === 'down' ? 'Outage' : 'Status update' }))} />
   </>;
 }

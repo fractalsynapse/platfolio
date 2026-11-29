@@ -103,18 +103,27 @@ the plan check correctly reported `secret-unavailable` for both environments -- 
 
 ## Staging mail relay
 
-Configure SMTP on the staging API service in Railway. Set `PLATFOLIO_EMAIL_DRIVER=smtp`,
-`PLATFOLIO_EMAIL_FROM`, `PLATFOLIO_SMTP_HOST`, `PLATFOLIO_SMTP_PORT`,
-`PLATFOLIO_SMTP_USER`, and `PLATFOLIO_SMTP_PASSWORD`. Use STARTTLS on port 587 with the
-default `PLATFOLIO_SMTP_STARTTLS=require`. Keep the credential in the service's runtime
-variables and the operator's credential store. The planner leaves these optional values
-on the service when applying a candidate. A fresh installation without an SMTP selection
-starts with email delivery disabled.
+Sign in as the local installation administrator and open **Account → Administration**.
+Enter the SMTP relay once for that installation. Port 465 uses implicit TLS. Other ports
+require STARTTLS. Saving sends a test email before updating the installation's local Keycloak
+realm. The API's mail adapter can send invitations and notifications through that realm and
+resolve verified primary addresses. The relay password is never returned to the API.
 
-Keycloak has its own SMTP settings on the realm. Apply these to the isolated staging realm
-and verify mail delivery before enabling self-service registration and password recovery.
-Use a disposable address you can read when verifying the links and confirm that the team
-invitation delivery receipt appears in Platfolio.
+New hub and spoke plans supply the installation's relay key. Older spokes with the private setup
+grant derive a separate mail-only credential and reuse the existing owner ID during the upgrade.
+For an older hub whose
+realm predates the owner binding, set `PLATFOLIO_MAIL_ADMIN_SUBJECT` in staging CI to the
+local Keycloak subject of its installation administrator. Initial relay environment settings
+are ignored after an administrator has saved a working relay in Platfolio.
+
+The hub has public registration. Spokes default to administrator-managed registration.
+Verify an account email with a staging inbox, then opt a verified spoke account into
+notifications and trigger a matching event on a staging app. Check that both actual messages
+arrive. Open a secondary verification link in the browser signed in to the account that requested it.
+Test that opening the link when signed out or signed in as someone else leaves the address unverified.
+Use the promoted address for the next sign-in and check that reloading Account resumes the
+signed-in session. Verify password recovery on a disposable operator account.
+Existing unverified operators can keep signing in and request verification from Account.
 
 To enable notification emails, create a confidential Keycloak service client in that
 installation's operator realm. Add the built-in optional client scope `kc-admin-api`
@@ -125,6 +134,10 @@ on the API service alongside the relay configuration. The directory client is lo
 that realm. It confirms the active account's primary address before each send.
 
 ## Two realms, one Keycloak (D56)
+
+Use the [staging hub workflow](design/18-hub-and-private-installations.md#staging-rollout) for
+the first-party `platfolio-hub` project. The following topology describes the role-less deployment
+profile retained during migration.
 
 platfolio's production and staging control planes share the hosted identity service -- one container, one
 database, one certificate, `auth.platfolio.dev` -- and are separated by **realm**:
@@ -183,6 +196,58 @@ apply while doing either are **not** restated here: they are the runbook in
 One thing, one home (and the DNS/origin state both realms carry is recorded there too).
 
 ## Releases and credentials are operations, not console work
+
+### Official hub and private spoke release
+
+1. Open a feature PR against `staging`. The Image workflow builds and smoke-tests the API, site, and
+   themed Keycloak containers. For browser testing of a reviewed branch, dispatch Image with
+   `deploy_preview` selected. Preview uses its own hub project, DNS, and identity and skips spoke launch.
+2. Merge the verified PR to `staging`. Image publishes the exact branch push candidate and passes it
+   to the shared hub deploy job. Check its public origins and sign in through the staging UI. Verify a
+   pinned spoke launch or update before deciding whether to release.
+3. Prepare the release PR from `staging` to `main` for the maintainer. After the merge, wait for both
+   **Production** and **Image** to pass on the exact `main` commit. The maintainer cuts the bare stable
+   tag on that commit. An approved stable tag deploys the existing `main` candidate by digest through
+   the same hub job. The tag run validates the prior successful checks for that commit and records
+   provenance. Prerelease tags also record provenance. GitHub Release publication is separate.
+4. Use the production hub UI to launch a private Platfolio into the authorized workspace. Select
+   **Production**, finish first sign-in and SMTP setup, initialize OpenBao under that installation's
+   custody, then verify enrollment and deployment of a pinned catalog release. Record the hub commit,
+   package revision, spoke environment, app release pin, and browser evidence before closing acceptance.
+
+| CI target | GitHub environment | Railway project and environment | Repository variable |
+| --- | --- | --- | --- |
+| Staging | `staging-hub` | `platfolio-hub` / `staging` | `PLATFOLIO_HUB_DEPLOY_ENABLED` |
+| Preview | `preview-hub` | `platfolio-hub-preview` / `staging` | `PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED` |
+| Production | `production-hub` | `platfolio-hub-production` / `production` | `PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED` |
+
+Set each repository variable to `true` after configuring its GitHub environment. Protect
+`production-hub` for stable tags and require maintainer approval for `preview-hub` before it can run
+reviewed feature branches. Give each target its own Railway project, data and Keycloak issuer. Create
+these environment variables and secrets before enabling deployment.
+
+- Variables `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`,
+  `PLATFOLIO_HUB_AUTH_HOST`, and `PLATFOLIO_INSTALL_OWNER_EMAIL`.
+- Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, and `KC_BOOTSTRAP_ADMIN_PASSWORD`.
+  Staging and production can use the repository's existing Railway workspace grant when both projects
+  belong to that workspace. Use independently generated bootstrap passwords and keep them in the
+  operator's credential store.
+- Preview uses `PLATFOLIO_PREVIEW_RAILWAY_TOKEN` in its GitHub environment. Each deploy job reads its
+  own environment secrets and passes them to the shared deployment action.
+- Production launcher variables `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`.
+  Register the client against the production API's `/api/v1/hosting/installation-authorization/callback`.
+  CI renders the image-only installer and embeds its digest. The hub creates its first-sign-in bootstrap
+  key on the first apply and preserves it on later releases. Leave both launcher variables unset in preview.
+
+For a new hub, copy the records from **Hub DNS** in the deploy summary or the `hub-dns-<target>-<attempt>`
+artifact. Add each record in the zone listed, including the ownership TXT records. Use the relative name
+when the DNS console appends the zone, or the full name if requested. A root CNAME needs CNAME flattening
+or a dynamic ALIAS at the DNS provider. Re-run the same deploy after DNS and HTTPS are ready. The deploy
+verifies both public build commits, the API's readiness and release tag, and Keycloak's exact issuer.
+Initialize and unseal the hub's OpenBao under operator custody before onboarding.
+[Railway custom-domain instructions](https://docs.railway.com/networking/domains/working-with-domains)
+
+### Candidate inspection
 
 For a first-party release candidate, use the `release-candidate-<attempt>` artifact from a successful
 **Image** workflow run. It records the full source commit, run and attempt, and the registry digest of each

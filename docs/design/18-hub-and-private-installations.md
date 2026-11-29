@@ -6,6 +6,74 @@ uses it to host private apps for their own teams. The hub and private installati
 same release, platform description, and installer. Configuration enables the public registry
 and launcher on the hub. The hub can use the same system to operate itself and services it offers.
 
+## Installation roles
+
+[D77 and D78](01-product-and-decisions.md#decision-register) define the official hub and private spoke
+boundary. The role is set by the installation configuration at boot. It is independent of Railway
+environment names, tenant membership, marketplace links and browser navigation.
+
+| Role | Deployment authority | Shared services |
+| --- | --- | --- |
+| Hub | CI/CD provisions the hub. Its product launcher deploys only the pinned, image-only Platfolio spoke package through the installation provider. | The hub owns marketplace publication, acquisition receipts, artifact grants, shared Keycloak identity and the future commerce service. |
+| Private | Local owners deploy starter templates, shared services and hosted applications. Local CI/CD and owners manage their version pins. | Each spoke owns its Keycloak, OpenBao, provider connections and deployed app records. A scoped link enables hub services. |
+
+The Platfolio spoke package is a dedicated release channel outside marketplace listings. An existing
+spoke can update its own pinned control-plane release. The maintainers run their applications through
+an ordinary private spoke linked to the same marketplace. A hub identity proof still requires local
+authorization to access a spoke. Local owner sign-in and recovery work without the hub.
+
+OpenAPI declares role-restricted operations. The composition root selects the routes and Cordis
+extensions for the role before opening the listener. An operation absent from a role returns 404.
+The hub receives no spoke worker or generic tenant hosting provider. Role-less installations remain
+on the legacy compatibility surface during migration.
+
+### Hub release pipeline
+
+Use one image workflow for feature PR smoke checks and publish candidates on trusted branch
+pushes. A maintainer can run the Image workflow from a reviewed branch to deploy an isolated
+preview. Staging deploys its exact push candidate. Production waits for a stable release tag
+after the exact commit has passed the Production gate on `main`, then deploys that commit's
+successful Image candidate. The production job uses its own GitHub environment, bootstrap credentials,
+Railway project, database, Keycloak issuer and OpenBao volume. The preview uses a dedicated
+Railway project and GitHub environment with a staging-shaped plan. Preview runs skip spoke
+launch so they can exercise the hub without provisioning customer projects.
+
+The shared deployment job renders the ordinary Compose files with `platfolio.hub.yaml`.
+The API, site and identity images are pinned by digest. Staging and production offer the
+image-only spoke package rendered from the same candidate as their hub. Existing spoke and
+app pins advance only through their own update flows.
+
+The shared job makes Railway's observed DNS records available in its summary and as an
+artifact, including when deployment is waiting for DNS. Add the records in the authoritative
+DNS console and retry the exact candidate. Team members use an app's **Domains** tab to
+read the records once its custom hostname is attached. Changing a spoke's own site, API or
+identity hostname also needs an installation-level endpoint and issuer migration.
+
+### Staging rollout
+
+1. Check the OpenAPI role boundary, packaged spoke images and the dry-run hub plan locally.
+2. The Image workflow can deploy the candidate it built from the exact staging push. After
+   configuring the GitHub environment below, set the repository variable `PLATFOLIO_HUB_DEPLOY_ENABLED`
+   to `true` to enable the staging deployment job. The Railway destination is `platfolio-hub` with `staging` as its sole environment.
+   The plan supplies its own site, API, Keycloak, Postgres and private OpenBao with durable Raft
+   storage. CI configures start commands and health checks, wires database references and mounts
+   persistent storage before it starts the hub services. OpenBao reports liveness through its
+   initialization status endpoint on its explicitly configured port. Initialization and unsealing still require the operator's recovery procedure. The hub issuer and browser clients use
+   the new staging hosts. The workflow uses the
+   GitHub environment `staging-hub`. Set `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`,
+   `PLATFOLIO_HUB_AUTH_HOST` and `PLATFOLIO_INSTALL_OWNER_EMAIL` there as variables. Supply `RAILWAY_TOKEN`,
+   `PLATFOLIO_INSTALL_OWNER_PASSWORD` and `KC_BOOTSTRAP_ADMIN_PASSWORD` as environment secrets.
+   Use the DNS records returned by Railway to complete TLS. Initialize and unseal
+   OpenBao with independently held operator recovery material before placing live hub credentials.
+3. Enable the launcher by setting `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and
+   `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT` in the same GitHub environment. The callback is the hub
+   API's `/api/v1/hosting/installation-authorization/callback`. CI packages the spoke from the same
+   candidate and checks its digest. Verify that the hub
+   launches one private spoke, the spoke enrolls and deploys a pinned catalog release, and both roles
+   reject the other role's deployment operations. Verify local owner sign-in with the hub unavailable.
+4. Enable the image release gateway and commerce independently after the role and enrollment proof.
+   Existing acquisitions retain the original release identity. Hosted acceptance requires a live run.
+
 ## Where data and authority live
 
 | Owner | Data and authority |
@@ -19,6 +87,12 @@ from ownership of workloads or a local admin role. Hub request logs, status mess
 enrollment responses carry only the data needed for the hub feature. The installation chooses
 whether to share a public template or any other public content. The hub has no provider grant,
 repository write access, or automatic code upgrade capability inside a private installation.
+
+The dashboard uses the deployment role when choosing pages and API reads. Hub teams see
+their members, activity, private Platfolio launcher and marketplace connections. The hub
+catalog describes releases users can install from a private workspace. App inventory,
+app notifications and application deployment controls belong to the private workspace.
+Both roles use their own Keycloak realm for local users’ Account profile.
 
 Installed apps, local sign-in, credential rotation, and deployment from available artifacts
 continue after unlinking or during a hub outage. New marketplace claims and downloads that
@@ -344,17 +418,36 @@ reached OpenBao privately while the store was sealed and uninitialized.
 
 ### Hosted starter launch
 
+A fresh private Keycloak can seed its operator realm on first startup. Start the identity
+image with `start-private`, the private `PLATFOLIO_SITE_ORIGIN`, an initial owner email,
+and a generated initial owner password under the installation's custody. The import derives
+the exact browser callback from the site origin. It creates one operator and disables open
+registration. An existing realm is skipped on restart. After the owner signs in and changes
+the initial password, switch the service to `start` and remove the two bootstrap values.
+The owner then creates their team in Platfolio and completes the vault setup.
+The customer Railway launcher also accepts `--owner-bootstrap-file` with a private JSON
+file containing `email` and a generated URL-safe `password`. This starts the private
+realm in the identity service and prints only its public origin.
+
+Set the optional `smtp` object in the same owner file to configure password recovery on a
+new private realm. Supply the installation's STARTTLS relay `host`, numeric `port`,
+`from` address, `user`, and `password`. The themed sign-in screen shows **Forgot password?**
+when recovery is configured. Password reset links expire after 15 minutes. Registration stays closed. To enable the same capability on an
+existing private realm, configure its own SMTP relay and run `configure-auth-theme.ts` with
+`--enable-password-recovery`. Realm import leaves existing users and settings in place.
+
 The customer launcher can run as a private worker in the installation project. Pass a
 CI candidate, the exact installation project ID, and a private `--launch-config-file`
 when applying `launch-customer-railway.ts`. Keep that file in the installation owner's
-credential store. It contains the local owner team's `team` ID, the public Railway OAuth
-`client` ID, and two independent random credentials named `workerKey` and
+credential store. It contains the local owner team's `team` ID and two independent
+random credentials named `workerKey` and
 `openBaoSecret`. The latter authorize the private API relay and the OpenBao worker role,
-respectively. The candidate's API image runs the worker under a separate entry point.
+respectively. An existing Railway public OAuth `client` ID is optional. The candidate's API
+image runs the worker under a separate entry point.
 A persistent worker volume keeps the launch journal and the encrypted recovery receipt.
 
-Register the installation API origin plus `/api/v1/railway/callback` as the exact
-Railway OAuth callback URI. Use a public PKCE client. For a dedicated workspace,
+The Railway OAuth callback is the installation API origin plus `/api/v1/railway/callback`.
+If supplying a client, register the exact callback on that public PKCE client. For a dedicated workspace,
 authorize workspace administration so the worker can create a separate app project.
 For an existing app, set `appProject` to the exact Starter Web Railway project ID
 and authorize only that project. The worker checks its workspace, name, role marker,
@@ -367,10 +460,25 @@ owner decrypts and saves the recovery file locally and confirms it in the browse
 The file contains three Shamir shares, of which two unlock the store, plus the initial
 bootstrap credential. After verifying its scoped AppRole, the worker revokes that
 bootstrap credential. Keep the recovery file in the owner's credential store and use
-it to unlock OpenBao after a restart. The owner can recover an administrative token
-from the shares through OpenBao's standard recovery procedure.
+it to unlock OpenBao after a restart. On fresh installations the worker also creates a
+separate owner recovery role before retiring the initial administrator. Two distinct
+shares authenticate this role and meet OpenBao's recovery threshold. The launcher role
+has no access to the authenticated root-generation endpoints. [OpenBao root recovery](https://openbao.org/docs/commands/operator/generate-root/)
 
-After OpenBao is ready, the owner grants access in Railway. The worker exchanges the
+From the installation's private network, the owner can run
+`scripts/restore-customer-openbao-policy.ts` with `--origin` and `--recovery-file`
+to restore the launcher's shipped policy. The command verifies the policy and revokes
+its temporary administrator. Vaults initialized before the owner recovery role require
+an existing administrator to update the policy. Keep the legacy unauthenticated endpoints disabled.
+
+After OpenBao is ready, the owner grants access in Railway. If the installation has no
+configured client ID, its worker first registers a public OAuth client with Railway for
+the exact callback and stores its registration in the local vault at
+`customer-launch/data/railway-client`. Repeated attempts use that saved registration.
+The initial registration grants no access to a Railway project. The subsequent owner
+consent still selects the projects or workspace.
+
+The worker exchanges the
 one-use code with PKCE and stores the OAuth grant at one scoped OpenBao KV path.
 Railway may refresh the grant during later launches. The workspace page reads readiness
 and the deployment timeline through the owner-scoped API. The hub does not receive the
@@ -389,13 +497,40 @@ The private app status page uses the team activity timeline component. The contr
 keeps the observations and outage transitions within the installation. Publishing status
 to the public site requires an explicit production environment and a separate owner action.
 
+### Template release publishing
+
+The hub registry is the source of marketplace versions (D75). On a hub configured with
+`PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM`, an owner of that team can call
+`POST /api/v1/teams/{teamId}/marketplace/releases`. Supply the template, stable SemVer,
+full Git commit, and installer identifier (for example, `starter-worker@1`). Shared
+Identity also requires the Keycloak image with its SHA-256 digest. The hub reads
+the template's public repository at that commit and validates it against the installer.
+Repeating the same release succeeds without changing it. Changing a published version's
+pin is refused. Staging and production use their own registry databases.
+
+A connected private installation reads releases from the hub using its installation
+grant. It accepts the configured repository and installer for each supported template.
+Choose template shows the newest compatible release and links to its exact version and commit.
+The owner approves that pin on the launch screen. The worker saves it before touching
+Railway and uses it for retries, restore, and redeployment even if the hub cannot be
+reached. A source build pins the Git input. Its build dependencies must also be
+immutable to reproduce the same image bytes. Shared Identity pins the image itself.
+
+The public Astro template pages read the current catalog through an anonymous, read-only
+API. Private sites reach their configured hub through the installation worker. Browsing
+the public catalog requires no marketplace enrollment and confers no install rights.
+The static HTML carries descriptions and repository names. At runtime the site loads
+the published versions and source pins, and reports unavailability if the catalog is
+unreachable.
+
 ### Private marketplace connection
 
 Set the installation worker's hub with the launcher's `--registry-origin` option.
 The worker accepts an HTTPS origin from the installation owner and refuses redirects.
-On the hub, a team owner issues a one-use code for an installation ID. Paste the ID
-and code together as `installation-id:enrollment-code` in the private team's
-**Connections** page. The code is valid for 15 minutes.
+On the hub, a team owner opens **Connections** and creates a one-use code. Paste it
+into **Connections → Marketplace** in the private Platfolio. The code is valid for
+15 minutes. The hub Connections page shows pending and connected installations,
+lets owners replace a pending code, and can disconnect an installation.
 
 The worker generates its registry credential, saves it to OpenBao with an exact
 version check, and exchanges the code and a SHA-256 verifier with the configured
@@ -404,6 +539,9 @@ acquired. Retrying after an interrupted exchange uses the same saved credential.
 The browser gets connection state and release metadata. A hub owner can revoke the
 connection with the existing marketplace disconnect operation. The private worker
 keeps the acquired release metadata and local apps continue running.
+A new install with a configured registry checks the live catalog for the approved release.
+Starter Web also checks the saved enrollment claim in OpenBao. An existing deployment
+can be restored without contacting the hub.
 
 New worker policies include the exact OpenBao path
 `customer-launch/data/marketplace`. For an installation initialized before this
@@ -428,3 +566,104 @@ enabled and the address is verified before each delivery. Disabling email leaves
 workspace rules intact. Deliveries reference the event and person and carry a bounded
 retry window. Address selection and team-specific destinations require the shared
 address-ownership check in D70.
+
+## Verified removal
+
+A keep-data request stops workloads inside the bound provider project. The project, service
+configuration, and storage remain available for recovery. Verify that workloads stopped and
+that the same storage still exists. A wipe request can delete the bound project and its data.
+Require provider acceptance and an inventory read that confirms absence. A refused request,
+an unreadable inventory, or surviving resources cannot produce a successful removal report.
+
+## Hosting plugin selection
+
+A trusted runtime registers hosting provider implementations that declare the infrastructure
+contract they support. Each instance persists its provider identifier. Planning, execution,
+observation, and removal resolve that identifier from the authorized instance. Browser requests
+can select an installed provider when creating an instance. Operation requests use the stored
+binding and cannot choose a different provider or target.
+
+The execution location retains its existing custody boundary. A managed action loads its
+local adapter, and a private installation uses its customer-side worker. An unconfigured
+execution path reports that it is unavailable. The pinned Starter Web release uses a source
+deployment adapter for its build, configuration, domain, and removal operations. The
+customer worker still holds its grant in OpenBao and the existing launch journal follows the
+same exact project across retries.
+
+## Browser launch
+
+A team owner starts in Connections. Railway consent is the only provider page the owner
+needs to open. Platfolio lists workspaces included in the approval, then creates the named
+project with staging, production, or both. The configuration uses separate service placements
+and storage in each selected environment. Platfolio verifies the published installer config
+against the release digest before creating anything and refuses a pre-existing project of the
+same name. The progress report shows the resulting project ID and the site links that passed
+readiness checks. The worker's readiness check requires a private response from OpenBao.
+The owner initializes or unseals OpenBao before app secret operations become available.
+
+The OAuth grant authorizes one launch and is discarded after that run. The owner’s browser
+generates a temporary password for `owner` and asks the owner to save the sign-in file before
+starting the launch. The browser sends only the salted verifier for Keycloak to import.
+Connections displays the temporary password when the installation is ready.
+
+Keycloak requires a password change before it grants access. If that screen expires before
+the change completes, reopen the private installation from Connections and sign in as
+`owner` with the saved temporary password. The completed change replaces that password.
+An installation with its own mail relay can use **Forgot password?** if the saved password
+is lost. If both the file and email recovery are unavailable, the infrastructure owner
+can recover access to the existing Keycloak database using the
+[Keycloak admin recovery procedure](https://www.keycloak.org/server/bootstrap-admin-recovery).
+
+Subsequent hosting authorization and OpenBao recovery are controlled in the private
+installation.
+
+To enable the browser launcher, publish the verified candidate installer rendered by
+`scripts/render-railway-installer.ts`. Configure the hub API's
+`PLATFOLIO_RAILWAY_INSTALL_TEMPLATE`, `PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA`, and
+`PLATFOLIO_RAILWAY_INSTALL_REVISION` from that published config and release.
+The hub uses a public PKCE client in `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT` with the exact
+HTTPS `PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK` ending in
+`/api/v1/hosting/installation-authorization/callback`. The browser launcher is unavailable
+until those values are configured. Existing installations can continue to sign in and manage
+their apps.
+
+Staging can use its reviewed installer artifact with an owned, unpublished Railway template.
+Set `PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON` from the renderer's output file. The file
+escapes dollar signs so Railway preserves the service references until it provisions the
+private installation. Pass the file directly to Railway without parsing and reformatting
+it. The hub checks the decoded artifact's revision and digest before using it. The installer
+artifact contains no passwords or tokens.
+
+The hub keeps a credential-free installation journal. Team owners can reopen the launch
+from Connections, reauthorize the original workspace, and continue. The provider binds
+the customer's project to the journal ID before deploying and checks that binding
+on retry. Each selected environment has a durable submission checkpoint. Recovery
+checks an earlier submission instead of sending it a second time. If the provider
+cannot establish the outcome of an earlier submission, Platfolio reports the unresolved
+environment and preserves the customer's resources.
+
+A ready installation can add an environment from Connections. The new environment
+gets its own services, domain, database, OpenBao, and first owner sign-in. Previously
+verified environments and their data stay in place. An unfinished launch resumes with
+its original release and environment choices. An expansion uses the current installer
+release for the new environment.
+
+### Update or remove a private installation
+
+An owner reauthorizes the original workspace from Connections for an update or removal.
+An update selects one installed environment and uses the current pinned installer.
+Platfolio replaces the application service images in place, preserving customer settings,
+service IDs, domains and storage. The update sets the private role on the selected
+environment's site service, including on installations created before the role was configured.
+Database and OpenBao image changes require their own upgrade procedure. Before recording the
+release, the update verifies the new deployments, the site and API builds, and the private role
+in the site's public runtime configuration.
+The Keycloak image applies the [operator profile migration](05-identity.md) as it starts.
+Existing owners can sign in again to load Profile and Emails with the new claims.
+
+Removal requires typing the exact project name and affects the whole private installation,
+including all of its environments and stored data. Apps in separate projects are managed
+individually from the private installation. Platfolio records the removal only after Railway
+confirms that the original project is absent. The hub retains the history and releases
+the project name for future launches. These operations use the same journal and lease as
+launch, scoped to the owner and bound to the original provider project.

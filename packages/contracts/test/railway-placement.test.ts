@@ -85,6 +85,34 @@ test('production and staging both get suffixed names from the same plan -- nothi
   assert.equal(mock.operations.filter((o) => o === 'serviceCreate:project').length, 2, 'each environment created its own');
 });
 
+test('a staging-only project starts with one environment and can add production without replacing staging', async () => {
+  const { provider, mock } = harness();
+  const initial = planWith((plan) => {
+    plan.environments = plan.environments.filter(({ name }) => name === 'staging');
+  });
+  assert.deepEqual((await provider.applyPlan(initial)).failures, []);
+  assert.deepEqual([...mock.environments.values()].map(({ name }) => name), ['staging']);
+  const stagingId = environmentId(mock, 'staging');
+  const stagingServiceId = serviceByNames(mock, 'api-staging')!.id;
+
+  const expanded = planWith((plan) => { plan.planHash = 'b'.repeat(16); });
+  assert.deepEqual((await provider.applyPlan(expanded)).failures, []);
+  assert.equal(mock.projects.size, 1);
+  assert.deepEqual([...mock.environments.values()].map(({ name }) => name).sort(), ['production', 'staging']);
+  assert.equal(environmentId(mock, 'staging'), stagingId);
+  assert.equal(serviceByNames(mock, 'api-staging')!.id, stagingServiceId);
+});
+
+test('a production-only plan creates exactly one production environment', async () => {
+  const { provider, mock } = harness();
+  const plan = planWith((plan) => {
+    plan.environments = plan.environments.filter(({ name }) => name === 'production');
+  });
+  assert.deepEqual((await provider.applyPlan(plan)).failures, []);
+  assert.deepEqual([...mock.environments.values()].map(({ name }) => name), ['production']);
+  assert.deepEqual(serviceNames(mock), ['api-production']);
+});
+
 /**
  * The re-apply is the case the observational rule existed to serve: it must not rename, replace or duplicate
  * anything. Determinism makes that a property of the rule rather than of the read.
@@ -780,4 +808,103 @@ test('the double refuses a serviceUpdate with no sub-selection (the E26 class, e
     /environmentName|environmentId.*is not defined/,
     'a rename that tried to pass an environment field is rejected, because the field does not exist on ServiceUpdateInput',
   );
+});
+
+test('a bound staging launch uses the platform name and can add production without touching another project', async () => {
+  const mock = new RailwayMock();
+  const p = planWith((plan) => { plan.environments = plan.environments.filter(({ name }) => name === 'staging'); });
+  const bind = (instanceId: string) => new RailwayInfraProvider({
+    credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1,
+    project: { instanceId, name: 'starter-web' },
+  });
+  const provider = bind(p.instanceId);
+  assert.equal((await provider.applyPlan(p)).verified, true);
+  assert.deepEqual([...mock.projects.values()].map(({ name }) => name), ['starter-web']);
+  assert.deepEqual([...mock.environments.values()].map(({ name }) => name), ['staging']);
+  await assert.rejects(() => bind('another-instance').deleteInstance('another-instance', { data: 'wipe' }), /belongs to another instance/);
+  await assert.rejects(() => bind('another-instance').redeploy({ instanceId: 'another-instance', environment: 'staging' }), /belongs to another instance/);
+  const expanded = planWith((plan) => { plan.planHash = 'a'.repeat(64); });
+  assert.equal((await provider.applyPlan(expanded)).verified, true);
+  assert.deepEqual([...mock.environments.values()].map(({ name }) => name).sort(), ['production', 'staging']);
+  assert.equal(mock.projects.size, 1);
+});
+
+test('identity delivery and revocation only change the approved web service and keep its release pin', async () => {
+  const plan = planWith((input) => {
+    for (const environment of input.environments) {
+      environment.services[0]!.name = 'web';
+      environment.domains = [{ host: 'web.example.test', service: 'web', port: 8080, verificationName: 'test-proof' }];
+    }
+  });
+  const mock = new RailwayMock();
+  const image = IMAGE + '@' + DIGEST;
+  const provider = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
+    project: { instanceId: plan.instanceId, name: 'identity-delivery' },
+    registryCredentials: (requested) => requested === image ? { username: 'fixture', password: 'pull-ticket' } : undefined,
+    deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {} });
+  const applied = await provider.applyPlan(plan);
+  assert.deepEqual(applied.failures, []);
+  const scope = { instanceId: plan.instanceId, environment: 'staging', image, planHash: plan.planHash, callback: 'https://web.example.test/auth/callback' };
+  const variables = { OIDC_ISSUER: 'https://identity.example.test/realms/apps', OIDC_JWKS_URI: 'https://identity.example.test/certs',
+    OIDC_CLIENT_ID: 'fixture', OIDC_REDIRECT_URI: scope.callback, OIDC_CLIENT_SECRET: 'issued-for-this-binding' };
+  const staging = mock.instances.get(environmentId(mock, 'staging') + ':' + serviceByNames(mock, 'web-staging')!.id)!;
+  const production = mock.instances.get(environmentId(mock, 'production') + ':' + serviceByNames(mock, 'web-production')!.id)!;
+  staging.variables.add('DATABASE_URL');
+  production.variables.add('OIDC_CLIENT_SECRET');
+  await assert.rejects(provider.configureIdentityClient({ ...scope, planHash: 'wrong', variables }), /pinned plan/);
+  await assert.rejects(provider.configureIdentityClient({ ...scope, image: IMAGE, variables }), /running image/);
+  await assert.rejects(provider.configureIdentityClient({ ...scope, callback: 'https://elsewhere.example.test/auth/callback', variables }), /callback/);
+  await assert.rejects(provider.configureIdentityClient({ ...scope, variables: { ...variables, DATABASE_URL: 'wrong' } }), /Invalid OIDC/);
+  assert.equal(mock.operations.filter((operation) => operation.startsWith('variableCollectionUpsert')).length, 0);
+  await provider.configureIdentityClient({ ...scope, variables });
+  assert.ok(Object.keys(variables).every((key) => staging.variables.has(key)));
+  assert.ok(mock.writtenVariables.filter(({ name }) => name.startsWith('OIDC_')).every(({ skipDeploys }) => skipDeploys));
+  await provider.configureIdentityClient(scope);
+  assert.ok(Object.keys(variables).every((key) => !staging.variables.has(key)));
+  assert.ok(staging.variables.has('DATABASE_URL'));
+  assert.ok(production.variables.has('OIDC_CLIENT_SECRET'));
+  assert.equal(staging.image, image);
+  assert.equal(production.image, image);
+  assert.ok(!mock.operations.some((operation) => operation.startsWith('variables:')));
+});
+
+test('hub CI configures the fresh service and attaches resources before its first deployment', async () => {
+  const mock = new RailwayMock();
+  const calls: Parameters<RailwayMock['graphql']>[0][] = [];
+  const provider = new RailwayInfraProvider({
+    credentials: mock, workspaceId: 'ws-1', deployAfterResources: true,
+    transport: {
+      graphql(input) {
+        calls.push(input);
+        return mock.graphql(input);
+      },
+    },
+    deployBudget: 20, deployTimeoutMs: 2_000, pollIntervalMs: 1, sleep: async () => {},
+  });
+  const plan = planWith((value) => {
+    value.environments = value.environments.filter(({ name }) => name === 'staging');
+    const staging = value.environments[0]!;
+    staging.databases = [{ name: 'main', kind: 'postgres' }];
+    staging.volumes = [{ name: 'data', service: 'api', mountPath: '/state' }];
+    staging.services[0]!.command = 'run-service';
+    staging.services[0]!.references = [{ database: 'main', variable: 'DATABASE_URL' }];
+  });
+  const applied = await provider.applyPlan(plan);
+  assert.deepEqual(applied.failures, []);
+  assert.ok(applied.verified);
+  const deployment = calls.findIndex(({ operation }) => operation === 'serviceInstanceDeploy');
+  assert.ok(deployment > 0);
+  const before = calls.slice(0, deployment);
+  const update = before.find(({ operation }) => operation === 'serviceInstanceUpdate');
+  assert.match(JSON.stringify(update?.variables), /"startCommand":"run-service"/);
+  assert.ok(before.some(({ operation }) => operation === 'templateDeployV2'));
+  assert.ok(before.some(({ operation, variables }) => operation === 'variableUpsert' && JSON.stringify(variables).includes('main-staging.DATABASE_URL')));
+  assert.ok(before.some(({ operation }) => operation === 'volumeCreate'));
+  const stages = [...mock.environments.values()];
+  assert.deepEqual(stages.map(({ name }) => name), ['staging']);
+  const instance = mock.instances.get(`${stages[0]!.id}:${serviceByNames(mock, 'api-staging')!.id}`)!;
+  instance.status = 'CRASHED';
+  const resumed = await provider.applyPlan(plan);
+  assert.ok(resumed.verified, 'the same plan can restart a previously crashed service');
+  assert.equal(mock.templateDeploys.length, 1, 'resume reuses the existing database');
 });

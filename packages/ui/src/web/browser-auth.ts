@@ -50,6 +50,7 @@ import { workspacePaths, workspaceReturnPath } from '../workspace/routes.ts';
  * custom-paths discovery document (Keycloak's realm URL determines the endpoints here, because the realm URL is
  * the configuration the deploy supplies). No UI: this file is auth plumbing, and `/callback` is its only caller.
  */
+import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import {
   CALLBACK_PATH,
   HANDOFF_KEYS,
@@ -224,13 +225,34 @@ export function createTokenBag(): TokenBag {
   };
 }
 
+export type HubSignIn = Required<Pick<SuccessOf<'getHubSignIn'>, 'issuer' | 'clientId' | 'scope'>>;
+
+const hubStatePrefix = 'hub.';
+const resumeStatePrefix = 'resume.';
+
+export function hubAccountLinkState(params: URLSearchParams): string | undefined {
+  const state = params.get('state');
+  return state && /^hub-link\.[a-zA-Z0-9_-]{32}$/.test(state) ? state : undefined;
+}
+
+export function isHubSignInCallback(params: URLSearchParams): boolean {
+  return params.get('state')?.startsWith(hubStatePrefix) === true;
+}
+
 export interface BrowserAuthSource {
   /** The `AuthSource` the SDK consumes. */
   readonly token: () => Promise<string>;
-  readonly begin: (returnPath?: string, action?: 'UPDATE_PASSWORD') => Promise<string>;
-  readonly complete: (params: URLSearchParams, onSignedIn?: (returnPath: string) => void) => Promise<'signed-in' | 'no-handoff' | 'state-mismatch' | 'refused'>;
+  readonly begin: (returnPath?: string, action?: 'UPDATE_PASSWORD' | 'resume', hub?: HubSignIn) => Promise<string>;
+  readonly complete: (params: URLSearchParams, onReturn?: (returnPath: string) => void, hub?: HubSignIn) =>
+    Promise<'signed-in' | 'interaction-required' | 'no-handoff' | 'state-mismatch' | 'refused'>;
   readonly refresh: () => Promise<'refreshed' | 'no-refresh-token' | 'refused'>;
   readonly signedIn: () => boolean;
+  readonly hasLocalSession: () => boolean;
+  readonly beginHubLink: (hub: HubSignIn) => Promise<{
+    url: string;
+    state: string;
+    finish: (params: URLSearchParams) => Promise<string>;
+  }>;
   /** The URL a person should land on after the issuer ends the session; the bag is emptied first. */
   readonly signOut: () => string | undefined;
   readonly clearedOnSignOut: () => readonly string[];
@@ -247,11 +269,15 @@ export interface BrowserAuthSource {
  */
 export function createBrowserAuthSource(
   config: BrowserAuthConfig,
-  deps: { request: IssuerRequest; digest: Digest; random: RandomBytes; handoff: HandoffStore; now?: () => number },
+  deps: { request: IssuerRequest; digest: Digest; random: RandomBytes; handoff: HandoffStore; now?: () => number; sessionExpired?: () => void },
 ): BrowserAuthSource {
   const clientId = config.clientId ?? WEB_CLIENT_ID;
   const scope = config.scope ?? LOGIN_SCOPES;
-  const endpoints = endpointsForIssuer(config.issuerBaseUrl);
+  const local = { endpoints: endpointsForIssuer(config.issuerBaseUrl), clientId };
+  let active = local;
+  let session = 0;
+  const hubTag = async (hub: HubSignIn) => hubStatePrefix + base64Url(await deps.digest(
+    new TextEncoder().encode(JSON.stringify([hub.issuer, hub.clientId, hub.scope])))) + '.';
   const now = deps.now ?? (() => Date.now());
   const bag = createTokenBag();
   const callbackUrl = `${config.siteOrigin.replace(/\/$/, '')}${CALLBACK_PATH}`;
@@ -261,11 +287,25 @@ export function createBrowserAuthSource(
   const HANDOFF = HANDOFF_KEYS;
   let cleared: readonly string[] = [];
 
-  const post = async (form: Readonly<Record<string, string>>): Promise<TokenSet> => {
-    const response = await deps.request(endpoints.token, form);
+  const post = async (endpoint: string, form: Readonly<Record<string, string>>): Promise<TokenSet> => {
+    const response = await deps.request(endpoint, form);
     if (response.status !== 200) throw new Error(`the issuer refused the token exchange (${String(response.status)})`);
     return JSON.parse(response.body) as TokenSet;
   };
+
+  const authorization = async (client: typeof local, selectedScope: string, state: string) => {
+    const pair = await pkceChallengeWith(deps.digest, createVerifierWith(deps.random));
+    const url = new URL(client.endpoints.authorize);
+    url.search = new URLSearchParams({
+      client_id: client.clientId, redirect_uri: callbackUrl, response_type: 'code', scope: selectedScope,
+      state, code_challenge_method: PKCE_METHOD, code_challenge: pair.challenge,
+    }).toString();
+    return { url, verifier: pair.verifier };
+  };
+  const exchange = (client: typeof local, code: string, verifier: string) => post(client.endpoints.token, {
+    grant_type: 'authorization_code', client_id: client.clientId, code, redirect_uri: callbackUrl, code_verifier: verifier,
+  });
+  const hasLocalSession = () => active === local && bag.get() !== undefined;
 
   /**
    * The refresh, hoisted out of the object below so `token()` can call it without reaching for `this`.
@@ -276,12 +316,14 @@ export function createBrowserAuthSource(
    * would land as a `TypeError` inside a request rather than as an auth answer, in the one path a person cannot
    * retry their way out of. A closed-over function has no receiver to lose.
    */
-  const refreshSession = async (): Promise<'refreshed' | 'no-refresh-token' | 'refused'> => {
+  const refresh = async (): Promise<'refreshed' | 'no-refresh-token' | 'refused'> => {
     const held = bag.get();
     const refresh = held?.refresh;
     if (refresh === undefined) return 'no-refresh-token';
+    const refreshingSession = session;
     try {
-      const tokens = await post({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refresh });
+      const tokens = await post(active.endpoints.token, { grant_type: 'refresh_token', client_id: active.clientId, refresh_token: refresh });
+      if (session !== refreshingSession) return 'refused';
       bag.set(tokens, now());
       return 'refreshed';
     } catch {
@@ -290,30 +332,25 @@ export function createBrowserAuthSource(
       return 'refused';
     }
   };
+  let refreshing: ReturnType<typeof refresh> | undefined;
+  const refreshSession = () => refreshing ??= refresh().finally(() => { refreshing = undefined; });
 
   return {
     config: { clientId, scope, callbackUrl },
-    begin: async (returnPath, action) => {
-      const verifier = createVerifierWith(deps.random);
-      const pair = await pkceChallengeWith(deps.digest, verifier);
-      const state = base64Url(deps.random(24));
+    begin: async (returnPath, action, hub) => {
+      const selected = hub ? { endpoints: endpointsForIssuer(hub.issuer), clientId: hub.clientId } : local;
+      const state = (hub ? await hubTag(hub) : action === 'resume' ? resumeStatePrefix : '') + base64Url(deps.random(24));
+      const { url, verifier } = await authorization(selected, hub?.scope ?? scope, state);
       // The handoff is written, not kept: the navigation that follows discards this module's memory.
-      deps.handoff.write(HANDOFF.verifier, pair.verifier);
+      deps.handoff.write(HANDOFF.verifier, verifier);
       const destination = workspaceReturnPath(returnPath);
       // The issuer receives only the nonce. The validated route stays in the tab's read-once state record.
       deps.handoff.write(HANDOFF.state, destination ? `${state}:${destination}` : state);
-      const authorize = new URL(endpoints.authorize);
-      authorize.searchParams.set('client_id', clientId);
-      authorize.searchParams.set('redirect_uri', callbackUrl);
-      authorize.searchParams.set('response_type', 'code');
-      authorize.searchParams.set('scope', scope);
-      authorize.searchParams.set('state', state);
-      authorize.searchParams.set('code_challenge_method', PKCE_METHOD);
-      authorize.searchParams.set('code_challenge', pair.challenge);
-      if (action) authorize.searchParams.set('kc_action', action);
-      return authorize.toString();
+      if (action === 'resume' && !hub) url.searchParams.set('prompt', 'none');
+      if (action === 'UPDATE_PASSWORD') url.searchParams.set('kc_action', action);
+      return url.href;
     },
-    complete: async (params, onSignedIn) => {
+    complete: async (params, onSignedIn, hub) => {
       const state = params.get('state');
       const code = params.get('code');
       const storedState = deps.handoff.read(HANDOFF.state);
@@ -323,18 +360,48 @@ export function createBrowserAuthSource(
       if (verifier === undefined || storedState === undefined) return 'no-handoff';
       const [nonce, returnPath] = storedState.split(':', 2);
       if (state === null || state !== nonce) return 'state-mismatch';
-      if (code === null || code === '') return 'refused';
-      const pair = await pkceChallengeWith(deps.digest, verifier);
-      const tokens = await post({
-        grant_type: 'authorization_code',
-        client_id: clientId,
-        code,
-        redirect_uri: callbackUrl,
-        code_verifier: pair.verifier,
-      });
+      const isHub = nonce.startsWith(hubStatePrefix);
+      if (isHub && (!hub || !nonce.startsWith(await hubTag(hub)))) return 'refused';
+      const selected = isHub && hub ? { endpoints: endpointsForIssuer(hub.issuer), clientId: hub.clientId } : local;
+      const returnedIssuer = params.get('iss');
+      if (returnedIssuer !== null && returnedIssuer !== (isHub ? hub?.issuer : config.issuerBaseUrl)) return 'refused';
+      const destination = workspaceReturnPath(returnPath) ?? workspacePaths.home;
+      if (code === null || code === '') {
+        if (!nonce.startsWith(resumeStatePrefix) || !['login_required', 'interaction_required', 'consent_required'].includes(params.get('error') ?? '')) return 'refused';
+        onSignedIn?.(destination);
+        return 'interaction-required';
+      }
+      const pendingSession = session;
+      const tokens = await exchange(selected, code, verifier);
+      if (session !== pendingSession) return 'refused';
       bag.set(tokens, now());
-      onSignedIn?.(workspaceReturnPath(returnPath) ?? workspacePaths.home);
+      active = selected;
+      session += 1;
+      onSignedIn?.(destination);
       return 'signed-in';
+    },
+    hasLocalSession,
+    beginHubLink: async hub => {
+      if (!hasLocalSession()) throw new Error('Sign in with your private account to link a hub account.');
+      const localSession = session;
+      const selected = { endpoints: endpointsForIssuer(hub.issuer), clientId: hub.clientId };
+      const state = 'hub-link.' + base64Url(deps.random(24));
+      const { url, verifier } = await authorization(selected, hub.scope, state);
+      let used = false;
+      return {
+        url: url.href, state,
+        async finish(params) {
+          const code = params.get('code');
+          if (used || session !== localSession || !code || params.has('error') ||
+              hubAccountLinkState(params) !== state || params.get('iss') !== hub.issuer) {
+            throw new Error('The hub account link could not be verified.');
+          }
+          used = true;
+          const proof = await exchange(selected, code, verifier);
+          if (session !== localSession || !proof.access_token) throw new Error('The hub account link could not be verified.');
+          return proof.access_token;
+        },
+      };
     },
     refresh: refreshSession,
     token: async () => {
@@ -352,6 +419,7 @@ export function createBrowserAuthSource(
       if (expired || warned) {
         const outcome = await refreshSession();
         if (outcome !== 'refreshed') {
+          if (expired) deps.sessionExpired?.();
           throw new Error(expired
             ? `the access token expired and the refresh returned ${outcome}`
             : `the access token aged out and the refresh returned ${outcome}`);
@@ -370,11 +438,27 @@ export function createBrowserAuthSource(
     signedIn: () => bag.get() !== undefined,
     signOut: () => {
       const held = bag.get();
+      session += 1;
       cleared = bag.clear();
       if (held?.idToken === undefined) return undefined;
-      return endSessionUrl({ endSessionEndpoint: endpoints.endSession, idToken: held.idToken, postLogoutRedirectUri: callbackUrl, clientId });
+      return endSessionUrl({ endSessionEndpoint: active.endpoints.endSession, idToken: held.idToken, postLogoutRedirectUri: callbackUrl, clientId: active.clientId });
     },
     clearedOnSignOut: () => cleared,
+  };
+}
+
+/** The public header checks the issuer session in memory and discards the result after deciding what to render. */
+export async function beginPublicSessionCheck(
+  config: BrowserAuthConfig,
+  deps: Pick<Parameters<typeof createBrowserAuthSource>[1], 'request' | 'digest' | 'random'>,
+) {
+  const pending = new Map<string, string>();
+  const auth = createBrowserAuthSource(config, { ...deps, handoff: {
+    read: key => pending.get(key), write: (key, value) => { pending.set(key, value); }, drop: key => { pending.delete(key); },
+  } });
+  return {
+    url: await auth.begin(workspacePaths.home, 'resume'),
+    finish: (query: string) => auth.complete(new URLSearchParams(query)),
   };
 }
 

@@ -58,6 +58,7 @@ export {
   type IdentityReport,
   type TokenOptions,
 } from './identity-conformance.ts';
+export type { HubSignInTrust, Person } from './persistence.ts';
 export {
   STORE_CONTRACT,
   STORE_CONTRACT_VERSION,
@@ -120,6 +121,7 @@ export {
   type NewCapabilityShare,
 } from './persistence.ts';
 export { checkBindingPolicy, bindingImpact, type BindingRequest, type BindingVerdict } from './binding-policy.ts';
+export { IdentityClientPlacementSchema } from './shared-identity-execution.ts';
 export {
   POLICY,
   PolicyActionSchema,
@@ -156,7 +158,28 @@ export { SmtpEmailTransport, type SmtpOptions } from './smtp-email.ts';
 
 export type { HostedAppCheck } from './persistence.ts';
 export { HostedStarterSchema, type HostedStarter, type NewHostedStarter } from './persistence.ts';
+export { MarketplaceInstallationSchema, type MarketplaceInstallation } from './persistence.ts';
 export { StarterBrandChangeSchema } from './starter-brand.ts';
 export { HostedCustomDomainSchema, type HostedCustomDomain } from './infra.ts';
 
 export { NotificationRuleSchema, type NotificationRule, type NewNotificationRule } from './persistence.ts';
+
+export { hostingProviders } from './hosting-providers.ts';
+export { CustomerHostingCommandSchema, PrivateLaunchTemplateSchema, type PrivateLaunchTemplate, HostingTargetSchema, RAILWAY_AUTHORIZATION_CALLBACK, type CustomerHostingCommand, type HostingTarget } from './customer-hosting-commands.ts';
+
+export { InstallationLaunchInputSchema, type InstallationProvider, type InstallationAuthorization, type InstallationObserver, type InstallationLaunchInput } from './installation-provider.ts';
+export type { SourceReleaseHosting, SourceReleaseObserver } from './source-release-hosting.ts';
+
+export { MarketplaceReleaseSchema, MarketplaceReleaseSelectionSchema, MarketplaceReleasePublicationSchema, type MarketplaceReleaseSelection, type MarketplaceReleasePublication, type MarketplaceRelease } from './marketplace-release.ts';
+export {
+  MarketplacePlatformSchema, MarketplacePlatformReleaseSchema, MarketplacePlatformCreationSchema, MarketplacePublisherPlatformSchema,
+  MarketplacePlatformPublicationSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformAcquisitionSchema,
+  marketplacePlatformDescriptorDigest, type MarketplacePlatformDescriptor, type MarketplacePlatformAcquisition,
+  MarketplaceBundlePublicationSchema, MarketplaceArtifactGrantSchema, MarketplaceArtifactVersionSchema, MarketplaceMaintenanceInputSchema,
+  MarketplaceArtifactAcquisitionSchema, MarketplaceAcquisitionReceiptSchema,
+  type MarketplaceArtifactGrant,
+} from './marketplace-release.ts';
+export {
+  MarketplaceInstallInputSchema, MarketplaceInstallSchema, VerifiedMarketplaceInstallSchema,
+  matchesMarketplaceRelease, type MarketplaceInstallInput, type VerifiedMarketplaceInstall,
+} from './marketplace-install.ts';

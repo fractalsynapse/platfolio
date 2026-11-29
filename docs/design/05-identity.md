@@ -326,9 +326,14 @@ checklist deliberately, in daylight, with Path 1 completed in order.**
 ## Platfolio authentication theme
 
 The `platfolio` login theme inherits Keycloak’s native authentication templates. The identity image
-copies the same generated tokens and component styles that the React workspace uses. The layer
-also styles form fields, validation, and password visibility controls. The release candidate records
+includes the standalone Platfolio logo and wordmark alongside the React workspace's favicon, generated tokens and component styles. The layer
+also styles form fields, validation, and password visibility controls. The managed identity image
+selects the login theme in the operator and administration realms on startup, including when
+upgrading an existing realm. The release candidate records
 the identity image digest alongside the API and site digests. [Keycloak theme guide](https://www.keycloak.org/ui-customization/themes)
+
+The build derives the stylesheet and branding asset filenames from their contents, so a new image serves
+updated branding even when a browser has cached the earlier assets.
 
 Build and start the local identity image with the development Compose overlay. Seed the operator
 realm once, then apply the theme and direct development mail to Mailpit.
@@ -339,7 +344,7 @@ pnpm run identity:seed
 pnpm run identity:theme --enable-self-service --local-mailpit
 ```
 
-For an existing hosted realm, deploy the candidate’s identity image first. Run `identity:theme`
+To change an existing hosted operator realm’s account policy, deploy the candidate’s identity image first. Run `identity:theme`
 with its HTTPS origin, exact `--realm`, `--allow-remote`, and administrator credentials in the
 operator environment. The command selects the theme and disables any existing `account-console`
 client without reseeding users. The identity image disables the Account Console feature and retains the
@@ -351,9 +356,14 @@ receives the existing Platfolio API role. It lets verified registrants enter the
 assigns team membership independently. The staging and production realms can select the theme
 independently on the shared identity host.
 
-Use `--enable-account-profile` on a realm to make the Platfolio Account page editable.
-The setup maps Keycloak's user-scoped account permission to the Platfolio browser client,
-enables username edits, and adds a display-name field. Run this after any reseeding of the
-browser client. Platfolio reads and saves only the signed-in person's profile through the
+New Platfolio installations import the Account profile configuration with their operator realm.
+When an operator identity image started by `start-private` is upgraded, Keycloak applies
+the missing Account profile settings in a versioned transaction before it serves requests.
+It retains the existing realm, users, credentials and profile schema. It gives the
+built-in self-service role to local human users who already have the Platfolio API role.
+The migration uses Keycloak's local model and database lock. It requires no administrator
+account and runs once per realm. Sign in again to receive the updated browser claims.
+For separately administered realms, `--enable-account-profile` remains available to the
+realm administrator. Platfolio reads and saves only the signed-in person's profile through the
 issuer's Account REST API. The Password tab starts Keycloak's themed password change and
 returns to Account. The Emails tab shows the verified sign-in address.

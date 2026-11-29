@@ -70,7 +70,7 @@ interface Harness {
   readonly store: Map<string, string>;
 }
 
-const harness = (options: { responses?: IssuerResponse[]; now?: () => number } = {}): Harness => {
+const harness = (options: { responses?: IssuerResponse[]; now?: () => number; sessionExpired?: () => void } = {}): Harness => {
   const store = new Map<string, string>();
   const requests: Harness['requests'] = [];
   const queue = [...(options.responses ?? [])];
@@ -89,6 +89,7 @@ const harness = (options: { responses?: IssuerResponse[]; now?: () => number } =
         return queue.shift() ?? { status: 200, body: JSON.stringify({ access_token: 'AT', expires_in: 300, refresh_token: 'RT', id_token: 'IT' }) };
       },
       ...(options.now === undefined ? {} : { now: options.now }),
+      ...(options.sessionExpired ? { sessionExpired: options.sessionExpired } : {}),
     },
   );
   return { source, requests, store };
@@ -211,8 +212,8 @@ test('a reload re-authenticates: the session never persisted, and the spent hand
   assert.ok(requests.at(-1)!.code_verifier === midVerifier, 'the verifier that reached the realm is the one the tab was holding, read once');
 });
 
-test('the PKCE handoff restores a workspace path only after the matching callback', async () => {
-  const path = '/dashboard/teams/example/instances/sample/environments/staging';
+test('the PKCE handoff restores the workspace path and Railway result only after the matching callback', async () => {
+  const path = '/dashboard/teams/example/connections?railway=connected';
   const { source, store, requests } = harness();
   const authorize = new URL(await source.begin(path));
   const state = authorize.searchParams.get('state') ?? '';
@@ -227,7 +228,8 @@ test('the PKCE handoff restores a workspace path only after the matching callbac
   assert.equal(await source.complete(new URLSearchParams({ code: 'CODE', state }), receive), 'no-handoff');
   assert.equal(requests.length, 1);
 
-  for (const external of ['//example.test/dashboard', 'https://example.test/dashboard', '/dashboard/../callback', '/dashboard/teams/example\n']) {
+  for (const external of ['//example.test/dashboard', 'https://example.test/dashboard', '/dashboard/../callback', '/dashboard/teams/example\n',
+    '/dashboard/teams/example/connections?railway=connected&next=https://example.test', '/dashboard?railway=connected']) {
     const unsafe = harness();
     const next = new URL(await unsafe.source.begin(external));
     const nonce = next.searchParams.get('state') ?? '';
@@ -309,6 +311,21 @@ test('sign-in writes the handoff, asks for the enrolled parameters, and opens no
   assert.ok(isPkceVerifier(store.get(HANDOFF_KEYS.verifier) ?? ''), 'the handoff holds a verifier the realm will accept');
   assert.equal(authorize.searchParams.get('code_challenge'), codeChallenge(store.get(HANDOFF_KEYS.verifier) ?? ''), 'the challenge that leaves is the S256 of the verifier that stays');
   assert.ok((authorize.searchParams.get('state') ?? '').length >= 16);
+});
+
+test('automatic resume restores the destination when the issuer requires interaction', async () => {
+  const { source, requests, store } = harness();
+  const target = '/dashboard/account/emails';
+  const authorization = new URL(await source.begin(target, 'resume'));
+  assert.equal(authorization.searchParams.get('prompt'), 'none');
+  const callback = new URLSearchParams({ state: authorization.searchParams.get('state')!, iss: ISSUER, error: 'login_required' });
+  let returned: string | undefined;
+  assert.equal(await source.complete(callback, (path) => { returned = path; }), 'interaction-required');
+  assert.equal(returned, target);
+  assert.equal(store.size, 0);
+  assert.equal(source.signedIn(), false);
+  assert.deepEqual(requests, []);
+  assert.equal(await source.complete(callback), 'no-handoff');
 });
 
 test('the callback compares state before it redeems, and spends the verifier exactly once', async () => {
@@ -451,8 +468,10 @@ test('a realm that closes the refresh window yields no schedule, and the deadlin
   assert.equal(refreshAt({ nowMs: 1000, expiresIn: 300, refreshExpiresIn: 0 }), undefined, 'refresh_expires_in: 0 means there is nothing to arm');
   const nowMs = 1_700_000_000_000;
   let clock = nowMs;
+  let expired = 0;
   const closed = harness({
     now: () => clock,
+    sessionExpired: () => { expired++; },
     responses: [
       { status: 200, body: JSON.stringify({ access_token: 'AT', expires_in: 300, refresh_expires_in: 0 }) },
       { status: 200, body: JSON.stringify({ access_token: 'SECOND', expires_in: 300, refresh_expires_in: 0 }) },
@@ -466,12 +485,14 @@ test('a realm that closes the refresh window yields no schedule, and the deadlin
   clock = nowMs + 299_000;
   assert.equal(await closed.source.token(), 'AT', 'a token inside its own lifetime is handed over as it is, refresh window closed or not');
   assert.equal(closed.requests.length, opened, 'and no request is opened on someone else\'s schedule');
+  assert.equal(expired, 0);
 
   // Past it, the only honest answer is a refusal that says which bound it hit. This is the case the warning-only
   // design used to miss: with `refresh_expires_in: 0` the imported `refreshAt` schedules nothing at all, so a
   // deadline read from `expires_in` is the sole thing standing between the SDK and an endless stream of 401s.
   clock = nowMs + 300_001;
   await assert.rejects(() => closed.source.token(), /expired and the refresh returned no-refresh-token/);
+  assert.equal(expired, 1);
   assert.equal(closed.requests.length, opened, 'the refusal is computed from the bag, not discovered by asking the realm a third time');
 });
 
@@ -543,4 +564,58 @@ test('the browser never reaches for the network or a timer itself (§9.2, by con
   assert.ok(!/\bfetch\(/.test(code), 'a fetch in packages/ui outside sdk/poll.ts is gate §9.2\'s failure, and it would also be the second data path rule 1 refuses');
   assert.ok(!/setTimeout\(|setInterval\(/.test(code), 'the refresh schedule is computed by the imported refreshAt and armed by whoever owns a timer (11 §9.2: no timer-based polling outside the freshness primitive)');
   assert.ok(!/\bdocument\.|localStorage|\bnavigator\./.test(code), 'the handoff store is injected precisely so this file never names a storage API');
+});
+
+test('a hub callback is bound to the chosen issuer and client without changing local sign-in', async () => {
+  const h = harness();
+  const hub = { issuer: 'https://hub.example.test/realms/marketplace', clientId: 'private-fixture', scope: 'openid platfolio.hub-sign-in' };
+  const begin = async () => {
+    const url = new URL(await h.source.begin(undefined, undefined, hub));
+    assert.equal(url.origin, new URL(hub.issuer).origin);
+    assert.equal(url.searchParams.get('client_id'), hub.clientId);
+    return new URLSearchParams({ state: url.searchParams.get('state')!, code: 'CODE' });
+  };
+  assert.equal(await h.source.complete(await begin(), undefined, { ...hub, clientId: 'another-installation' }), 'refused');
+  assert.equal(h.requests.length, 0);
+  const wrongIssuer = await begin();
+  wrongIssuer.set('iss', ISSUER);
+  assert.equal(await h.source.complete(wrongIssuer, undefined, hub), 'refused');
+  assert.equal(h.requests.length, 0);
+  assert.equal(await h.source.complete(await begin(), undefined, hub), 'signed-in');
+  assert.equal(h.requests[0]?.url, endpointsForIssuer(hub.issuer).token);
+  await h.source.refresh();
+  assert.equal(h.requests[1]?.form.client_id, hub.clientId);
+  assert.equal(h.requests[1]?.url, endpointsForIssuer(hub.issuer).token);
+  await signIn(h);
+  assert.equal(h.requests[2]?.url, endpointsForIssuer(ISSUER).token);
+  assert.equal(h.requests[2]?.form.client_id, WEB_CLIENT_ID);
+});
+
+test('linking redeems a separate one-use hub proof and keeps the initiating private session', async () => {
+  const hub = { issuer: 'https://hub.example.test/realms/marketplace', clientId: 'private-fixture', scope: 'openid platfolio.hub-sign-in' };
+  const h = harness({ responses: [
+    { status: 200, body: JSON.stringify({ access_token: 'PRIVATE', expires_in: 3600 }) },
+    { status: 200, body: JSON.stringify({ access_token: 'HUB-PROOF', expires_in: 3600 }) },
+  ] });
+  await assert.rejects(h.source.beginHubLink(hub), /private account/);
+  await signIn(h);
+  const link = await h.source.beginHubLink(hub);
+  const url = new URL(link.url);
+  assert.equal(url.origin, new URL(hub.issuer).origin);
+  assert.equal(url.searchParams.get('state'), link.state);
+  assert.equal(url.searchParams.get('client_id'), hub.clientId);
+  assert.equal(url.searchParams.get('scope'), hub.scope);
+  assert.equal(h.store.size, 0, 'linking persists neither the verifier nor either access token');
+  const callback = new URLSearchParams({ code: 'LINK-CODE', state: link.state, iss: hub.issuer });
+  await assert.rejects(link.finish(new URLSearchParams({ code: 'LINK-CODE', state: link.state, iss: ISSUER })), /could not be verified/);
+  await assert.rejects(link.finish(new URLSearchParams({ code: 'LINK-CODE', state: 'different-state', iss: hub.issuer })), /could not be verified/);
+  assert.equal(h.requests.length, 1);
+  assert.equal(await link.finish(callback), 'HUB-PROOF');
+  assert.equal(h.requests.at(-1)?.url, endpointsForIssuer(hub.issuer).token);
+  assert.equal(await h.source.token(), 'PRIVATE');
+  await assert.rejects(link.finish(callback), /could not be verified/);
+  const abandoned = await h.source.beginHubLink(hub);
+  h.source.signOut();
+  await assert.rejects(abandoned.finish(new URLSearchParams({ code: 'LATER-CODE', state: abandoned.state, iss: hub.issuer })), /could not be verified/);
+  assert.equal(h.requests.length, 2);
 });

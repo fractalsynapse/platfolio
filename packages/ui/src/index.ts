@@ -34,10 +34,10 @@ export { componentById, documentProblems, isRegistryImmutable, registeredCompone
 
 export type {
   ContextSwitcherProps, FreshnessLabelProps, InstanceDetailProps, InstanceListProps, InstanceRowProps, InstanceStateProps,
-} from './components/instances.tsx';
+} from './components/instances.ts';
 export {
   contextSwitcher, freshnessLabel, INSTANCE_COMPONENTS, instanceDetail, instanceList, instanceRow, instanceState,
-} from './components/instances.tsx';
+} from './components/instances.ts';
 export { ROLLUP_IS_NOT_THE_TRUTH, statePresentation, STATE_PRESENTATION, type InstanceState, type StateTone } from './components/instance-state.ts';
 export { ageAt, ageIsDoubtful, ageLabel, STALE_AFTER_SECONDS, transportWord, useClock } from './components/freshness.ts';
 export { fieldLabel, schemaPropertyNames } from './components/props.ts';
@@ -87,15 +87,19 @@ export { WEB_BOUNDARY_DIR } from './web/index.ts';
  */
 export {
   authPolicy,
+  beginPublicSessionCheck,
   createBrowserAuthSource,
   createTokenBag,
   createVerifierWith,
   endpointsForIssuer,
+  hubAccountLinkState,
+  isHubSignInCallback,
   pkceChallengeWith,
   type BrowserAuthConfig,
   type BrowserAuthSource,
   type Digest,
   type HandoffStore,
+  type HubSignIn,
   type IssuerEndpoints,
   type IssuerRequest,
   type IssuerResponse,
@@ -105,6 +109,8 @@ export {
 } from './web/browser-auth.ts';
 export {
   createShellContext,
+  discoverHubSignIn,
+  discoverPublicHubSignIn,
   resetShellContextForTests,
   ShellContextConflict,
   shellContextCount,
@@ -149,5 +155,13 @@ export {
 export { StarterLaunchScreen } from './screens/starter-launch.tsx';
 
 export { Workspace } from './workspace/workspace.tsx';
-export { workspacePaths, workspaceReturnPath } from './workspace/routes.ts';
+export { railwayReturnResult, workspacePaths, workspaceReturnPath } from './workspace/routes.ts';
 export { WorkspaceEntry } from './workspace/workspace-entry.tsx';
+export { PublicHeader } from './workspace/public-header.tsx';
+export { Breadcrumbs } from './workspace/breadcrumbs.tsx';
+export { WorkspaceHeading } from './workspace/workspace-heading.tsx';
+export { WorkspacePanel } from './workspace/workspace-panel.tsx';
+export { TemplateCard } from './workspace/template-card.tsx';
+export { describeTemplate, templatePaths, TEMPLATE_CATEGORIES } from './workspace/template-presentation.ts';
+export { MainContext } from './layout/main-context.tsx';
+export { PrivateSetupGate } from './workspace/private-setup-gate.tsx';

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { DEFAULT_STAGING_PREFIX } from './environments.ts';
 import { CONTRACT_VERSION, InfraPlanSchema, type InfraPlan } from '@platfolio/contracts';
 import { effectiveDomains, enabledEnvironments, serviceEnvironments } from './environments.ts';
+import { applyInventory, type InventoryEntry } from './inventory.ts';
 import type { Manifest } from './schema.ts';
 
 /**
@@ -30,9 +31,11 @@ export interface InstanceConfig {
    */
   images?: Record<string, { image: string; digest: string }>;
   /** Bootstrap may omit domains or request provider-generated hosts. Both are part of desired state. */
-  domains?: 'omit' | 'generated';
+  domains?: 'omit' | 'generated' | 'generated-public';
   /** Limit an operator apply to one declared environment. */
   environment?: string;
+  environments?: readonly string[];
+  inventory?: readonly InventoryEntry[];
 }
 
 // Template documentation values, e.g. sha256:1111... or sha2222...: a single repeated character is not what a
@@ -43,7 +46,13 @@ const PLACEHOLDER = /^sha256:([0-9a-f])\1{63}$/;
 export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan {
   const platform = manifest.metadata.name;
   const enabled = enabledEnvironments(manifest);
-  const selected = enabled.filter((name) => config.environment === undefined || name === config.environment);
+  if (config.environment !== undefined && config.environments !== undefined) throw new Error('Specify either one environment or an environment list');
+  const selected = enabled.filter((name) => config.environments
+    ? config.environments.includes(name)
+    : config.environment === undefined || name === config.environment);
+  if (config.environments && (selected.length === 0 || selected.length !== config.environments.length)) {
+    throw new Error('Selected environments must be unique and enabled by the platform');
+  }
   if (config.environment !== undefined && selected.length === 0) {
     throw new Error(`Environment "${config.environment}" is not enabled`);
   }
@@ -54,7 +63,10 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
   const verificationName = `${platform}-verify`;
 
   const environments = selected.map((envName) => {
-    const services = Object.entries(manifest.spec.services)
+    const environmentManifest = config.inventory
+      ? applyInventory(manifest, config.inventory.filter((entry) => !entry.environments || entry.environments.includes(envName)))
+      : manifest;
+    const services = Object.entries(environmentManifest.spec.services)
       .filter(([, svc]) => serviceEnvironments(svc, enabled).includes(envName))
       .map(([name, svc]) => {
         const image = config.images?.[name];
@@ -85,10 +97,10 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
 
     const placedNames = new Set(services.map((s) => s.name));
     const domains = config.domains === 'omit' ? [] : services.flatMap((s) => {
-      if (config.domains === 'generated') {
+      const svc = manifest.spec.services[s.name]!;
+      if (config.domains === 'generated' || (config.domains === 'generated-public' && svc.public)) {
         return [{ host: `${s.name}.generated.up.railway.app`, service: s.name, port: s.port, verificationName: `${s.name}-verify` }];
       }
-      const svc = manifest.spec.services[s.name]!;
       if (!svc.public) return [];
       // Declared per-environment hosts (D68) win; absent them this is the old derivation exactly -- production
       // hosts verbatim, every other environment through `stagingHost()`. `effectiveDomains` is the one home for

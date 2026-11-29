@@ -1,64 +1,92 @@
+import { customerInstallationNames, installationWorkerReadiness } from '../packages/contracts/src/customer-installation-services.ts';
+import type { SourceReleaseProgress } from '../packages/contracts/src/source-release-hosting.ts';
+import { deployRailwayTemplate, readRailwayTemplate } from '../packages/contracts/src/railway-template.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { HttpRailwayTransport, type RailwayTransport } from '../packages/contracts/src/railway-transport.ts';
+import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from '../packages/contracts/src/railway-service.ts';
+import { createRailwayProject, listRailwayProjects, type RailwayProject } from '../packages/contracts/src/railway-project.ts';
+import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject } from '../packages/contracts/src/railway-removal.ts';
 import { customHostname, readRailwayCustomDomain, type RailwayCustomDomain } from '../packages/contracts/src/railway-domains.ts';
 
+import { openBaoConfig, openBaoData, openBaoImage, openBaoStart, workerData, workerStart } from './customer-installation-topology.ts';
+
 const provider = new HttpRailwayTransport();
-const baoImage = 'quay.io/openbao/openbao@sha256:71156a1c6623a5fa3f5e61b0c6a8ead0faf0df29a778339188443551995d1315';
-const dataPath = '/openbao/file';
-const baoService = 'openbao-staging';
-const workerService = 'installation-worker-staging';
+const installationNames = customerInstallationNames('staging');
+const { vault: baoService, worker: workerService } = installationNames;
 const platformProjectName = 'platfolio';
-const platformServices = new Set([baoService, workerService, 'private-api-staging', 'private-site-staging', 'private-identity-staging', 'private-db-staging']);
-const appServices = new Set(['web-staging', 'app-db-staging']);
+const platformServices = new Set<string>(Object.values(installationNames));
+const appServices: Readonly<Record<string, ReadonlySet<string>>> = {
+  'starter-worker': new Set(['queue-staging']),
+  'starter-web': new Set(['web-staging', 'app-db-staging']),
+  'shared-identity': new Set(['keycloak-staging', 'keycloak-db-staging']),
+};
 export type CustomerProjectTarget = { name: string; kind: 'installation' | 'app'; id?: string; create?: boolean };
 export type CustomerRailwayGrant = { token: string; workspaceId: string; projectId?: string };
-export type RailwayProgress = (event: { step: string; state: string; resourceId?: string; detail?: string }) => void;
+type RailwayProgress = (event: SourceReleaseProgress) => void;
 type Entry = { id: string; name: string };
 type Edges<T> = { edges: { node: T }[] };
-type Stage = { id: string; name: string; description?: string | null; environments: Edges<Entry> };
+type Stage = RailwayProject;
 type Instance = { serviceId: string; serviceName: string; source: { image?: string; repo?: string } | null; startCommand?: string | null; latestDeployment: { id: string; status: string } | null; activeDeployments: { id: string; status: string }[]; domains: { customDomains: { id: string }[]; serviceDomains: { id: string; domain: string }[] } };
+
+function customerWorkspace(grant: CustomerRailwayGrant | undefined, transport: RailwayTransport) {
+  const token = grant?.token ?? process.env.RAILWAY_TOKEN;
+  const workspaceId = grant?.workspaceId ?? process.env.RAILWAY_WORKSPACE_ID;
+  if (!token || !workspaceId) throw new Error('Provide the customer workspace ID and workspace token locally');
+  const credential = { kind: 'workspace' as const, token };
+  const access = { transport, credential };
+  return { workspaceId, access, workspaceProjects: () => listRailwayProjects(access, workspaceId) };
+}
+
+export function removeCustomerStarter(projectId: string, data: 'keep' | 'wipe', grant?: CustomerRailwayGrant, transport: RailwayTransport = provider) {
+  return removeCustomerApp('starter-web', projectId, data, grant, transport);
+}
+
+export async function removeCustomerApp(name: string, projectId: string, data: 'keep' | 'wipe', grant?: CustomerRailwayGrant, transport: RailwayTransport = provider) {
+  if (data === 'wipe') {
+    if (grant?.projectId) throw new Error('A project-only connection cannot verify permanent project removal');
+    const { workspaceProjects } = customerWorkspace(grant, transport);
+    // The journal records the exact project ID. A successful workspace read can settle a retry after deletion.
+    if (!(await workspaceProjects()).some(({ id }) => id === projectId)) return { projectId, retainedVolumes: [] };
+  }
+  const target = await customerRailway({ kind: 'app', name, id: projectId }, undefined, grant, transport);
+  return target.remove(data);
+}
 
 export async function customerRailway(target: CustomerProjectTarget, progress?: RailwayProgress, grant?: CustomerRailwayGrant, transport: RailwayTransport = provider) {
   if (!/^[a-z][a-z0-9-]{1,62}$/.test(target.name) || (target.name === platformProjectName) !== (target.kind === 'installation')) {
     throw new Error('Platfolio must run in the project named platfolio. Every app requires its own project name.');
   }
-  const allowed = target.kind === 'installation' ? platformServices : appServices;
+  const selectedServices = target.kind === 'installation' ? platformServices : appServices[target.name];
+  if (!selectedServices) throw new Error('No staging service inventory is registered for this template');
+  const allowed: ReadonlySet<string> = selectedServices;
   const marker = `Platfolio project role ${target.kind}/${target.name}`;
-  const token = grant?.token ?? process.env.RAILWAY_TOKEN;
-  const workspaceId = grant?.workspaceId ?? process.env.RAILWAY_WORKSPACE_ID;
-  if (!token || !workspaceId) throw new Error('Provide the customer workspace ID and workspace token locally');
+  const { workspaceId, access, workspaceProjects } = customerWorkspace(grant, transport);
+  const { credential } = access;
+  const { token } = credential;
   const call = <T>(operation: string, query: string, variables: Record<string, unknown>) =>
-    transport.graphql<T>({ operation, query, variables, credential: { kind: 'workspace', token } });
+    transport.graphql<T>({ operation, query, variables, credential });
   const projectFields = 'id name description environments{edges{node{id name}}}';
-  async function workspaceProjects(): Promise<Stage[]> {
-    const result: Stage[] = [];
-    let after: string | null = null;
-    do {
-      const page: { projects: Edges<Stage> & { pageInfo: { hasNextPage: boolean; endCursor: string | null } } } =
-        await call('customer projects', `query($w:String!,$after:String){projects(workspaceId:$w,first:100,after:$after){edges{node{${projectFields}}} pageInfo{hasNextPage endCursor}}}`, { w: workspaceId, after });
-      result.push(...page.projects.edges.map(({ node }) => node));
-      const next = page.projects.pageInfo;
-      if (!next.hasNextPage) return result;
-      if (!next.endCursor || next.endCursor === after) throw new Error('Could not verify the full Railway workspace');
-      after = next.endCursor;
-    } while (after);
-    return result;
-  }
+
   if (grant?.projectId && (target.kind !== 'app' || target.id !== grant.projectId)) throw new Error('The Railway grant is limited to the selected app project');
-  const selected = grant?.projectId ? (await call<{ project: Stage & { workspaceId: string } }>('selected app project',
-    `query($id:String!){project(id:$id){${projectFields} workspaceId}}`, { id: grant.projectId })).project : undefined;
+  const selected = target.id ? (await call<{ project: Stage & { workspaceId: string } }>(
+    target.kind === 'app' ? 'selected app project' : 'selected installation project',
+    `query($id:String!){project(id:$id){${projectFields} workspaceId}}`, { id: target.id })).project : undefined;
   if (selected && selected.workspaceId !== workspaceId) throw new Error('The selected project is in a different Railway workspace');
   const matches = (selected ? [selected] : await workspaceProjects()).filter(({ name }) => name === target.name);
   if (matches.length > 1) throw new Error('More than one project has this name. Choose a unique app name.');
   let project = matches[0];
   if (target.id && project?.id !== target.id) throw new Error('Railway project ID does not match the approved name and workspace');
   if (!project && target.create) {
-    const result = await call<{ projectCreate: Stage }>('customer project creation',
-      `mutation($input:ProjectCreateInput!){projectCreate(input:$input){${projectFields}}}`,
-      { input: { name: target.name, description: marker, workspaceId, defaultEnvironmentName: 'staging', prDeploys: false, isPublic: false } });
-    project = result.projectCreate;
+    const id = await createRailwayProject(access, {
+      name: target.name, description: marker, workspaceId, defaultEnvironmentName: 'staging', prDeploys: false,
+    });
+    project = (await call<{ project: Stage }>('selected created project',
+      'query ($id: String!) { project(id: $id) { id name description workspaceId environments { edges { node { id name } } } } }', { id })).project;
+    if (project?.id !== id || project.workspaceId !== workspaceId || project.name !== target.name) {
+      throw new Error('Could not verify the newly created Railway project');
+    }
   }
   const environments = project?.environments.edges.map(({ node }) => node);
   const environment = environments?.find(({ name }) => name === 'staging');
@@ -93,17 +121,11 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
       'mutation($input:ServiceCreateInput!){serviceCreate(input:$input){id name}}', { input: { ...scope, name, ...(image ? { source: { image } } : {}) } });
     return serviceCreate.id;
   }
-  async function configure(serviceId: string, input: Record<string, unknown>) {
-    const result = await call<{ serviceInstanceUpdate: boolean }>('stage instance settings',
-      'mutation($environmentId:String!,$serviceId:String!,$input:ServiceInstanceUpdateInput!){serviceInstanceUpdate(environmentId:$environmentId,serviceId:$serviceId,input:$input)}',
-      { environmentId: scope.environmentId, serviceId, input });
-    if (!result.serviceInstanceUpdate) throw new Error('Railway did not apply service settings');
-  }
-  async function setConfig(serviceId: string, name: string, value: string) {
-    const result = await call<{ variableUpsert: boolean }>('stage runtime configuration',
-      'mutation($input:VariableUpsertInput!){variableUpsert(input:$input)}', { input: { ...scope, serviceId, name, value, skipDeploys: true } });
-    if (!result.variableUpsert) throw new Error(`Railway did not apply ${name}`);
-  }
+  const placement = (serviceId: string) => ({ environmentId: scope.environmentId, serviceId });
+  const configure = (serviceId: string, input: Record<string, unknown>) =>
+    configureRailwayService(access, placement(serviceId), input);
+  const setConfig = (serviceId: string, name: string, value: string) =>
+    writeRailwayVariable(access, { ...scope, serviceId, name, value });
   async function assertPrivate(serviceId: string) {
     const service = (await instances()).find((item) => item.serviceId === serviceId);
     const { tcpProxies } = await call<{ tcpProxies: { id: string }[] }>('stage TCP ingress',
@@ -140,17 +162,15 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
   }
   async function deployImage(serviceId: string) {
     const current = (await instances()).find((item) => item.serviceId === serviceId);
-    const { serviceInstanceDeploy } = await call<{ serviceInstanceDeploy: boolean }>('stage image deployment',
-      'mutation($serviceId:String!,$environmentId:String!){serviceInstanceDeploy(serviceId:$serviceId,environmentId:$environmentId,latestCommit:true)}',
-      { serviceId, environmentId: scope.environmentId });
-    if (!serviceInstanceDeploy) throw new Error('Railway did not accept the image deployment');
+    await deployRailwayService(access, placement(serviceId));
     return wait(serviceId, undefined, current?.latestDeployment?.id);
   }
-  async function publicOrigin(serviceId: string, port: number) {
+  async function publicOrigin(serviceId: string, port: number, options: { existingOnly?: boolean } = {}) {
     const service = (await instances()).find((item) => item.serviceId === serviceId);
     if (!service) throw new Error('Railway service is outside the staging placement');
-    const domain = service.domains.serviceDomains[0]?.domain ?? (await call<{ serviceDomainCreate: { domain: string } }>('stage HTTPS ingress',
-      'mutation($input:ServiceDomainCreateInput!){serviceDomainCreate(input:$input){domain}}', { input: { environmentId: scope.environmentId, serviceId, targetPort: port } })).serviceDomainCreate.domain;
+    const existing = service.domains.serviceDomains[0]?.domain;
+    if (!existing && options.existingOnly) throw new Error('Railway no longer reports the original service address');
+    const domain = existing ?? await createRailwayServiceDomain(access, placement(serviceId), port);
     if (!/^[a-z0-9-]+\.up\.railway\.app$/.test(domain)) throw new Error('Unexpected Railway ingress hostname');
     return `https://${domain}`;
   }
@@ -197,19 +217,21 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
     if (!attached) throw new Error('Railway did not confirm the requested domain');
     return { outcome: 'attached' as const, domain: readRailwayCustomDomain(attached) };
   }
-  async function privatePostgres(name: string) {
+  async function privatePostgres(name: string, options: { existingOnly?: boolean } = {}) {
     if (!allowed.has(name)) throw new Error('Database is outside the approved platform project');
     let database = (await instances()).find((item) => item.serviceName === name);
     const existingDatabase = Boolean(database);
+    if (options.existingOnly && (!database || !(await railwayRetainedVolumeIds(access, scope.environmentId)).length)) {
+      throw new Error('The retained PostgreSQL service and storage must both be present');
+    }
     if (!database) {
-      type Template = { id: string; serializedConfig: { services: Record<string, Record<string, unknown>> } };
-      const { template } = await call<{ template: Template }>('Postgres template', 'query{template(code:"postgresql"){id serializedConfig}}', {});
-      const entries = Object.entries(template.serializedConfig.services);
-      if (entries.length !== 1 || !entries[0]) throw new Error('Unexpected Railway Postgres template');
+      const { id: templateId, serializedConfig } = await readRailwayTemplate(access, 'postgresql');
+      const entries = Object.entries(serializedConfig?.services ?? {});
+      if (!templateId || entries.length !== 1 || !entries[0]) throw new Error('Unexpected Railway Postgres template');
       const [key, configuration] = entries[0];
       const { networking: _networking, ...privateConfiguration } = configuration;
-      await call('stage private Postgres creation', 'mutation($input:TemplateDeployV2Input!){templateDeployV2(input:$input){operationId}}', {
-        input: { ...scope, workspaceId, templateId: template.id, serializedConfig: { services: { [key]: { ...privateConfiguration, name } } } },
+      await deployRailwayTemplate(access, {
+        ...scope, workspaceId: workspaceId!, templateId, serializedConfig: { services: { [key]: { ...privateConfiguration, name } } },
       });
       for (let attempt = 0; attempt < 60 && !database; attempt++) {
         await delay(2000);
@@ -231,27 +253,35 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
     }
     throw new Error('The worker did not verify a private OpenBao health response');
   }
+  async function mountedVolume(serviceId: string, mountPath: string) {
+    const { environment } = await call<{ environment: { volumeInstances: Edges<{ volumeId: string; serviceId: string; mountPath: string }> & {
+      pageInfo: { hasNextPage: boolean };
+    } } }>('stage storage placement',
+      'query($environmentId:String!){environment(id:$environmentId){volumeInstances(first:100){edges{node{volumeId serviceId mountPath}} pageInfo{hasNextPage}}}}', { environmentId: scope.environmentId });
+    if (environment.volumeInstances.pageInfo.hasNextPage) throw new Error('Could not verify all staging volume placements');
+    const mounted = environment.volumeInstances.edges.map(({ node }) => node).filter((node) => node.serviceId === serviceId);
+    if (mounted.length > 1 || (mounted.length === 1 && mounted[0]?.mountPath !== mountPath)) {
+      throw new Error('The service already has a different storage placement');
+    }
+    return mounted[0]?.volumeId;
+  }
+
   async function ensureVolume(serviceId: string, mountPath: string) {
-    const volumes = await call<{ environment: { volumeInstances: Edges<{ serviceId: string; mountPath: string }> } }>('stage storage placement',
-      'query($environmentId:String!){environment(id:$environmentId){volumeInstances(first:100){edges{node{serviceId mountPath}}}}}', { environmentId: scope.environmentId });
-    const mounted = volumes.environment.volumeInstances.edges.some(({ node }) => node.serviceId === serviceId && node.mountPath === mountPath);
+    const mounted = await mountedVolume(serviceId, mountPath);
     if (!mounted) await call('stage volume create', 'mutation($input:VolumeCreateInput!){volumeCreate(input:$input){id}}', { input: { ...scope, serviceId, mountPath } });
-    return mounted;
+    return !!mounted;
   }
 
   async function deployOpenBao() {
-    const serviceId = await ensureService(baoService, baoImage);
+    const serviceId = await ensureService(baoService, openBaoImage);
     await assertPrivate(serviceId);
-    const mounted = await ensureVolume(serviceId, dataPath);
+    const mounted = await ensureVolume(serviceId, openBaoData);
     const address = `${baoService}.railway.internal`;
-    const startCommand = 'docker-entrypoint.sh server';
     const current = (await instances()).find((item) => item.serviceId === serviceId);
-    if (!mounted || current?.startCommand !== startCommand || current.latestDeployment?.status !== 'SUCCESS') {
+    if (!mounted || current?.startCommand !== openBaoStart || current.latestDeployment?.status !== 'SUCCESS') {
       await setConfig(serviceId, 'RAILWAY_RUN_UID', '0');
-      await setConfig(serviceId, 'BAO_LOCAL_CONFIG', JSON.stringify({ disable_mlock: true, api_addr: `http://${address}:8200`,
-        cluster_addr: `http://${address}:8201`, storage: { raft: { path: dataPath, node_id: baoService } },
-        listener: { tcp: { address: '[::]:8200', tls_disable: true } } }));
-      await configure(serviceId, { startCommand, numReplicas: 1 });
+      await setConfig(serviceId, 'BAO_LOCAL_CONFIG', openBaoConfig(address, baoService));
+      await configure(serviceId, { startCommand: openBaoStart, numReplicas: 1 });
       await deployImage(serviceId);
     }
     await assertPrivate(serviceId);
@@ -260,44 +290,32 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
 
   async function remove(data: 'keep' | 'wipe') {
     if (target.kind !== 'app') throw new Error('App removal must target its own project');
-    const services = await instances();
-    if (services.some((service) => service.source?.repo)) throw new Error('Disconnect automatic repository deployment before removing this app');
+    const read = async () => (await instances()).flatMap((service) => {
+      if (service.source?.repo) throw new Error('Disconnect automatic repository deployment before removing this app');
+      return [...service.activeDeployments, ...(service.latestDeployment ? [service.latestDeployment] : [])];
+    });
     if (data === 'wipe') {
+      await read();
       if (grant?.projectId) throw new Error('A project-only connection cannot verify permanent project removal');
-      const { projectDelete } = await call<{ projectDelete: boolean }>('schedule app project removal',
-        'mutation($id:String!){projectDelete(id:$id)}', { id: scope.projectId });
-      if (!projectDelete) throw new Error('Railway did not accept project deletion');
-      if ((await workspaceProjects()).some(({ id }) => id === scope.projectId)) throw new Error('Railway still reports the app project');
+      const failure = await wipeRailwayProject({
+        transport, credential, projectId: scope.projectId,
+        projectExists: async () => (await workspaceProjects()).some(({ id }) => id === scope.projectId),
+      });
+      if (failure) throw new Error(failure.message);
       return { projectId: scope.projectId, retainedVolumes: [] as string[] };
     }
-    const running = new Set(['INITIALIZING', 'QUEUED', 'WAITING', 'BUILDING', 'DEPLOYING', 'SUCCESS', 'SLEEPING', 'NEEDS_APPROVAL']);
-    const activeIds = (rows: Instance[], includeRemoving = false) => [...new Set(rows.flatMap((row) => [
-      ...row.activeDeployments, ...(row.latestDeployment ? [row.latestDeployment] : []),
-    ]).filter(({ status }) => running.has(status) || (includeRemoving && status === 'REMOVING')).map(({ id }) => id))];
-    const volumes = async () => (await call<{ environment: { volumeInstances: Edges<{ volumeId: string }> } }>('verify retained storage',
-      'query($e:String!){environment(id:$e){volumeInstances(first:100){edges{node{volumeId}}}}}', { e: scope.environmentId }))
-      .environment.volumeInstances.edges.map(({ node }) => node.volumeId).sort();
+    const volumes = () => railwayRetainedVolumeIds(access, scope.environmentId);
     const kept = await volumes();
-    for (const id of activeIds(services)) {
-      // A mounted database can take longer to detach than the mutation request. The read-back decides.
-      await call<{ deploymentRemove: boolean }>('remove app deployment', 'mutation($id:String!){deploymentRemove(id:$id)}', { id })
-        .catch(() => undefined);
-    }
-    for (let attempt = 0; attempt < 60; attempt++) {
-      if (!(activeIds(await instances(), true).length)) {
-        if ((await volumes()).join() !== kept.join()) throw new Error('Storage changed while stopping the app');
-        return { projectId: scope.projectId, retainedVolumes: kept };
-      }
-      await delay(1500);
-    }
-    throw new Error('An app deployment is still active');
+    await stopRailwayDeployments({ transport, credential, read, sleep: delay, attempts: 60, intervalMs: 1500 });
+    if ((await volumes()).join() !== kept.join()) throw new Error('Storage changed while stopping the app');
+    return { projectId: scope.projectId, retainedVolumes: kept };
   }
 
   await instances();
   progress?.({ step: 'Railway project', state: 'CONNECTED', resourceId: project.id });
-  return { project, scope, instances, ensureService, assertPrivate, setConfig, configure, upload, wait, deployImage, privatePostgres, publicOrigin, starterDomains, remove,
+  return { project, scope, instances, ensureService, assertPrivate, ensureVolume, mountedVolume, setConfig, configure, upload, wait, deployImage, privatePostgres, publicOrigin, starterDomains, remove,
   async installLaunchWorker(image: string, config: {
-    team: string; workerKey: string; openBaoSecret: string; client: string; callback: string; appProject?: string; registryOrigin?: string;
+    team: string; workerKey: string; openBaoSecret: string; client?: string; callback: string; appProject?: string; registryOrigin?: string;
   }) {
     if (target.kind !== 'installation') throw new Error('The launch worker belongs in the Platfolio project');
     const openbao = await deployOpenBao();
@@ -305,18 +323,17 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
     await assertPrivate(service);
     const worker = (await instances()).find(({ serviceId }) => serviceId === service);
     if (worker?.source?.repo || !/^[^@]+@sha256:[a-f0-9]{64}$/.test(image)) throw new Error('A launch worker requires a pinned candidate image');
-    const data = '/launch-state';
-    await ensureVolume(service, data);
+    await ensureVolume(service, workerData);
     const runtime = { PLATFOLIO_OPENBAO_URL: openbao, PLATFOLIO_OPENBAO_WORKER_SECRET: config.openBaoSecret,
       ...(config.registryOrigin ? { PLATFOLIO_REGISTRY_ORIGIN: config.registryOrigin } : {}),
-      PLATFOLIO_LAUNCH_STATE_DIR: data, PLATFOLIO_LAUNCH_WORKER_KEY: config.workerKey, PLATFOLIO_LAUNCH_TEAM: config.team,
-      PLATFOLIO_RAILWAY_OAUTH_CLIENT: config.client, PLATFOLIO_RAILWAY_OAUTH_CALLBACK: config.callback,
+      PLATFOLIO_LAUNCH_STATE_DIR: workerData, PLATFOLIO_LAUNCH_WORKER_KEY: config.workerKey, PLATFOLIO_LAUNCH_TEAM: config.team,
+      PLATFOLIO_RAILWAY_OAUTH_CLIENT: config.client ?? '', PLATFOLIO_RAILWAY_OAUTH_CALLBACK: config.callback,
       RAILWAY_WORKSPACE_ID: workspaceId, PLATFOLIO_LAUNCH_APP_PROJECT: config.appProject ?? '', RAILWAY_RUN_UID: '0', PORT: '8080', HOST: '::' };
     for (const [name, value] of Object.entries(runtime)) {
       await setConfig(service, name, value).catch(() => { throw new Error(`Railway did not apply worker setting ${name}`); });
     }
-    await configure(service, { source: { image }, numReplicas: 1, healthcheckPath: '/status', healthcheckTimeout: 120,
-      startCommand: 'sh -c \"chown node:node /launch-state && exec su -s /bin/sh node -c \'node /app/scripts/customer-installation-worker.ts\'\"' });
+    await configure(service, { source: { image }, numReplicas: 1, healthcheckPath: installationWorkerReadiness, healthcheckTimeout: 120,
+      startCommand: workerStart });
     const deployment = await deployImage(service);
     await assertPrivate(service);
     const verified = (await instances()).find(({ serviceId }) => serviceId === service);

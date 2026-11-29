@@ -1,0 +1,259 @@
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseCompose, parseComposeDeploymentConfiguration, validateManifest, buildPlan } from '../packages/manifest/src/index.ts';
+import { physicalServiceName, RailwayInfraProvider, redactCredentialShaped, type RailwayCredentialSource, type ApplyResult } from '../packages/contracts/src/index.ts';
+import { listRailwayProjects } from '../packages/contracts/src/railway-project.ts';
+import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
+import { resolveCheckoutCandidate } from './platform-candidate.ts';
+import { renderRailwayInstaller } from './render-railway-installer.ts';
+import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
+
+const root = new URL('../', import.meta.url);
+const hubTargets = {
+  staging: { project: 'platfolio-hub', environment: 'staging', instance: 'hub' },
+  preview: { project: 'platfolio-hub-preview', environment: 'staging', instance: 'hub-preview' },
+  production: { project: 'platfolio-hub-production', environment: 'production', instance: 'hub-production' },
+} as const;
+type HubTarget = keyof typeof hubTargets;
+const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
+
+export function verifyHubApplyTarget(target: HubTarget, ci: {
+  actions: string | undefined; event: string | undefined; ref: string | undefined; commit: string | undefined;
+}, sourceCommit: string, releaseTag: string | null) {
+  if (ci.actions !== 'true' || ci.commit !== sourceCommit) throw new Error('Apply the hub from CI using this job’s exact source commit.');
+  if (target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
+      ci.ref === 'refs/tags/' + releaseTag) return;
+  if (target === 'staging' && ci.event === 'push' && ci.ref === 'refs/heads/staging' && !releaseTag) return;
+  if (target === 'preview' && ci.event === 'workflow_dispatch' && ci.ref?.startsWith('refs/heads/') && !releaseTag) return;
+  throw new Error('This CI event and ref cannot deploy the selected hub target.');
+}
+
+function hostname(value: string) {
+  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value)) {
+    throw new Error('Use a fully qualified lowercase hostname for each public hub service.');
+  }
+  return value;
+}
+
+export function hubPlan(target: HubTarget, resolveArtifact: (service: string) => string, hosts: {
+  site: string; api: string; identity: string;
+}, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string) {
+  const { project, environment, instance } = hubTargets[target];
+  if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
+  const site = hostname(hosts.site);
+  const api = hostname(hosts.api);
+  const identity = hostname(hosts.identity);
+  if (new Set([site, api, identity]).size !== 3) throw new Error('The hub requires distinct site, API and Keycloak hostnames.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error('Set an initial Keycloak owner email.');
+  if (mailAdministrator && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(mailAdministrator)) {
+    throw new Error('Use the exact local Keycloak UUID for the hub mail administrator.');
+  }
+  const siteOrigin = 'https://' + site;
+  const apiOrigin = 'https://' + api;
+  const identityOrigin = 'https://' + identity;
+  const issuer = identityOrigin + '/realms/platfolio';
+  const compose = ['compose.yaml', 'compose.hub.yaml'].map((name) => readFileSync(new URL(name, root), 'utf8'));
+  const configuration = parseComposeDeploymentConfiguration(readFileSync(new URL('platfolio.hub.yaml', root), 'utf8'));
+  const parsed = parseCompose(compose, {
+    configuration,
+    resolveArtifact: (service) => ['api', 'site', 'identity'].includes(service) ? resolveArtifact(service) : undefined,
+  });
+  if (!parsed.manifest || parsed.issues.length) {
+    throw new Error('Hub Compose did not render: ' + parsed.issues.map(({ path, code }) => path + ' ' + code).join(', '));
+  }
+  const manifest = parsed.manifest;
+  if (manifest.metadata.name !== hubTargets.staging.project) throw new Error('Use the first-party hub configuration.');
+  manifest.metadata.name = project;
+  if (environment === 'production') manifest.metadata.mode = 'hosted';
+  manifest.spec.environments.production.enabled = environment === 'production';
+  manifest.spec.environments.staging.enabled = environment === 'staging';
+  if (manifest.spec.environments.preview.enabled) throw new Error('This hub plan must select one Railway environment.');
+  const vault = manifest.spec.services.openbao!;
+  const raft = JSON.parse(vault.env.BAO_LOCAL_CONFIG!) as {
+    api_addr: string; cluster_addr: string; storage: { raft: { node_id: string } };
+  };
+  const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
+  raft.api_addr = 'http://' + vaultHost + ':8200';
+  raft.cluster_addr = 'http://' + vaultHost + ':8201';
+  raft.storage.raft.node_id = 'hub-' + environment;
+  vault.env.BAO_LOCAL_CONFIG = JSON.stringify(raft);
+  for (const name of ['api', 'identity']) {
+    manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_MAIL_RELAY_KEY', source: 'preserve' });
+    if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
+  }
+  if (launcher) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
+  const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
+  const settings = {
+    api: { host: api, env: { ...role, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
+      PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+      ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
+    site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },
+    identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
+      PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
+      ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
+  };
+  for (const [name, { host, env }] of Object.entries(settings)) {
+    const service = manifest.spec.services[name]!;
+    service.domains = [host];
+    service.environmentDomains = environment === 'staging' ? { staging: [host] } : {};
+    Object.assign(service.env, env);
+  }
+  // Each hub target lives in its own Railway project and deploys only its selected environment.
+  const problems = validateManifest(manifest).filter(({ code }) => environment === 'production' || code !== 'no-production');
+  if (problems.length) throw new Error('Hub manifest did not validate: ' + problems.map(({ path, code }) => path + ' ' + code).join(', '));
+  const plan = buildPlan(manifest, { environment, teamId: 'platfolio', instanceId: instance });
+  if (plan.environments.length !== 1 || plan.environments[0]?.name !== environment) throw new Error('The hub plan must contain only the selected environment.');
+  return plan;
+}
+
+function dnsReport(domains: ApplyResult['domains'], output?: string) {
+  if (output) writeFileSync(output, JSON.stringify(domains, null, 2) + '\n');
+  const markdown = ['## Hub DNS', '', 'Add every record in the authoritative DNS zone. Use the relative name when the DNS console appends the zone, or the full name when it asks for a hostname. Re-run the same candidate after DNS and HTTPS are ready.', ''];
+  const code = (value: string) => '\x60' + value.replaceAll('\x60', '').replace(/[\r\n]/g, ' ') + '\x60';
+  for (const { host, dnsStatus, certificateStatus, records } of domains) {
+    markdown.push('### ' + code(host), '', 'DNS ' + code(dnsStatus) + ' · TLS ' + code(certificateStatus), '');
+    if (!records?.length) markdown.push('Railway has returned no records for this hostname.', '');
+    for (const record of records ?? []) {
+      markdown.push(`- ${code(record.type)} · Zone ${code(record.zone)} · Name ${code(record.host)} · Full name ${code(record.fqdn)} · Value ${code(record.value)}`);
+    }
+    markdown.push('');
+  }
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown.join('\n') + '\n');
+  else console.log(markdown.join('\n'));
+}
+
+async function checkPublicHub(hosts: { site: string; api: string; identity: string }, sourceCommit: string, releaseTag: string | null) {
+  const issuer = 'https://' + hosts.identity + '/realms/platfolio';
+  const checks = [
+    { label: 'site version', url: `https://${hosts.site}/version.json`, fields: { commit: sourceCommit } },
+    { label: 'API version', url: `https://${hosts.api}/version`, fields: { commit: sourceCommit, version: releaseTag } },
+    { label: 'API readiness', url: `https://${hosts.api}/readyz`, fields: { status: 'ready' } },
+    { label: 'Keycloak discovery', url: issuer + '/.well-known/openid-configuration', fields: { issuer } },
+  ];
+  let pending = checks;
+  for (let attempt = 0; attempt < 6 && pending.length; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 10_000));
+    const outcomes = await Promise.all(pending.map(async ({ url, fields }) => {
+      try {
+        const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8_000) });
+        if (!response.ok) return false;
+        const body = await response.json() as Record<string, unknown>;
+        return Object.entries(fields).every(([name, value]) => body[name] === value);
+      } catch { return false; }
+    }));
+    pending = pending.filter((_, index) => !outcomes[index]);
+  }
+  if (pending.length) throw new Error('Public hub checks pending: ' + pending.map(({ label }) => label).join(', ') + '. Check the reported DNS records and HTTPS, then retry this candidate.');
+}
+
+async function main() {
+  const { values } = parseArgs({ options: {
+    candidate: { type: 'string' }, target: { type: 'string', default: 'staging' },
+    'release-tag': { type: 'string' }, 'dns-output': { type: 'string' },
+    'site-host': { type: 'string' }, 'api-host': { type: 'string' }, 'auth-host': { type: 'string' },
+    'owner-email': { type: 'string' }, apply: { type: 'boolean' },
+  } });
+  if (!values.target || !Object.hasOwn(hubTargets, values.target)) throw new Error('Select staging, preview or production.');
+  const target = values.target as HubTarget;
+  const { environment, project } = hubTargets[target];
+  const candidateFile = values.candidate;
+  const site = values['site-host'] ?? process.env.PLATFOLIO_HUB_SITE_HOST;
+  const api = values['api-host'] ?? process.env.PLATFOLIO_HUB_API_HOST;
+  const identity = values['auth-host'] ?? process.env.PLATFOLIO_HUB_AUTH_HOST;
+  const owner = values['owner-email'] ?? process.env.PLATFOLIO_INSTALL_OWNER_EMAIL;
+  if (!candidateFile || !site || !api || !identity || !owner) throw new Error('Supply the exact CI candidate, three hub hostnames and initial owner email.');
+  const candidate = resolveCheckoutCandidate(candidateFile, fileURLToPath(root), values['release-tag']);
+  if (values.apply) verifyHubApplyTarget(target, {
+    actions: process.env.GITHUB_ACTIONS, event: process.env.GITHUB_EVENT_NAME,
+    ref: process.env.GITHUB_REF, commit: process.env.GITHUB_SHA,
+  }, candidate.sourceCommit, candidate.releaseTag);
+  const oauth = process.env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
+  const template = process.env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
+  if ((oauth && !/^[a-zA-Z0-9._-]+$/.test(oauth)) || (template && !/^[a-zA-Z0-9_-]{6,64}$/.test(template))) {
+    throw new Error('Use a valid Railway OAuth client ID and spoke template code.');
+  }
+  if (Boolean(oauth) !== Boolean(template)) throw new Error('Configure both the spoke installer template and its Railway OAuth client.');
+  if (target === 'preview' && oauth) throw new Error('Preview does not provision customer spokes.');
+  if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
+  const installer = oauth && template ? await renderRailwayInstaller(candidateFile, 'https://' + hostname(api)) : undefined;
+  const plan = hubPlan(target, candidate.resolveArtifact, { site, api, identity }, owner, installer && {
+    PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
+    PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK: 'https://' + api + installationAuthorizationCallback,
+    PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: template!,
+    PLATFOLIO_RAILWAY_INSTALL_REVISION: installer.sourceCommit,
+    PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA: installer.configDigest,
+    // Railway must not interpolate the spoke's service references or generated secrets in the hub.
+    PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
+  }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined);
+  const placement = plan.environments[0]!;
+  console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
+  if (!values.apply) return;
+
+  const token = process.env.RAILWAY_TOKEN;
+  const workspaceId = process.env.RAILWAY_WORKSPACE_ID;
+  const ownerPassword = process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD;
+  const adminPassword = process.env.KC_BOOTSTRAP_ADMIN_PASSWORD;
+  if (!token || !workspaceId || !ownerPassword || !/^[a-zA-Z0-9_-]{32,}$/.test(ownerPassword) || !adminPassword) {
+    throw new Error('Set the selected Railway grant and both initial Keycloak credentials in CI.');
+  }
+  const credential = { kind: 'workspace', token } as const;
+  const credentials: RailwayCredentialSource = {
+    async workspace() { return credential; },
+    async forEnvironment() { return credential; },
+  };
+  const transport = new HttpRailwayTransport();
+  const relayKey = randomBytes(32).toString('base64url');
+  const signInKey = randomBytes(32).toString('base64url');
+  const bootstrapKey = randomBytes(32).toString('base64url');
+  const identitySecret = (service: string, name: string, value: string) =>
+    service === 'identity' ? value : '${{' + physicalServiceName('identity', environment) + '.' + name + '}}';
+  const existing = (await listRailwayProjects({ transport, credential }, workspaceId)).filter(({ name }) => name === project);
+  if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
+    bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
+    throw new Error('The named Railway hub must have exactly one ' + environment + ' environment.');
+  }
+  const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
+    project: { instanceId: plan.instanceId, name: project },
+    deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true,
+    initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' ? identitySecret(service, name, relayKey)
+      : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' ? identitySecret(service, name, signInKey)
+      : name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY' && service === 'api' ? bootstrapKey
+      : service !== 'identity' ? undefined
+      : name === 'PLATFOLIO_INSTALL_OWNER_PASSWORD' ? ownerPassword
+      : name === 'KC_BOOTSTRAP_ADMIN_PASSWORD' ? adminPassword : undefined,
+  });
+  const issues = provider.validatePlan(plan);
+  if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
+  const result = await provider.applyPlan(plan);
+  dnsReport(result.domains, values['dns-output']);
+  if (!result.verified || result.failures.length) {
+    throw new Error('Hub deployment is incomplete: ' + result.failures.map(({ step, code }) => step + ' ' + code).join(', '));
+  }
+  const snapshot = await provider.readState(plan.instanceId);
+  const expected = new Map(placement.services.map(({ name, image, digest }) =>
+    [physicalServiceName(name, environment), `${image}@${digest}`]));
+  const databases = placement.databases.map(({ name }) => physicalServiceName(name, environment));
+  const ready = [...expected.keys(), ...databases].every((name) => snapshot.services.some((service) =>
+    service.name === name && service.environment === environment && service.status === 'live' &&
+    (!expected.has(name) || service.image === expected.get(name))));
+  if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
+  await checkPublicHub({ site, api, identity }, candidate.sourceCommit, candidate.releaseTag);
+  console.log('Railway and public HTTPS checks verified the ' + target + ' hub candidate. Initialize and unseal a new OpenBao before onboarding.');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main();
+  } catch (error) {
+    let detail = error instanceof Error ? error.message : 'Unexpected failure while applying the hub plan.';
+    for (const secret of [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD, process.env.KC_BOOTSTRAP_ADMIN_PASSWORD]) {
+      if (secret) detail = detail.replaceAll(secret, '[redacted]');
+    }
+    detail = redactCredentialShaped(detail).replace(/\s+/g, ' ').slice(0, 400);
+    if (process.env.GITHUB_ACTIONS === 'true') console.error('::error title=Hub deployment::' + detail.replaceAll('%', '%25'));
+    else console.error(detail);
+    process.exitCode = 1;
+  }
+}

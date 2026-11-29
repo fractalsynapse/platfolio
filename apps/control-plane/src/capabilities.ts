@@ -1,11 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  AttestationSchema, NotificationRuleSchema, StarterBrandChangeSchema, checkBindingPolicy, CONTRACT_NAME, CONTRACT_VERSION, DispatchIntentSchema, InstanceSchema,
-  reasonOf, decide, checkInvitationAcceptance, bindingImpact, normaliseName, rollupState, type BindingRecord, type CapabilityOffer, type PolicyAction, type VerifiedClaims,
+  AttestationSchema, GitScm, MarketplaceReleasePublicationSchema, MarketplaceReleaseSelectionSchema, NotificationRuleSchema, StarterBrandChangeSchema, checkBindingPolicy, CONTRACT_NAME, CONTRACT_VERSION, DispatchIntentSchema, HostingProviderIdSchema, InstanceSchema, PrivateLaunchTemplateSchema, type PrivateLaunchTemplate, RAILWAY_AUTHORIZATION_CALLBACK,
+  reasonOf, decide, checkInvitationAcceptance, bindingImpact, normaliseName, rollupState, type BindingRecord, type CapabilityOffer, type HubSignInTrust, type Person, type PolicyAction, type VerificationResult, type VerifiedClaims,
 } from '@platfolio/contracts';
 import { RepositoryReadError } from '@platfolio/contracts';
 import { ScmNotConfiguredError } from '@platfolio/kernel';
-import { buildPlan, FREE_STARTER_RELEASE, parseCompose, templateCatalogEntry } from '@platfolio/manifest';
+import { buildPlan, enabledEnvironments, FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, SHARED_IDENTITY_RELEASE, STARTER_WORKER_RELEASE, marketplaceCatalog, marketplaceInstaller, parseCompose, parseComposeDeploymentConfiguration, readTemplate, templateCatalogEntry, validateManifest, validateIdentitySource, validateStarterSource, validateWorkerSource } from '@platfolio/manifest';
+import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
+import { validateRequestBody } from '@platfolio/api-contract';
+import { matchWorkspaceRoute, workspaceReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
@@ -15,7 +18,17 @@ import { listNotificationMatches } from './notification-rules.ts';
 import type { NotificationDirectory } from './notification-directory.ts';
 import { notificationEmail } from './notification-email.ts';
 import type { StarterLaunch } from './starter-launch.ts';
-import { badRequest, bearerToken, notFound, send, unauthorized } from './respond.ts';
+import { badRequest, bearerToken, notFound, send, spec, unauthorized } from './respond.ts';
+import { installationLaunch } from './installation-launch.ts';
+import { hostingLifecycle } from './hosting-lifecycle.ts';
+import { platformCatalog } from './platform-catalog.ts';
+import { privateMarketplaceInstall } from './private-marketplace-install.ts';
+import { sharedIdentityBinding } from './shared-identity-binding.ts';
+import { identityClient, hasIdentityClient } from './identity-client.ts';
+import { hubSignIn } from './hub-sign-in.ts';
+import type { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
+import { privateSetup } from './private-setup.ts';
+import type { ArtifactConfig } from './marketplace-artifacts.ts';
 import { accountProfile, type AccountIssuer } from './account-profile.ts';
 import { customHostname } from '../../../packages/contracts/src/railway-domains.ts';
 
@@ -36,11 +49,20 @@ export interface CapabilityDeps {
   now?: () => Date;
   dispatchTtlMs?: number;
   marketplaceEnabled?: boolean;
+  artifacts?: ArtifactConfig;
+  marketplacePublisherTeam?: string;
+  installation?: Parameters<typeof installationLaunch>[1];
   invitationOrigin?: string;
   accountIssuer?: AccountIssuer;
   notificationDirectory?: NotificationDirectory;
   starterLaunch?: StarterLaunch;
   customerLaunch?: ReturnType<typeof customerLaunch>;
+  hubIdentity?: HubSignInTrust;
+  hubIdentityFetch?: typeof fetch;
+  hubSignInRegistrar?: ReturnType<typeof managedSignInRegistration>;
+  spokeSignInRegistration?: ReturnType<typeof spokeSignInRegistration>;
+  privateSetup?: Parameters<typeof privateSetup>[1];
+  hubBootstrapKey?: string;
 }
 
 const nowOf = (deps: CapabilityDeps): Date => (deps.now?.() ?? new Date());
@@ -50,18 +72,26 @@ const registryCredentialPattern = /^[A-Za-z0-9_-]{43}$/;
 const digestCredential = (credential: string): string => createHash('sha256').update(credential).digest('hex');
 
 /** A request-time authorizer: the identity capability is read from the context, never captured at boot. */
-async function authorize(context: KernelContext, request: Request): Promise<{ ok: true; claims: VerifiedClaims } | { ok: false; response: Response_ }> {
+async function authorize(context: KernelContext, request: Request, localOnly = false): Promise<{ ok: true; claims: VerifiedClaims; person?: Person } | { ok: false; response: Response_ }> {
     const token = bearerToken(request.headers.authorization);
     if (!token) return { ok: false, response: unauthorized('no-credentials') };
     // Authentication first, authorization second: a token that is genuine but unscoped is a 403, and calling
     // that a 401 would make the spec's 403 unreachable and the refusal unreadable.
-    const result = await context.identity.verifyAccessToken(token);
+    const result: VerificationResult & { person?: Person } = await (localOnly ? context.identity.verifyAccessToken(token) : context.identity.verifyUserAccessToken(token));
     if (result.ok === false) return { ok: false, response: unauthorized(result) };
-    if (!result.claims.scope.includes(REQUIRED_SCOPE)) {
+    const person = result.person;
+    if (!person && !result.claims.scope.includes(REQUIRED_SCOPE)) {
       return { ok: false, response: { status: 403, body: { error: 'insufficient-scope', message: `token lacks the ${REQUIRED_SCOPE} scope` } } };
     }
-    return { ok: true, claims: result.claims };
+    return { ok: true, claims: result.claims, ...(person ? { person } : {}) };
 }
+
+function authorizedPerson(context: KernelContext, auth: { claims: VerifiedClaims; person?: Person }) {
+  return auth.person ? Promise.resolve({ ok: true as const, value: { person: auth.person, created: false } }) :
+    context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+}
+
+const authorizeLocal = (context: KernelContext, request: Request) => authorize(context, request, true);
 
 type Body<T> = { ok: true; value: T | undefined } | { ok: false; error: string };
 
@@ -89,7 +119,7 @@ async function resolveScope(context: KernelContext, request: Request, params: Re
   // #177: the verified claims resolve to a **person**, and membership is read from the person. Keying teams
   // off a bare `sub` made two realms that mint the same subject string the same person, and left no way to
   // attach a machine client. The issuer here comes from the verified claims, so a caller cannot name one.
-  const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+  const resolved = await authorizedPerson(context, auth);
   if (resolved.ok === false) return { ok: false, response: { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } } };
   const person = resolved.value.person;
   const teams = await context.store.teamsForPerson(person.id);
@@ -133,7 +163,7 @@ function actionFor(operationId: string, action: PolicyAction): void {
 }
 
 /** Wraps a handler so the scope is resolved before it runs. Team-scoped routes are built with this only. */
-function scoped(method: string, path: string, operationId: string, action: PolicyAction, handler: ScopedHandler): RouteDefinition {
+export function scoped(method: string, path: string, operationId: string, action: PolicyAction, handler: ScopedHandler): RouteDefinition {
   actionFor(operationId, action);
   return {
     method,
@@ -274,7 +304,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           actionFor('listInstances', 'instance.read');
           const auth = await authorize(context, request);
           if (auth.ok === false) return auth.response;
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const teams = await context.store.teamsForPerson(resolved.value.person.id);
           // Filtered by membership, not by "there is only one team in the demo". An outsider sees an empty
@@ -300,7 +330,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           // so leaving a documented field out made the handler reject the very body the contract describes --
           // found by running the operation against a live control plane, not by reading the code. The fix is to
           // pick the fields the request has, and the test below is the assertion that keeps them in step.
-          const input = InstanceSchema.pick({ teamId: true, name: true, template: true, templateRef: true }).safeParse(parsed.value ?? {});
+          const input = InstanceSchema.pick({ teamId: true, name: true, template: true, templateRef: true }).extend({ provider: HostingProviderIdSchema.optional() }).safeParse(parsed.value ?? {});
           if (!input.success) return badRequest(input.error.issues.map((i) => `${i.path.join('.') || '<root>'} ${i.message}`).join('; '));
           // Membership is checked against the team named in the body, which resolveScope cannot read from
           // params. Passing it explicitly keeps the decision in one place: the caller may act for that team or
@@ -312,10 +342,14 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           // exactOptionalPropertyTypes those are different things. Passing an explicit `templateRef: undefined`
           // is a type error the compiler catches; passing a whole object that merely CONTAINS one is how the
           // distinction would have been lost.
+          if (input.data.provider && !context.infra.forProvider(input.data.provider)) {
+            return badRequest('The selected hosting provider is not configured');
+          }
           const created = await context.store.createInstance({
             teamId: input.data.teamId,
             name: input.data.name,
             template: input.data.template,
+            ...(input.data.provider === undefined ? {} : { provider: input.data.provider }),
             ...(input.data.templateRef === undefined ? {} : { templateRef: input.data.templateRef }),
           });
           if (created.ok === false) return { status: 400, body: { error: created.code, message: reasonOf(created) } };
@@ -330,7 +364,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         handle: async (request, _params, context) => {
           const auth = await authorize(context, request);
           if (auth.ok === false) return auth.response;
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const { person } = resolved.value;
           const identities = await context.store.listIdentities(person.id);
@@ -351,6 +385,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         },
       },
       scoped('DELETE', '/api/v1/instances/{instanceId}', 'destroyInstance', 'instance.destroy', async (scope, _request, params) => {
+        if (await hasIdentityClient(scope.context.store, params.instanceId ?? '')) {
+          return { status: 409, body: { error: 'conflict', message: 'Revoke the app’s identity clients before removing it.' } };
+        }
         // The reason #176 exists. `decide` already proved this caller is an OWNER of the team that holds the
         // instance (D43); this proves the destroy will not strand something that is running.
         const consumers = await scope.context.store.listConsumers(params.instanceId ?? '');
@@ -400,10 +437,11 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
 
         // A provider that cannot restart is discoverable from its advertised operations, so this answers 501
         // with the provider's name rather than attempting a call that throws inside a facade.
-        if (scope.context.infra.canRedeploy === false) {
-          return { status: 501, body: { error: 'provider-cannot-redeploy', message: `the selected provider (${scope.context.infra.describe().provider}) cannot redeploy a service; restart it in your own provider project` } };
+        const provider = scope.context.infra.forInstance(found.value);
+        if (!provider?.redeploy || !provider.describe().operations.includes('redeploy')) {
+          return { status: 501, body: { error: 'provider-cannot-redeploy', message: `The selected provider (${found.value.provider}) cannot redeploy this instance. Restart it in your own provider project.` } };
         }
-        const result = await scope.context.infra.redeploy({ instanceId: id, environment, ...(service === undefined ? {} : { service }) });
+        const result = await provider.redeploy({ instanceId: id, environment, ...(service === undefined ? {} : { service }) });
         await scope.context.store.appendAudit({
           actorKind: 'user', actorRef: scope.personId, action: 'instance.redeploy', target: id,
           // Names, counts and codes only. Nothing here could carry a configuration value, and `verified:false`
@@ -500,10 +538,24 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
             },
           };
         }
-        const body = bodyOf<{ path?: string; overlayPath?: string }>(request);
+        const body = bodyOf<RequestBodyOf<'registerPlanFromRepository'>>(request);
         if (body.ok === false) return badRequest(body.error);
+        const selected = body.value?.environments;
+        if (selected !== undefined && (!Array.isArray(selected) || !selected.length || selected.length > 2 ||
+            new Set(selected).size !== selected.length || selected.some((name) => name !== 'staging' && name !== 'production'))) {
+          return badRequest('Choose staging, production, or both.');
+        }
         const mainPath = body.value?.path ?? 'compose.yaml';
-        const overlayPath = body.value?.overlayPath ?? 'compose.prod.yaml';
+        let configuration: ReturnType<typeof parseComposeDeploymentConfiguration> | undefined;
+        if (body.value?.configuration !== undefined) {
+          if (!validateRequestBody(spec(), 'registerPlanFromRepository', body.value).ok) return badRequest('Supply valid separate deployment configuration.');
+          try {
+            configuration = parseComposeDeploymentConfiguration(body.value.configuration);
+          } catch {
+            return badRequest('Supply valid separate deployment configuration.');
+          }
+        }
+        const overlayPath = body.value?.overlayPath ?? (configuration ? undefined : 'compose.prod.yaml');
 
         const files: { path: string; blobSha: string; size: number }[] = [];
         const docs: string[] = [];
@@ -514,7 +566,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           // A missing overlay is a legitimate state: every service may already carry its own digest. Any
           // OTHER read failure is not, and propagates -- "it is not there" and "we could not read it" send an
           // operator to different places, which is the whole lesson of #130.
-          try {
+          if (overlayPath !== undefined) try {
             const overlay = await scope.context.scm.readFile({ repo: pinned.repo, ref: pinned.commitSha, path: overlayPath });
             docs.push(overlay.content);
             files.push({ path: overlay.path, blobSha: overlay.sha, size: overlay.size });
@@ -537,7 +589,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         // services still require a committed digest, because nobody's pipeline compiles them.
         const artifacts = await scope.context.store.listArtifacts(id);
         const byService = new Map(artifacts.map((a) => [a.service, `${a.image}@${a.digest}` as const]));
-        const parsed = parseCompose(docs, { resolveArtifact: (service) => byService.get(service) });
+        const parsed = parseCompose(docs, { resolveArtifact: (service) => byService.get(service), ...(configuration ? { configuration } : {}) });
         if (!parsed.manifest) {
           return {
             status: 400,
@@ -546,12 +598,25 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
               // Quoted from the renderer rather than paraphrased: it already names the service and the reason
               // (#84's unpinned refusal is the one an operator most needs to read unchanged), and a second
               // voice between a tenant and that reason is how a message becomes a guess.
-              message: parsed.issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ').slice(0, 500),
+              message: parsed.issues.map((issue) => `${issue.path}: ${configuration ? issue.code : issue.message}`).join('; ').slice(0, 500),
             },
           };
         }
 
-        const plan = buildPlan(parsed.manifest, { instanceId: id, teamId: instance.teamId });
+        if (configuration) {
+          const deploymentIssues = validateManifest(parsed.manifest);
+          if (deploymentIssues.length) {
+            return { status: 400, body: { error: 'manifest-invalid',
+              message: deploymentIssues.map(({ path, code }) => `${path}: ${code}`).join('; ').slice(0, 500) } };
+          }
+        }
+        const enabled = enabledEnvironments(parsed.manifest);
+        const disabled = selected?.find((name) => !enabled.includes(name));
+        if (disabled) return badRequest(`Environment "${disabled}" is disabled in the platform manifest.`);
+        const plan = buildPlan(parsed.manifest, {
+          instanceId: id, teamId: instance.teamId, provider: instance.provider,
+          ...(selected === undefined ? {} : { environments: selected }),
+        });
         // One hash, one home. `plan.planHash` is handed to the store exactly as PUT …/plan demands a caller
         // supply it; re-deriving a digest in the API is the bug that made every honest attestation fail 400.
         const stored = await scope.context.store.putPlan(id, plan, plan.planHash);
@@ -777,7 +842,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         if (auth.ok === false) return auth.response;
         const limit = Number(request.query.get('limit') ?? 50);
         if (!Number.isInteger(limit) || limit < 1 || limit > 200) return badRequest('limit must be between 1 and 200');
-        const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+        const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const teams = await context.store.teamsForPerson(resolved.value.person.id);
         const apps = (await Promise.all(teams.map((teamId) => context.store.listInstances(teamId)))).flat();
@@ -799,12 +864,19 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         if (running) return;
         running = true;
         try {
-          const launch = deps.customerLaunch?.teamId ? await deps.customerLaunch.call('report') : undefined;
-          const observation = launch?.ok && deps.customerLaunch && hostedStarterObservation(deps.customerLaunch.teamId, launch.body);
-          if (observation) {
-            const stored = await context.store.recordHostedStarter(observation);
-            if (stored.ok && observation.state === 'live') {
-              await checkHostedApp(context.store, stored.value.id, observation, () => nowOf(deps));
+          const launcher = deps.customerLaunch;
+          if (launcher?.teamId) {
+            const reports = await Promise.all([
+              launcher.call('report'),
+              ...PrivateLaunchTemplateSchema.options.map((template) => launcher.call('template-report', { template })),
+            ]);
+            for (const launch of reports) {
+              const observation = launch.ok && hostedStarterObservation(launcher.teamId, launch.body);
+              if (!observation) continue;
+              const stored = await context.store.recordHostedStarter(observation);
+              if (stored.ok && observation.state === 'live' && observation.template === FREE_STARTER_RELEASE.template) {
+                await checkHostedApp(context.store, stored.value.id, observation, () => nowOf(deps));
+              }
             }
           }
           const instances = await context.store.listInstances();
@@ -872,7 +944,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         handle: async (request, _params, context) => {
           const auth = await authorize(context, request);
           if (auth.ok === false) return auth.response;
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const teams = await context.store.teamsForPerson(resolved.value.person.id);
           const wanted = request.query.get('capability') ?? undefined;
@@ -943,6 +1015,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
       }),
       scoped('DELETE', '/api/v1/instances/{instanceId}/bindings/{capability}', 'unbindCapability', 'capability.bind', async (scope, _request, params) => {
         const removed = await scope.context.store.unbindCapability(params.instanceId ?? '', params.capability ?? '');
+        if (!removed.ok && removed.code === 'conflict') return send('unbindCapability', 409, { error: 'conflict', message: 'Revoke each environment’s identity client before removing this binding.' });
         if (removed.ok === false) return { status: removed.code === 'not-found' ? 404 : 400, body: { error: removed.code, message: reasonOf(removed) } };
         await scope.context.store.appendAudit({ actorKind: 'user', actorRef: scope.personId, action: 'capability.unbind', target: params.instanceId ?? '', detail: { capability: params.capability ?? '' } });
         return { status: 204, body: undefined };
@@ -1023,7 +1096,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
       {
         method: 'GET', path: '/api/v1/me/invitations', operationId: 'listMyInvitations',
         handle: async (request, _params, context) => {
-          const auth = await authorize(context, request);
+          const auth = await authorizeLocal(context, request);
           if (auth.ok === false) return auth.response;
           const email = auth.claims.email;
           const verified = auth.claims.emailVerified;
@@ -1045,7 +1118,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
       {
         method: 'POST', path: '/api/v1/me/invitations/{invitationId}/accept', operationId: 'acceptInvitation',
         handle: async (request, params, context) => {
-          const auth = await authorize(context, request);
+          const auth = await authorizeLocal(context, request);
           if (auth.ok === false) return auth.response;
           const found = await context.store.findInvitationsForEmail(auth.claims.email ?? '');
           const invitation = found.find((i) => i.id === params.invitationId) ?? null;
@@ -1064,7 +1137,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
             if (verdict.ok === false) return { status: verdict.error.code === 'not-found' ? 404 : 409, body: { error: verdict.error.code, message: reasonOf(verdict.error) } };
             return notFound('invitation', params.invitationId ?? '');
           }
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const accepted = await context.store.acceptInvitation(invitation.id, resolved.value.person.id);
           if (accepted.ok === false) return { status: accepted.code === 'not-found' ? 404 : 409, body: { error: accepted.code, message: reasonOf(accepted) } };
@@ -1118,7 +1191,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         handle: async (request, _params, context) => {
           const auth = await authorize(context, request);
           if (auth.ok === false) return auth.response;
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const teamIds = await context.store.teamsForPerson(resolved.value.person.id);
           const rows: Array<{ teamId: string; name: string; role: 'owner' | 'member' }> = [];
@@ -1139,7 +1212,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           const parsed = bodyOf<{ name?: unknown }>(request);
           if (parsed.ok === false) return badRequest(parsed.error);
           if (typeof parsed.value?.name !== 'string' || parsed.value.name.trim().length === 0) return badRequest('name is required');
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (resolved.ok === false) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           const personId = resolved.value.person.id;
           // Normalised here so the 409 message names the address the caller will actually type, and refused by
@@ -1202,8 +1275,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           // the same act as overwriting it).
           return badRequest('value must be a non-empty string; platfolio has no delete verb for secrets yet, and an empty write is not one');
         }
-        if (scope.context.infra.canDeliverSecrets === false) {
-          return { status: 501, body: { error: 'provider-cannot-deliver', message: `the selected provider (${scope.context.infra.describe().provider}) cannot deliver secrets; the value stays the tenant's to set in their own provider project` } };
+        const provider = scope.context.infra.forInstance(found.value);
+        if (!provider?.putSecretValue || !provider.describe().operations.includes('putSecretValue')) {
+          return { status: 501, body: { error: 'provider-cannot-deliver', message: `the selected provider (${found.value.provider}) cannot deliver secrets; the value stays the tenant's to set in their own provider project` } };
         }
         // WHERE the value lands is decided by the platform description, not by whoever holds the value
         // (D52, D53): the registered plan's own secrets entry for this service in this environment carries the
@@ -1227,7 +1301,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         if (body.value?.refresh !== undefined && refresh === undefined) {
           return badRequest(`refresh must be "suppress" or "auto"; got an unrecognised value`);
         }
-        const delivered = await scope.context.infra.putSecretValue({ instanceId: id, environment, service, name, value, source, ...(refresh === 'auto' ? { refresh: 'auto' as const } : {}) });
+        const delivered = await provider.putSecretValue({ instanceId: id, environment, service, name, value, source, ...(refresh === 'auto' ? { refresh: 'auto' as const } : {}) });
         if (delivered.ok === false) {
           if (delivered.code === 'not-found') return notFound(delivered.reason.includes('environment') ? 'environment' : 'service', id);
           if (delivered.code === 'invalid-value') return badRequest(delivered.reason);
@@ -1261,12 +1335,13 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           return { status: 400, body: { error: 'unknown-service', message: `the registered plan has no service "${service}" in environment "${environment}"` } };
         }
         if (names.length === 0) return send('listSecretPresence', 200, { instanceId: id, environment, service, presence: [] });
-        if (scope.context.infra.canDeliverSecrets === false) {
+        const provider = scope.context.infra.forInstance(found.value);
+        if (!provider?.secretPresence || !provider.describe().operations.includes('secretPresence')) {
           // 501 rather than a table of `missing`: "we cannot check" and "it is not there" are different facts,
           // and collapsing them is how an operator rebuilds something that was already correct.
-          return { status: 501, body: { error: 'provider-cannot-read-presence', message: `the selected provider (${scope.context.infra.describe().provider}) cannot read secret presence` } };
+          return { status: 501, body: { error: 'provider-cannot-read-presence', message: `the selected provider (${found.value.provider}) cannot read secret presence` } };
         }
-        const presence = await scope.context.infra.secretPresence({ instanceId: id, environment, service, names });
+        const presence = await provider.secretPresence({ instanceId: id, environment, service, names });
         return send('listSecretPresence', 200, {
           instanceId: id, environment, service,
           presence: names.map((n) => ({ name: n, state: presence[n] ?? 'unverifiable' })),
@@ -1275,7 +1350,8 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     ],
   };
 
-  const marketplacePath = '/api/v1/teams/{teamId}/marketplace/installations/{installationId}';
+  const marketplaceCollection = '/api/v1/teams/{teamId}/marketplace/installations';
+  const marketplacePath = marketplaceCollection + '/{installationId}';
   const registryPath = '/api/v1/marketplace/installations/{installationId}';
   const claim = (installationId: string) => ({
     ...FREE_STARTER_RELEASE, installationId, repo: templateCatalogEntry(FREE_STARTER_RELEASE.template).repo,
@@ -1305,6 +1381,46 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     id: 'marketplace',
     requires: ['identity', 'store'],
     routes: [
+      scoped('POST', '/api/v1/teams/{teamId}/marketplace/releases', 'publishMarketplaceRelease', 'marketplace.manage',
+        async ({ context, teamId, personId }, request) => {
+          if (!deps.marketplaceEnabled || teamId !== deps.marketplacePublisherTeam) return notFound('marketplace publisher', '');
+          const parsed = MarketplaceReleasePublicationSchema.safeParse(request.body);
+          if (request.bodyError || !parsed.success) return badRequest('Supply a template, stable version, installer and full source commit.');
+          const release = parsed.data;
+          const { template, version, revision, installer, image } = release;
+          if (installer !== marketplaceInstaller(template) || (template === 'shared-identity') !== (image !== undefined)) {
+            return badRequest('Choose a supported installer and include an image digest for Shared Identity.');
+          }
+          const conflict = () => ({ status: 409, body: { error: 'release-already-published', message: 'This version has a different pin. Publish a new version.' } });
+          const existing = [...MARKETPLACE_RELEASES, ...await context.store.listMarketplaceReleases()]
+            .find((entry) => entry.template === template && entry.version === version);
+          if (existing) return existing.revision === revision && existing.installer === installer && existing.image === image
+            ? { status: 204, body: undefined } : conflict();
+          const scm = new GitScm();
+          let source;
+          try {
+            source = await readTemplate((target) => scm.readRepositoryFile(target), templateCatalogEntry(template), revision);
+          } catch {
+            return { status: 503, body: { error: 'release-source-unavailable', message: 'Verify the commit is available in the public template repository and try again.' } };
+          }
+          try {
+            if (template === 'starter-web') validateStarterSource(source.compose, source.inventory, version);
+            else if (template === 'starter-worker') validateWorkerSource(source.compose, source.inventory ?? '', version);
+            else validateIdentitySource(source, version, image!);
+          } catch {
+            return badRequest('The pinned source does not match the version or the supported installer topology.');
+          }
+          const result = await context.store.publishMarketplaceRelease(release);
+          if (result === 'conflict') return conflict();
+          if (result === 'created') await context.store.appendAudit({
+            actorKind: 'user', actorRef: personId, action: 'marketplace.publish', target: `${template}@${version}`,
+            detail: { teamId, commit: revision },
+          });
+          return { status: 204, body: undefined };
+        }),
+      scoped('GET', marketplaceCollection, 'listMarketplaceInstallations', 'marketplace.manage', async ({ context, teamId }) =>
+        deps.marketplaceEnabled ? send('listMarketplaceInstallations', 200, await context.store.listMarketplaceInstallations(teamId))
+          : notFound('marketplace installations', '')),
       marketplaceRoute('PUT', marketplacePath, 'connectMarketplaceInstallation', async ({ context, teamId }, id) =>
         await context.store.connectMarketplaceInstallation(teamId, id) ? { status: 204, body: undefined } : notFound('marketplace installation', '')),
       marketplaceRoute('DELETE', marketplacePath, 'disconnectMarketplaceInstallation', async ({ context, teamId }, id) =>
@@ -1333,6 +1449,12 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         return await context.store.redeemMarketplaceEnrollment(id, enrollmentDigest, registryDigest, nowOf(deps).toISOString())
           ? { status: 204, body: undefined } : notFound('marketplace installation', '');
       }),
+      registryRoute(`${registryPath}/catalog`, 'getEnrolledMarketplaceCatalog', async (context, request, id, registryDigest) => {
+        if (!await context.store.verifyMarketplaceCredential(id, registryDigest)) return notFound('marketplace installation', '');
+        const entries = request.query.get('format') === 'releases'
+          ? marketplaceCatalog(await context.store.listMarketplaceReleases()) : MARKETPLACE_RELEASES;
+        return { ...send('getEnrolledMarketplaceCatalog', 200, entries), headers: { 'cache-control': 'no-store' } };
+      }),
       registryRoute(`${registryPath}/claim`, 'claimEnrolledMarketplaceRelease', async (context, _request, id, registryDigest) => {
         if (!await context.store.verifyMarketplaceCredential(id, registryDigest)) return notFound('marketplace installation', '');
         return send('claimEnrolledMarketplaceRelease', 200, claim(id));
@@ -1341,10 +1463,20 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
   };
 
   const customer = deps.customerLaunch;
+  let railwayReturn: { state: string; path: string; until: number } | undefined;
   const unavailable = () => ({ status: 503, body: { error: 'launcher-setup-unavailable', message: 'Check the customer worker, OpenBao and Railway connection, then try again.' } });
   const relay = async (teamId: string, operation: string, action: Parameters<NonNullable<typeof customer>['call']>[0], body?: object) => {
     if (!customer || customer.teamId !== teamId) return notFound('launch', 'starter');
-    const output = await customer.call(action, body);
+    let output = await customer.call(action, body);
+    // Older workers reject the opt-in. Their original setup reply still describes the existing installation.
+    if (action === 'setup' && !output.ok && output.status === 400) output = await customer.call('setup');
+    if (!output.ok && output.status === 409 && (action === 'start' || action === 'template-start')) {
+      return { status: 409, body: { error: 'marketplace-release-unavailable',
+        message: 'Check Marketplace in Connections, then open Choose template and select an available release.' } };
+    }
+    if (!output.ok && output.status === 400 && (action === 'template-start' || action === 'template-restore')) {
+      return badRequest('Generate a new encrypted admin credential if this app has not finished its first launch.');
+    }
     if (!output.ok) return unavailable();
     return action === 'unlock' ? { status: 204, body: null } : send(operation, 200, output.body);
   };
@@ -1382,7 +1514,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     const instanceId = params.instanceId ?? '';
     if (!customer || customer.teamId !== teamId || params.environment !== 'staging') return notFound('hosted domains', instanceId);
     const hosting = await context.store.getHostedStarter(instanceId);
-    if (!hosting.ok) return notFound('hosted domains', instanceId);
+    if (!hosting.ok || !hosting.value.origin) return notFound('hosted domains', instanceId);
     if (hosting.value.state !== 'live') return domainConflict('Restore the app before managing its public address.');
     const action = operation === 'listHostedCustomDomains' ? 'domains-list' :
       operation === 'attachHostedCustomDomain' ? 'domain-attach' : 'domain-detach';
@@ -1410,6 +1542,16 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     return unavailable();
   }
   const launchPath = '/api/v1/teams/{teamId}/starter-launch';
+  type LaunchTemplate = PrivateLaunchTemplate | typeof FREE_STARTER_RELEASE.template;
+  const scopedLaunch = (method: string, suffix: string, operation: string,
+    handle: (scope: Scope, request: Request, template: LaunchTemplate) => Promise<Response_>) =>
+    scoped(method, launchPath + suffix, operation, 'marketplace.manage', async (scope, request) => {
+      const selected = request.query.getAll('template');
+      if (selected.length === 0) return handle(scope, request, FREE_STARTER_RELEASE.template);
+      const template = PrivateLaunchTemplateSchema.safeParse(selected[0]);
+      if (selected.length !== 1 || !template.success) return badRequest('Choose an installable template.');
+      return handle(scope, request, template.data);
+    });
   const brandPath = '/api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand';
   async function hostedBrand({ context, teamId, personId }: Scope, request: Request, params: Record<string, string>,
     operation: 'getHostedStarterBrand' | 'updateHostedStarterBrand'): Promise<Response_> {
@@ -1450,53 +1592,55 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         hostedDomains(scope, params, 'attachHostedCustomDomain')),
       scoped('DELETE', domainPath + '/{hostname}', 'detachHostedCustomDomain', 'marketplace.manage', (scope, _request, params) =>
         hostedDomains(scope, params, 'detachHostedCustomDomain')),
-      scoped('POST', '/api/v1/instances/{instanceId}/environments/{environment}/deployments', 'redeployHostedStarter', 'marketplace.manage', async ({ teamId, context }, _request, params) => {
-        const instanceId = params.instanceId ?? '';
-        if (!customer || customer.teamId !== teamId || params.environment !== 'staging') return notFound('hosted deployment', instanceId);
-        const hosting = await context.store.getHostedStarter(instanceId);
-        if (!hosting.ok) return notFound('hosted deployment', instanceId);
-        if (hosting.value.state !== 'live') {
-          return { status: 409, body: { error: 'conflict', message: 'Restore this app before requesting another deployment.' } };
-        }
-        const current = await customer.call('report');
-        if (!current.ok) return unavailable();
-        const observed = current.body as { state?: unknown; projectId?: unknown; deploymentId?: unknown } | null;
-        if (!observed || !['ready', 'running'].includes(String(observed.state)) || observed.projectId !== hosting.value.projectId ||
-            observed.deploymentId !== hosting.value.deploymentId) {
-          return { status: 409, body: { error: 'conflict', message: 'Finish the current setup or refresh the app before trying again.' } };
-        }
-        const requested = await customer.call('redeploy', { projectId: hosting.value.projectId, deploymentId: hosting.value.deploymentId });
-        if (!requested.ok) return unavailable();
-        return send('redeployHostedStarter', 202, { state: 'requested' });
-      }),
-      scoped('GET', launchPath, 'getStarterLaunch', 'marketplace.manage', async ({ teamId, context }) => {
-        if (deps.starterLaunch?.teamId === teamId) return send('getStarterLaunch', 200, await deps.starterLaunch.read());
+      scopedLaunch('GET', '', 'getStarterLaunch', async ({ teamId, context }, _request, template) => {
+        const extraTemplate = template !== FREE_STARTER_RELEASE.template;
+        if (!extraTemplate && deps.starterLaunch?.teamId === teamId) return send('getStarterLaunch', 200, await deps.starterLaunch.read());
         if (!customer || customer.teamId !== teamId) return notFound('launch', 'starter');
-        const report = await customer.call('report');
+        const report = extraTemplate ? await customer.call('template-report', { template })
+          : await customer.call('report');
         if (!report.ok) return unavailable();
         const link = await hostedStarterLink(context.store, teamId, report.body);
-        return send('getStarterLaunch', 200, { ...(report.body as object), ...link });
+        return send('getStarterLaunch', 200, { ...(report.body as object), removedProjectId: undefined, ...link });
       }),
-      scoped('POST', launchPath, 'startStarterLaunch', 'marketplace.manage', async ({ teamId }) =>
-        deps.starterLaunch?.teamId === teamId
-          ? send('startStarterLaunch', 200, await deps.starterLaunch.start()) : relay(teamId, 'startStarterLaunch', 'start')),
-      scoped('POST', launchPath + '/remove', 'removeStarterLaunch', 'marketplace.manage', async ({ teamId, context }, request) => {
-        if (deps.starterLaunch?.teamId !== teamId && customer?.teamId !== teamId) return notFound('launch', 'starter');
+      scopedLaunch('POST', '', 'startStarterLaunch', async ({ teamId }, request, template) => {
+        const body = bodyOf<RequestBodyOf<'startStarterLaunch'>>(request);
+        if (!body.ok || request.bodyError) return badRequest('Choose an available template release.');
+        const selection = body.value?.release;
+        if (selection !== undefined && !MarketplaceReleaseSelectionSchema.safeParse(selection).success) return badRequest('Choose an available template release.');
+        const pin = selection === undefined ? {} : { release: selection };
+        if (template === SHARED_IDENTITY_RELEASE.template) {
+          if (customer?.teamId !== teamId) return notFound('launch', '');
+          const bootstrap = body.value?.bootstrap;
+          if (bootstrap === undefined && selection === undefined) return relay(teamId, 'startStarterLaunch', 'template-restore', { template });
+          if (!bootstrap || !/^[A-Za-z0-9+/]{512}$/.test(bootstrap)) return badRequest('Generate and save the Shared Identity admin credential.');
+          return relay(teamId, 'startStarterLaunch', 'template-start', { template, bootstrap, ...pin });
+        }
+        if (template === STARTER_WORKER_RELEASE.template) return relay(teamId, 'startStarterLaunch', 'template-start', { template, ...pin });
+        return deps.starterLaunch?.teamId === teamId
+          ? send('startStarterLaunch', 200, await deps.starterLaunch.start()) : relay(teamId, 'startStarterLaunch', 'start', selection === undefined ? undefined : pin);
+      }),
+      scopedLaunch('POST', '/remove', 'removeStarterLaunch', async ({ teamId, context }, request, template) => {
+        const extraTemplate = template !== FREE_STARTER_RELEASE.template;
+        if (customer?.teamId !== teamId && (extraTemplate || deps.starterLaunch?.teamId !== teamId)) return notFound('launch', '');
         const body = bodyOf<{ data: 'keep' | 'wipe'; confirmation?: string }>(request);
         if (!body.ok || !body.value || !['keep', 'wipe'].includes(body.value.data)) return badRequest('Select keep data or wipe data');
-        if (body.value.data === 'wipe' && body.value.confirmation !== 'starter-web') return badRequest('Type starter-web to confirm deletion of its data');
-        const instance = (await context.store.listInstances(teamId)).find(({ name }) => name === FREE_STARTER_RELEASE.template);
+        if (body.value.data === 'wipe' && body.value.confirmation !== template) return badRequest(`Type ${template} to confirm deletion of its data`);
+        const instance = (await context.store.listInstances(teamId)).find(({ name }) => name === template);
+        if (instance && await hasIdentityClient(context.store, instance.id)) {
+          return send('removeStarterLaunch', 409, { error: 'conflict', message: 'Revoke the app’s identity clients before removing it.' });
+        }
         const hosting = instance && await context.store.getHostedStarter(instance.id);
         if (instance && hosting?.ok) {
           const consumers = await context.store.listConsumers(instance.id);
           if (consumers.length) return { status: 409, body: { error: 'conflict', message: `Removing this app would strand: ${bindingImpact(consumers).join('; ')}` } };
         }
+        if (extraTemplate) return relay(teamId, 'removeStarterLaunch', 'template-remove', { template, data: body.value.data });
         return deps.starterLaunch?.teamId === teamId
           ? send('removeStarterLaunch', 200, await deps.starterLaunch.remove(body.value.data))
           : relay(teamId, 'removeStarterLaunch', 'remove', { data: body.value.data });
       }),
       scoped('GET', launchPath + '/setup', 'getStarterLaunchSetup', 'marketplace.manage',
-        async ({ teamId }) => relay(teamId, 'getStarterLaunchSetup', 'setup')),
+        async ({ teamId }) => relay(teamId, 'getStarterLaunchSetup', 'setup', { identityPolicy: true })),
       scoped('POST', launchPath + '/openbao', 'initializeStarterOpenBao', 'marketplace.manage', async ({ teamId }, request) => {
         const body = bodyOf<{ publicKey?: unknown }>(request);
         const key = body.ok ? body.value?.publicKey : undefined;
@@ -1510,18 +1654,39 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         return relay(teamId, 'unlockStarterOpenBao', 'unlock', { recovery });
       }),
       scoped('POST', launchPath + '/railway', 'beginStarterRailwayAuthorization', 'marketplace.manage',
-        async ({ teamId }) => relay(teamId, 'beginStarterRailwayAuthorization', 'authorize')),
+        async ({ teamId, context }, request) => {
+          const operation = 'beginStarterRailwayAuthorization';
+          if (request.bodyError || !validateRequestBody(spec(), operation, request.body).ok) return badRequest('Choose a workspace page to return to.');
+          const input = request.body as RequestBodyOf<typeof operation> | undefined;
+          const path = workspaceReturnPath(input?.returnPath);
+          if (input) {
+            const team = await context.store.getTeam(teamId);
+            const route = matchWorkspaceRoute(path ?? '');
+            if (!path || path.includes('?') || !team.ok || (route.kind !== 'launch' &&
+                (!(route.kind === 'team-launch' || route.kind === 'team-connections' || route.kind === 'instance-setup') ||
+                  route.team !== team.value.name))) return badRequest('Choose a page in this workspace to return to.');
+          }
+          const response = await relay(teamId, operation, 'authorize');
+          if (response.status === 200) {
+            const state = new URL((response.body as SuccessOf<typeof operation>).authorizationUrl).searchParams.get('state');
+            railwayReturn = path && state && /^[A-Za-z0-9_-]{43}$/.test(state)
+              ? { state, path, until: Date.now() + 5 * 60_000 } : undefined;
+          }
+          return response;
+        }),
       {
-        method: 'GET', path: '/api/v1/railway/callback', operationId: 'completeStarterRailwayAuthorization',
+        method: 'GET', path: RAILWAY_AUTHORIZATION_CALLBACK, operationId: 'completeStarterRailwayAuthorization',
         async handle(request) {
           if (!customer) return notFound('launch', 'starter');
           const values = ['code', 'state', 'iss', 'error'].map((key) => request.query.get(key) ?? '');
           if (values.some((value) => value.length > 1024) || !/^[a-zA-Z0-9_-]{43}$/.test(values[1]!)) return notFound('launch', 'starter');
           const [code, state, issuer, error] = values;
+          const destination = railwayReturn?.state === state ? railwayReturn : undefined;
+          if (destination) railwayReturn = undefined;
           const result = await customer.call('callback', { code, state, issuer, error });
-          const location = new URL(customer.returnTo);
+          const location = new URL(destination && destination.until > Date.now() ? destination.path : customer.returnTo, customer.returnTo);
           location.searchParams.set('railway', result.ok && result.body === true ? 'connected' : 'retry');
-          return { status: 303, body: null, headers: { location: location.href, 'referrer-policy': 'no-referrer' } };
+          return { status: 303, body: null, headers: { location: location.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } };
         },
       },
     ],
@@ -1547,7 +1712,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         async handle(request, _params, context) {
           const auth = await authorize(context, request);
           if (!auth.ok) return auth.response;
-          const resolved = await context.store.resolvePerson({ issuer: auth.claims.issuer, subject: auth.claims.subject });
+          const resolved = await authorizedPerson(context, auth);
           if (!resolved.ok) return { status: 503, body: { error: 'principal-unresolved', message: reasonOf(resolved) } };
           return send('listMyNotifications', 200, await listNotificationMatches(context.store, resolved.value.person.id));
         },
@@ -1575,21 +1740,41 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
 
   const catalog: ExtensionDescriptor = {
     id: 'template-catalog',
-    requires: ['identity'],
+    requires: ['identity', 'store'],
     routes: [{
+      method: 'GET', path: '/api/v1/marketplace/catalog', operationId: 'getPublicMarketplaceCatalog',
+      async handle(_request, _params, context) {
+        const catalog = customer
+          ? await customer.call('marketplace-public-catalog')
+          : { ok: true, body: marketplaceCatalog(await context.store.listMarketplaceReleases())
+            .filter(({ template }, index, releases) => releases.findIndex((release) => release.template === template) === index) };
+        if (!catalog.ok) return { status: 503, body: { error: 'marketplace-unavailable', message: 'The public template catalog is unavailable. Try again shortly.' } };
+        return { ...send('getPublicMarketplaceCatalog', 200, catalog.body), headers: { 'cache-control': 'no-store' } };
+      },
+    }, {
       method: 'GET', path: '/api/v1/templates', operationId: 'listInstallableTemplates',
       async handle(request, _params, context) {
         const auth = await authorize(context, request);
         if (!auth.ok) return auth.response;
-        const release = FREE_STARTER_RELEASE;
-        return send('listInstallableTemplates', 200, [{ ...release, repo: templateCatalogEntry(release.template).repo }]);
+        const result = customer ? await customer.call('marketplace-catalog') : {
+          ok: true, body: deps.marketplaceEnabled
+            ? marketplaceCatalog(await context.store.listMarketplaceReleases()) : MARKETPLACE_RELEASES,
+        };
+        return result.ok ? { ...send('listInstallableTemplates', 200, result.body), headers: { 'cache-control': 'no-store' } }
+          : marketplaceUnavailable();
       },
     }],
   };
 
-  return [core, instances, dispatches, audit, teams, bindings, invitations, secrets, controller, marketplace, privateMarketplace, launcher, catalog, availability, notifications,
-    notificationEmail(authorize, now, deps.notificationDirectory, deps.invitationOrigin),
-    accountProfile(authorize, deps.accountIssuer)];
+  const setup = privateSetup(scoped, deps.privateSetup, deps.hubIdentityFetch);
+  const extensions = [core, instances, hostingLifecycle(scoped), dispatches, audit, teams, bindings, sharedIdentityBinding(scoped), identityClient(scoped, customer), invitations, secrets, controller, marketplace,
+    privateMarketplaceInstall(scoped, customer),
+    platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle), deps.artifacts, customer),
+    installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
+    notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
+    accountProfile(authorizeLocal, deps.accountIssuer),
+    hubSignIn(scoped, deps.marketplaceEnabled ? undefined : deps.customerLaunch?.teamId, deps.hubIdentity, deps.hubIdentityFetch, deps.spokeSignInRegistration), setup.extension];
+  return extensions.map((extension) => ({ ...extension, ...(extension.routes ? { routes: extension.routes.map(setup.guard) } : {}) }));
 }
 
 export type { VerifiedClaims };

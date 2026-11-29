@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { MARKETPLACE_RELEASES, TEMPLATE_CATALOG } from '@platfolio/manifest';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const SITE = path.join(ROOT, 'apps/site');
@@ -75,15 +76,57 @@ after(() => {
   if (built) fs.rmSync(DIST, { recursive: true, force: true });
 });
 
-test('the landing page emits no client JavaScript at all', () => {
+test('the static landing page checks the header session before showing its only sign-in link', () => {
   const html = readPage('/');
   assert.match(html, /^<!doctype html>/i);
-  assert.ok(!/<script[\s>]/i.test(html), 'a landing page that ships a script tag is not the claim Astro was chosen for');
+  assert.match(html, /<script src="\/config\.js">/);
+  assert.match(html, /data-public-session-config=/);
+  assert.match(html, /data-anonymous-session(?:="true")? hidden/);
+  assert.equal((html.match(/>Sign in<\/a>/g) ?? []).length, 1);
   assert.ok(!html.includes('astro-island'), 'the marketing route must not hydrate anything');
-  assert.ok(!html.includes('type="module"'));
-  assert.ok(!html.includes('modulepreload'));
   assert.ok(html.includes('<style>') || /<link rel="stylesheet"/.test(html), 'the page must still be styled -- tokens travel in CSS, not JS');
-  assert.ok(html.includes('platfolio'), 'and it must still say who it is');
+  assert.match(html, /<title>Platfolio\b[^<]*<\/title>/, 'the HTML names the product in the browser title');
+});
+
+test('the site serves the Platfolio wordmark and declares its favicon on public and workspace pages', () => {
+  assert.match(readPage('/'), /<img\b[^>]*\bsrc="\/platfolio-wordmark\.png"[^>]*\balt="Platfolio"/);
+  assert.deepEqual(fs.readFileSync(path.join(DIST, 'platfolio-wordmark.png')), fs.readFileSync(new URL('../public/platfolio-wordmark.png', import.meta.url)));
+  for (const route of ['/', '/dashboard', '/callback']) {
+    const [head] = readPage(route).split('</head>', 1);
+    assert.ok(head);
+    assert.match(head, /<link rel="icon" href="\/favicon\.ico"/);
+    assert.match(head, /<link rel="icon" href="\/platfolio-logo\.svg" type="image\/svg\+xml"/);
+  }
+  assert.match(fs.readFileSync(path.join(DIST, 'platfolio-logo.svg'), 'utf8'), /<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  const icon = fs.readFileSync(path.join(DIST, 'favicon.ico'));
+  assert.equal(icon.readUInt16LE(2), 1, 'the browser fallback is an ICO file');
+  assert.equal(icon.readUInt16LE(4), 3, 'the fallback contains three sizes');
+  assert.deepEqual([icon[6], icon[22], icon[38]], [16, 32, 48]);
+});
+
+test('public navigation has real sign-in and hosting guide destinations', () => {
+  assert.match(readPage('/sign-in'), /url=\/dashboard/i);
+  assert.match(readPage('/docs'), /<h1>Hosting guide<\/h1>/);
+  assert.match(readPage('/docs/self-host'), /<h2>Verify a restore<\/h2>/);
+});
+
+test('the public template catalog and details are prerendered without React hydration', () => {
+  const catalog = readPage('/templates');
+  assert.match(catalog, /<h1>Templates<\/h1>/);
+  assert.match(catalog, /<script src="\/config\.js">/);
+  assert.match(catalog, /data-release-version="label" hidden/);
+  for (const { name, repo } of TEMPLATE_CATALOG) {
+    assert.ok(catalog.includes(`href="/templates/${name}"`), `The catalog should link to ${name}`);
+    const detail = readPage(`/templates/${name}`);
+    assert.ok(detail.includes(`href="https://github.com/${repo}"`), `Missing canonical source link for ${name}`);
+    assert.doesNotMatch(detail, /<astro-island[\s>]/);
+    assert.match(detail, /data-release-tree hidden/);
+    assert.match(detail, /<script src="\/config\.js">/);
+    const bundled = MARKETPLACE_RELEASES.find(({ template }) => template === name)!;
+    assert.ok(!detail.includes(bundled.revision), `${name} must not bake a release commit into its public page`);
+    assert.ok(!catalog.includes(`Version ${bundled.version}`), 'The public catalog must not bake release versions');
+  }
+  assert.doesNotMatch(catalog, /<astro-island[\s>]/);
 });
 
 test('the dashboard hydrates exactly one island, and the callback exactly one', () => {

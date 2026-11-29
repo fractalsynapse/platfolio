@@ -1,11 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { dirname, join } from 'node:path';
 import { GitScm } from '../packages/contracts/src/git-scm.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
 import { FREE_STARTER_RELEASE, readTemplate, templateCatalogEntry } from '../packages/manifest/src/index.ts';
-import { customerRailway, type CustomerRailwayGrant, type RailwayProgress } from './customer-railway.ts';
+import type { SourceReleaseHosting, SourceReleaseObserver, SourceReleaseProgress } from '../packages/contracts/src/source-release-hosting.ts';
+import { customerRailway, removeCustomerStarter, type CustomerRailwayGrant } from './customer-railway.ts';
+import { withReleaseSource } from './source-release-upload.ts';
 import { validateStarterSource } from '../packages/manifest/src/starter-release.ts';
 
 const listing = FREE_STARTER_RELEASE;
@@ -24,11 +23,11 @@ export async function readStarterBrand(origin: string): Promise<string | null> {
   } catch { return null; }
 }
 
-export async function launchStarterApp(app: string, project?: string, progress?: RailwayProgress, grant?: CustomerRailwayGrant, brand?: string) {
+export async function launchStarterApp(app: string, project?: string, progress?: (event: SourceReleaseProgress) => void, grant?: CustomerRailwayGrant, brand?: string, observedProject?: SourceReleaseObserver['project'], release: { revision: string; version: string } = listing) {
   const scm = new GitScm();
   progress?.({ step: 'Read the pinned release', state: 'WORKING' });
-  const source = await readTemplate((request) => scm.readRepositoryFile(request), entry, listing.revision);
-  const inventory = validateStarterSource(source.compose, source.inventory);
+  const source = await readTemplate((request) => scm.readRepositoryFile(request), entry, release.revision);
+  const inventory = validateStarterSource(source.compose, source.inventory, release.version);
   if (brand !== undefined) {
     const declaration = inventory.find(({ name }) => name === brandSetting);
     if (declaration?.kind !== 'value' || declaration.service !== 'web' ||
@@ -39,6 +38,7 @@ export async function launchStarterApp(app: string, project?: string, progress?:
   }
   const target = project ?? grant?.projectId;
   const rail = await customerRailway({ name: app, kind: 'app', ...(target ? { id: target } : {}), create: !target }, progress, grant);
+  observedProject?.(rail.project.id);
   progress?.({ step: 'Prepare the database', state: 'WORKING' });
   await rail.privatePostgres('app-db-staging');
   progress?.({ step: 'Prepare the database', state: 'READY' });
@@ -47,14 +47,8 @@ export async function launchStarterApp(app: string, project?: string, progress?:
   await rail.setConfig(web, 'DATABASE_URL', '${{app-db-staging.DATABASE_URL}}');
   if (brand !== undefined) await rail.setConfig(web, brandSetting, brand);
   await rail.configure(web, { numReplicas: 1, healthcheckPath: '/healthz', healthcheckTimeout: 120 });
-  const archive = await mkdtemp(join(tmpdir(), 'platfolio-starter-build-'));
-  try {
-    for (const [path, content] of Object.entries(source.sources)) {
-      const target = join(archive, path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, content);
-    }
-    const deployment = await rail.upload(web, archive, `Marketplace ${listing.template} at ${listing.revision}`);
+  return withReleaseSource(source.sources, async (archive) => {
+    const deployment = await rail.upload(web, archive, `Marketplace ${listing.template} at ${release.revision}`);
     await rail.wait(web, deployment);
     const origin = await rail.publicOrigin(web, 8080);
     progress?.({ step: 'Check the app', state: 'WORKING', resourceId: deployment });
@@ -68,8 +62,23 @@ export async function launchStarterApp(app: string, project?: string, progress?:
     }
     if (!ready) throw new Error('The starter is deployed but its launch check failed');
     progress?.({ step: 'Check the app', state: 'READY', resourceId: deployment });
-    return { project: rail.project.id, service: web, deployment, template: listing.template, revision: listing.revision, blobs: source.blobs, origin };
-  } finally {
-    await rm(archive, { recursive: true, force: true });
+    return { project: rail.project.id, service: web, deployment, template: listing.template, revision: release.revision, blobs: source.blobs, origin };
+  });
+}
+
+export function railwayStarterHosting(credential?: () => Promise<CustomerRailwayGrant>): SourceReleaseHosting {
+  const { template, revision } = listing;
+  async function project(id: string) {
+    return customerRailway({ kind: 'app', name: template, id }, undefined, await credential?.());
   }
+
+  return {
+    template, revision,
+    async deploy({ projectId, publicLabel, release }, observer) {
+      return launchStarterApp(template, projectId, observer.step, await credential?.(), publicLabel, observer.project, release);
+    },
+    async remove(id, data) { return removeCustomerStarter(id, data, await credential?.()); },
+    async domains(id, deployId, action, hostname) { return (await project(id)).starterDomains(deployId, action, hostname); },
+    publicLabel: readStarterBrand,
+  };
 }

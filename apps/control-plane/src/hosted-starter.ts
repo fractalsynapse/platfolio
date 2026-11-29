@@ -1,18 +1,20 @@
 import { HostedStarterSchema, type NewHostedStarter, type Store } from '@platfolio/contracts';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
-import { FREE_STARTER_RELEASE, templateCatalogEntry } from '@platfolio/manifest';
+import { TEMPLATE_CATALOG, STARTER_WORKER_RELEASE } from '@platfolio/manifest';
 
 type Report = SuccessOf<'getStarterLaunch'>;
-const release = FREE_STARTER_RELEASE;
 
 export function hostedStarterObservation(teamId: string, data: unknown): NewHostedStarter | undefined {
   if (!data || typeof data !== 'object') return;
   const report = data as Partial<Report>;
-  if (report.template !== release.template || report.revision !== release.revision || !Array.isArray(report.events)) return;
+  const entry = TEMPLATE_CATALOG.find(({ name }) => name === report.template);
+  // This report comes from the installation's authenticated worker, which verifies and saves the pin.
+  if (!entry || typeof report.revision !== 'string' || !/^[a-f0-9]{40}$/.test(report.revision) ||
+      !Array.isArray(report.events)) return;
   const last = report.events.at(-1);
   const common = {
-    teamId, name: release.template, template: release.template,
-    templateRef: { repo: templateCatalogEntry(release.template).repo, commitSha: release.revision },
+    teamId, name: entry.name, template: entry.name,
+    templateRef: { repo: entry.repo, commitSha: report.revision },
   };
   if (last?.state !== 'READY') return;
   if (last.step === 'Removal complete' && (report.state === 'kept' || report.state === 'wiped')) {
@@ -25,7 +27,10 @@ export function hostedStarterObservation(teamId: string, data: unknown): NewHost
     if (parsed.success) return { ...common, ...parsed.data, state: report.state === 'kept' ? 'paused' : 'removed' };
     return;
   }
-  if (report.state !== 'ready' || last.step !== 'Open your app' || typeof report.origin !== 'string' ||
+  if (report.state !== 'ready') return;
+  if (entry.name === STARTER_WORKER_RELEASE.template) {
+    if (last.step !== 'Worker is ready' || report.origin !== undefined) return;
+  } else if (last.step !== 'Open your app' || typeof report.origin !== 'string' ||
       !/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(report.origin)) return;
   const parsed = HostedStarterSchema.omit({ instanceId: true }).safeParse({
     projectId: report.projectId, deploymentId: report.deploymentId, state: 'live', origin: report.origin, observedAt: last.at,
@@ -36,6 +41,7 @@ export function hostedStarterObservation(teamId: string, data: unknown): NewHost
 
 export async function hostedStarterLink(store: Pick<Store, 'listInstances' | 'getHostedStarter'>, teamId: string, report: unknown) {
   const observation = hostedStarterObservation(teamId, report);
+  if (observation?.state === 'removed') return { removedProjectId: observation.projectId };
   if (observation?.state !== 'live') return {};
   const instance = (await store.listInstances(teamId)).find(({ name }) => name === observation.name);
   if (!instance) return { registration: 'pending' as const };

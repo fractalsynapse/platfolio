@@ -1,3 +1,4 @@
+import { WorkspaceAction } from './workspace-action.tsx';
 import * as React from 'react';
 
 interface WorkspaceMenuProps {
@@ -6,10 +7,11 @@ interface WorkspaceMenuProps {
   readonly children: React.ReactNode;
   readonly align?: 'end';
   readonly hover?: boolean;
+  readonly kind?: 'navigation' | 'selector' | 'avatar';
 }
 
 /** A disclosure contains ordinary links, so Tab works without a menu-role keyboard model. */
-export function WorkspaceMenu({ label, trigger, children, align, hover }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ label, trigger, children, align, hover, kind }: WorkspaceMenuProps) {
   const id = React.useId();
   const [open, setOpen] = React.useState(false);
   const button = React.useRef<HTMLButtonElement>(null);
@@ -32,16 +34,17 @@ export function WorkspaceMenu({ label, trigger, children, align, hover }: Worksp
     }}
     onKeyDown={(event) => {
       if (event.key === 'Escape' && open) {
+        event.preventDefault();
         event.stopPropagation();
         close();
         button.current?.focus();
       }
     }}>
-    <button aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} className="ui-workspace-trigger ui-hit-primary" ref={button}
+    <WorkspaceAction aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} data-kind={kind} ref={button}
       type="button" onClick={() => { if (pinned.current) close(); else { pinned.current = true; setOpen(true); } }}>
       {trigger}
-    </button>
-    {open && <div id={id} className={align === 'end' ? 'ui-workspace-popover ui-workspace-popover-end' : 'ui-workspace-popover'}
+    </WorkspaceAction>
+    {open && <div id={id} data-kind={kind} className={align === 'end' ? 'ui-workspace-popover ui-workspace-popover-end' : 'ui-workspace-popover'}
       onClick={(event) => { if (event.target instanceof Element && event.target.closest('a, button')) close(); }}>
       {children}
     </div>}

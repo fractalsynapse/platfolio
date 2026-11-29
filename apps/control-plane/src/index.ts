@@ -1,12 +1,19 @@
-import { createKernel, disposeKernel } from '@platfolio/kernel';
-import { EndpointKeySource, IdentityConfigSchema, redactCredentialShaped } from '@platfolio/contracts';
-import { ROUTE_MANIFEST } from './routes.ts';
-import { buildCapabilities } from './capabilities.ts';
+import { railwayTemplateDigest, type RailwayTemplateConfig } from '../../../packages/contracts/src/railway-template.ts';
+import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kernel';
+import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
+import { installationAuthorizationCallback } from './installation-launch.ts';
+import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
+import { EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
+import { ROUTE_MANIFEST, capabilitiesForRole, type InstallationRole } from './routes.ts';
 import { describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 import type { StarterLaunch } from './starter-launch.ts';
-import { customerLaunch, customerLaunchConfig, type CustomerLaunchConfig } from './customer-launch.ts';
+import { customerLaunch, customerLaunchConfig, privateHostingPlugin, type CustomerLaunchConfig } from './customer-launch.ts';
 import { isReleaseTag } from './release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
+import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
+import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
+import { identityMail, privateSetupMailKey } from './identity-mail.ts';
 
 export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
@@ -14,9 +21,20 @@ export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins,
 export interface BootConfig {
   issuer: string;
   audience: string;
+  role?: InstallationRole;
   marketplaceEnabled?: boolean;
+  artifacts?: ArtifactConfig;
+  marketplacePublisherTeam?: string;
+  installation?: { configuration: RailwayInstallationConfig; returnTo: string };
+  installationProvider?: { provider: InstallationProvider; returnTo: string };
   starterLaunch?: StarterLaunch;
+  infrastructure?: readonly import('@platfolio/kernel').HostingPlugin[];
   customerLaunch?: CustomerLaunchConfig;
+  hubIdentity?: HubSignInTrust;
+  hubSignInKey?: string;
+  spokeSignInRegistration?: string;
+  privateSetupKey?: string;
+  hubBootstrapKey?: string;
   jwksUri?: string;
   host: string;
   port: number;
@@ -30,6 +48,7 @@ export interface BootConfig {
   /** Absent unless PLATFOLIO_EMAIL_DRIVER names one. There is no default: an unconfigured control plane has
    *  no sender at all, rather than one that mails people under an identity no operator chose. */
   email?: import('@platfolio/kernel').EmailConfigInput;
+  mailRelayKey?: string;
   notificationDirectory?: { client: string; secret: string };
   /**
    * Source control (D22, git driver per D50). Absent means the kernel's `none` driver: the repository
@@ -49,7 +68,46 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   // variables by scanning configuration for that shape, and a name that only ever appears as a constant is a
   // name the registry cannot see. The constant and this spelling are kept identical by the test that uses both.
   const allowedOrigins = parseAllowedOrigins(env.PLATFOLIO_ALLOWED_ORIGINS);
+  const role = env.PLATFOLIO_INSTALLATION_ROLE;
+  if (role !== undefined && role !== 'hub' && role !== 'private') throw new Error('PLATFOLIO_INSTALLATION_ROLE must be hub or private');
+  if (role === 'hub' && (env.PLATFOLIO_LAUNCH_WORKER_URL || env.PLATFOLIO_LAUNCH_WORKER_KEY || env.PLATFOLIO_LAUNCH_TEAM)) {
+    throw new Error('The hub cannot use a private deployment worker');
+  }
+  const marketplaceEnabled = role ? role === 'hub' : env.PLATFOLIO_MARKETPLACE_ENABLED === 'true';
   const launcher = customerLaunchConfig(env, allowedOrigins);
+  const templateCode = env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
+  const templateDigest = env.PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA;
+  const revision = env.PLATFOLIO_RAILWAY_INSTALL_REVISION;
+  const installerJson = env.PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON;
+  const artifacts = artifactConfigFromEnv(env);
+  if (artifacts && !marketplaceEnabled) throw new Error('Artifact registry delivery requires a marketplace hub');
+  const clientId = env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
+  const callbackValue = env.PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK;
+  const returnTo = allowedOrigins[0];
+  let installation: BootConfig['installation'];
+  if (templateDigest || clientId || callbackValue || installerJson) {
+    const callback = callbackValue && new URL(callbackValue);
+    if (!marketplaceEnabled || (role === 'hub' && !installerJson) || !returnTo || !clientId || !callback ||
+        callback.protocol !== 'https:' || callback.username || callback.password || callback.search || callback.hash ||
+        callback.pathname !== installationAuthorizationCallback || !templateCode || !/^[a-zA-Z0-9_-]{6,64}$/.test(templateCode) ||
+        !templateDigest || !/^[0-9a-f]{64}$/.test(templateDigest) || !revision || !/^[0-9a-f]{40}$/.test(revision)) {
+      throw new Error('The hub launcher requires a verified template, exact OAuth callback and browser origin');
+    }
+    let installer: RailwayTemplateConfig | undefined;
+    if (installerJson) {
+      try {
+        const artifact = JSON.parse(installerJson) as { sourceCommit?: string; serializedConfig?: RailwayTemplateConfig };
+        if (artifact.sourceCommit !== revision || !artifact.serializedConfig?.services ||
+            railwayTemplateDigest(artifact.serializedConfig) !== templateDigest) throw new Error('Installer pin mismatch');
+        installer = artifact.serializedConfig;
+      } catch {
+        throw new Error('The installer artifact must match the configured release and digest');
+      }
+    }
+    installation = { configuration: { clientId, callback: callback.href, templateCode, templateDigest, revision,
+      ...(installer ? { installer } : {}) }, returnTo };
+  }
+
   const notificationClient = env.PLATFOLIO_NOTIFICATION_DIRECTORY_CLIENT;
   const notificationSecret = env.PLATFOLIO_NOTIFICATION_DIRECTORY_SECRET;
   if ((notificationClient || notificationSecret) && !(notificationClient && notificationSecret)) {
@@ -59,11 +117,22 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   if (releaseTag !== null && !isReleaseTag(releaseTag)) {
     throw new Error('control-plane cannot start: PLATFOLIO_RELEASE_TAG must be a bare SemVer tag');
   }
+  const hubIdentity = hubSignInConfig(env.PLATFOLIO_HUB_IDENTITY_ISSUER, env.PLATFOLIO_HUB_IDENTITY_CLIENT);
   return {
+    ...(env.PLATFOLIO_MAIL_RELAY_KEY ? { mailRelayKey: env.PLATFOLIO_MAIL_RELAY_KEY } : {}),
+    ...(hubIdentity ? { hubIdentity } : {}),
+    ...(env.PLATFOLIO_HUB_SIGN_IN_KEY ? { hubSignInKey: env.PLATFOLIO_HUB_SIGN_IN_KEY } : {}),
+    ...(env.PLATFOLIO_HUB_SIGN_IN_REGISTRATION ? { spokeSignInRegistration: env.PLATFOLIO_HUB_SIGN_IN_REGISTRATION } : {}),
+    ...(env.PLATFOLIO_PRIVATE_SETUP_KEY ? { privateSetupKey: env.PLATFOLIO_PRIVATE_SETUP_KEY } : {}),
+    ...(env.PLATFOLIO_HUB_BOOTSTRAP_KEY ? { hubBootstrapKey: env.PLATFOLIO_HUB_BOOTSTRAP_KEY } : {}),
     issuer: env.PLATFOLIO_IDENTITY_ISSUER as string,
     audience: env.PLATFOLIO_IDENTITY_AUDIENCE as string,
-    marketplaceEnabled: env.PLATFOLIO_MARKETPLACE_ENABLED === 'true',
+    ...(role ? { role } : {}),
+    marketplaceEnabled,
+    ...(artifacts ? { artifacts } : {}),
+    ...(env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM ? { marketplacePublisherTeam: env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM } : {}),
     ...(launcher ? { customerLaunch: launcher } : {}),
+    ...(installation ? { installation } : {}),
     ...(notificationClient && notificationSecret ? { notificationDirectory: { client: notificationClient, secret: notificationSecret } } : {}),
     ...(env.PLATFOLIO_IDENTITY_JWKS_URI ? { jwksUri: env.PLATFOLIO_IDENTITY_JWKS_URI } : {}),
     host: env.HOST ?? '0.0.0.0',
@@ -186,6 +255,13 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     ...(config.jwksUri ? { jwksUri: config.jwksUri } : {}),
     allowedAlgorithms: ['RS256'],
   });
+  const marketplaceEnabled = config.role ? config.role === 'hub' : config.marketplaceEnabled ?? false;
+  if (config.role === 'hub' && (config.customerLaunch || config.starterLaunch || config.hubIdentity || config.infrastructure?.length)) {
+    throw new Error('The hub cannot use private deployment or identity capabilities');
+  }
+  if (config.role === 'private' && (config.installation || config.installationProvider || config.artifacts)) {
+    throw new Error('Private installations cannot provide hub launch or artifact services');
+  }
   const storeUrl = process.env.PLATFOLIO_DB_URL;
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service
@@ -198,12 +274,48 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   if (!storeUrl) {
     process.emitWarning('PLATFOLIO_DB_URL is not set: running on the in-memory store. Nothing survives a restart -- this is development, not a deployment.');
   }
+  const ownerSubject = config.customerLaunch?.ownerSubject;
+  const installationTeamId = config.customerLaunch?.teamId;
+  if (config.privateSetupKey && (!ownerSubject || !installationTeamId || marketplaceEnabled || !/^[A-Za-z0-9_-]{32,128}$/.test(config.privateSetupKey))) {
+    throw new Error('Private email setup requires a private owner workspace and its Keycloak setup grant');
+  }
+  const hubIdentity = config.hubIdentity && hubSignInConfig(config.hubIdentity.issuer, config.hubIdentity.clientId);
+  const spokeRegistration = config.spokeSignInRegistration && spokeSignInRegistration(config.spokeSignInRegistration, fetchImpl);
+  if ((hubIdentity || spokeRegistration) && (!installationTeamId || marketplaceEnabled || !storeUrl || hubIdentity?.issuer === config.issuer ||
+    (spokeRegistration && spokeRegistration.trust.issuer === config.issuer))) {
+    throw new Error('Hub identity requires a private workspace with a database and a distinct issuer');
+  }
+  if (ownerSubject && (!storeUrl || marketplaceEnabled || !installationTeamId)) {
+    throw new Error('First owner setup requires a private installation and persistent storage');
+  }
+  const installation = config.installationProvider ?? (config.installation && {
+    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
+  });
+  if (config.hubSignInKey && (!marketplaceEnabled || !config.installation)) {
+    throw new Error('The hub sign-in registration key requires the managed hub installer');
+  }
+  const hubRegistrar = config.hubSignInKey && config.installation && managedSignInRegistration(
+    config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
+  const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
+  let running: KernelContext | undefined;
+  const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance) => {
+    if (!running) throw new Error('The private installation is starting');
+    const saved = await running.store.getMarketplaceInstall(instance.teamId, instance.name);
+    const release = saved?.receipt.release;
+    if (saved?.instance.id !== instance.id || !release?.bundle) return;
+    const { platformId, version, descriptorDigest, images } = release;
+    return { selection: { platformId, version, descriptorDigest }, images };
+  })] : []);
+  const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
+  const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);
   const ctx = await createKernel({
-    provider: 'fake',
+    ...(config.role !== 'hub' && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
+      ? { provider: 'fake' }
+      : { provider: 'railway', infrastructure }),
     custody: 'strict',
     identity,
     store: storeConfig,
-    ...(config.email === undefined ? {} : { email: config.email }),
+    ...(relay ? { email: { transport: relay.transport } } : config.email === undefined ? {} : { email: config.email }),
     // The driver choice `configFromEnv` computes must actually reach the kernel. It did not: `email` was
     // forwarded and `scm` was not, so a correctly configured git or github-app driver never existed at runtime
     // and the operations answered 503. Found by running them against a live control plane, not by reading the
@@ -213,19 +325,49 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     // scm forwarding bug happened: a choice computed by configuration that never reaches the runtime is a choice
     // that exists only in the operator's head. An empty list is passed through rather than dropped, so "no list"
     // has one spelling all the way down to the transport.
-    server: { host: config.host, port: config.port, cors: { allowedOrigins: [...config.cors?.allowedOrigins ?? []] } },
-    extensions: buildCapabilities({
-      build: config.build,
-      marketplaceEnabled: config.marketplaceEnabled ?? false,
-      accountIssuer: { issuer: config.issuer, request: fetchImpl },
-      ...(config.notificationDirectory ? { notificationDirectory: keycloakNotificationDirectory(config.issuer,
-        config.notificationDirectory.client, config.notificationDirectory.secret, fetchImpl) } : {}),
-      ...(config.cors?.allowedOrigins.length === 1 ? { invitationOrigin: config.cors.allowedOrigins[0]! } : {}),
-      ...(config.starterLaunch ? { starterLaunch: config.starterLaunch } : {}),
-      ...(config.customerLaunch ? { customerLaunch: customerLaunch(config.customerLaunch, fetchImpl) } : {}),
-    }),
+    server: { host: config.host, port: config.port, cors: { allowedOrigins: [...config.cors?.allowedOrigins ?? []],
+      ...(hubIdentity || spokeRegistration ? { allowedHeaders: ['authorization', 'content-type', hubProofHeader] } : {}) } },
+    extensions: [
+      ...(ownerSubject && installationTeamId ? [{
+        id: 'installation-owner',
+        requires: ['store'],
+        async onBoot(context: KernelContext) {
+          const existing = await context.store.getTeam(installationTeamId);
+          if (existing.ok) {
+            if (existing.value.name !== 'workspace') throw new Error('The installation team ID belongs to another team');
+            return;
+          }
+          const identity = await context.store.resolvePerson({ issuer: config.issuer, subject: ownerSubject });
+          if (!identity.ok) throw new Error('Could not prepare the first installation owner');
+          const team = await context.store.seedInstallationTeam({ id: installationTeamId, name: 'workspace', personId: identity.value.person.id });
+          if (!team.ok) throw new Error('Could not create the first installation workspace');
+        },
+      }] : []),
+      ...capabilitiesForRole({
+        build: config.build,
+        marketplaceEnabled,
+        ...(config.artifacts ? { artifacts: config.artifacts } : {}),
+        ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),
+        ...(marketplaceEnabled && installation ? { installation } : {}),
+        ...(marketplaceEnabled && config.hubBootstrapKey ? { hubBootstrapKey: config.hubBootstrapKey } : {}),
+        accountIssuer: { issuer: config.issuer, request: fetchImpl },
+        ...(relay ? { notificationDirectory: relay.directory } : config.notificationDirectory ? { notificationDirectory: keycloakNotificationDirectory(config.issuer,
+          config.notificationDirectory.client, config.notificationDirectory.secret, fetchImpl) } : {}),
+        ...(config.cors?.allowedOrigins.length === 1 ? { invitationOrigin: config.cors.allowedOrigins[0]! } : {}),
+        ...(config.starterLaunch ? { starterLaunch: config.starterLaunch } : {}),
+        ...(launch ? { customerLaunch: launch } : {}),
+        ...(hubIdentity ? { hubIdentity } : {}),
+        ...(spokeRegistration ? { spokeSignInRegistration: spokeRegistration } : {}),
+        ...(hubRegistrar ? { hubSignInRegistrar: hubRegistrar } : {}),
+        hubIdentityFetch: fetchImpl,
+        ...(config.privateSetupKey && ownerSubject && installationTeamId ? { privateSetup: {
+          issuer: config.issuer, teamId: installationTeamId, ownerSubject, clientSecret: config.privateSetupKey,
+        } } : {}),
+      }, config.role),
+    ],
     requiredServices: ['identity', 'server', 'store', 'extensions'],
   });
+  running = ctx;
   ctx.identity.attachKeySource(new EndpointKeySource(identity, fetchImpl, config.jwksUri));
   // The transport logs the policy it will enforce; this line names the *source*, because "0 origins" reads
   // differently when you know whether the operator chose that or never set the variable. Stated on every boot:

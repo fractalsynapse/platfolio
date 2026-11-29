@@ -1,4 +1,4 @@
-export { parseCompose, renderProdOverlay, mergeVolumes, type ComposeIssue, type ParsedCompose } from './compose.ts';
+export { parseCompose, parseComposeDeploymentConfiguration, renderProdOverlay, mergeVolumes, type ComposeIssue, type ParsedCompose } from './compose.ts';
 export { ManifestSchema, RENDERER_VERSION, SUPPORTED_API_VERSIONS, type Manifest, type ServiceSpec } from './schema.ts';
 export { validateManifest, requiredSecrets, type Issue } from './validate.ts';
 export { renderCompose, renderRailwayIaC, renderAll, toIntermediate, type Rendered, type Intermediate, type EnvEntry } from './render.ts';
@@ -9,3 +9,7 @@ export * from './build-plan.ts';
 export { InventoryEntrySchema, parseInventory, validateInventory, deriveObligations, applyInventory, type InventoryEntry, type InventoryObligations, type ParsedInventory } from './inventory.ts';
 export * from './template-catalog.ts';
 export { checkRegistryObligations, type RegistryRow } from './registry-obligations.ts';
+export { validateStarterSource } from './starter-release.ts';
+export { validateWorkerSource } from './starter-worker-release.ts';
+export { validateIdentitySource } from './shared-identity-release.ts';
+export { marketplaceBundleManifest } from './marketplace-bundle.ts';

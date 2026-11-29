@@ -1,6 +1,6 @@
 # Platfolio site map
 
-This map describes the route design for the free private-hosting milestone. The React workspace implements the team list, team workspace, instance and environment overviews, and the starter launch pilot. The [interactive mockup](design/mockup/README.md) and [wireframes](design/wireframes/README.md) show the remaining workflows.
+This map describes the route design for the free private-hosting milestone. The hub offers marketplace browsing, private Platfolio launch, and team administration. Private workspaces manage apps, instances, and environments. The [interactive mockup](design/mockup/README.md) and [wireframes](design/wireframes/README.md) show the remaining workflows.
 
 ## What the site is for
 
@@ -27,14 +27,17 @@ The Platfolio menu groups platform links above team links. The avatar menu conta
 | `/docs` | MVP | Give users the minimum guidance to connect, operate, and leave Platfolio. |
 | `/docs/self-host` | MVP | Explain how to run a supported platform locally with Docker Compose from the same manifest, including how to verify a standalone restore. |
 | `/docs/api` | Later | Provide a web reference derived from the OpenAPI contract. |
-| `/sign-in` | MVP | Start Keycloak sign-in and preserve the intended in-site destination. Include an account-creation path for new users. |
+| `/sign-in` | MVP | Open dashboard sign-in. Direct dashboard links return to their authorized destination after Keycloak sign-in. Account creation appears when the operator realm enables it. |
 | `/callback` | MVP | Complete the browser sign-in exchange and open the requested dashboard route with the in-memory session available to the dashboard. |
 | `/dashboard` | MVP | Show the signed-in person's teams and give a new user a clear path to create one. Surface invitations when that flow is enabled. |
 | `/dashboard/create-team` | MVP | Create a team and establish its slug and initial owner. Continue to instance setup. |
 | `/dashboard/launch` | MVP | Show setup progress, prerequisites, and a downloadable diagnostic report. On the hub, prepare and enroll a private installation. On the private workspace, launch the pinned free app once the customer has connected Railway. |
 | `/dashboard/invitations` | Later | Show and accept invitations matched to the person's verified email before team membership exists. |
-| `/dashboard/notifications` | Proposed | Create personal rules for apps on the signed-in person’s teams. Choose a kind of event, an environment or all environments, and a verified email destination. Pause, edit, or remove a rule. |
-| `/dashboard/account` | Later | Profile manages username, display name, and photo. Emails manages verified addresses and the primary email. Password shows the change form. Notifications manages the default and optional per-team destinations. Keycloak handles required authentication in the Platfolio login theme. |
+| `/dashboard/notifications` | Private | Create and manage personal rules for apps on the signed-in person’s teams, with an event type, environment scope, and email delivery settings. |
+| `/dashboard/account` | Both | Edit your username, display name and HTTPS avatar image URL. |
+| `/dashboard/account/emails` | Both | Show your primary email. The public account policy adds self-service verification and verified secondary addresses that can be made primary. |
+| `/dashboard/account/password` | Both | Ask Keycloak to send a reset link to the verified primary address. |
+| `/dashboard/account/notifications` | Both | Show email delivery availability. Private workspaces also link to app notification rules. |
 
 Use the [published template catalog](../packages/manifest/src/template-catalog.ts) as the source for template content. The account and sign-in routes are for Platfolio operators. Tenant applications use their own configured identity systems. See the [identity architecture](design/05-identity.md).
 
@@ -48,19 +51,19 @@ Paths in this table are relative to `/dashboard/teams/:team`. The team pages sha
 
 | Path suffix | Scope | Purpose |
 | --- | --- | --- |
-| `/` | MVP | Show the team profile with instances, verified deployment activity, and recent hosting operations. Link deployment entries directly to the scoped run or verification evidence. |
-| `/create-instance` | MVP | Choose a template, connect the team's GitHub repository and Railway workspace, name the instance, and configure the environments. Review the proposed resources and install pull request handoff. Continue to the instance's setup page once its record exists. |
+| `/` | MVP | Show the team's activity. On the hub, owners can open private installation management. In a private workspace, show instances and deployment activity. |
+| `/create-instance` | Private | Choose a template and a pinned release. Continue to setup in the private workspace. |
 | `/publish-template` | Later | Let a team owner select a source platform and revision, describe the included materials, and preview the listing before publishing. |
 | `/members` | Later | Show the roster and roles. Owners can review role changes and removals. The owner-only Invitations tab separates active invitations from history and shows email status in both views. |
 | `/settings` | Later | Show the stable URL Name first and the editable Display name below it. |
-| `/connections` | MVP | Connect the customer's Railway workspace and optionally connect the private installation to the hub. Show who granted access and how to revoke it. Ask for a GitHub App connection when the team chooses to deploy from a private repository. |
+| `/connections` | MVP | Set up owner-controlled OpenBao, connect Railway, and connect the marketplace in a private installation. On the hub, issue and revoke private installation codes. Ask for a GitHub App connection when the team chooses to deploy from a private repository. |
 | `/activity` | Later | Show the full team activity timeline beyond the profile preview. Link to authorized deployment, environment, and lifecycle views. The backend audit trail is required for operations from the start. |
 
 The selected repository and Railway project are visible on the instance. The installation keeps its Railway authorization local. Unlinking from the hub ends registry access and leaves the private workspace and apps available.
 
 ## Instance workspace
 
-Paths in this table are relative to `/dashboard/teams/:team/instances/:instance`.
+Paths in this table are relative to `/dashboard/teams/:team/instances/:instance`. Instance and environment pages require a private workspace with a visible instance.
 
 | Path suffix | Scope | Purpose |
 | --- | --- | --- |
@@ -95,7 +98,7 @@ Bring-your-own OIDC satisfies the MVP identity criterion. Preserve native authen
 ## Navigation and UI constraints
 
 - In the dashboard header, the logo opens navigation, one Team selector sets the active workspace, and the avatar opens Account, Notifications, and Log out. The page title follows the header. A Platfolio workspace is the view of a team. Railway workspaces remain provider resources.
-- Keep Astro for the site and one React island for the dashboard (D65). The static host must serve the dashboard shell for direct visits to tenant paths. After the callback exchange, open the intended in-site route without a document reload so the dashboard can use the in-memory session. A hard reload triggers sign-in again and returns to the same authorized route under D67.
+- Keep Astro for the site and one React island for the dashboard (D65). The static host serves the dashboard shell for direct visits. After the callback exchange, open the intended route without a reload so the dashboard keeps the in-memory session. On a hard reload, try one non-interactive sign-in and offer the sign-in screen if the issuer needs user interaction (D67).
 - Use full pages for durable destinations and sheets for short actions such as inviting a member or entering a secret. Use the same component contracts at every supported width. Keep secret values out of URLs, drafts, replayed signals, and page documents.
 - Compose template-specific views with the build-time component registry. A worker can omit Domains and a shared identity instance can emphasize Dependencies. The [open UI decisions](design/11-ui-components-and-page-model.md#open-decisions) still govern where template-specific page documents are authored.
 - Name actions and results in terms a first-time founder can use. Use deployment checks for the result and explain what was checked. Keep exact terms such as GitHub commit and DNS record where someone needs them to act.

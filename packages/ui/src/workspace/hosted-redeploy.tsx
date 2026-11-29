@@ -1,9 +1,10 @@
+import { WorkspaceAction } from './workspace-action.tsx';
 import * as React from 'react';
 import type { ParamsOf } from '@platfolio/api-contract/generated/types';
 import { useCommand } from '../sdk/use-operation.ts';
 import { WorkspaceLink } from './workspace-link.tsx';
 
-export function StarterRedeploy({ params, progressPath }: {
+export function HostedRedeploy({ params, progressPath }: {
   readonly params: ParamsOf<'redeployHostedStarter'>;
   readonly progressPath: string;
 }) {
@@ -24,9 +25,9 @@ export function StarterRedeploy({ params, progressPath }: {
 
   return <section aria-label="Deploy pinned release">
     <h2>Deploy pinned release</h2>
-    <p>Rebuild this release in the existing staging project. The database and storage stay in place.</p>
-    <button className="ui-workspace-primary ui-hit-primary" type="button" disabled={pending}
-      onClick={() => void requestDeployment()}>{pending ? 'Requesting deployment…' : 'Deploy again'}</button>
+    <p>Deploy the installed release again in the existing staging project. Its data stays in place.</p>
+    <WorkspaceAction variant="primary" type="button" disabled={pending}
+      onClick={() => void requestDeployment()}>{pending ? 'Requesting deployment…' : 'Deploy again'}</WorkspaceAction>
     {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.message}{' '}
       <WorkspaceLink href={progressPath}>View setup progress</WorkspaceLink></p>}
   </section>;

@@ -1,4 +1,13 @@
+import type { HubSignInTrust } from './persistence.ts';
+import {
+  marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
+  type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
+  type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplacePublisherPlatform, type MarketplaceReleasePublication,
+} from './marketplace-release.ts';
+import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
+import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import { z } from 'zod';
+import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
 import { AttestationRecordSchema, AuditEntrySchema, BindingRecordSchema, CapabilityOfferSchema, CapabilityShareSchema, IdentitySchema, PersonSchema, TeamMemberSchema, DispatchRecordSchema, InstanceEnvironmentStateSchema, InstanceSchema, InvitationSchema, ProviderConnectionSchema, RepoConnectionSchema, TeamSchema, newId,
   HostedStarterSchema, NotificationRuleSchema, rollupState, type NewNotificationRule, type NotificationRule, type HostedStarter, type NewHostedStarter, type HostedAppCheck,
@@ -9,7 +18,7 @@ import { normaliseEmail, normaliseName } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
 import { nextAppCheck } from './hosted-availability.ts';
 import { notificationEventFor } from './notification-events.ts';
-import type { NotificationEmailDelivery, NotificationEmailPreference } from './persistence.ts';
+import type { MarketplaceInstallation, NotificationEmailDelivery, NotificationEmailPreference } from './persistence.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
 
 /**
@@ -38,6 +47,7 @@ export interface MemoryStoreOptions {
 
 export class MemoryStore implements Store {
   readonly driver = 'memory';
+  private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly marketplaceLinks = new Map<string, {
     teamId: string;
     disconnected: boolean;
@@ -51,6 +61,7 @@ export class MemoryStore implements Store {
   private readonly hostedChecks = new Map<string, HostedAppCheck>();
   private readonly hostedStarters = new Map<string, HostedStarter>();
   private readonly instances = new Map<string, Instance>();
+  private readonly marketplaceReceipts = new Map<string, MarketplacePlatformAcquisition>();
   private readonly repos = new Map<string, RepoConnection>();
   private readonly providers = new Map<string, ProviderConnection>();
   private readonly dispatches = new Map<string, DispatchRecord>();
@@ -61,10 +72,12 @@ export class MemoryStore implements Store {
   private readonly artifacts = new Map<string, ArtifactRecord>();
   private readonly persons = new Map<string, Person>();
   private readonly identities = new Map<string, Identity>();
+  private readonly hubSignIn = new Map<string, HubSignInTrust>();
   private readonly members = new Map<string, TeamMember>();
   private readonly offers = new Map<string, CapabilityOffer>();
   private readonly shares = new Map<string, CapabilityShare>();
   private readonly bindings = new Map<string, BindingRecord>();
+  private readonly identityClients = new Map<string, IdentityClientTarget>();
   private readonly attestations = new Map<string, AttestationRecord>();
   private readonly auditLog: AuditEntry[] = [];
   private readonly clock: () => string;
@@ -72,6 +85,36 @@ export class MemoryStore implements Store {
 
   constructor(options: MemoryStoreOptions = {}) {
     this.clock = options.now ?? (() => new Date().toISOString());
+  }
+
+  async listInstallationJournals(teamId: string, personId: string) {
+    return [...this.installationJournals.values()].filter((row) => row.teamId === teamId && row.personId === personId).map(copy);
+  }
+
+  async getInstallationJournal(teamId: string, personId: string, id: string) {
+    const row = this.installationJournals.get(id);
+    return row?.teamId === teamId && row.personId === personId ? copy(row) : undefined;
+  }
+
+  async forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean> {
+    const current = this.installationJournals.get(id);
+    return Boolean(current?.removedAt && !current.maintenance && current.teamId === teamId && current.personId === personId && current.version === version &&
+      this.installationJournals.delete(id));
+  }
+
+  async saveInstallationJournal(next: InstallationJournal): Promise<boolean> {
+    const result = InstallationJournalSchema.safeParse(next);
+    if (this.closed || !result.success) return false;
+    const current = this.installationJournals.get(next.id);
+    if (current) {
+      if (next.version !== current.version + 1 || current.teamId !== next.teamId || current.personId !== next.personId ||
+          current.provider !== next.provider || current.name !== next.name || current.workspaceId !== next.workspaceId) return false;
+    } else if (next.version !== 0 || !this.teams.has(next.teamId) || !this.persons.has(next.personId) ||
+        [...this.installationJournals.values()].some((row) => !row.removedAt && row.provider === next.provider && row.workspaceId === next.workspaceId && row.name === next.name)) {
+      return false;
+    }
+    this.installationJournals.set(next.id, result.data);
+    return true;
   }
 
   private refuse(label: string): StoreResult<never> {
@@ -102,6 +145,17 @@ export class MemoryStore implements Store {
     return !this.closed && found?.teamId === teamId && !found.disconnected && !found.enrollment;
   }
 
+  async listMarketplaceInstallations(teamId: string): Promise<MarketplaceInstallation[]> {
+    if (this.closed) return [];
+    const result: MarketplaceInstallation[] = [];
+    for (const [installationId, link] of this.marketplaceLinks) {
+      if (link.teamId !== teamId) continue;
+      const state = link.disconnected ? 'disconnected' : link.registryDigest ? 'connected' : link.enrollment ? 'pending' : 'linked';
+      result.push({ installationId, state });
+    }
+    return result.sort((left, right) => left.installationId.localeCompare(right.installationId));
+  }
+
   async disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean> {
     const found = this.marketplaceLinks.get(installationId);
     if (this.closed || found?.teamId !== teamId) return false;
@@ -128,6 +182,93 @@ export class MemoryStore implements Store {
     return true;
   }
 
+  private readonly marketplaceReleases = new Map<string, MarketplaceReleasePublication>();
+  private readonly marketplacePlatforms = new Map<string, MarketplacePublisherPlatform>();
+  private readonly platformReleases = new Map<string, Map<string, MarketplacePlatformDescriptor>>();
+  private readonly marketplaceAcquisitions = new Map<string, MarketplacePlatformAcquisitionRecord & { descriptorDigest: string }>();
+
+  async listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]> {
+    if (this.closed) return [];
+    return [
+      { id: 'platfolio.shared-identity', variant: 'shared-service', legacyTemplate: 'shared-identity' },
+      { id: 'platfolio.starter-web', variant: 'starter-template', legacyTemplate: 'starter-web' },
+      { id: 'platfolio.starter-worker', variant: 'starter-template', legacyTemplate: 'starter-worker' },
+    ];
+  }
+
+  async createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation) {
+    if (this.closed || !this.teams.has(teamId)) return err({ code: 'not-found', what: 'team', id: teamId });
+    const platform = MarketplacePublisherPlatformSchema.parse({ ...input, id: newId('platform'), publisherTeamId: teamId });
+    if ([...this.marketplacePlatforms.values()].some((entry) => entry.publisherTeamId === teamId && entry.slug === platform.slug)) {
+      return err({ code: 'conflict', reason: 'A platform with that slug already exists for this team.' });
+    }
+    this.marketplacePlatforms.set(platform.id, platform);
+    return ok(copy(platform));
+  }
+
+  async getMarketplacePublisherPlatform(teamId: string, platformId: string) {
+    const platform = this.marketplacePlatforms.get(platformId);
+    return !this.closed && platform?.publisherTeamId === teamId ? copy(platform) : undefined;
+  }
+
+  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor) {
+    const descriptor = MarketplacePlatformDescriptorSchema.parse(input);
+    if (this.closed || this.marketplacePlatforms.get(descriptor.platformId)?.publisherTeamId !== teamId) return 'not-found';
+    const releases = this.platformReleases.get(descriptor.platformId) ?? new Map<string, MarketplacePlatformDescriptor>();
+    const previous = releases.get(descriptor.version);
+    if (previous) return marketplacePlatformDescriptorDigest(previous) === marketplacePlatformDescriptorDigest(descriptor) ? 'existing' : 'conflict';
+    releases.set(descriptor.version, descriptor);
+    this.platformReleases.set(descriptor.platformId, releases);
+    return 'created';
+  }
+
+  async listMarketplacePublishedPlatformReleases() {
+    if (this.closed) return [];
+    return [...this.marketplacePlatforms.values()].flatMap((platform) =>
+      [...this.platformReleases.get(platform.id)?.values() ?? []].map((descriptor) => copy({ platform, descriptor })));
+  }
+
+  private readonly marketplaceMaintenance = new Map<string, string>();
+
+  async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
+    if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== publisherTeamId || !this.teams.has(buyerTeamId)) return false;
+    this.marketplaceMaintenance.set(JSON.stringify([platformId, buyerTeamId]), through);
+    return true;
+  }
+
+  async hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput) {
+    const link = this.marketplaceLinks.get(installationId);
+    if (this.closed || !link || link.disconnected || link.registryDigest !== registryDigest) return false;
+    return this.marketplaceAcquisitions.get(JSON.stringify([link.teamId, release.platformId, release.version]))?.descriptorDigest === release.descriptorDigest;
+  }
+
+  async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
+    const link = this.marketplaceLinks.get(installationId);
+    if (this.closed || !link || link.disconnected || link.registryDigest !== registryDigest) return;
+    const key = JSON.stringify([link.teamId, release.platformId, release.version]);
+    const saved = this.marketplaceAcquisitions.get(key);
+    if (saved && saved.descriptorDigest !== release.descriptorDigest) return;
+    const through = this.marketplaceMaintenance.get(JSON.stringify([release.platformId, link.teamId]));
+    if (!saved && requiresMaintenance && (!through || Date.parse(through) <= Date.parse(this.clock()))) return;
+    const record = saved ?? { id: newId('acquisition'), teamId: link.teamId, acquiredAt: this.clock(), descriptorDigest: release.descriptorDigest };
+    this.marketplaceAcquisitions.set(key, record);
+    const { id, teamId, acquiredAt } = record;
+    return { id, teamId, acquiredAt };
+  }
+
+  async listMarketplaceReleases() {
+    return [...this.marketplaceReleases.values()].map((release) => ({ ...release }));
+  }
+
+  async publishMarketplaceRelease(release: MarketplaceReleasePublication) {
+    const key = `${release.template}:${release.version}`;
+    const existing = this.marketplaceReleases.get(key);
+    if (existing) return existing.revision === release.revision && existing.installer === release.installer &&
+      existing.image === release.image ? 'existing' : 'conflict';
+    this.marketplaceReleases.set(key, { ...release });
+    return 'created';
+  }
+
   async verifyMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
     const found = this.marketplaceLinks.get(installationId);
     return !this.closed && !!found && !found.disconnected && found.registryDigest === registryDigest;
@@ -146,6 +287,21 @@ export class MemoryStore implements Store {
     this.teams.set(admitted.value.id, admitted.value);
     return ok(admitted.value);
   }
+  async seedInstallationTeam({ id, name, personId }: { id: string; name: string; personId: string }) {
+    if (this.closed) return this.refuse('seedInstallationTeam');
+    const existing = this.teams.get(id);
+    if (existing?.name === name) return ok(copy(existing));
+    if (existing || [...this.teams.values()].some((team) => team.name === name) || !this.persons.has(personId)) {
+      return err({ code: 'conflict', reason: 'The predefined installation team could not be created' });
+    }
+    const now = this.clock();
+    const admitted = admit(TeamSchema, { id, name, createdAt: now }, 'installation team');
+    if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
+    this.teams.set(id, admitted.value);
+    this.members.set(`${id}\u0000${personId}`, { teamId: id, personId, role: 'owner', addedAt: now });
+    return ok(copy(admitted.value));
+  }
+
   async getTeam(id: string) {
     const found = this.teams.get(id);
     return found ? ok(copy(found)) : err({ code: 'not-found', what: 'team', id });
@@ -173,6 +329,27 @@ export class MemoryStore implements Store {
     this.instances.set(admitted.value.id, admitted.value);
     return ok(admitted.value);
   }
+  async recordMarketplaceInstall(instance: Instance, verified: VerifiedMarketplaceInstall): Promise<StoreResult<Instance>> {
+    if (this.closed) return this.refuse('recordMarketplaceInstall');
+    const admitted = admit(MarketplaceInstallRecordSchema, { instance, verified }, 'marketplace install');
+    if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
+    const { receipt, plan } = admitted.value.verified;
+    if (!this.teams.has(instance.teamId)) return err({ code: 'not-found', what: 'team', id: instance.teamId });
+    if (this.instances.has(instance.id) || [...this.instances.values()].some((i) => i.teamId === instance.teamId && i.name === instance.name)) {
+      return err({ code: 'conflict', reason: 'This name already belongs to an instance' });
+    }
+    this.instances.set(instance.id, admitted.value.instance);
+    this.marketplaceReceipts.set(instance.id, copy(receipt));
+    if (plan) this.plans.set(instance.id, { instanceId: instance.id, planHash: plan.planHash, plan: copy(plan) });
+    return ok(copy(instance));
+  }
+
+  async getMarketplaceInstall(teamId: string, name: string) {
+    const instance = [...this.instances.values()].find((i) => i.teamId === teamId && i.name === name);
+    const receipt = instance && this.marketplaceReceipts.get(instance.id);
+    return instance && receipt ? copy({ instance, receipt }) : undefined;
+  }
+
   async recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>> {
     if (this.closed) return this.refuse('recordHostedStarter');
     if (!this.teams.has(input.teamId)) return err({ code: 'not-found', what: 'team', id: input.teamId });
@@ -181,7 +358,8 @@ export class MemoryStore implements Store {
     if (input.state !== 'live' && !current) return err({ code: 'not-found', what: 'hosted starter', id: input.name });
     const replacement = input.state === 'live' && current?.state === 'removed';
     if (existing && (!current || (!replacement && current.projectId !== input.projectId) || existing.template !== input.template ||
-        existing.templateRef?.commitSha !== input.templateRef.commitSha || existing.templateRef.repo !== input.templateRef.repo)) {
+        (!replacement && existing.templateRef?.commitSha !== input.templateRef.commitSha) ||
+        existing.templateRef?.repo !== input.templateRef.repo)) {
       return err({ code: 'conflict', reason: 'This name already belongs to a different instance' });
     }
     if ([...this.hostedStarters.values()].some((item) => item.projectId === input.projectId && item.instanceId !== existing?.id)) {
@@ -296,7 +474,10 @@ export class MemoryStore implements Store {
     if (!person.accepted) return err({ code: 'conflict', reason: person.reason });
     this.persons.set(person.value.id, person.value);
     const linked = await this.linkIdentity({ personId: person.value.id, issuer: input.issuer, subject: input.subject });
-    if (!linked.ok) return err({ code: 'conflict', reason: `identity link refused: ${reasonOf(linked)}` });
+    if (!linked.ok) {
+      this.persons.delete(person.value.id);
+      return err({ code: 'conflict', reason: `identity link refused: ${reasonOf(linked)}` });
+    }
     return ok({ person: copy(person.value), created: true });
   }
   async getPerson(id: string) {
@@ -311,13 +492,24 @@ export class MemoryStore implements Store {
     if (!this.persons.has(input.personId)) return err({ code: 'not-found', what: 'person', id: input.personId });
     const admitted = admit(IdentitySchema, { ...input, verifiedAt: this.clock() }, 'identity');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
-    this.identities.set(`${admitted.value.issuer}\u0000${admitted.value.subject}`, admitted.value);
-    return ok(admitted.value);
+    const key = `${admitted.value.issuer}\u0000${admitted.value.subject}`;
+    const existing = this.identities.get(key);
+    if (existing && existing.personId !== input.personId) return err({ code: 'conflict', reason: 'identity already linked' });
+    this.identities.set(key, admitted.value);
+    return ok(copy(admitted.value));
   }
   async unlinkIdentity(issuer: string, subject: string) {
+    return this.removeIdentity(issuer, subject);
+  }
+
+  async unlinkOwnedIdentity(issuer: string, subject: string, personId: string) {
+    return this.removeIdentity(issuer, subject, personId);
+  }
+
+  private async removeIdentity(issuer: string, subject: string, expectedPersonId?: string) {
     const key = `${issuer}\u0000${subject}`;
     const personId = this.identities.get(key)?.personId;
-    const existed = this.identities.delete(key);
+    const existed = (expectedPersonId === undefined || personId === expectedPersonId) && this.identities.delete(key);
     if (!existed) return err({ code: 'not-found', what: 'identity', id: `${issuer}/${subject}` });
     if (personId) {
       const preference = this.notificationEmail.get(personId);
@@ -332,6 +524,16 @@ export class MemoryStore implements Store {
     const identity = this.identities.get(`${issuer}\u0000${subject}`);
     const person = identity ? this.persons.get(identity.personId) : undefined;
     return person ? ok(copy(person)) : err({ code: 'not-found', what: 'person', id: `${issuer}/${subject}` });
+  }
+
+  async getHubSignIn(teamId: string) {
+    return copy(this.hubSignIn.get(teamId));
+  }
+
+  async setHubSignIn(teamId: string, trust: HubSignInTrust | undefined) {
+    if (!this.teams.has(teamId)) throw new Error('Hub sign-in requires an existing workspace');
+    if (trust) this.hubSignIn.set(teamId, copy(trust));
+    else this.hubSignIn.delete(teamId);
   }
 
   async putTeamMember(member: Omit<TeamMember, 'addedAt'> & { addedAt?: string }) {
@@ -372,12 +574,18 @@ export class MemoryStore implements Store {
     return [...this.members.values()].filter((m) => m.personId === personId).map((m) => m.teamId);
   }
 
-  async publishCapability(offer: NewCapabilityOffer) {
+  publishCapability(offer: NewCapabilityOffer) { return this.saveCapabilityOffer(offer, false); }
+  ensureCapabilityOffer(offer: NewCapabilityOffer) { return this.saveCapabilityOffer(offer, true); }
+
+  private async saveCapabilityOffer(offer: NewCapabilityOffer, preserve: boolean) {
     if (this.closed) return this.refuse('publishCapability');
     if (!this.instances.has(offer.instanceId)) return err({ code: 'not-found', what: 'instance', id: offer.instanceId });
     const admitted = admit(CapabilityOfferSchema, { ...offer, publishedAt: offer.publishedAt ?? this.clock() }, 'capability offer');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
-    this.offers.set(`${admitted.value.instanceId}\u0000${admitted.value.capability}`, admitted.value);
+    const key = `${admitted.value.instanceId}\u0000${admitted.value.capability}`;
+    const existing = this.offers.get(key);
+    if (preserve && existing) return ok(copy(existing));
+    this.offers.set(key, admitted.value);
     return ok(admitted.value);
   }
   async getCapabilityOffer(instanceId: string, capability: string) {
@@ -426,13 +634,22 @@ export class MemoryStore implements Store {
     return all.map(copy);
   }
 
-  async bindCapability(binding: NewBinding) {
+  bindCapability(binding: NewBinding) { return this.saveCapabilityBinding(binding, false); }
+  ensureCapabilityBinding(binding: NewBinding) { return this.saveCapabilityBinding(binding, true); }
+
+  private async saveCapabilityBinding(binding: NewBinding, preserve: boolean) {
     if (this.closed) return this.refuse('bindCapability');
     const admitted = admit(BindingRecordSchema, { ...binding, boundAt: binding.boundAt ?? this.clock() }, 'binding');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const b = admitted.value;
     if (!this.instances.has(b.consumerInstanceId)) return err({ code: 'not-found', what: 'instance', id: b.consumerInstanceId });
-    this.bindings.set(`${b.consumerInstanceId}\u0000${b.capability}`, b);
+    const key = `${b.consumerInstanceId}\u0000${b.capability}`;
+    const existing = this.bindings.get(key);
+    if (preserve && existing) return ok(copy(existing));
+    if (b.capability === 'identity' && this.hasIdentityClient(b.consumerInstanceId)) {
+      return err({ code: 'conflict', reason: 'Revoke the identity client before replacing this binding.' });
+    }
+    this.bindings.set(key, b);
     return ok(b);
   }
   async getBinding(consumerInstanceId: string, capability: string) {
@@ -447,10 +664,44 @@ export class MemoryStore implements Store {
   }
   async unbindCapability(consumerInstanceId: string, capability: string) {
     if (this.closed) return this.refuse('unbindCapability');
+    if (capability === 'identity' && this.hasIdentityClient(consumerInstanceId)) {
+      return err({ code: 'conflict', reason: 'Revoke the identity client before removing this binding.' });
+    }
     const key = `${consumerInstanceId}\u0000${capability}`;
     const existed = this.bindings.delete(key);
     if (!existed) return err({ code: 'not-found', what: 'binding', id: key.replace(/\u0000/g, '/') });
     return ok({ removed: true });
+  }
+
+  private hasIdentityClient(consumerInstanceId: string) {
+    return ['production', 'staging'].some((environment) => this.identityClients.has(consumerInstanceId + '\u0000' + environment));
+  }
+
+  async reserveIdentityClient(input: IdentityClientTarget) {
+    const target = IdentityClientTargetSchema.parse(input);
+    const { consumerInstanceId, providerInstanceId, teamId, environment, boundAt } = target;
+    const consumer = this.instances.get(consumerInstanceId);
+    const provider = this.instances.get(providerInstanceId);
+    const binding = this.bindings.get(consumerInstanceId + '\u0000identity');
+    if (this.closed || consumer?.teamId !== teamId || provider?.teamId !== teamId ||
+        [consumer.state, provider.state].some((state) => state === 'deprovisioning' || state === 'removed') ||
+        binding?.providerInstanceId !== providerInstanceId || binding.state !== 'bound' || binding.boundAt !== boundAt) return;
+    const key = consumerInstanceId + '\u0000' + environment;
+    const existing = this.identityClients.get(key);
+    if (existing) return copy(existing);
+    this.identityClients.set(key, target);
+    return copy(target);
+  }
+
+  async getIdentityClient(consumerInstanceId: string, environment: IdentityClientTarget['environment']) {
+    const target = this.identityClients.get(consumerInstanceId + '\u0000' + environment);
+    return target && copy(target);
+  }
+
+  async releaseIdentityClient(input: IdentityClientTarget) {
+    const target = IdentityClientTargetSchema.parse(input);
+    const key = target.consumerInstanceId + '\u0000' + target.environment;
+    if (JSON.stringify(this.identityClients.get(key)) === JSON.stringify(target)) this.identityClients.delete(key);
   }
 
   async createInvitation(input: NewInvitation) {
@@ -566,6 +817,10 @@ export class MemoryStore implements Store {
 
   async putPlan(instanceId: string, plan: unknown, planHash: string) {
     if (this.closed) return this.refuse('putPlan');
+    const receipt = this.marketplaceReceipts.get(instanceId);
+    if (receipt && receipt.variant !== 'starter-template') {
+      return err({ code: 'conflict', reason: 'The verified marketplace image plan is immutable' });
+    }
     if (!this.instances.has(instanceId)) return err({ code: 'not-found', what: 'instance', id: instanceId });
     if (!/^[0-9a-f]{64}$/.test(planHash)) return err({ code: 'conflict', reason: `plan hash is not a bare 64-hex digest: ${planHash.slice(0, 24)}` });
     if (!plan || typeof plan !== 'object') return err({ code: 'conflict', reason: 'plan must be an object' });

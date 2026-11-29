@@ -42,6 +42,10 @@ info:
     `TeamWithRole`, `Version`, `Whoami`, `Error`) stay hand-written, and are listed with a reason in
     `UNMATCHED_COMPONENTS`.
 
+    A private installation with email setup enabled returns HTTP 503 with error
+    `private-smtp-required` for workspace operations until its owner verifies the relay.
+    Health, identity and setup endpoints are available during onboarding.
+
   contact:
     name: platfolio
 servers:
@@ -57,6 +61,7 @@ paths:
   /status:
     get:
       operationId: getStatus
+      x-platfolio-role: shared
       tags: [operational]
       summary: Check that the API is serving requests
       description: Fixed liveness response for deployment probes.
@@ -80,6 +85,7 @@ paths:
   /healthz:
     get:
       operationId: getHealth
+      x-platfolio-role: shared
       tags: [operational]
       summary: Liveness
       description: |
@@ -98,6 +104,7 @@ paths:
   /readyz:
     get:
       operationId: getReady
+      x-platfolio-role: shared
       tags: [operational]
       summary: Readiness, per dependency, with honest absence
       description: |
@@ -123,6 +130,7 @@ paths:
   /version:
     get:
       operationId: getVersion
+      x-platfolio-role: shared
       tags: [operational]
       summary: Report the release version, build commit and provider contract
       description: |
@@ -136,9 +144,215 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Version' }
 
+  /api/v1/setup:
+    get:
+      operationId: getPrivateSetup
+      x-platfolio-role: private
+      summary: Discover whether the private installation is ready for normal use
+      description: Reports setup flags for this installation without exposing identity or mail settings.
+      security: []
+      responses:
+        '200':
+          description: Installation setup requirements.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [smtpRequired, smtpConfigured, temporaryPasswordActive]
+                properties:
+                  smtpRequired: { type: boolean }
+                  smtpConfigured: { type: boolean }
+                  temporaryPasswordActive: { type: boolean }
+        '503': { description: Private identity setup status is unavailable. }
+
+  /api/v1/teams/{teamId}/setup/smtp:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    put:
+      operationId: configurePrivateSmtp
+      x-platfolio-role: private
+      summary: Verify and configure the private owner's SMTP relay
+      description: Requires the local owner. Sends a test message before enabling account recovery. The relay password is written only to local Keycloak.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [host, port, user, password, from]
+              properties:
+                host: { type: string, minLength: 1, maxLength: 253, pattern: '^[a-zA-Z0-9][a-zA-Z0-9.\-]*$' }
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                user: { type: string, minLength: 1, maxLength: 254 }
+                password: { type: string, minLength: 1, maxLength: 1024, writeOnly: true }
+                from: { type: string, format: email, maxLength: 254 }
+      responses:
+        '204': { description: SMTP accepted the test message and private Keycloak accepted the settings. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Could not verify or configure the relay. }
+
+  /api/v1/auth/hub:
+    get:
+      operationId: getHubSignIn
+      x-platfolio-role: private
+      summary: Discover enabled hub sign-in for this private installation
+      security: []
+      responses:
+        '200':
+          description: Whether this installation accepts a configured hub identity. The issuer and client are published only when enabled.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+                  issuer: { type: string, format: uri }
+                  clientId: { type: string, minLength: 1 }
+                  scope: { type: string, minLength: 1 }
+        '503':
+          description: The private installation could not confirm its local sign-in setting.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/teams/{teamId}/hub-sign-in:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTeamHubSignIn
+      x-platfolio-role: private
+      summary: Read hub sign-in availability and the private owner’s saved setting
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The installation configuration and saved opt-in state.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [available, enabled]
+                properties:
+                  available: { type: boolean }
+                  enabled: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: updateHubSignIn
+      x-platfolio-role: private
+      summary: Enable or disable the configured hub for private sign-in
+      description: A private workspace owner authenticated by the local issuer controls this setting. A managed installation registers its dedicated client before enabling sign-in. Disabling relies only on private state.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '204': { description: The setting was saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: Registration could not complete. The saved sign-in setting is unchanged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/marketplace/installation-sign-in-client:
+    post:
+      operationId: registerInstallationSignInClient
+      x-platfolio-role: hub
+      summary: Ensure a dedicated hub sign-in client exists for a managed spoke
+      description: The environment-bound grant selects a verified installation journal entry. The hub derives the client ID and callback from that entry.
+      security: [{ installationSignInGrant: [] }]
+      responses:
+        '204': { description: The managed client is registered with the verified configuration. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: Hub identity could not register the client.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/me/hub-identity:
+    get:
+      operationId: getMyHubIdentity
+      x-platfolio-role: private
+      summary: Read hub account link status using the signed-in local account
+      description: Returns the caller's own removable hub subjects even when hub sign-in is off.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The current link status and whether a new hub proof can be linked.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [canLink, links]
+                properties:
+                  canLink: { type: boolean }
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [issuer, subject]
+                      properties:
+                        issuer: { type: string, format: uri }
+                        subject: { type: string, minLength: 1 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: linkMyHubIdentity
+      x-platfolio-role: private
+      summary: Link a verified hub identity to the signed-in local account
+      description: The local identity must already be a member of this private workspace. Both access tokens must verify independently. The operation grants no membership or role and never links by email.
+      security: [{ bearerJwt: [], hubIdentityProof: [] }]
+      responses:
+        '204': { description: The proof was linked or already belonged to this account. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/me/hub-identity/{subject}:
+    parameters:
+      - { name: subject, in: path, required: true, schema: { type: string, minLength: 1 } }
+      - { name: issuer, in: query, required: false, schema: { type: string, format: uri } }
+    delete:
+      operationId: unlinkMyHubIdentity
+      x-platfolio-role: private
+      summary: Revoke a linked hub identity using the local account
+      security: [{ bearerJwt: [] }]
+      responses:
+        '204': { description: The caller's hub proof is absent. The local identity and roles remain. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/whoami:
     get:
       operationId: getWhoami
+      x-platfolio-role: shared
       tags: [identity]
       summary: Echo the claims of the verified token — the smallest proof that verification works
       description: |
@@ -175,6 +389,7 @@ paths:
   /api/v1/me:
     get:
       operationId: getCurrentPerson
+      x-platfolio-role: shared
       summary: The person behind this token, their proofs, and their teams
       description: |
         The CLI needs this before anything else: `platfolio login` ends by asking who the platform thinks I
@@ -199,6 +414,7 @@ paths:
   /api/v1/me/notifications:
     get:
       operationId: listMyNotifications
+      x-platfolio-role: shared
       summary: Read your rules and recent matching events for current memberships
       security: [{ bearerJwt: [] }]
       responses:
@@ -226,9 +442,70 @@ paths:
                         environment: { type: string }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/administration/mail:
+    get:
+      operationId: getInstallationMail
+      x-platfolio-role: shared
+      summary: Read the installation mail setup status
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Mail setup access and configuration status for the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [canConfigure, configured]
+                properties:
+                  canConfigure: { type: boolean }
+                  configured: { type: boolean }
+                  relay:
+                    description: Active SMTP settings visible to the local installation administrator.
+                    type: object
+                    additionalProperties: false
+                    required: [host, port]
+                    properties:
+                      host: { type: string, minLength: 1, maxLength: 253 }
+                      port: { type: integer, minimum: 1, maximum: 65535 }
+                      user: { type: string, minLength: 1, maxLength: 320 }
+                      from: { type: string, minLength: 1, maxLength: 254 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': &installation-mail-unavailable
+          description: This installation's identity mail service is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      operationId: configureInstallationMail
+      x-platfolio-role: shared
+      summary: Verify and save the installation SMTP relay as its local administrator
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [host, port, user, password, from]
+              properties:
+                host: { type: string, minLength: 1, maxLength: 253, pattern: '^[a-zA-Z0-9.-]+$' }
+                port: { type: integer, minimum: 1, maximum: 65535 }
+                user: { type: string, minLength: 1, maxLength: 320 }
+                password: { type: string, format: password, minLength: 1, maxLength: 1024, writeOnly: true }
+                from: { type: string, format: email, maxLength: 254 }
+      responses:
+        '204': { description: The test message was accepted and the relay was saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': *installation-mail-unavailable
   /api/v1/me/notification-email:
     get:
       operationId: getMyNotificationEmail
+      x-platfolio-role: shared
       summary: Read your email delivery preference
       security: [{ bearerJwt: [] }]
       responses:
@@ -252,6 +529,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
     put:
       operationId: updateMyNotificationEmail
+      x-platfolio-role: shared
       summary: Receive matching notifications at your verified primary address
       security: [{ bearerJwt: [] }]
       requestBody:
@@ -275,6 +553,7 @@ paths:
       - { name: instanceId, in: path, required: true, schema: { type: string } }
     post:
       operationId: createNotificationRule
+      x-platfolio-role: private
       summary: Follow an app event for all environments or one selected environment
       security: [{ bearerJwt: [] }]
       requestBody: &notification-rule-body
@@ -310,6 +589,7 @@ paths:
       - { name: ruleId, in: path, required: true, schema: { type: string } }
     put:
       operationId: updateNotificationRule
+      x-platfolio-role: private
       summary: Update or pause one of your own rules on this app
       security: [{ bearerJwt: [] }]
       requestBody: *notification-rule-body
@@ -322,6 +602,7 @@ paths:
         '409': *notification-rule-conflict
     delete:
       operationId: deleteNotificationRule
+      x-platfolio-role: private
       summary: Remove one of your own rules on this app
       security: [{ bearerJwt: [] }]
       responses:
@@ -330,9 +611,87 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/me/emails:
+    get:
+      operationId: getAccountEmails
+      x-platfolio-role: shared
+      summary: List the caller's addresses and enabled email features
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The operator's current email settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountEmails' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { description: Identity account email is unavailable. }
+    post:
+      operationId: updateAccountEmails
+      x-platfolio-role: shared
+      summary: Request or confirm a secondary address, make it primary, or remove it
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, email]
+                  properties:
+                    action: { type: string, enum: [add, make-primary, remove] }
+                    email: { type: string, format: email, maxLength: 254 }
+                - type: object
+                  additionalProperties: false
+                  required: [action, email, code]
+                  properties:
+                    action: { type: string, enum: [verify] }
+                    email: { type: string, format: email, maxLength: 254 }
+                    code: { type: string, pattern: '^[A-Za-z0-9_-]{24}$', writeOnly: true }
+      responses:
+        '200':
+          description: The saved email settings and verification status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountEmails' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { description: Please wait before requesting another message. }
+        '503': { description: Identity account email or SMTP is unavailable. }
+
+  /api/v1/me/email-actions:
+    post:
+      operationId: requestAccountEmailAction
+      x-platfolio-role: shared
+      summary: Send a verification or password reset link to the caller's own primary email
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [verify-primary, reset-password] }
+      responses:
+        '204': { description: The operator realm accepted the request and sent the email. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { description: A message was sent recently. Try again shortly. }
+        '503': { description: Identity email delivery is unavailable. }
+
   /api/v1/me/profile:
     get:
       operationId: getAccountProfile
+      x-platfolio-role: shared
       summary: Read the signed-in operator's account profile
       security: [{ bearerJwt: [] }]
       responses:
@@ -349,6 +708,7 @@ paths:
                   displayName: { type: string }
                   email: { type: string }
                   emailVerified: { type: boolean }
+                  avatarUrl: { type: string, maxLength: 2048 }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503':
@@ -358,6 +718,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
     put:
       operationId: updateAccountProfile
+      x-platfolio-role: shared
       summary: Change the signed-in operator's username and display name
       description: The operation uses the caller's own account permission. Email ownership and password changes are separate identity operations.
       security: [{ bearerJwt: [] }]
@@ -372,6 +733,7 @@ paths:
               properties:
                 username: { type: string, minLength: 3, maxLength: 255 }
                 displayName: { type: string, minLength: 1, maxLength: 100 }
+                avatarUrl: { type: string, maxLength: 2048, description: HTTPS image URL or an empty string to remove it. }
       responses:
         '200': *account-profile
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -388,6 +750,7 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string, minLength: 1 } }
     get:
       operationId: listInvitations
+      x-platfolio-role: shared
       summary: Pending and historic invitations for a team
       description: |
         Owner-only, and deliberately so: a pending invitation carries an email address, and showing that to
@@ -408,6 +771,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     post:
       operationId: createInvitation
+      x-platfolio-role: shared
       summary: Invite a person by address, and send the mail that tells them
       description: |
         An invitation is an intent that someone should become a member (D44). It is NOT a membership: no
@@ -471,6 +835,7 @@ paths:
       - { name: invitationId, in: path, required: true, schema: { type: string, minLength: 1 } }
     delete:
       operationId: revokeInvitation
+      x-platfolio-role: shared
       summary: Withdraw a pending invitation
       description: |
         An accepted invitation cannot be revoked, because at that point it is a membership: remove the member
@@ -496,6 +861,7 @@ paths:
   /api/v1/me/invitations:
     get:
       operationId: listMyInvitations
+      x-platfolio-role: shared
       summary: Invitations addressed to the email my identity provider asserts
       description: |
         The claim path, and the reason there is no token in an invitation. The address is read from verified
@@ -525,6 +891,7 @@ paths:
       - { name: invitationId, in: path, required: true, schema: { type: string, minLength: 1 } }
     post:
       operationId: acceptInvitation
+      x-platfolio-role: shared
       summary: Accept an invitation addressed to my verified address
       description: |
         The body is empty on purpose. Everything that decides this -- who I am, which address the IdP asserts,
@@ -565,33 +932,98 @@ paths:
   /api/v1/templates:
     get:
       operationId: listInstallableTemplates
-      summary: List pinned free templates supported by the current installer
+      x-platfolio-role: shared
+      summary: List pinned free releases and installer availability
       security: [{ bearerJwt: [] }]
       responses:
         '200':
           description: Installable public templates and their pinned source coordinates.
           content:
             application/json:
-              schema:
+              schema: &marketplace-catalog
                 type: array
-                items:
-                  type: object
-                  additionalProperties: false
-                  required: [template, repo, version, revision, priceMinor]
-                  properties:
-                    template: { type: string }
-                    repo: { type: string }
-                    version: { type: string }
-                    revision: { type: string, pattern: '^[a-f0-9]{40}$' }
-                    priceMinor: { type: integer, enum: [0] }
+                items: { $ref: '#/components/schemas/MarketplaceRelease' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '503':
+          description: The private marketplace connection could not be reached.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/marketplace/catalog:
+    get:
+      operationId: getPublicMarketplaceCatalog
+      x-platfolio-role: shared
+      summary: Browse the latest public template releases
+      security: []
+      responses:
+        '200':
+          description: The newest published release of each public template, including its immutable source pin.
+          content:
+            application/json:
+              schema: *marketplace-catalog
+        '503':
+          description: The public marketplace catalog could not be reached.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/marketplace/platforms:
+    get:
+      operationId: listMarketplacePlatforms
+      x-platfolio-role: shared
+      summary: Browse published platforms and their latest releases
+      description: Public hub catalog. This operation grants no artifact, installation, or provider access.
+      security: []
+      responses:
+        '200':
+          description: Published platforms with their marketplace variant and latest release summary.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MarketplacePlatform' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: The published catalog is unavailable or its release pins conflict.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/marketplace/platforms/{platformId}/releases:
+    parameters:
+      - name: platformId
+        in: path
+        required: true
+        schema: { type: string, minLength: 1, maxLength: 128 }
+    get:
+      operationId: listMarketplacePlatformReleases
+      x-platfolio-role: shared
+      summary: List the published releases of a platform
+      description: Releases are ordered newest version first. A newer release does not replace an older pin.
+      security: []
+      responses:
+        '200':
+          description: Published release summaries, including each original source pin and image digest where present.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MarketplacePlatformRelease' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503':
+          description: The published catalog is unavailable or its release pins conflict.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 
   /api/v1/teams/{teamId}/members:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     get:
       operationId: listTeamMembers
+      x-platfolio-role: shared
       summary: List memberships for the team's owner
       security: [{ bearerJwt: [] }]
       responses:
@@ -620,6 +1052,7 @@ paths:
       - { name: personId, in: path, required: true, schema: { type: string } }
     patch:
       operationId: updateTeamMemberRole
+      x-platfolio-role: shared
       summary: Change another member's role
       security: [{ bearerJwt: [] }]
       requestBody:
@@ -645,6 +1078,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
     delete:
       operationId: removeTeamMember
+      x-platfolio-role: shared
       summary: Remove another member from this team
       security: [{ bearerJwt: [] }]
       responses: *membership-change-responses
@@ -652,6 +1086,7 @@ paths:
   /api/v1/teams:
     get:
       operationId: listTeams
+      x-platfolio-role: shared
       summary: The teams this person belongs to, with the role each membership carries
       description: |
         The CLI's first screen after login (`platfolio teams list`). Derived from membership rows joined to
@@ -677,6 +1112,7 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
     post:
       operationId: createTeam
+      x-platfolio-role: shared
       summary: Create a team and become its owner
       description: |
         D44's other half: in an open SaaS, adding a teammate cannot be an admin task, and creating the team in
@@ -724,6 +1160,7 @@ paths:
   /api/v1/instances:
     get:
       operationId: listInstances
+      x-platfolio-role: private
       summary: The caller's platforms, oldest first
       description: |
         Filtered by team membership, never returned whole. Ordered by creation, not by recency: a tenant's
@@ -746,6 +1183,7 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
     post:
       operationId: createInstance
+      x-platfolio-role: private
       summary: Begin hosting a platform
       description: |
         Creates a record; provisioning is the controllers job. An instance is not "live" because this returned
@@ -765,6 +1203,7 @@ paths:
                 teamId: { type: string, minLength: 1 }
                 name: { type: string, minLength: 1, maxLength: 80, pattern: '^[a-z0-9]([a-z0-9-]{0,78}[a-z0-9])?$' }
                 template: { type: string, minLength: 1, description: "Catalog identifier, e.g. starter-web" }
+                provider: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 64, description: An installed hosting provider identifier. }
                 templateRef:
                   type: object
                   additionalProperties: false
@@ -797,6 +1236,7 @@ paths:
   /api/v1/instances/{instanceId}:
     delete:
       operationId: destroyInstance
+      x-platfolio-role: private
       summary: Remove the managed service -- owner-only, and refused while anything depends on it
       description: |
         The reason #176 exists. `GET /api/v1/instances/{id}/consumers` answers "what breaks if I remove this",
@@ -848,6 +1288,7 @@ paths:
         schema: { type: string, minLength: 1 }
     get:
       operationId: getInstance
+      x-platfolio-role: private
       summary: One instance, as recorded
       security:
         - bearerJwt: []
@@ -865,12 +1306,118 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
 
+  /api/v1/instances/{instanceId}/hosting:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    get:
+      operationId: getInstanceHostingState
+      x-platfolio-role: private
+      summary: Read the bound hosting provider state
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The provider's observed result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StateSnapshot' }
+        '400':
+          description: Invalid removal policy or stored plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The current hosting state or dependent apps prevent this operation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: The instance's hosting provider is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/instances/{instanceId}/hosting/apply:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    post:
+      operationId: applyInstanceHostingPlan
+      x-platfolio-role: private
+      summary: Apply the stored plan with the bound hosting provider
+      description: The response waits for provider verification and can take several minutes. Retry the same plan after a dropped connection.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The provider's observed result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApplyResult' }
+        '400':
+          description: Invalid removal policy or stored plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The current hosting state or dependent apps prevent this operation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: The instance's hosting provider is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/instances/{instanceId}/hosting/removal:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    post:
+      operationId: removeInstanceHosting
+      x-platfolio-role: private
+      summary: Stop workloads and keep storage or permanently remove the bound hosting resources
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostingRemovalRequest' }
+      responses:
+        '200':
+          description: The provider's observed result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeleteResult' }
+        '400':
+          description: Invalid removal policy or stored plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The current hosting state or dependent apps prevent this operation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: The instance's hosting provider is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand:
     parameters:
       - { name: instanceId, in: path, required: true, schema: { type: string } }
       - { name: environment, in: path, required: true, schema: { type: string } }
     get:
       operationId: getHostedStarterBrand
+      x-platfolio-role: private
       summary: Read the public header label from the verified Starter Web staging app
       security: [{ bearerJwt: [] }]
       responses:
@@ -900,6 +1447,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
     put:
       operationId: updateHostedStarterBrand
+      x-platfolio-role: private
       summary: Deploy a public header label to the existing Starter Web staging app
       security: [{ bearerJwt: [] }]
       requestBody:
@@ -931,6 +1479,7 @@ paths:
       - { name: environment, in: path, required: true, schema: { type: string } }
     get:
       operationId: listHostedCustomDomains
+      x-platfolio-role: private
       summary: Read custom domains and DNS instructions from the approved hosting project
       security: [{ bearerJwt: [] }]
       responses:
@@ -960,6 +1509,7 @@ paths:
       - { name: hostname, in: path, required: true, schema: { type: string, minLength: 3, maxLength: 253 } }
     put:
       operationId: attachHostedCustomDomain
+      x-platfolio-role: private
       summary: Attach a custom hostname to the approved web service
       security: [{ bearerJwt: [] }]
       responses:
@@ -976,6 +1526,7 @@ paths:
         '503': *hosted-domain-unavailable
     delete:
       operationId: detachHostedCustomDomain
+      x-platfolio-role: private
       summary: Remove a custom hostname from the approved web service
       security: [{ bearerJwt: [] }]
       responses:
@@ -993,7 +1544,9 @@ paths:
       - { name: environment, in: path, required: true, schema: { type: string } }
     post:
       operationId: redeployHostedStarter
-      summary: Rebuild the verified pinned Starter Web release in its existing staging project
+      x-platfolio-role: private
+      summary: Redeploy an installed marketplace release at its saved pin in the existing staging project
+      description: The private hosting plugin reuses the recorded project and storage. Follow app setup for provider verification.
       security: [{ bearerJwt: [] }]
       responses:
         '202':
@@ -1026,6 +1579,7 @@ paths:
       - { name: environment, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 60 } }
     get:
       operationId: getInstanceEnvironment
+      x-platfolio-role: private
       summary: Read the environment's planned services, domains, and deployment reports
       description: Secret names are included. Values and private credential material are excluded. A planned domain is not a report of public availability.
       security: [{ bearerJwt: [] }]
@@ -1082,6 +1636,7 @@ paths:
         schema: { type: string, minLength: 1 }
     put:
       operationId: putPlan
+      x-platfolio-role: private
       summary: Record the desired state and the digest a runner must satisfy
       description: |
         The plan is stored with the digest `buildPlan` computed for it. The API does not re-derive a hash: a
@@ -1132,6 +1687,7 @@ paths:
         schema: { type: string, minLength: 1 }
     post:
       operationId: registerPlanFromRepository
+      x-platfolio-role: private
       summary: Build and record the desired state from the tenant's own repository
       description: |
         The missing middle (#172). Until now the plan arrived already built, which meant a human holding a
@@ -1176,6 +1732,17 @@ paths:
                     every service in `path` already carries a digest; otherwise the refusal says which service
                     is unpinned.
                   default: compose.prod.yaml
+                configuration:
+                  type: string
+                  maxLength: 65536
+                  description: YAML or JSON with separate Platfolio deployment settings. Commit references and secret names only.
+                environments:
+                  type: array
+                  description: Environments to plan. Omit to include every enabled environment.
+                  minItems: 1
+                  maxItems: 2
+                  uniqueItems: true
+                  items: { type: string, enum: [staging, production] }
       responses:
         '200':
           description: The plan is recorded; a runner may now be asked to satisfy this digest.
@@ -1267,6 +1834,7 @@ paths:
         schema: { type: string, minLength: 1 }
     post:
       operationId: triggerDispatch
+      x-platfolio-role: private
       summary: Ask the tenant's own repository to run the work platfolio just decided
       description: |
         The other half of the middle. Creating a dispatch records platfolio's INTENT; nothing happens until the
@@ -1357,6 +1925,7 @@ paths:
         schema: { type: string, minLength: 1 }
     post:
       operationId: reportArtifact
+      x-platfolio-role: private
       summary: Report what the platform's own build published
       description: |
         The release pipeline's one required interaction with platfolio (D54), and the reason a fork needs no
@@ -1441,6 +2010,7 @@ paths:
         schema: { type: string, minLength: 1 }
     get:
       operationId: listSecretPresence
+      x-platfolio-role: private
       summary: Which declared credentials are filled in -- presence, never value
       description: |
         Presence is the only claim platfolio can honestly make about a secret (D4, D53). The provider redacts
@@ -1512,6 +2082,7 @@ paths:
         schema: { type: string, minLength: 1, maxLength: 120 }
     put:
       operationId: putSecret
+      x-platfolio-role: private
       summary: Deliver one credential into the tenant's own provider environment
       description: |
         Write-through, not custody (D53). The value crosses this request and goes to the provider: platfolio does
@@ -1614,6 +2185,7 @@ paths:
         schema: { type: string, minLength: 1 }
     post:
       operationId: createDispatch
+      x-platfolio-role: private
       summary: Issue a single-use instruction for the managed workflow
       description: |
         Returns the dispatch intent the workflow passes to GitHub as inputs. The nonce is the freshness token
@@ -1664,6 +2236,7 @@ paths:
         schema: { type: string, minLength: 1 }
     get:
       operationId: getDispatchPlan
+      x-platfolio-role: private
       summary: The plan a runner is authorised to apply -- exactly once
       description: |
         Consumes the dispatch. A second read is a replay, not a retry: it answers 409 so a duplicated or
@@ -1701,6 +2274,7 @@ paths:
   /api/v1/attestations:
     post:
       operationId: postAttestation
+      x-platfolio-role: private
       summary: A runner reports what happened
       description: |
         Accepted once per dispatch, and only if it agrees with that dispatch on nonce, plan hash, action and
@@ -1751,6 +2325,7 @@ paths:
         schema: { type: string, minLength: 1 }
     get:
       operationId: getLatestAttestation
+      x-platfolio-role: private
       summary: The most recent result for this instance, newest first
       description: |
         A claim that agrees with something is still only a claim: the control plane verifies against the
@@ -1777,6 +2352,7 @@ paths:
       - { name: instanceId, in: path, required: true, schema: { type: string } }
     get:
       operationId: getHostedAppStatus
+      x-platfolio-role: private
       summary: Read the latest availability and outage updates for a hosted app
       security: [{ bearerJwt: [] }]
       responses:
@@ -1811,6 +2387,7 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     get:
       operationId: listTeamActivity
+      x-platfolio-role: shared
       summary: Read recent operations for one team and its apps
       security: [{ bearerJwt: [] }]
       responses:
@@ -1828,6 +2405,7 @@ paths:
   /api/v1/audit:
     get:
       operationId: listAudit
+      x-platfolio-role: shared
       summary: What the platform did to the caller's platforms, and who did it
       description: |
         Newest first, bounded by `limit`, and filtered to rows about instances the caller's teams own -- an
@@ -1858,6 +2436,7 @@ paths:
   /api/v1/capabilities:
     get:
       operationId: listAvailableCapabilities
+      x-platfolio-role: private
       summary: What this team may bind to right now
       description: |
         The caller's own offers plus anything another team has shared with them (D42). Discovery is the
@@ -1883,6 +2462,7 @@ paths:
       - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
     post:
       operationId: publishCapability
+      x-platfolio-role: private
       summary: Record that this instance offers a capability to other platforms
       description: |
         Publishing is what makes an instance a shared service rather than a private one (D42): the manifest
@@ -1926,6 +2506,35 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/instances/{instanceId}/capability/identity:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    put:
+      operationId: publishSharedIdentityCapability
+      x-platfolio-role: private
+      summary: Publish the reviewed Shared Identity output contract
+      description: |
+        Reads the built-in Shared Identity release at the instance's saved source revision. Records output
+        names and kinds. An existing compatible offer retains its recorded placement states. Publishing a
+        declaration does not make a client or place a credential.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The identity capability offer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapabilityOffer' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The pinned Shared Identity source could not be read or verified.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/v1/instances/{instanceId}/capability/{capability}/shares:
     parameters:
       - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
@@ -1935,6 +2544,7 @@ paths:
     # invites two sources of truth), and a revoke that cannot say *which* share it means is a foot-gun.
     put:
       operationId: shareCapability
+      x-platfolio-role: private
       summary: Let another team bind to this capability
       description: |
         The explicit grant behind D42. A capability that is merely reachable is not offered: without this row,
@@ -1978,6 +2588,7 @@ paths:
         description: The team whose grant is withdrawn, or `*` for the open offer.
     delete:
       operationId: revokeCapabilityShare
+      x-platfolio-role: private
       summary: Withdraw a share without breaking the consumer that already relies on it
       description: |
         Revocation ages existing bindings to `stale` rather than deleting them (D42): a running application keeps
@@ -2008,6 +2619,7 @@ paths:
       - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
     get:
       operationId: listBindings
+      x-platfolio-role: private
       summary: What this platform consumes
       security:
         - bearerJwt: []
@@ -2030,6 +2642,7 @@ paths:
       - { name: capability, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 60 } }
     put:
       operationId: bindCapability
+      x-platfolio-role: private
       summary: Consume another platform's capability
       description: |
         Validated by `checkBindingPolicy` before anything is written: the offer must exist, every destination
@@ -2077,6 +2690,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     delete:
       operationId: unbindCapability
+      x-platfolio-role: private
       summary: Stop consuming a capability
       description: |
         204 on success, and 404 when there was no such binding. Nothing is destroyed here -- the consumer's
@@ -2090,12 +2704,109 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/instances/{instanceId}/bindings/identity/intent:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    put:
+      operationId: bindSharedIdentity
+      x-platfolio-role: private
+      summary: Select a Shared Identity instance for a consumer
+      description: |
+        Selects the same team's reviewed Shared Identity instance with a compatible offer. The server
+        derives the OIDC destination names for the selected client type. The shared binding record
+        protects the provider from removal. A bound record describes intent and carries no credentials
+        or guarantee of runtime activation.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [providerInstanceId, clientType]
+              properties:
+                providerInstanceId: { type: string, minLength: 1, maxLength: 120 }
+                clientType: { type: string, enum: [public, confidential] }
+      responses:
+        '200':
+          description: The existing or newly recorded dependency and destination names.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BindingRecord' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/instances/{instanceId}/bindings/identity/environments/{environment}:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
+      - { name: environment, in: path, required: true, schema: { type: string, enum: [production, staging] } }
+    get:
+      operationId: getSharedIdentityClient
+      x-platfolio-role: private
+      summary: Read the customer worker's credential placement status
+      security: [{ bearerJwt: [] }]
+      responses: &identity-client-responses
+        '200':
+          description: Client placement metadata. Application sign-in is verified separately.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdentityClientPlacement' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The private worker, OpenBao, pinned release source, Keycloak or Railway could not complete verification.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      operationId: placeSharedIdentityClient
+      x-platfolio-role: private
+      summary: Register a Keycloak client and deliver its configuration
+      description: Uses the retained identity binding and the destination declarations in the consumer release. The customer can configure the application origins and administration grant inside OpenBao or provide a worker-encrypted initial setup. For a marketplace OCI install, the private worker delivers the configuration to the pinned Railway service and verifies a new deployment before reporting placed. Hosted placement can take several minutes.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [providerEnvironment]
+              properties:
+                providerEnvironment: { type: string, enum: [production, staging] }
+                setup:
+                  type: object
+                  description: Optional initial customer configuration. Seal only the realm manager client ID and secret to the private worker key returned by the owner setup operation.
+                  additionalProperties: false
+                  required: [issuer, redirectUri, realmGrant]
+                  properties:
+                    issuer: { type: string, minLength: 1, maxLength: 1024 }
+                    redirectUri: { type: string, minLength: 1, maxLength: 1024 }
+                    realmGrant: { type: string, minLength: 512, maxLength: 512, pattern: '^[a-zA-Z0-9+/=]+$' }
+      responses: *identity-client-responses
+    delete:
+      operationId: revokeSharedIdentityClient
+      x-platfolio-role: private
+      summary: Disable the issued client and remove its credential placement
+      description: Disables the exact client, clears the runtime configuration for a marketplace OCI install, and removes its OpenBao placement before releasing the environment reservation. The consumer binding remains until explicitly detached. Hosted revocation can take several minutes.
+      security: [{ bearerJwt: [] }]
+      responses: *identity-client-responses
 
   /api/v1/instances/{instanceId}/consumers:
     parameters:
       - { name: instanceId, in: path, required: true, schema: { type: string, minLength: 1 } }
     get:
       operationId: listConsumers
+      x-platfolio-role: private
       summary: What breaks if this platform is removed
       description: |
         The question the teardown issues (#106, #107) were opened to ask, which was unanswerable before #177 --
@@ -2129,6 +2840,7 @@ paths:
         schema: { type: string, minLength: 1 }
     post:
       operationId: redeployInstance
+      x-platfolio-role: private
       summary: Restart a running service so it picks up configuration it does not hold
       description: |
         The capability this API did not have: a way to say "redeploy", separately from "apply this
@@ -2251,12 +2963,415 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
 
 
+  /api/v1/teams/{teamId}/marketplace/installation-offer:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getHubInstallationOffer
+      x-platfolio-role: hub
+      summary: Read the available private Platfolio installer
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: An installation provider and its pinned release.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [provider, revision]
+                properties:
+                  provider: { type: string, minLength: 1 }
+                  revision: { type: string, pattern: '^[0-9a-f]{40}$' }
+                  managedFirstSignIn: { type: boolean }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /api/v1/teams/{teamId}/marketplace/installation-launches:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listHubInstallationLaunches
+      x-platfolio-role: hub
+      summary: List the owner's private installation journals
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Recorded private installations and available recovery actions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/HubInstallationJournal' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: authorizeHubInstallation
+      x-platfolio-role: hub
+      summary: Begin a short-lived authorization for a new or recorded installation
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                installationId: { type: string, format: uuid }
+                resume:
+                  description: The browser action to resume after authorization.
+                  oneOf:
+                    - type: object
+                      additionalProperties: false
+                      required: [action]
+                      properties:
+                        action: { type: string, enum: [launch, wipe] }
+                    - type: object
+                      additionalProperties: false
+                      required: [action, environment]
+                      properties:
+                        action: { const: update }
+                        environment: { type: string, enum: [staging, production] }
+      responses:
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '201':
+          description: The provider authorization URL and the launch it belongs to.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, authorizationUrl]
+                properties:
+                  id: { type: string, format: uuid }
+                  authorizationUrl: { type: string, format: uri }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: launchId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: forgetHubInstallation
+      x-platfolio-role: hub
+      summary: Delete the owner's verified-removed installation record
+      security: [{ bearerJwt: [] }]
+      responses:
+        '204': { description: The removed installation record was deleted. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      operationId: getHubInstallationLaunch
+      x-platfolio-role: hub
+      summary: Read the owner's installation launch progress
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Safe launch progress. Provider grants and setup credentials are never returned.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HubInstallationLaunch' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: startHubInstallation
+      x-platfolio-role: hub
+      summary: Create the project in one approved workspace with the selected environments
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstallationLaunchInput'
+      responses:
+        '202':
+          description: The launch was accepted for execution.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HubInstallationLaunch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/first-sign-in/{environment}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string, minLength: 1 } }
+      - { name: launchId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: environment, in: path, required: true, schema: { type: string, enum: [staging, production] } }
+    get:
+      operationId: getHubInstallationFirstSignIn
+      x-platfolio-role: hub
+      summary: Reveal the launch owner's still-active first sign-in password
+      description: Reveals the one-time password only while private Keycloak requires the initial password change. Responses must never be cached.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Temporary password for the local owner.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [temporaryPassword]
+                properties:
+                  temporaryPassword: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: The private installation could not confirm the password is still active. }
+
+  /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string, minLength: 1 } }
+      - { name: launchId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: maintainHubInstallation
+      x-platfolio-role: hub
+      summary: Update one installed environment or remove the recorded installation and its storage
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, environment, revision]
+                  properties:
+                    action: { type: string, enum: [update] }
+                    environment: { type: string, enum: [staging, production] }
+                    revision: { type: string, pattern: '^[0-9a-f]{40}$' }
+                - type: object
+                  additionalProperties: false
+                  required: [action, confirmation]
+                  properties:
+                    action: { type: string, enum: [wipe] }
+                    confirmation: { type: string, minLength: 2, maxLength: 63 }
+      responses:
+        '202':
+          description: The operation was accepted for execution. Read the journal for the verified outcome.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HubInstallationLaunch' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/hosting/installation-authorization/callback:
+    get:
+      operationId: completeHubInstallationAuthorization
+      x-platfolio-role: hub
+      summary: Complete provider authorization for a single pending installation launch
+      security: []
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: iss, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '303':
+          description: Return to the configured Platfolio site without forwarding authorization data.
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/teams/{teamId}/marketplace/releases:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: publishMarketplaceRelease
+      x-platfolio-role: hub
+      summary: Publish an immutable free template release on the hub
+      description: Restricted to owners of the configured hub publisher team. Repeating the same publication is idempotent.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketplaceReleasePublication'
+      responses:
+        '204': { description: The release is published. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: This version has already been published with a different pin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: The source repository could not be read.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/v1/teams/{teamId}/marketplace/platforms:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: createMarketplacePlatform
+      x-platfolio-role: hub
+      summary: Create a marketplace platform owned by the publishing team
+      description: The listing becomes public on its first release. Only a team owner can create it.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplacePlatformCreation' }
+      responses:
+        '201':
+          description: The newly created listing.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplacePublisherPlatform' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: platformId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+    post:
+      operationId: publishMarketplacePlatformRelease
+      x-platfolio-role: hub
+      summary: Publish an immutable release of a team-owned platform
+      description: A retry of the same version and coordinates returns the same release summary. A version cannot be repinned.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplacePlatformPublication' }
+      responses:
+        '200':
+          description: The release summary and the digest required for an exact acquisition.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplacePlatformRelease' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads:
+    parameters: &marketplace-publisher-params
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: platformId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: issueMarketplaceUploadGrant
+      x-platfolio-role: hub
+      summary: Authorize an OCI push to a publisher release namespace
+      security: [{ bearerJwt: [] }]
+      requestBody: &marketplace-version-request
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceArtifactVersion' }
+      responses:
+        '200': &marketplace-grant-response
+          description: Short-lived registry credentials scoped to the requested version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceArtifactGrant' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': &marketplace-artifact-unavailable
+          description: Release artifact delivery is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles:
+    parameters: *marketplace-publisher-params
+    post:
+      operationId: publishMarketplaceArtifactBundle
+      x-platfolio-role: hub
+      summary: Publish an immutable deployment recipe and OCI image set
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceBundlePublication' }
+      responses:
+        '200':
+          description: Catalog summary of the verified release.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplacePlatformRelease' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance:
+    parameters: *marketplace-publisher-params
+    put:
+      operationId: setMarketplaceMaintenance
+      x-platfolio-role: hub
+      summary: Set a buyer team's eligibility for new maintained releases
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceMaintenanceInput' }
+      responses:
+        '204': { description: Eligibility was recorded for this platform. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/teams/{teamId}/marketplace/installations:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listMarketplaceInstallations
+      x-platfolio-role: hub
+      summary: List the team's private installation connections
+      description: Exposes connection state to team owners. Enrollment codes and registry credentials are excluded.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: The team's installation IDs and connection states.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MarketplaceInstallation' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/teams/{teamId}/marketplace/installations/{installationId}:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
       - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: connectMarketplaceInstallation
+      x-platfolio-role: hub
       summary: Link a customer installation to this team
       description: A team owner approves a link. A disconnected installation ID cannot be reactivated.
       security: [{ bearerJwt: [] }]
@@ -2268,6 +3383,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       operationId: disconnectMarketplaceInstallation
+      x-platfolio-role: hub
       summary: Disconnect an installation from marketplace access
       description: Existing deployments and acquired releases remain with the customer.
       security: [{ bearerJwt: [] }]
@@ -2283,6 +3399,7 @@ paths:
       - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: claimFreeMarketplaceRelease
+      x-platfolio-role: hub
       summary: Claim the pinned free starter release for a linked installation
       security: [{ bearerJwt: [] }]
       responses:
@@ -2312,6 +3429,7 @@ paths:
       - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: issueMarketplaceEnrollment
+      x-platfolio-role: hub
       summary: Authorize a private installation to enroll with the hub
       description: The team owner receives an expiring code once. Issuing again replaces a pending code. An enrolled or disconnected ID cannot be issued another code.
       security: [{ bearerJwt: [] }]
@@ -2337,6 +3455,7 @@ paths:
       - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: redeemMarketplaceEnrollment
+      x-platfolio-role: hub
       summary: Redeem a one-use hub enrollment code
       description: The installation generates and keeps its own random credential. It sends only its SHA-256 verifier when redeeming. An expired, replaced, redeemed, or disconnected code cannot authorize an installation.
       security: [{ marketplaceCredential: [] }]
@@ -2360,6 +3479,7 @@ paths:
       - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: claimEnrolledMarketplaceRelease
+      x-platfolio-role: hub
       summary: Claim the pinned free starter from the private installation
       description: This credential authorizes registry claims for one installation. It cannot act as a team member or authorize deployment or provider operations.
       security: [{ marketplaceCredential: [] }]
@@ -2368,11 +3488,133 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/marketplace/installations/{installationId}/catalog:
+    parameters:
+      - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: format, in: query, schema: { type: string, enum: [releases] }, description: Send releases to include versions published after the bundled catalog. }
+    post:
+      operationId: getEnrolledMarketplaceCatalog
+      x-platfolio-role: hub
+      summary: Read the pinned registry catalog using an installation grant
+      security: [{ marketplaceCredential: [] }]
+      responses:
+        '200':
+          description: Registered releases and their availability in the installer.
+          content:
+            application/json:
+              schema: *marketplace-catalog
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/marketplace/installations/{installationId}/acquisitions:
+    parameters:
+      - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: acquireMarketplacePlatformRelease
+      x-platfolio-role: hub
+      summary: Acquire an exact free release for an enrolled installation's team
+      description: The hub resolves the team from the enrollment. A receipt includes the pinned artifact coordinates and grants no provider authority.
+      security: [{ marketplaceCredential: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplacePlatformAcquisitionInput' }
+      responses:
+        '200':
+          description: The team's durable receipt and exact release descriptor. A retry returns the same receipt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplacePlatformAcquisition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The hub could not read the selected release or record the acquisition.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/marketplace/installations/{installationId}/bundle-acquisitions:
+    parameters:
+      - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: acquireMarketplaceArtifactRelease
+      x-platfolio-role: hub
+      summary: Acquire a free or maintained OCI bundle
+      security: [{ marketplaceCredential: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplacePlatformAcquisitionInput' }
+      responses:
+        '200':
+          description: The durable acquisition and its pinned deployment bundle.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceArtifactAcquisition' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/marketplace/installations/{installationId}/pulls:
+    parameters:
+      - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: issueMarketplacePullGrant
+      x-platfolio-role: hub
+      summary: Authorize downloading the artifacts covered by a saved acquisition
+      security: [{ marketplaceCredential: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplacePlatformAcquisitionInput' }
+      responses:
+        '200': *marketplace-grant-response
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/teams/{teamId}/marketplace/installs:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: preparePrivateMarketplaceInstall
+      x-platfolio-role: private
+      summary: Verify and retain an acquired release on a private installation
+      description: An image install can be provisioned by applying its retained hosting plan. A starter install returns the customer repository pin for the source workflow. Retrying an exact selection under the same name returns the retained installation.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceInstallInput' }
+      responses:
+        '200':
+          description: The local instance and associated acquisition receipt ID.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceInstall' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503':
+          description: The private worker, artifact source or storage is unavailable.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
   /api/v1/teams/{teamId}/marketplace/connection:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     get:
       operationId: getPrivateMarketplaceConnection
+      x-platfolio-role: private
       summary: Check the private installation's marketplace connection
       security: [{ bearerJwt: [] }]
       responses:
@@ -2404,6 +3646,7 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
     post:
       operationId: enrollPrivateMarketplaceConnection
+      x-platfolio-role: private
       summary: Exchange a one-use hub handoff and acquire the pinned free release
       security: [{ bearerJwt: [] }]
       requestBody:
@@ -2438,11 +3681,12 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     get:
       operationId: getStarterLaunchSetup
-      summary: Read the customer worker and OpenBao readiness
+      x-platfolio-role: private
+      summary: Read the customer worker, OpenBao and Railway connection readiness
       security: [{ bearerJwt: [] }]
       responses:
         '200':
-          description: Current readiness and the worker public encryption key.
+          description: Current readiness and the worker public encryption key. The Railway connection requires a usable or refreshable authorization. Older OpenBao policies can be updated separately from normal vault setup.
           content:
             application/json:
               schema:
@@ -2454,6 +3698,7 @@ paths:
                   railway: { type: string, enum: [connect, connected] }
                   workerKey: { type: string }
                   canWipeData: { type: boolean }
+                  identityPolicyNeedsRecovery: { type: boolean }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2467,6 +3712,7 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     post:
       operationId: initializeStarterOpenBao
+      x-platfolio-role: private
       summary: Initialize OpenBao and encrypt the recovery file for the owner
       security: [{ bearerJwt: [] }]
       requestBody:
@@ -2500,7 +3746,8 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     post:
       operationId: unlockStarterOpenBao
-      summary: Unlock OpenBao with recovery material encrypted to the customer worker
+      x-platfolio-role: private
+      summary: Restore OpenBao readiness with recovery material encrypted to the customer worker
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -2524,8 +3771,18 @@ paths:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     post:
       operationId: beginStarterRailwayAuthorization
-      summary: Start Railway authorization in the customer's installation
+      x-platfolio-role: private
+      summary: Connect or reconnect Railway in the customer's installation
       security: [{ bearerJwt: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [returnPath]
+              properties:
+                returnPath: { type: string, minLength: 1, maxLength: 480 }
       responses:
         '200':
           description: The one-use Railway authorization URL.
@@ -2537,6 +3794,7 @@ paths:
                 required: [authorizationUrl]
                 properties:
                   authorizationUrl: { type: string, format: uri }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2544,6 +3802,7 @@ paths:
   /api/v1/railway/callback:
     get:
       operationId: completeStarterRailwayAuthorization
+      x-platfolio-role: private
       summary: Complete the one-use Railway authorization and return to Platfolio
       description: The worker binds the provider response to the owner-initiated state and PKCE verifier.
       security: []
@@ -2554,7 +3813,7 @@ paths:
         - { name: error, in: query, schema: { type: string } }
       responses:
         '303':
-          description: Continue in the originating Platfolio installation.
+          description: Resume the originating installation setup page with the Railway connection outcome.
           headers:
             location: { schema: { type: string, format: uri } }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2562,8 +3821,10 @@ paths:
   /api/v1/teams/{teamId}/starter-launch:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: template, in: query, schema: { type: string, enum: [shared-identity, starter-worker] } }
     get:
       operationId: getStarterLaunch
+      x-platfolio-role: private
       summary: Read the deployment timeline and troubleshooting evidence
       security: [{ bearerJwt: [] }]
       responses:
@@ -2579,9 +3840,14 @@ paths:
                   state: { type: string, enum: [idle, running, ready, failed, removing, kept, wiped] }
                   template: { type: string }
                   revision: { type: string }
+                  version: { type: string }
                   registration: { type: string, enum: [pending, recorded, conflict] }
                   instanceName: { type: string }
                   projectId: { type: string }
+                  removedProjectId:
+                    type: string
+                    format: uuid
+                    description: The project identified by the verified permanent removal receipt.
                   deploymentId: { type: string }
                   origin: { type: string, format: uri }
                   retainedVolumes: { type: array, items: { type: string } }
@@ -2597,25 +3863,45 @@ paths:
                         state: { type: string }
                         resourceId: { type: string }
                         detail: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': *launch-unavailable
     post:
       operationId: startStarterLaunch
-      summary: Launch or resume the free starter using the connected customer runner
+      x-platfolio-role: private
+      summary: Launch or resume a pinned template using the connected customer runner
+      description: A fresh install uses the selected release from the connected hub. Resuming setup or restoring uses the release already recorded in the private installation.
       security: [{ bearerJwt: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                release: { $ref: '#/components/schemas/MarketplaceReleaseSelection' }
+                bootstrap: { type: string, pattern: '^[A-Za-z0-9+/]{512}$', description: Shared Identity bootstrap material encrypted to the private worker for first setup. Restoring a verified installation uses its existing database and credentials. }
       responses:
         '200': *starter-launch-response
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: The selected marketplace release is unavailable or conflicts with the existing install.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '503': *launch-unavailable
   /api/v1/teams/{teamId}/starter-launch/remove:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: template, in: query, schema: { type: string, enum: [shared-identity, starter-worker] } }
     post:
       operationId: removeStarterLaunch
+      x-platfolio-role: private
       summary: Remove this starter using the explicitly selected storage policy
       security: [{ bearerJwt: [] }]
       requestBody:
@@ -2645,6 +3931,15 @@ paths:
 
 components:
   securitySchemes:
+    installationSignInGrant:
+      type: http
+      scheme: bearer
+      description: A hub-issued grant for one installation environment. It authorizes only dedicated client registration.
+    hubIdentityProof:
+      type: apiKey
+      in: header
+      name: X-Platfolio-Hub-Proof
+      description: Bearer access token issued for this private installation's dedicated hub client.
     marketplaceCredential:
       type: http
       scheme: bearer
@@ -2678,6 +3973,12 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           example: { error: not-found, message: 'no such resource for this principal' }
 
+    Conflict:
+      description: The operation conflicts with the current launch state.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
     BadRequest:
       description: 'The request was well-formed HTTP but did not satisfy the schema: names and reasons, never values.'
       content:
@@ -2698,6 +3999,445 @@ components:
           example: 'Bearer realm="platfolio", error="invalid_token"'
 
   schemas:
+    AccountEmails:
+      type: object
+      additionalProperties: false
+      required: [selfVerification, multipleEmails, addresses]
+      properties:
+        selfVerification: { type: boolean }
+        multipleEmails: { type: boolean }
+        addresses:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [email, primary, verified]
+            properties:
+              email: { type: string }
+              primary: { type: boolean }
+              verified: { type: boolean }
+
+    IdentityClientPlacement:
+      # GENERATED by scripts/gen-api-spec.ts from IdentityClientPlacementSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [unconfigured, pending, placed, revoked] }
+        clientId: { type: string, pattern: '^[A-Za-z0-9_-]+$', minLength: 1, maxLength: 128 }
+      additionalProperties: false
+    MarketplacePlatformCreation:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePlatformCreationSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [slug, title, variant]
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$', maxLength: 80 }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        variant: { type: string, enum: [starter-template, shared-service, hosted-application] }
+      additionalProperties: false
+    MarketplacePublisherPlatform:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePublisherPlatformSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [slug, title, variant, id, publisherTeamId]
+      properties:
+        slug: { type: string, pattern: '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$', maxLength: 80 }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        variant: { type: string, enum: [starter-template, shared-service, hosted-application] }
+        id: { type: string, minLength: 1, maxLength: 128 }
+        publisherTeamId: { type: string, minLength: 1 }
+      additionalProperties: false
+    MarketplacePlatformPublication:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePlatformPublicationSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [version, source, images]
+      properties:
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        source:
+          type: object
+          required: [repo, revision]
+          properties:
+            repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
+            revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+          additionalProperties: false
+        images:
+          type: array
+          maxItems: 64
+          items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+      additionalProperties: false
+    MarketplaceInstallInput:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceInstallInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [name, release]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9]([a-z0-9-]{0,39}[a-z0-9])?$', minLength: 1, maxLength: 40 }
+        release:
+          type: object
+          required: [platformId, version, descriptorDigest]
+          properties:
+            platformId: { type: string, minLength: 1, maxLength: 128 }
+            version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+            descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+          additionalProperties: false
+        sourceRepository: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
+      additionalProperties: false
+    MarketplaceInstall:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceInstallSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [instance, receiptId, release, variant]
+      properties:
+        instance:
+          type: object
+          required: [id, teamId, name, template, state, provider, createdAt, updatedAt]
+          properties:
+            id: { type: string, minLength: 1 }
+            teamId: { type: string, minLength: 1 }
+            name: { type: string, pattern: '^[a-z0-9]([a-z0-9-]{0,39}[a-z0-9])?$', minLength: 1, maxLength: 40 }
+            template: { type: string, minLength: 1 }
+            templateRef:
+              type: object
+              required: [repo, commitSha]
+              properties:
+                repo: { type: string, minLength: 3, maxLength: 200 }
+                commitSha: { type: string, pattern: '^[0-9a-f]{40}$' }
+              additionalProperties: false
+            state: { type: string, enum: [pending, provisioning, live, degraded, paused, failed, deprovisioning, removed] }
+            provider: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', default: railway, maxLength: 64 }
+            desiredPlanHash: { type: string }
+            lastAppliedPlanHash: { type: string }
+            createdAt: { type: string, minLength: 1 }
+            updatedAt: { type: string, minLength: 1 }
+          additionalProperties: false
+        receiptId: { type: string, minLength: 1 }
+        release:
+          type: object
+          required: [platformId, version, descriptorDigest]
+          properties:
+            platformId: { type: string, minLength: 1, maxLength: 128 }
+            version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+            descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+          additionalProperties: false
+        variant: { type: string, enum: [starter-template, shared-service, hosted-application] }
+      additionalProperties: false
+    MarketplaceArtifactVersion:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceArtifactVersionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [version]
+      properties:
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+      additionalProperties: false
+    MarketplaceBundlePublication:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceBundlePublicationSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [version, bundle, images]
+      properties:
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        bundle:
+          type: object
+          required: [compose, inventory, offer]
+          properties:
+            compose: { type: string, minLength: 1, maxLength: 131072 }
+            inventory: { type: string, minLength: 1, maxLength: 65536 }
+            offer: { type: string, enum: [free, maintenance] }
+          additionalProperties: false
+        images:
+          type: array
+          minItems: 1
+          maxItems: 24
+          items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+      additionalProperties: false
+    MarketplaceMaintenanceInput:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceMaintenanceInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [buyerTeamId, through]
+      properties:
+        buyerTeamId: { type: string, minLength: 1, maxLength: 128 }
+        through:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+      additionalProperties: false
+    MarketplaceArtifactAcquisition:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceArtifactAcquisitionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, teamId, acquiredAt, variant, release]
+      properties:
+        id: { type: string, minLength: 1 }
+        teamId: { type: string, minLength: 1 }
+        acquiredAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        variant: { type: string, enum: [starter-template, shared-service, hosted-application] }
+        release:
+          type: object
+          required: [platformId, version, images, installer, descriptorDigest, bundle]
+          properties:
+            platformId: { type: string, minLength: 1, maxLength: 128 }
+            version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+            images:
+              type: array
+              maxItems: 64
+              items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+            installer: { type: string, pattern: '^[a-z0-9-]+@[0-9]+$', maxLength: 64 }
+            descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+            bundle:
+              type: object
+              required: [compose, inventory, offer]
+              properties:
+                compose: { type: string, minLength: 1, maxLength: 131072 }
+                inventory: { type: string, minLength: 1, maxLength: 65536 }
+                offer: { type: string, enum: [free, maintenance] }
+              additionalProperties: false
+          additionalProperties: false
+      additionalProperties: false
+    MarketplaceArtifactGrant:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceArtifactGrantSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [registry, namespace, username, password, expiresAt]
+      properties:
+        registry: { type: string, minLength: 1 }
+        namespace: { type: string, minLength: 1 }
+        username: { type: string, const: platfolio }
+        password: { type: string, minLength: 1 }
+        expiresAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+      additionalProperties: false
+    MarketplacePlatformAcquisitionInput:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePlatformAcquisitionInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [platformId, version, descriptorDigest]
+      properties:
+        platformId: { type: string, minLength: 1, maxLength: 128 }
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+      additionalProperties: false
+    MarketplacePlatformAcquisition:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePlatformAcquisitionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, teamId, acquiredAt, variant, release]
+      properties:
+        id: { type: string, minLength: 1 }
+        teamId: { type: string, minLength: 1 }
+        acquiredAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        variant: { type: string, enum: [starter-template, shared-service, hosted-application] }
+        release:
+          type: object
+          required: [platformId, version, source, images, installer, descriptorDigest]
+          properties:
+            platformId: { type: string, minLength: 1, maxLength: 128 }
+            version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+            source:
+              type: object
+              required: [repo, revision]
+              properties:
+                repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
+                revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+              additionalProperties: false
+            images:
+              type: array
+              maxItems: 64
+              items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+            installer: { type: string, pattern: '^[a-z0-9-]+@[0-9]+$', maxLength: 64 }
+            descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+          additionalProperties: false
+      additionalProperties: false
+    MarketplacePlatform:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePlatformSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, title, variant, latestRelease]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 128 }
+        title: { type: string, minLength: 1 }
+        variant: { type: string, enum: [starter-template, shared-service, hosted-application] }
+        publisherTeamId: { type: string, minLength: 1 }
+        slug: { type: string, pattern: '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$', maxLength: 80 }
+        latestRelease:
+          type: object
+          required: [platformId, version, images, installer, descriptorDigest]
+          properties:
+            platformId: { type: string, minLength: 1, maxLength: 128 }
+            version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+            source:
+              type: object
+              required: [repo, revision]
+              properties:
+                repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
+                revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+              additionalProperties: false
+            images:
+              type: array
+              maxItems: 64
+              items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+            installer: { type: string, pattern: '^[a-z0-9-]+@[0-9]+$', maxLength: 64 }
+            descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+            bundle:
+              type: object
+              required: [compose, inventory, offer]
+              properties:
+                compose: { type: string, minLength: 1, maxLength: 131072 }
+                inventory: { type: string, minLength: 1, maxLength: 65536 }
+                offer: { type: string, enum: [free, maintenance] }
+              additionalProperties: false
+            offer: { type: string, enum: [free, maintenance] }
+          additionalProperties: false
+      additionalProperties: false
+    MarketplacePlatformRelease:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplacePlatformReleaseSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [platformId, version, images, installer, descriptorDigest]
+      properties:
+        platformId: { type: string, minLength: 1, maxLength: 128 }
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        source:
+          type: object
+          required: [repo, revision]
+          properties:
+            repo: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
+            revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+          additionalProperties: false
+        images:
+          type: array
+          maxItems: 64
+          items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+        installer: { type: string, pattern: '^[a-z0-9-]+@[0-9]+$', maxLength: 64 }
+        descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        bundle:
+          type: object
+          required: [compose, inventory, offer]
+          properties:
+            compose: { type: string, minLength: 1, maxLength: 131072 }
+            inventory: { type: string, minLength: 1, maxLength: 65536 }
+            offer: { type: string, enum: [free, maintenance] }
+          additionalProperties: false
+        offer: { type: string, enum: [free, maintenance] }
+      additionalProperties: false
+    MarketplaceReleaseSelection:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceReleaseSelectionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [version, revision]
+      properties:
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+      additionalProperties: false
+    MarketplaceReleasePublication:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceReleasePublicationSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [version, revision, template, installer]
+      properties:
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+        template: { type: string, enum: [starter-web, starter-worker, shared-identity] }
+        installer: { type: string, pattern: '^[a-z0-9-]+@[0-9]+$', maxLength: 64 }
+        image: { type: string, pattern: '^keycloak\/keycloak:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$', maxLength: 192 }
+      additionalProperties: false
+    MarketplaceRelease:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceReleaseSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [version, revision, template, installer, repo, priceMinor, installable]
+      properties:
+        version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+        revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+        template: { type: string, enum: [starter-web, starter-worker, shared-identity] }
+        installer: { type: string, pattern: '^[a-z0-9-]+@[0-9]+$', maxLength: 64 }
+        image: { type: string, pattern: '^keycloak\/keycloak:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$', maxLength: 192 }
+        repo: { type: string }
+        priceMinor: { type: number, const: 0 }
+        installable: { type: boolean }
+      additionalProperties: false
+    InstallationLaunchInput:
+      # GENERATED by scripts/gen-api-spec.ts from InstallationLaunchInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [workspaceId, name, environments, ownerEmail, verifier, salt]
+      properties:
+        workspaceId: { type: string, minLength: 1, maxLength: 128 }
+        name: { type: string, pattern: '^[a-z][a-z0-9-]{1,62}$' }
+        environments:
+          type: array
+          minItems: 1
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [staging, production] }
+        ownerEmail: { type: string, format: email, pattern: '^[^\s${}"\\@]+@[^\s${}"\\@]+\.[^\s${}"\\@]+$', maxLength: 254 }
+        verifier: { type: string, pattern: '^[A-Za-z0-9+/]{86}==$' }
+        salt: { type: string, pattern: '^[A-Za-z0-9+/]{22}==$' }
+      additionalProperties: false
+    HubInstallationJournal:
+      type: object
+      additionalProperties: false
+      required: [id, name, workspaceId, state, requested, verified]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        workspaceId: { type: string }
+        state: { type: string, enum: [running, failed, ready, removed] }
+        maintenance: { type: string, enum: [update, wipe] }
+        maintenanceEnvironment: { type: string, enum: [staging, production] }
+        canRemove: { type: boolean }
+        installed:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, revision]
+            properties:
+              name: { type: string, enum: [staging, production] }
+              revision: { type: string, pattern: '^[a-f0-9]{40}$' }
+        requested:
+          type: array
+          items: { type: string, enum: [staging, production] }
+        verified:
+          type: array
+          items: { type: string, enum: [staging, production] }
+    HubInstallationLaunch:
+      type: object
+      additionalProperties: false
+      required: [state, workspaces, events, environments]
+      properties:
+        state: { type: string, enum: [authorizing, authorized, running, ready, failed, removed] }
+        projectId: { type: string }
+        workspaces:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, step, state]
+            properties:
+              at: { type: string, format: date-time }
+              step: { type: string }
+              state: { type: string, enum: [WORKING, READY, FAILED] }
+        environments:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, origin]
+            properties:
+              name: { type: string, enum: [staging, production] }
+              origin: { type: string, format: uri }
+    MarketplaceInstallation:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceInstallationSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [installationId, state]
+      properties:
+        installationId:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        state: { type: string, enum: [pending, connected, linked, disconnected] }
+      additionalProperties: false
     StarterBrandChange:
       # GENERATED by scripts/gen-api-spec.ts from StarterBrandChangeSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
       type: object
@@ -2748,7 +4488,7 @@ components:
     HostedStarter:
       # GENERATED by scripts/gen-api-spec.ts from HostedStarterSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
       type: object
-      required: [instanceId, projectId, deploymentId, state, origin, observedAt]
+      required: [instanceId, projectId, deploymentId, state, observedAt]
       properties:
         instanceId: { type: string, minLength: 1 }
         projectId:
@@ -2935,11 +4675,185 @@ components:
             otherwise the worst among the environments (#179). `InstanceResponse.environments` is
             what actually happened per place.
           enum: [pending, provisioning, live, degraded, paused, failed, deprovisioning, removed]
-        provider: { type: string, enum: [railway, fake], default: railway }
+        provider: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', default: railway, maxLength: 64 }
         desiredPlanHash: { type: string, pattern: '^[0-9a-f]{64}$' }
         lastAppliedPlanHash: { type: string, pattern: '^[0-9a-f]{64}$' }
         createdAt: { type: string, format: date-time, minLength: 1 }
         updatedAt: { type: string, format: date-time, minLength: 1 }
+      additionalProperties: false
+
+    StateSnapshot:
+      # GENERATED by scripts/gen-api-spec.ts from StateSnapshotSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [instanceId, projectExternalId, capturedAt, services, domains, ceilings]
+      properties:
+        instanceId: { type: string, minLength: 1 }
+        projectExternalId: { type: string, minLength: 1 }
+        capturedAt: { type: string, minLength: 1 }
+        services:
+          type: array
+          items:
+            type: object
+            required: [name, environment, externalId, status, image, numReplicas]
+            properties:
+              name: { type: string, minLength: 1 }
+              environment: { type: string, minLength: 1 }
+              externalId: { type: string, minLength: 1 }
+              status:
+                type: string
+                enum: [pending, building, deploying, live, stopped, failed, crashed, sleeping, awaiting-approval, removed]
+              rawStatus: { type: string }
+              image: { type: string, minLength: 1 }
+              numReplicas: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            additionalProperties: false
+        domains:
+          type: array
+          items:
+            type: object
+            required: [host, dnsStatus, certificateStatus, targetService]
+            properties:
+              host: { type: string, minLength: 1 }
+              dnsStatus: { type: string, enum: [pending, verified, failed] }
+              certificateStatus: { type: string, enum: [pending, issued, failed] }
+              records:
+                type: array
+                items:
+                  type: object
+                  required: [host, fqdn, zone, type, value, status, purpose]
+                  properties:
+                    host: { type: string, minLength: 1 }
+                    fqdn: { type: string, minLength: 1 }
+                    zone: { type: string, minLength: 1 }
+                    type: { type: string, enum: [A, CNAME, TXT, NS] }
+                    value: { type: string, minLength: 1 }
+                    current: { type: string }
+                    status: { type: string, enum: [requires-update, propagated, unspecified] }
+                    purpose: { type: string, enum: [traffic, ownership, challenge, unspecified] }
+                  additionalProperties: false
+              targetService: { type: string, minLength: 1 }
+            additionalProperties: false
+        ceilings:
+          type: array
+          items:
+            type: object
+            required: [name, cpu, memoryMB]
+            properties:
+              name: { type: string, minLength: 1 }
+              cpu: { type: number }
+              memoryMB: { type: number }
+            additionalProperties: false
+      additionalProperties: false
+
+    ApplyResult:
+      # GENERATED by scripts/gen-api-spec.ts from ApplyResultSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [instanceId, planHash, verified, services, domains, failures, noop]
+      properties:
+        instanceId: { type: string, minLength: 1 }
+        planHash: { type: string, minLength: 1 }
+        verified: { type: boolean }
+        services:
+          type: array
+          items:
+            type: object
+            required: [name, environment, externalId, status, image, numReplicas]
+            properties:
+              name: { type: string, minLength: 1 }
+              environment: { type: string, minLength: 1 }
+              externalId: { type: string, minLength: 1 }
+              status:
+                type: string
+                enum: [pending, building, deploying, live, stopped, failed, crashed, sleeping, awaiting-approval, removed]
+              rawStatus: { type: string }
+              image: { type: string, minLength: 1 }
+              numReplicas: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            additionalProperties: false
+        domains:
+          type: array
+          items:
+            type: object
+            required: [host, dnsStatus, certificateStatus, targetService]
+            properties:
+              host: { type: string, minLength: 1 }
+              dnsStatus: { type: string, enum: [pending, verified, failed] }
+              certificateStatus: { type: string, enum: [pending, issued, failed] }
+              records:
+                type: array
+                items:
+                  type: object
+                  required: [host, fqdn, zone, type, value, status, purpose]
+                  properties:
+                    host: { type: string, minLength: 1 }
+                    fqdn: { type: string, minLength: 1 }
+                    zone: { type: string, minLength: 1 }
+                    type: { type: string, enum: [A, CNAME, TXT, NS] }
+                    value: { type: string, minLength: 1 }
+                    current: { type: string }
+                    status: { type: string, enum: [requires-update, propagated, unspecified] }
+                    purpose: { type: string, enum: [traffic, ownership, challenge, unspecified] }
+                  additionalProperties: false
+              targetService: { type: string, minLength: 1 }
+            additionalProperties: false
+        failures:
+          type: array
+          items:
+            type: object
+            required: [step, code, message]
+            properties:
+              step: { type: string, minLength: 1 }
+              code: { type: string, minLength: 1 }
+              message: { type: string, minLength: 1 }
+            additionalProperties: false
+        notes:
+          type: array
+          items:
+            type: object
+            required: [step, code, message]
+            properties:
+              step: { type: string, minLength: 1 }
+              code: { type: string, minLength: 1 }
+              message: { type: string, minLength: 1 }
+            additionalProperties: false
+        noop: { type: boolean }
+      additionalProperties: false
+
+    DeleteResult:
+      # GENERATED by scripts/gen-api-spec.ts from DeleteResultSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [instanceId, removed, orphans]
+      properties:
+        instanceId: { type: string, minLength: 1 }
+        removed:
+          type: array
+          items: { type: string, minLength: 1 }
+        orphans:
+          type: array
+          items: { type: string, minLength: 1 }
+        failures:
+          type: array
+          items:
+            type: object
+            required: [step, code, message]
+            properties:
+              step: { type: string, minLength: 1 }
+              code: { type: string, minLength: 1 }
+              message: { type: string, minLength: 1 }
+            additionalProperties: false
+        releasedWithProject:
+          type: array
+          items: { type: string, minLength: 1 }
+        retained:
+          type: array
+          items: { type: string, minLength: 1 }
+      additionalProperties: false
+
+    HostingRemovalRequest:
+      # GENERATED by scripts/gen-api-spec.ts from HostingRemovalRequestSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [data]
+      properties:
+        data: { type: string, enum: [keep, wipe] }
+        confirmation: { type: string }
       additionalProperties: false
 
     InstanceResponse:
@@ -2981,7 +4895,7 @@ components:
             otherwise the worst among the environments (#179). `InstanceResponse.environments` is
             what actually happened per place.
           enum: [pending, provisioning, live, degraded, paused, failed, deprovisioning, removed]
-        provider: { type: string, enum: [railway, fake], default: railway }
+        provider: { type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', default: railway, maxLength: 64 }
         desiredPlanHash: { type: string, pattern: '^[0-9a-f]{64}$' }
         lastAppliedPlanHash: { type: string, pattern: '^[0-9a-f]{64}$' }
         createdAt: { type: string, format: date-time, minLength: 1 }

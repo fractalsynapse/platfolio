@@ -1,85 +1,102 @@
+import { Stack } from '../layout/index.ts';
+import { MainContext } from '../layout/main-context.tsx';
 import * as React from 'react';
-import type { TeamWithRole } from '@platfolio/api-contract/generated/types';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useOperation } from '../sdk/use-operation.ts';
 import { AppStatus } from './app-status.tsx';
 import { AppSetup } from './app-setup.tsx';
 import { AppList } from './app-list.tsx';
-import { Breadcrumbs, type Breadcrumb } from './breadcrumbs.tsx';
-import { EnvironmentList } from './environment-list.tsx';
+import { Breadcrumbs } from './breadcrumbs.tsx';
+import { InstanceOverview } from './instance-overview.tsx';
 import { EnvironmentWorkspace } from './environment-workspace.tsx';
-import { workspacePaths, type WorkspaceRoute } from './routes.ts';
+import { environmentTabs, workspacePaths } from './routes.ts';
 import { WorkspaceLink } from './workspace-link.tsx';
 import { TeamActivity } from './team-activity.tsx';
 import { TeamTabs } from './team-tabs.tsx';
 import { UnavailablePage } from './unavailable-page.tsx';
+import { WorkspacePanel } from './workspace-panel.tsx';
+import { WorkspaceHeading } from './workspace-heading.tsx';
+import { useWorkspaceModel, useWorkspaceTeam } from './workspace-model.ts';
+import { OperationState } from './operation-state.tsx';
 
 const params = {};
-type TeamRoute = Extract<WorkspaceRoute, { kind: 'team' | 'team-activity' | 'instance' | 'instance-setup' | 'instance-status' | 'environment' }>;
-
-export function TeamWorkspace({ team, route }: { readonly team: TeamWithRole; readonly route: TeamRoute }): React.ReactElement {
-  const { state, reload } = useOperation('listInstances', { params });
+export function TeamWorkspace(): React.ReactElement {
+  const { route, hub } = useWorkspaceModel();
+  const team = useWorkspaceTeam();
+  const { state, reload } = useOperation('listInstances', { params, enabled: !hub });
+  const members = useOperation('listTeamMembers', {
+    params: React.useMemo(() => ({ teamId: team.teamId }), [team.teamId]),
+    key: `team-roster-${team.teamId}`, enabled: route.kind === 'team' && team.role === 'owner',
+  });
   const clock = useClock();
-  if (state.status === 'pending') return <p role="status">Loading apps…</p>;
-  if (state.status === 'failed') return <div>
-    <p role="status">Couldn’t load this team’s apps. {ageLabel(state.freshness, clock().toISOString()).text}</p>
-    <button type="button" className="ui-workspace-trigger ui-hit-primary" onClick={reload}>Try again</button>
-  </div>;
+  if (hub) return <>
+    <WorkspaceHeading title={route.kind === 'team-activity' ? 'Team activity' : 'Team workspace'}><p>{team.name}</p></WorkspaceHeading>
+    <TeamTabs team={team} current={route.kind === 'team-activity' ? 'activity' : 'apps'} />
+    {route.kind === 'team' && team.role === 'owner' && <WorkspacePanel title="Private Platfolio installations">
+      <p>Launch a private workspace or manage its marketplace connection.</p>
+      <WorkspaceLink className="ui-workspace-primary ui-hit-primary" href={workspacePaths.teamConnections(team.name)}>Manage installations</WorkspaceLink>
+    </WorkspacePanel>}
+    <TeamActivity key={team.teamId} team={team} apps={[]} />
+  </>;
+  if (state.status !== 'loaded') return <OperationState status={state.status} pending="Loading apps…" retry={reload}
+    failed={<>Couldn’t load this team’s apps. {state.status === 'failed' && ageLabel(state.freshness, clock().toISOString()).text}</>} />;
 
   const apps = state.data.filter((app) => app.teamId === team.teamId);
   const now = clock().toISOString();
-  const age = ageLabel(state.freshness, now).text;
+  const age = ageLabel(state.freshness, now);
   if (route.kind === 'team') return <>
-    <h1>Team workspace</h1>
+    <WorkspaceHeading title="Team workspace"><p>
+      {members.state.status === 'loaded' && <>{members.state.data.length} {members.state.data.length === 1 ? 'member' : 'members'} · </>}
+      {team.role === 'owner' ? 'Owner' : 'Member'} access
+    </p></WorkspaceHeading>
     <TeamTabs team={team} current="apps" />
-    {team.role === 'owner' && <p className="ui-workspace-links">
-      <WorkspaceLink href={workspacePaths.templates(team.name)}>Create an app</WorkspaceLink>
-    </p>}
-    <section aria-labelledby="workspace-apps"><div className="ui-workspace-heading">
-      <h2 id="workspace-apps">Apps</h2><small className="ui-workspace-meta">{age}</small>
-    </div><AppList team={team.name} apps={apps} /></section>
-    <TeamActivity key={team.teamId} team={team} apps={apps} summary />
+    <MainContext contextFirst>
+      <WorkspacePanel title="Apps" observation={age.text} stale={age.mayBeStale}>
+        <AppList team={team.name} apps={apps} />
+        {team.role === 'owner' && apps.length === 0 && <WorkspaceLink
+          className="ui-workspace-primary ui-hit-primary" href={workspacePaths.templates(team.name)}>Choose a template</WorkspaceLink>}
+      </WorkspacePanel>
+      <Stack><TeamActivity key={team.teamId} team={team} apps={apps} summary /></Stack>
+    </MainContext>
   </>;
   if (route.kind === 'team-activity') return <>
-    <h1>Activity</h1>
+    <WorkspaceHeading title="Team activity" />
     <TeamTabs team={team} current="activity" />
     <TeamActivity key={team.teamId} team={team} apps={apps} />
   </>;
 
+  if (!('instance' in route)) return <UnavailablePage />;
   const app = apps.find(({ name }) => name === route.instance);
   if (!app) return <UnavailablePage />;
-  const parent: Breadcrumb = { label: 'Team workspace', href: workspacePaths.team(team.name) };
-  if (route.kind === 'instance') return <>
-    <Breadcrumbs items={[parent, { label: app.name }]} />
-    <h1>{app.name}</h1>
-    {app.template === 'starter-web' && <p className="ui-workspace-links">
-      <WorkspaceLink href={workspacePaths.instanceStatus(team.name, app.name)}>Status</WorkspaceLink>
-      {team.role === 'owner' && <WorkspaceLink href={workspacePaths.instanceSetup(team.name, app.name)}>Manage app</WorkspaceLink>}
-    </p>}
-    <p className="ui-workspace-meta">{app.template}{app.templateRef && <> · <code>{app.templateRef.commitSha.slice(0, 12)}</code></>}</p>
-    <section aria-labelledby="app-environments"><div className="ui-workspace-heading">
-      <h2 id="app-environments">Environments</h2>{app.environments.length === 0 && <small className="ui-workspace-meta">{age}</small>}
-    </div><EnvironmentList team={team.name} app={app} freshness={state.freshness} now={now} /></section>
-  </>;
+  if (route.kind === 'instance') return <InstanceOverview team={team} app={app} freshness={state.freshness} now={now} />;
 
   if (route.kind === 'instance-status') return <>
-    <Breadcrumbs items={[parent, { label: app.name, href: workspacePaths.instance(team.name, app.name) }, { label: 'Status' }]} />
-    <h1>App status</h1>
+    <Breadcrumbs items={[{ label: app.name, href: workspacePaths.instance(team.name, app.name) }, { label: 'Status' }]} />
+    <WorkspaceHeading title="Status"><p>See whether your app is responding and review outages.</p></WorkspaceHeading>
+    <TeamTabs team={team} />
     <AppStatus key={app.id} instanceId={app.id} />
   </>;
 
   if (route.kind === 'instance-setup') return team.role === 'owner' ? <>
-    <Breadcrumbs items={[parent, { label: app.name, href: workspacePaths.instance(team.name, app.name) }, { label: 'Manage app' }]} />
-    <h1>Manage app</h1>
-    <AppSetup key={app.id} instanceId={app.id} teamId={team.teamId} />
+    <Breadcrumbs items={[{ label: app.name, href: workspacePaths.instance(team.name, app.name) }, { label: 'Manage app' }]} />
+    <WorkspaceHeading title="Manage app" />
+    <TeamTabs team={team} />
+    <AppSetup key={app.id} app={app} teamId={team.teamId} />
   </> : <UnavailablePage />;
 
   const environment = app.environments.find((item) => item.environment === route.environment);
   if (!environment) return <UnavailablePage />;
+  const title = environment.environment.charAt(0).toUpperCase() + environment.environment.slice(1);
   return <>
-    <Breadcrumbs items={[parent, { label: app.name, href: workspacePaths.instance(team.name, app.name) }, { label: environment.environment }]} />
-    <h1>{environment.environment}</h1>
-    <EnvironmentWorkspace key={`${app.id}-${environment.environment}`} instanceId={app.id} canManage={team.role === 'owner'}
-      environment={environment} route={route} freshness={state.freshness} now={now} />
+    <Breadcrumbs items={[{ label: app.name, href: workspacePaths.instance(team.name, app.name) },
+      ...(route.tab === 'overview' ? [] : [{ label: title, href: workspacePaths.environment(team.name, app.name, route.environment) },
+        { label: environmentTabs[route.tab] }])]} />
+    <WorkspaceHeading title={title}>
+      {environment.environment === 'staging' && <p>A separate place to test changes.</p>}
+      {environment.environment === 'production' && <p>The version people use.</p>}
+    </WorkspaceHeading>
+    <TeamTabs team={team} />
+    <EnvironmentWorkspace key={`${app.id}-${environment.environment}`} instanceId={app.id} isStarterWeb={app.template === "starter-web"} isStarterWorker={app.template === "starter-worker"} canManage={team.role === 'owner'}
+      environment={environment} targets={app.environments.map(({ environment }) => environment)} route={route} freshness={state.freshness} now={now} />
   </>;
 }

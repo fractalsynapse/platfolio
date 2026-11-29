@@ -13,10 +13,26 @@ import { COMPONENT_RULES } from '../src/components/style.ts';
 import { SELECTABLE_ENVIRONMENTS } from '../src/components/enums.ts';
 import { STALE_AFTER_SECONDS } from '../src/components/freshness.ts';
 import {
-  SAMPLE_ATTESTATION, SAMPLE_FRESHNESS, SAMPLE_INSTANCES, SAMPLE_NOW, SAMPLE_PROPS,
+  SAMPLE_ATTESTATION, SAMPLE_FRESHNESS, SAMPLE_INSTANCES, SAMPLE_NOW, SAMPLE_PROPS, SAMPLE_TEAMS, workspaceFixtureRoute,
 } from './fixtures/page-documents.ts';
 import { createMutationSandbox } from './mutation-sandbox.ts';
+import { WorkspaceModelContext } from '../src/workspace/workspace-model.ts';
+import { InstallationFirstSignIn } from '../src/workspace/installation-first-sign-in.tsx';
 import type { SignalBus } from '../src/signals.ts';
+
+test('first owner can save the temporary password before launch and see it after launch', () => {
+  const password = 'fixture-temporary-password';
+  const confirmation = { saved: false, change() {} };
+  const prepare = renderToStaticMarkup(React.createElement(InstallationFirstSignIn, { password, confirmation }));
+  const ready = renderToStaticMarkup(React.createElement(InstallationFirstSignIn, { password }));
+  for (const markup of [prepare, ready]) {
+    assert.ok(markup.includes('start sign-in again with this temporary password'));
+    assert.ok(markup.includes('download="platfolio-first-sign-in.txt" href="data:text/plain;charset=utf-8,' + password + '"'));
+  }
+  assert.match(prepare, /type="checkbox" required=""/);
+  assert.doesNotMatch(prepare, /value="fixture-temporary-password"/);
+  assert.match(ready, /readonly=""[^>]*value="fixture-temporary-password"/i);
+});
 
 /**
  * What the first real screens actually say, read out of the markup they produce.
@@ -86,8 +102,20 @@ function render(componentId: string, props: Record<string, unknown>, bus: Signal
     auth: { token: async () => { throw new Error('No token during static rendering'); } },
     now: () => new Date(SAMPLE_NOW),
   };
+  const component = React.createElement(contract.render, props);
+  const route = workspaceFixtureRoute(componentId);
+  const refresh = () => undefined;
+  const mounted = route ? React.createElement(WorkspaceModelContext.Provider, { value: {
+    route,
+    hub: false,
+    team: SAMPLE_TEAMS[0],
+    teams: { operation: 'listTeams', params: {}, status: 'loaded', data: [...SAMPLE_TEAMS], freshness: SAMPLE_FRESHNESS },
+    reloadTeams: refresh,
+    invitations: { state: { operation: 'listMyInvitations', params: {}, status: 'pending', since: SAMPLE_NOW }, reload: refresh, acceptConfirmed: refresh },
+    profile: { state: { operation: 'getAccountProfile', params: {}, status: 'pending', since: SAMPLE_NOW }, reload: refresh, acceptConfirmed: refresh },
+  } }, component) : component;
   return renderToStaticMarkup(React.createElement(SdkProvider, { value: sdk },
-    React.createElement(SignalsProvider, { bus }, React.createElement(contract.render, props))));
+    React.createElement(SignalsProvider, { bus }, mounted)));
 }
 
 /* ------------------------------------------------------------------ registration renders */

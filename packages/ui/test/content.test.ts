@@ -107,8 +107,9 @@ test('the floor is one column and the wide case adds tracks, never capability', 
   // The threshold is data, and the sheet's query is the only place it is spelled.
   const css = renderContentCss(SHEET_DIGEST);
   const blocks = [...css.matchAll(/@container \(min-width: ([\d.]+)rem\)/g)].map((m) => m[1]);
-  assert.deepEqual(blocks, ['48'], 'the content breakpoint set drifted from CONTENT_TABLE');
+  assert.deepEqual(blocks, ['48', '58'], 'the content breakpoint set drifted from CONTENT_TABLE');
   assert.equal(CONTENT_TABLE.columns.wideFromRem, 48);
+  assert.equal(CONTENT_TABLE.columns.contextWideFromRem, 58);
 });
 
 test('a class the table does not declare is refused, so a page cannot invent a fourth primitive', () => {
@@ -142,8 +143,7 @@ test('apps/site imports the sheet and names the primitives instead of composing 
   assert.equal(/max-width:\s*68ch/.test(sheetBody), false, 'the measure is restated in the app instead of referenced');
   assert.equal(/container-type\s*:/.test(sheetBody), false, 'the app declares its own container again');
 
-  const layout = fs.readFileSync(path.join(ROOT, 'apps/site/src/layouts/page.astro'), 'utf8');
-  assert.match(layout, /<main class="ui-prose">/, 'the document column does not name the prose primitive');
   const landing = fs.readFileSync(path.join(ROOT, 'apps/site/src/pages/index.astro'), 'utf8');
-  assert.match(landing, /<section class="ui-columns">/, 'the three-point row does not name the columns primitive');
+  assert.match(landing, /class="ui-prose ui-public-intro"/, 'the signup introduction does not name the prose primitive');
+  assert.match(landing, /class="ui-columns ui-welcome" data-columns="welcome"/, 'the welcome panel does not use the shared welcome columns');
 });

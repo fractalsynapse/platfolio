@@ -1,5 +1,5 @@
-import { ENDPOINTS, type Endpoint, type OperationId, type ParamsOf, type RequestBodyOf, type SuccessOf } from '@platfolio/api-contract/generated/types';
-import type { ApiError, AuthSource, Freshness, FreshnessSource, Result, Transport, Unsubscribe } from './transport.ts';
+import { ENDPOINTS, type Endpoint, type OperationId, type SuccessOf } from '@platfolio/api-contract/generated/types';
+import type { ApiError, AuthSource, Freshness, FreshnessSource, OperationInput, Result, Transport, Unsubscribe } from './transport.ts';
 
 /**
  * The `poll` transport driver — **the only file in this package allowed to hold a timer, build a URL, or call
@@ -157,10 +157,23 @@ export class PollTransport implements Transport {
     return this.endpoints;
   }
 
-  async call<O extends OperationId>(
+  call<O extends OperationId>(
     op: O,
-    input: { params: ParamsOf<O>; body?: RequestBodyOf<O> },
+    input: OperationInput<O>,
     auth: AuthSource,
+    signal?: AbortSignal,
+  ): Promise<Result<SuccessOf<O>>> {
+    return this.request(op, input, auth, signal);
+  }
+
+  readPublicMarketplaceCatalog(signal?: AbortSignal) {
+    return this.request('getPublicMarketplaceCatalog', { params: {} }, undefined, signal);
+  }
+
+  private async request<O extends OperationId>(
+    op: O,
+    input: OperationInput<O>,
+    auth: AuthSource | undefined,
     signal?: AbortSignal,
   ): Promise<Result<SuccessOf<O>>> {
     const endpoint = endpointFor(this.endpoints, op);
@@ -171,9 +184,9 @@ export class PollTransport implements Transport {
     }
     const url = `${this.config.baseUrl.replace(/\/$/, '')}${path}${queryString(endpoint.path, params)}`;
 
-    let token: string;
+    let token: string | undefined;
     try {
-      token = await auth.token();
+      token = await auth?.token();
     } catch {
       // Auth is injected (07), so a failure here is the shell's, and the UI needs to be able to say so without
       // implying the server refused.
@@ -188,15 +201,18 @@ export class PollTransport implements Transport {
     // describes as having no body at all, and a request that claims to carry JSON while carrying nothing is
     // the kind of fiction a server has to guess about.
     const requestBody = input.body === undefined ? undefined : JSON.stringify(input.body);
+    const proof = op === 'linkMyHubIdentity' ? input.hubIdentityProof : undefined;
     let response: Response;
     try {
       response = await doFetch(url, {
         method,
         headers: {
-          authorization: `Bearer ${token}`,
+          ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+          ...(proof === undefined ? {} : { 'x-platfolio-hub-proof': `Bearer ${proof}` }),
           ...(requestBody === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(requestBody === undefined ? {} : { body: requestBody }),
+        ...(auth === undefined || proof !== undefined ? { credentials: 'omit', redirect: 'error' } : {}),
         ...(signal === undefined ? {} : { signal }),
       });
     } catch (cause) {
@@ -248,6 +264,16 @@ export class PollTransport implements Transport {
   get sourceCount(): number {
     return this.sources.size;
   }
+}
+
+/** The public pages have one anonymous read, with the same routing and refresh policy as the workspace. */
+export function createPublicMarketplaceCatalog(baseUrl: string) {
+  const transport = new PollTransport({ baseUrl });
+  const source = transport.freshness('getPublicMarketplaceCatalog');
+  return {
+    read: () => transport.readPublicMarketplaceCatalog(AbortSignal.timeout(8_000)),
+    subscribe: (listener: () => void) => source.subscribe(listener),
+  };
 }
 
 /**

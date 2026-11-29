@@ -1,3 +1,4 @@
+import { MainContext } from '../layout/main-context.tsx';
 import * as React from 'react';
 import type { InstanceResponse } from '@platfolio/api-contract/generated/types';
 import { ageLabel, useClock } from '../components/freshness.ts';
@@ -8,75 +9,93 @@ import { EnvironmentDeployments } from './environment-deployments.tsx';
 import { EnvironmentDomains } from './environment-domains.tsx';
 import { HostedCustomDomains } from './hosted-custom-domains.tsx';
 import { HostedStarterBrand } from './hosted-starter-brand.tsx';
-import { StarterRedeploy } from './starter-redeploy.tsx';
+import { HostedRedeploy } from './hosted-redeploy.tsx';
 import { ServiceSecretPresence } from './service-secret-presence.tsx';
-import { workspacePaths, type WorkspaceRoute } from './routes.ts';
+import { environmentTabs, workspacePaths, type EnvironmentTab, type WorkspaceRoute } from './routes.ts';
 import { WorkspaceLink } from './workspace-link.tsx';
+import { WorkspacePanel } from './workspace-panel.tsx';
 
-const tabs = [
-  { id: 'overview', label: 'Overview' }, { id: 'deployments', label: 'Deployments' },
-  { id: 'configuration', label: 'Configuration' }, { id: 'domains', label: 'Domains' },
-] as const;
+import { SectionNav } from './section-nav.tsx';
+import { OperationState } from './operation-state.tsx';
 
 interface EnvironmentWorkspaceProps {
   readonly instanceId: string;
   readonly canManage: boolean;
+  readonly isStarterWeb: boolean;
+  readonly isStarterWorker: boolean;
   readonly environment: InstanceResponse['environments'][number];
+  readonly targets: readonly string[];
   readonly route: Extract<WorkspaceRoute, { kind: 'environment' }>;
   readonly freshness: Freshness;
   readonly now: string;
 }
 
-export function EnvironmentWorkspace({ instanceId, canManage, environment, route, freshness, now }: EnvironmentWorkspaceProps): React.ReactElement {
+export function EnvironmentWorkspace({ instanceId, canManage, isStarterWeb, isStarterWorker, environment, targets, route, freshness, now }: EnvironmentWorkspaceProps): React.ReactElement {
   const params = React.useMemo(() => ({ instanceId, environment: route.environment }), [instanceId, route.environment]);
   const { state, reload } = useOperation('getInstanceEnvironment', { params, key: `environment-${instanceId}-${route.environment}` });
   const clock = useClock();
 
+  const observation = state.status === 'loaded' ? ageLabel(state.freshness, clock().toISOString()) : undefined;
   return <>
-    <nav className="ui-workspace-links" aria-label="Environment">
-      {tabs.map(({ id, label }) => <WorkspaceLink key={id}
-        href={workspacePaths.environment(route.team, route.instance, route.environment, id)}
-        aria-current={route.tab === id ? 'page' : undefined}>{label}</WorkspaceLink>)}
-    </nav>
-    {route.tab === 'overview' && <EnvironmentOverview environment={environment} freshness={freshness} now={now} />}
-    {state.status === 'pending' && <p role="status">Loading environment details…</p>}
-    {state.status === 'failed' && <p role="status">Couldn’t read the environment details.{' '}
-      <button type="button" className="ui-workspace-trigger ui-hit-primary" onClick={reload}>Try again</button>
-    </p>}
+    <div className="ui-environment-navigation">
+      {targets.length > 1 && <SectionNav label="Target environment" links={targets.map((target) => ({
+        href: workspacePaths.environment(route.team, route.instance, target, route.tab),
+        label: target.charAt(0).toUpperCase() + target.slice(1), current: route.environment === target,
+      }))} />}
+      <SectionNav label="Environment pages" links={(Object.keys(environmentTabs) as EnvironmentTab[]).map((id) => ({
+        href: workspacePaths.environment(route.team, route.instance, route.environment, id), label: environmentTabs[id], current: route.tab === id,
+      }))} />
+    </div>
+    <OperationState status={state.status} pending="Loading environment details…" failed="Couldn’t read the environment details." retry={reload} />
     {state.status === 'loaded' && <>
-      <p className="ui-workspace-meta">{ageLabel(state.freshness, clock().toISOString()).text}</p>
-      {(route.tab === 'overview' || route.tab === 'deployments') && state.data.hosting && <section aria-label="Verified Railway deployment">
-        <h2>Verified Railway deployment</h2>
-        <p>Deployment <code>{state.data.hosting.deploymentId.slice(0, 12)}</code></p>
-        <p>Project <code>{state.data.hosting.projectId.slice(0, 12)}</code></p>
-        <p>Last confirmed {new Date(state.data.hosting.observedAt).toLocaleString()}</p>
-        {state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' && <p><a href={state.data.hosting.origin}>Open app</a></p>}
-        {canManage && <p><WorkspaceLink href={workspacePaths.instanceSetup(route.team, route.instance)}>Open app setup</WorkspaceLink></p>}
-      </section>}
-      {route.tab === 'deployments' && <>
-        {canManage && state.data.hosting && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
-          <StarterRedeploy key={state.data.hosting.deploymentId} params={params} progressPath={workspacePaths.instanceSetup(route.team, route.instance)} />}
-        <EnvironmentDeployments deployments={state.data.deployments} />
-      </>}
-      {route.tab === 'domains' && <>
-        <EnvironmentDomains domains={state.data.domains} planned={state.data.planned} hosting={state.data.hosting} />
-        {state.data.hosting && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
+      {route.tab === 'overview' && <MainContext>
+        <WorkspacePanel title="Last reported deployment" observation={observation?.text} stale={observation?.mayBeStale}>
+          <EnvironmentOverview environment={environment} freshness={freshness} now={now} />
+          {state.data.hosting && <p className="ui-workspace-meta">Railway last confirmed {new Date(state.data.hosting.observedAt).toLocaleString()}</p>}
+          <WorkspaceLink href={workspacePaths.environment(route.team, route.instance, route.environment, 'deployments')}
+            className="ui-workspace-secondary ui-hit-primary">View deployments</WorkspaceLink>
+        </WorkspacePanel>
+        <WorkspacePanel title="App addresses" context>
+          {state.data.hosting && !state.data.hosting.origin && <p>This worker has no public address.</p>}
+          {state.data.hosting?.origin && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
+            <p><a href={state.data.hosting.origin}>{new URL(state.data.hosting.origin).hostname}</a></p>}
+          {state.data.domains.length > 0 && <ul className="ui-workspace-list">{state.data.domains.map(({ host, service }) =>
+            <li key={host} className="ui-workspace-row"><span>{host}</span><small>Planned for {service}</small></li>)}</ul>}
+          <WorkspaceLink href={workspacePaths.environment(route.team, route.instance, route.environment, 'domains')}>View domains</WorkspaceLink>
+        </WorkspacePanel>
+      </MainContext>}
+      {route.tab === 'deployments' && <MainContext>
+        <EnvironmentDeployments deployments={state.data.deployments} observation={observation?.text}
+          stale={observation?.mayBeStale} />
+        {state.data.hosting && <WorkspacePanel title="Railway deployment" context>
+          <p>Deployment <code>{state.data.hosting.deploymentId.slice(0, 12)}</code></p>
+          <p>Project <code>{state.data.hosting.projectId.slice(0, 12)}</code></p>
+          {canManage && route.environment === 'staging' && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
+            <HostedRedeploy key={state.data.hosting.deploymentId} params={params} progressPath={workspacePaths.instanceSetup(route.team, route.instance)} />}
+          {canManage && <p><WorkspaceLink href={workspacePaths.instanceSetup(route.team, route.instance)}>Open app setup</WorkspaceLink></p>}
+        </WorkspacePanel>}
+      </MainContext>}
+      {route.tab === 'domains' && <MainContext>
+        <EnvironmentDomains domains={state.data.domains} planned={state.data.planned} hosting={state.data.hosting}
+          observation={observation?.text} stale={observation?.mayBeStale} />
+        {isStarterWeb && state.data.hosting && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
           <HostedCustomDomains params={params} canManage={canManage} />}
-      </>}
-      {route.tab === 'configuration' && <section aria-label="Environment configuration">
-        <h2>Configuration</h2>
-        {route.environment === 'staging' && state.data.hosting && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
-          <HostedStarterBrand key={instanceId} params={params} canManage={canManage} progressPath={workspacePaths.instanceSetup(route.team, route.instance)} />}
-        {!state.data.planned && (state.data.hosting ? <p>Starter Web uses a database connection generated in Railway.</p>
+      </MainContext>}
+      {route.tab === 'configuration' && <MainContext><WorkspacePanel title="Passwords and keys" observation={observation?.text} stale={observation?.mayBeStale}>
+        {!state.data.planned && (state.data.hosting ? <p>{isStarterWorker ? 'This worker stores its job history on an attached volume.' : 'This app uses a private database connection generated in Railway.'}</p>
           : <p>Register a deployment plan to check this environment’s settings.</p>)}
         {state.data.planned && state.data.services.every(({ secrets }) => secrets.length === 0) && <p>No app secrets are declared for this environment.</p>}
         {state.data.services.filter(({ secrets }) => secrets.length > 0).map(({ name, secrets }) =>
           <ServiceSecretPresence key={name} scope={{ ...params, service: name }} names={secrets} />)}
-      </section>}
-      {route.tab === 'overview' && state.data.services.length > 0 && <section aria-label="Planned services">
-        <h2>Planned services</h2>
+      </WorkspacePanel>
+        {isStarterWeb && route.environment === 'staging' && state.data.hosting && state.data.hosting.state !== 'paused' && state.data.hosting.state !== 'removed' &&
+          <WorkspacePanel title="App branding" context>
+            <HostedStarterBrand key={instanceId} params={params} canManage={canManage} progressPath={workspacePaths.instanceSetup(route.team, route.instance)} />
+          </WorkspacePanel>}
+      </MainContext>}
+      {route.tab === 'overview' && state.data.services.length > 0 && <WorkspacePanel title="Planned services">
         <ul className="ui-workspace-list">{state.data.services.map(({ name }) => <li className="ui-workspace-row" key={name}>{name}</li>)}</ul>
-      </section>}
+      </WorkspacePanel>}
     </>}
   </>;
 }

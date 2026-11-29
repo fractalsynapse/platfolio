@@ -1,15 +1,24 @@
+import { installationWorkerReadiness } from '../packages/contracts/src/customer-installation-services.ts';
 import { timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { customerLaunchRun } from './customer-launch-run.ts';
 import { customerOpenBao } from './customer-openbao.ts';
+import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-shared-identity.ts';
+import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
+import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
-import { customerRailway } from './customer-railway.ts';
-import { FREE_STARTER_RELEASE } from '../packages/manifest/src/template-catalog.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
-import { readStarterBrand } from './launch-starter-app.ts';
+import { railwayStarterWorkerHosting } from './launch-starter-worker.ts';
+import { railwaySharedIdentityHosting } from './launch-shared-identity.ts';
+import { railwayStarterHosting } from './launch-starter-app.ts';
+import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
+import { CustomerHostingCommandSchema, type PrivateLaunchTemplate } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
+import { createKernel } from '../packages/kernel/src/index.ts';
+import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
 
 const directory = process.env.PLATFOLIO_LAUNCH_STATE_DIR;
 const workerKey = process.env.PLATFOLIO_LAUNCH_WORKER_KEY;
@@ -20,26 +29,65 @@ const project = process.env.PLATFOLIO_LAUNCH_APP_PROJECT || undefined;
 const workspace = process.env.RAILWAY_WORKSPACE_ID;
 const baoSecret = process.env.PLATFOLIO_OPENBAO_WORKER_SECRET;
 const baoOrigin = process.env.PLATFOLIO_OPENBAO_URL;
-if (!directory || !workerKey || workerKey.length < 32 || !team || !client || !callback || !workspace || !baoSecret || baoSecret.length < 32 || !baoOrigin) {
+if (!directory || !workerKey || workerKey.length < 32 || !team || !callback || !workspace || !baoSecret || baoSecret.length < 32 || !baoOrigin) {
   throw new Error('Complete customer installation worker configuration before starting');
 }
 mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
-const marketplace = customerMarketplaceConnection(privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN), bao);
-const oauth = customerRailwayOAuth(client, callback, workspace, bao, project);
-const launch = customerLaunchRun(team, join(directory, 'launch.json'), oauth.credential);
+const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
+const marketplace = customerMarketplaceConnection(registryOrigin, bao);
+const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
+const sourceHosting = railwayStarterHosting(oauth.credential);
+const launch = customerLaunchRun(team, join(directory, 'launch.json'), sourceHosting);
+const privateProviders = {
+  'shared-identity': railwaySharedIdentityHosting(oauth.credential),
+  'starter-worker': railwayStarterWorkerHosting(oauth.credential),
+} satisfies Record<PrivateLaunchTemplate, ReturnType<typeof railwayStarterWorkerHosting>>;
+const privateRuns = new Map<PrivateLaunchTemplate, ReturnType<typeof customerLaunchRun>>();
+function privateRun(template: PrivateLaunchTemplate) {
+  const existing = privateRuns.get(template);
+  if (existing) return existing;
+  const initialized = customerLaunchRun(team!, join(directory!, template + '.json'), privateProviders[template]);
+  privateRuns.set(template, initialized);
+  return initialized;
+}
+const hosting = privateRailwayExecution(team, async () => {
+  if (await bao.status() !== 'ready') throw new Error('Unlock OpenBao before managing a project');
+  return oauth.credential();
+}, async ({ selection, images }) => {
+  const ticket = await marketplace.pullGrant(selection);
+  const namespace = artifactNamespace(selection.platformId, selection.version);
+  if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
+  artifactImages({ origin: ticket.registry }, namespace, images);
+  const pins = new Set(images);
+  return (image) => pins.has(image) ? { username: ticket.username, password: ticket.password } : undefined;
+});
+const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
+const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
 const expected = Buffer.from('Bearer ' + workerKey);
 const replyError = { error: 'launcher-setup-unavailable', message: 'Check OpenBao and Railway connection, then try again.' };
 let changingDomain = false;
+
+async function selectedRelease(runner: ReturnType<typeof customerLaunchRun>, selection: MarketplaceReleaseSelection | undefined) {
+  if (!runner.needsRelease()) return;
+  if (!selection) return registryOrigin ? null : undefined;
+  const template = runner.read().template;
+  return (await marketplace.catalog()).find((release) => release.template === template && release.installable &&
+    release.version === selection.version && release.revision === selection.revision) ?? null;
+}
 
 const server = createServer({ requestTimeout: 10000 }, (request, response) => {
   const reply = (status: number, body: unknown) => {
     response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     response.end(JSON.stringify(body));
   };
+  if (request.method === 'GET' && request.url === installationWorkerReadiness) {
+    void bao.status().then((state) => reply(state === 'unreachable' ? 503 : 200, { status: state }));
+    return;
+  }
   if (request.method === 'GET' && request.url === '/status') { reply(200, { status: 'ok' }); return; }
   const auth = Buffer.from(request.headers.authorization ?? '');
-  if (request.method !== 'POST' || request.url !== '/launch' || auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
+  if (request.method !== 'POST' || !['/launch', '/identity'].includes(request.url ?? '') || auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
     reply(404, null);
     return;
   }
@@ -47,46 +95,109 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     let text = '';
     for await (const chunk of request) {
       text += String(chunk);
-      if (text.length > 4096) { reply(400, null); return; }
+      if (text.length > 512 * 1024) { reply(400, null); return; }
     }
-    const command = JSON.parse(text) as { action: string; body?: Record<string, unknown> };
-    const body = command.body ?? {};
+    const input: unknown = JSON.parse(text);
+    if (request.url === '/identity') {
+      const parsed = IdentityClientRequestSchema.safeParse(input);
+      if (!parsed.success || parsed.data.target.teamId !== team) { reply(404, null); return; }
+      const result = await sharedIdentity(parsed.data);
+      reply(result ? 200 : 409, result ?? null);
+      return;
+    }
+    const parsed = CustomerHostingCommandSchema.safeParse(input);
+    if (!parsed.success) { reply(400, null); return; }
+    const command = parsed.data;
     switch (command.action) {
       case 'marketplace-status': reply(200, await marketplace.connection()); return;
-      case 'marketplace-enroll': reply(200, await marketplace.enroll(String(body.handoff))); return;
+      case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
+      case 'marketplace-catalog': reply(200, await marketplace.catalog()); return;
+      case 'marketplace-public-catalog': reply(200, await marketplace.publicCatalog()); return;
+      case 'marketplace-platforms':
+      case 'marketplace-platform-releases': {
+        const result = await marketplace.platformCatalog(command.body?.platformId);
+        reply(result.status, result.ok ? await result.json() : null);
+        return;
+      }
+      case 'marketplace-verify-install': {
+        const { target, release } = command.body;
+        if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }
+        const receipt = await marketplace.acquire(release);
+        if (!receipt) { reply(409, null); return; }
+        reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release)));
+        return;
+      }
+      case 'template-report': reply(200, privateRun(command.body.template).read()); return;
+      case 'redeploy':
+      case 'template-redeploy': {
+        if (await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
+        const extra = command.action === 'template-redeploy';
+        if (extra ? project : changingDomain) { reply(409, null); return; }
+        const runner = extra ? privateRun(command.body.template) : launch;
+        const current = runner.read();
+        if (current.projectId !== command.body.projectId || current.deploymentId !== command.body.deploymentId ||
+            !['ready', 'running'].includes(current.state)) { reply(409, null); return; }
+        reply(200, runner.redeploy());
+        return;
+      }
+      case 'template-start':
+      case 'template-restore':
+      case 'template-remove': {
+        if (project || await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
+        const runner = privateRun(command.body.template);
+        if (command.action === 'template-remove') { reply(200, runner.remove(command.body.data)); return; }
+        const current = runner.read();
+        if (command.action === 'template-restore') {
+          if (current.state !== 'kept' || !current.projectId) { reply(400, null); return; }
+          reply(200, runner.startWithRelease());
+          return;
+        }
+        const pin = await selectedRelease(runner, command.body.release);
+        if (pin === null || (pin && !runner.needsRelease() && runner.read().revision !== pin.revision)) { reply(409, null); return; }
+        let bootstrap: string | undefined;
+        if (command.body.template === 'shared-identity' && current.state !== 'kept') {
+          bootstrap = command.body.bootstrap && bao.openEnvelope(command.body.bootstrap);
+          if (!bootstrap || !/^[A-Za-z0-9_-]{32,64}$/.test(bootstrap)) { reply(400, null); return; }
+        }
+        reply(200, runner.startWithRelease(pin, bootstrap));
+        return;
+      }
       case 'report': reply(200, await launch.read()); return;
       case 'setup': {
         const openBao = await bao.status();
-        const railway = openBao === 'ready' && (await bao.readGrant()).grant ? 'connected' : 'connect';
-        reply(200, { openBao, railway, workerKey: bao.publicKey, canWipeData: !project });
+        const railway = openBao === 'ready' ? await oauth.connection() : 'connect';
+        const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
+          await bao.identityPolicyNeedsRecovery().catch(() => false);
+        reply(200, { openBao, railway, workerKey: bao.publicKey, canWipeData: !project,
+          ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}) });
         return;
       }
-      case 'initialize': reply(200, { recovery: await bao.initialize(String(body.publicKey)) }); return;
-      case 'unlock': await bao.unlock(String(body.recovery)); reply(200, null); return;
+      case 'initialize': reply(200, { recovery: await bao.initialize(command.body.publicKey) }); return;
+      case 'unlock': await bao.unlock(command.body.recovery); reply(200, null); return;
       case 'authorize':
         if (await bao.status() !== 'ready') { reply(503, replyError); return; }
-        reply(200, { authorizationUrl: oauth.begin() }); return;
+        reply(200, { authorizationUrl: await oauth.begin() }); return;
       case 'callback':
-        reply(200, await oauth.complete({ code: String(body.code), state: String(body.state), issuer: String(body.issuer), error: String(body.error) }));
+        reply(200, await oauth.complete(command.body));
         return;
       case 'brand-read': {
         const current = await launch.read();
-        if (current.projectId !== body.projectId || current.deploymentId !== body.deploymentId || !current.origin ||
+        if (current.projectId !== command.body.projectId || current.deploymentId !== command.body.deploymentId || !current.origin ||
             !['running', 'ready', 'failed'].includes(current.state)) { reply(200, { outcome: 'conflict' }); return; }
-        const value = await readStarterBrand(current.origin);
+        const value = await sourceHosting.publicLabel(current.origin);
         const latest = await launch.read();
-        if (latest.deploymentId !== body.deploymentId || latest.origin !== current.origin ||
+        if (latest.deploymentId !== command.body.deploymentId || latest.origin !== current.origin ||
             !['running', 'ready', 'failed'].includes(latest.state)) { reply(200, { outcome: 'conflict' }); return; }
         reply(200, { outcome: 'read', configuration: { value, state: latest.state === 'running' ? 'deploying' : latest.state } });
         return;
       }
       case 'brand-apply': {
-        const input = StarterBrandChangeSchema.safeParse({ value: body.value });
+        const input = StarterBrandChangeSchema.safeParse({ value: command.body.value });
         if (!input.success) { reply(400, null); return; }
         if (await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
         const current = await launch.read();
         if (changingDomain || current.state !== 'ready' || !current.origin || !current.projectId || !current.deploymentId ||
-            current.projectId !== body.projectId || current.deploymentId !== body.deploymentId) {
+            current.projectId !== command.body.projectId || current.deploymentId !== command.body.deploymentId) {
           reply(200, { outcome: 'conflict' });
           return;
         }
@@ -98,37 +209,55 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'domain-attach':
       case 'domain-detach': {
         const current = await launch.read();
-        if (current.state !== 'ready' || !current.projectId || !current.deploymentId || current.projectId !== body.projectId ||
-            current.deploymentId !== body.deploymentId) { reply(200, { outcome: 'conflict' }); return; }
+        if (current.state !== 'ready' || !current.projectId || !current.deploymentId || current.projectId !== command.body.projectId ||
+            current.deploymentId !== command.body.deploymentId) { reply(200, { outcome: 'conflict' }); return; }
         const action = command.action === 'domains-list' ? 'list' : command.action === 'domain-attach' ? 'attach' : 'detach';
         if (changingDomain) { reply(200, { outcome: 'conflict' }); return; }
         if (action !== 'list') changingDomain = true;
         try {
           if (await bao.status() !== 'ready') { reply(503, replyError); return; }
-          const rail = await customerRailway({ name: FREE_STARTER_RELEASE.template, kind: 'app', id: current.projectId }, undefined, await oauth.credential());
-          const result = await rail.starterDomains(current.deploymentId, action, typeof body.hostname === 'string' ? body.hostname : undefined);
+          const result = await sourceHosting.domains(current.projectId, current.deploymentId, action, command.action === 'domains-list' ? undefined : command.body.hostname);
           reply(200, result);
         } finally { if (action !== 'list') changingDomain = false; }
         return;
       }
       case 'start':
-      case 'redeploy':
       case 'remove':
         if (await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
         if (changingDomain) { reply(409, null); return; }
-        if (command.action === 'start') reply(200, await launch.start());
-        else if (command.action === 'redeploy') {
-          const current = await launch.read();
-          if (typeof body.projectId !== 'string' || typeof body.deploymentId !== 'string' ||
-              current.projectId !== body.projectId || current.deploymentId !== body.deploymentId ||
-              !['ready', 'running'].includes(current.state)) { reply(409, null); return; }
-          reply(200, await launch.redeploy());
-        } else if (body.data === 'keep' || (body.data === 'wipe' && !project)) reply(200, await launch.remove(body.data));
+        if (command.action === 'start') {
+          const pin = await selectedRelease(launch, command.body?.release);
+          if (pin === null || (launch.needsRelease() && !await marketplace.canLaunchStarter()) ||
+              (pin && !launch.needsRelease() && launch.read().revision !== pin.revision)) {
+            reply(409, null);
+            return;
+          }
+          reply(200, launch.startWithRelease(pin));
+        }
+        else if (command.body.data === 'keep' || !project) reply(200, await launch.remove(command.body.data));
         else reply(400, null);
         return;
+      case 'hosting-apply':
+      case 'hosting-observe':
+      case 'hosting-remove':
+      case 'hosting-redeploy': {
+        const target = command.action === 'hosting-observe' ? command.body : command.body.target;
+        const plugin = execution.infra.forInstance(target);
+        if (!plugin) { reply(404, null); return; }
+        if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
+        else if (command.action === 'hosting-observe') reply(200, await plugin.readState(target.id));
+        else if (command.action === 'hosting-remove') reply(200, await plugin.deleteInstance(target.id, command.body.options));
+        else {
+          const { environment, service } = command.body;
+          reply(200, await plugin.redeploy?.({ instanceId: target.id, environment, ...(service === undefined ? {} : { service }) }));
+        }
+        return;
+      }
       default: reply(404, null);
     }
-  })().catch(() => reply(503, replyError));
+  })().catch((error: unknown) => reply(503, request.url === '/identity'
+    ? { message: error instanceof SharedIdentityWorkerError ? error.message : 'The identity operation could not read or write OpenBao or Keycloak.' }
+    : replyError));
 });
 
 // Railway private networking can be IPv6-only on existing environments.

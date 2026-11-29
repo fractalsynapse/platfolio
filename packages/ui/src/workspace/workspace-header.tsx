@@ -1,39 +1,54 @@
+import { WorkspaceAction } from './workspace-action.tsx';
 import * as React from 'react';
 import type { TeamWithRole } from '@platfolio/api-contract/generated/types';
-import { workspacePaths } from './routes.ts';
+import { BrandLabel } from './brand-label.tsx';
+import { teamSectionLinks, workspacePaths } from './routes.ts';
 import { WorkspaceLink } from './workspace-link.tsx';
+import { templatePaths } from './template-presentation.ts';
+import { WorkspaceAvatar } from './workspace-avatar.tsx';
 import { WorkspaceMenu } from './workspace-menu.tsx';
 
 interface WorkspaceHeaderProps {
   readonly teams: readonly TeamWithRole[];
   readonly team?: string | undefined;
   readonly invitationCount?: number | undefined;
+  readonly displayName?: string | undefined;
+  readonly avatarUrl?: string | undefined;
   readonly signOut: () => void;
+  readonly hub?: boolean;
 }
 
-export function WorkspaceHeader({ teams, team, invitationCount, signOut }: WorkspaceHeaderProps): React.ReactElement {
+export function WorkspaceHeader({ teams, team, invitationCount, displayName, avatarUrl, signOut, hub = false }: WorkspaceHeaderProps): React.ReactElement {
+  const active = teams.find(({ name }) => name === team) ?? teams[0];
   return <header className="ui-workspace-header">
-    <WorkspaceMenu label="Platfolio navigation" trigger={<><span className="ui-workspace-mark" aria-hidden="true">P</span> Platfolio</>}>
-      <a className="ui-workspace-item ui-hit-primary" href="/">Home</a>
-      {team && <div className="ui-workspace-menu-section">
-        <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.team(team)}>Team workspace</WorkspaceLink>
-      </div>}
-    </WorkspaceMenu>
+    <div className="ui-workspace-header-inner">
+    <div className="ui-workspace-brand">
+      <WorkspaceMenu kind="navigation" label="Platfolio navigation" trigger={<span className="ui-workspace-nav-icon" aria-hidden="true" />}>
+        <a className="ui-workspace-item ui-hit-primary" href="/">Home</a>
+        <a className="ui-workspace-item ui-hit-primary" href={templatePaths.catalog}>Templates</a>
+        {active && <div className="ui-workspace-menu-section">
+          {teamSectionLinks(active, undefined, true, hub).map(({ href, label }) =>
+            <WorkspaceLink key={href} className="ui-workspace-item ui-hit-primary" href={href}>{label}</WorkspaceLink>)}
+        </div>}
+      </WorkspaceMenu>
+      <BrandLabel />
+    </div>
     <nav aria-label="Workspace" className="ui-workspace-tools">
-      <WorkspaceMenu align="end" label={team ? `Switch team, current team ${team}` : 'Switch team'} trigger={<><span className="ui-workspace-team-label">{team ?? 'Choose team'}</span><span aria-hidden="true">▾</span></>}>
+      <WorkspaceMenu kind="selector" align="end" label={active ? `Switch team, current team ${active.name}` : 'Switch team'} trigger={<><span className="ui-workspace-team-label">{active?.name ?? 'Choose team'}</span><span aria-hidden="true">▾</span></>}>
         {teams.length ? teams.map((item) => <WorkspaceLink key={item.teamId} href={workspacePaths.team(item.name)}
-          className="ui-workspace-item ui-hit-primary" aria-current={team === item.name ? 'true' : undefined}>{item.name}</WorkspaceLink>)
+          className="ui-workspace-item ui-hit-primary" aria-current={active?.name === item.name ? 'true' : undefined}>{item.name}</WorkspaceLink>)
           : <span className="ui-workspace-item">No teams available</span>}
       </WorkspaceMenu>
-      <WorkspaceMenu align="end" hover label="Account menu" trigger={<span className="ui-workspace-avatar" aria-hidden="true"><span className="ui-workspace-avatar-head" /><span className="ui-workspace-avatar-body" /></span>}>
+      <WorkspaceMenu kind="avatar" align="end" hover label="Account menu" trigger={<WorkspaceAvatar name={displayName} imageUrl={avatarUrl} />}>
         <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.account}>Account</WorkspaceLink>
+        {!hub && <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.notifications}>Notifications</WorkspaceLink>}
         <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.home}>Your teams</WorkspaceLink>
         <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.invitations}>
           Invitations{invitationCount ? ` (${invitationCount})` : ''}
         </WorkspaceLink>
-        <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.notifications}>Notifications</WorkspaceLink>
-        <button className="ui-workspace-item ui-hit-primary" type="button" onClick={signOut}>Log out</button>
+        <WorkspaceAction variant="menu" type="button" onClick={signOut}>Log out</WorkspaceAction>
       </WorkspaceMenu>
     </nav>
+    </div>
   </header>;
 }

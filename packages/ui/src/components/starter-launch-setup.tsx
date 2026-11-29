@@ -1,7 +1,9 @@
+import { WorkspaceAction } from '../workspace/workspace-action.tsx';
 import * as React from 'react';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import { useCommand } from '../sdk/use-operation.ts';
 import { createOwnerKey, recoverOwnerFile, sealOwnerRecovery, type OwnerRecoveryKey } from './launch-recovery.ts';
+import { WorkspaceNavigationContext } from '../workspace/navigation.ts';
 
 type Setup = SuccessOf<'getStarterLaunchSetup'>;
 const labels: Record<Setup['openBao'], string> = {
@@ -13,11 +15,11 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
   const initialize = useCommand('initializeStarterOpenBao');
   const unlock = useCommand('unlockStarterOpenBao');
   const authorize = useCommand('beginStarterRailwayAuthorization');
+  const navigation = React.useContext(WorkspaceNavigationContext);
   const owner = React.useRef<OwnerRecoveryKey | undefined>(undefined);
   const saved = React.useRef<string | undefined>(undefined);
   const [phase, setPhase] = React.useState<'key' | 'prepared' | 'recovery'>('key');
   const [download, setDownload] = React.useState('');
-  const [authorization, setAuthorization] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const [problem, setProblem] = React.useState('');
   const params = { teamId };
@@ -70,47 +72,69 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
   }
 
   async function beginConsent() {
-    const response = await authorize({ params });
+    const response = await authorize({ params, ...(navigation ? { body: { returnPath: navigation.pathname } } : {}) });
     if (!response.ok) throw new Error('Authorization unavailable');
     const url = new URL(response.value.authorizationUrl);
     if (url.origin !== 'https://backboard.railway.com' || url.pathname !== '/oauth/auth') throw new Error('Authorization URL is invalid');
-    setAuthorization(url.href);
+    globalThis.location.assign(url.href);
   }
 
-  return <div>
-    <h3>OpenBao</h3>
-    <p>{labels[setup.openBao]}</p>
-    {setup.openBao === 'unreachable' && <p>Check the private OpenBao service and try again.</p>}
-    {setup.openBao !== 'ready' && setup.openBao !== 'unreachable' && <>
-      {setup.openBao === 'uninitialized' && phase === 'key' && <>
-        <p>Save the owner key first. It lets you retrieve your recovery file if you leave this page during setup.</p>
-        <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(prepare)}>Create owner key</button>
+  const ownerRecoveryInput = <input type="file" accept=".json" disabled={pending} onChange={(event) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file) void run(async () => {
+      if (file.size > 300) throw new Error('Invalid recovery file');
+      await unlockWith(await file.arrayBuffer());
+    });
+  }} />;
+
+  return <>
+    <section className="ui-setup-panel" aria-labelledby="setup-openbao-title">
+      <div className="ui-workspace-heading">
+        <h3 id="setup-openbao-title">Secret storage</h3>
+        <span className="ui-setup-status">{labels[setup.openBao]}</span>
+      </div>
+      <p>OpenBao keeps app credentials in your Railway project. Keep your recovery file private so you can unlock it after a restart.</p>
+      {setup.openBao === 'unreachable' && <p>Check the private OpenBao service and try again.</p>}
+      {setup.openBao === 'ready' && setup.identityPolicyNeedsRecovery &&
+        <p><label>Enable Shared Identity with your saved recovery file {ownerRecoveryInput}</label></p>}
+      {setup.openBao !== 'ready' && setup.openBao !== 'unreachable' && <>
+        {setup.openBao === 'uninitialized' && phase === 'key' && <>
+          <p>Save the owner key first. It lets you retrieve your recovery file if you leave this page during setup.</p>
+          <WorkspaceAction type="button" variant="primary" disabled={pending} onClick={() => void run(prepare)}>Create owner key</WorkspaceAction>
+        </>}
+        {phase === 'prepared' && <>
+          {download && <p><a href={download} download="platfolio-owner-key.json">Download owner key</a></p>}
+          <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(createRecovery)}>Initialize OpenBao</button>
+        </>}
+        {phase === 'recovery' && download && <>
+          <p><a href={download} download="platfolio-openbao-recovery.json">Download OpenBao recovery file</a></p>
+          <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(async () => {
+            if (saved.current) await unlockWith(new TextEncoder().encode(saved.current));
+          })}>I saved the recovery file. Unlock OpenBao</button>
+        </>}
+        {setup.openBao !== 'uninitialized' && <>
+          {phase === 'key' && <p><label>Retrieve recovery file with your owner key <input type="file" accept=".json" disabled={pending}
+            onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void run(() => restoreKey(file)); }} /></label></p>}
+          <label>Unlock with your saved recovery file {ownerRecoveryInput}</label>
+        </>}
       </>}
-      {phase === 'prepared' && <>
-        {download && <p><a href={download} download="platfolio-owner-key.json">Download owner key</a></p>}
-        <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(createRecovery)}>Initialize OpenBao</button>
+    </section>
+    <section className="ui-setup-panel" aria-labelledby="setup-railway-title">
+      <div className="ui-workspace-heading">
+        <h3 id="setup-railway-title">Railway</h3>
+        <span className="ui-setup-status">{setup.railway === 'connected' ? 'Connected' : 'Connection required'}</span>
+      </div>
+      {setup.openBao !== 'ready' && <p>Unlock OpenBao to connect Railway.</p>}
+      {setup.openBao === 'ready' && <>
+        <p>Review the requested access in Railway. Your authorization is stored in your OpenBao.</p>
+        {!setup.canWipeData && <p>In Railway, select only the Starter Web project.</p>}
+        <WorkspaceAction type="button" variant={setup.railway === 'connected' ? 'secondary' : 'primary'} disabled={pending}
+          onClick={() => void run(beginConsent)}>{setup.railway === 'connected' ? 'Reconnect Railway' : 'Connect Railway'}</WorkspaceAction>
       </>}
-      {phase === 'recovery' && download && <>
-        <p><a href={download} download="platfolio-openbao-recovery.json">Download OpenBao recovery file</a></p>
-        <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(async () => {
-          if (saved.current) await unlockWith(new TextEncoder().encode(saved.current));
-        })}>I saved the recovery file. Unlock OpenBao</button>
-      </>}
-      {setup.openBao !== 'uninitialized' && <>
-        {phase === 'key' && <p><label>Retrieve recovery file with your owner key <input type="file" accept=".json" disabled={pending}
-          onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void run(() => restoreKey(file)); }} /></label></p>}
-        <p>Keep the recovery file somewhere private. OpenBao will ask for it again after a restart.</p>
-        <label>Unlock with your saved recovery file <input type="file" accept=".json" disabled={pending}
-          onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void run(async () => { if (file.size > 300) throw new Error('Invalid recovery file'); await unlockWith(await file.arrayBuffer()); }); }} /></label>
-      </>}
-    </>}
-    <h3>Railway</h3>
-    <p>{setup.railway === 'connected' ? 'Connected' : 'Connection required'}</p>
-    {setup.openBao === 'ready' && setup.railway !== 'connected' && <>
-      <p>Choose the workspace that hosts this Platfolio installation when Railway asks for access.</p>
-      <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(beginConsent)}>Connect Railway</button>
-      {authorization && <p><a href={authorization} target="_blank" rel="noopener noreferrer">Authorize in Railway</a>. Return here after approving access.</p>}
-    </>}
+      {navigation?.railwayResult === 'connected' && setup.railway === 'connected' && <p role="status">Railway authorization saved.</p>}
+      {navigation?.railwayResult === 'retry' && <p role="status">Railway authorization didn’t finish. Try connecting again.</p>}
+    </section>
     {problem && <p role="alert">{problem}</p>}
-  </div>;
+  </>;
 }

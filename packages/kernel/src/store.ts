@@ -59,18 +59,36 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
+  listInstallationJournals(...args: Parameters<Store['listInstallationJournals']>) { return this.inner.listInstallationJournals(...args); }
+  getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
+  saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }
+  forgetInstallationJournal(...args: Parameters<Store['forgetInstallationJournal']>) { return this.inner.forgetInstallationJournal(...args); }
   connectMarketplaceInstallation(...args: Parameters<Store['connectMarketplaceInstallation']>) { return this.inner.connectMarketplaceInstallation(...args); }
+  listMarketplaceInstallations(...args: Parameters<Store['listMarketplaceInstallations']>) { return this.inner.listMarketplaceInstallations(...args); }
   marketplaceInstallationConnected(...args: Parameters<Store['marketplaceInstallationConnected']>) { return this.inner.marketplaceInstallationConnected(...args); }
   disconnectMarketplaceInstallation(...args: Parameters<Store['disconnectMarketplaceInstallation']>) { return this.inner.disconnectMarketplaceInstallation(...args); }
   issueMarketplaceEnrollment(...args: Parameters<Store['issueMarketplaceEnrollment']>) { return this.inner.issueMarketplaceEnrollment(...args); }
   redeemMarketplaceEnrollment(...args: Parameters<Store['redeemMarketplaceEnrollment']>) { return this.inner.redeemMarketplaceEnrollment(...args); }
+  listMarketplacePlatformAliases() { return this.inner.listMarketplacePlatformAliases(); }
+  createMarketplacePlatform(...args: Parameters<Store['createMarketplacePlatform']>) { return this.inner.createMarketplacePlatform(...args); }
+  getMarketplacePublisherPlatform(...args: Parameters<Store['getMarketplacePublisherPlatform']>) { return this.inner.getMarketplacePublisherPlatform(...args); }
+  publishMarketplacePlatformRelease(...args: Parameters<Store['publishMarketplacePlatformRelease']>) { return this.inner.publishMarketplacePlatformRelease(...args); }
+  listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }
+  acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
+  hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
+  setMarketplaceMaintenance(...args: Parameters<Store['setMarketplaceMaintenance']>) { return this.inner.setMarketplaceMaintenance(...args); }
+  listMarketplaceReleases() { return this.inner.listMarketplaceReleases(); }
+  publishMarketplaceRelease(...args: Parameters<Store['publishMarketplaceRelease']>) { return this.inner.publishMarketplaceRelease(...args); }
   verifyMarketplaceCredential(...args: Parameters<Store['verifyMarketplaceCredential']>) { return this.inner.verifyMarketplaceCredential(...args); }
   createTeam(input: { name: string }) { return this.inner.createTeam(input); }
+  seedInstallationTeam(...args: Parameters<Store['seedInstallationTeam']>) { return this.inner.seedInstallationTeam(...args); }
   getTeam(id: string) { return this.inner.getTeam(id); }
   listTeams() { return this.inner.listTeams(); }
   // Parameters and returns come from the interface itself. Hand-copying a union here is how a new state
   // ('degraded', added to the schema the same day) silently fails to reach the facade.
   createInstance(input: Parameters<Store['createInstance']>[0]) { return this.inner.createInstance(input); }
+  recordMarketplaceInstall(...args: Parameters<Store['recordMarketplaceInstall']>) { return this.inner.recordMarketplaceInstall(...args); }
+  getMarketplaceInstall(...args: Parameters<Store['getMarketplaceInstall']>) { return this.inner.getMarketplaceInstall(...args); }
   getInstance(id: string) { return this.inner.getInstance(id); }
   listInstances(teamId?: string) { return this.inner.listInstances(teamId); }
   updateInstanceState(...args: Parameters<Store['updateInstanceState']>) { return this.inner.updateInstanceState(...args); }
@@ -88,9 +106,13 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listPersons() { return this.inner.listPersons(); }
   linkIdentity(...args: Parameters<Store['linkIdentity']>) { return this.inner.linkIdentity(...args); }
   unlinkIdentity(...args: Parameters<Store['unlinkIdentity']>) { return this.inner.unlinkIdentity(...args); }
+  unlinkOwnedIdentity(...args: Parameters<Store['unlinkOwnedIdentity']>) { return this.inner.unlinkOwnedIdentity(...args); }
   listIdentities(...args: Parameters<Store['listIdentities']>) { return this.inner.listIdentities(...args); }
   getPersonByIdentity(...args: Parameters<Store['getPersonByIdentity']>) { return this.inner.getPersonByIdentity(...args); }
+  getHubSignIn(...args: Parameters<Store['getHubSignIn']>) { return this.inner.getHubSignIn(...args); }
+  setHubSignIn(...args: Parameters<Store['setHubSignIn']>) { return this.inner.setHubSignIn(...args); }
   publishCapability(...args: Parameters<Store['publishCapability']>) { return this.inner.publishCapability(...args); }
+  ensureCapabilityOffer(...args: Parameters<Store['ensureCapabilityOffer']>) { return this.inner.ensureCapabilityOffer(...args); }
   getCapabilityOffer(...args: Parameters<Store['getCapabilityOffer']>) { return this.inner.getCapabilityOffer(...args); }
   listCapabilityOffers(...args: Parameters<Store['listCapabilityOffers']>) { return this.inner.listCapabilityOffers(...args); }
   shareCapability(...args: Parameters<Store['shareCapability']>) { return this.inner.shareCapability(...args); }
@@ -98,10 +120,14 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listCapabilityShares(...args: Parameters<Store['listCapabilityShares']>) { return this.inner.listCapabilityShares(...args); }
   availableOffersForTeam(...args: Parameters<Store['availableOffersForTeam']>) { return this.inner.availableOffersForTeam(...args); }
   bindCapability(...args: Parameters<Store['bindCapability']>) { return this.inner.bindCapability(...args); }
+  ensureCapabilityBinding(...args: Parameters<Store['ensureCapabilityBinding']>) { return this.inner.ensureCapabilityBinding(...args); }
   getBinding(...args: Parameters<Store['getBinding']>) { return this.inner.getBinding(...args); }
   listBindings(...args: Parameters<Store['listBindings']>) { return this.inner.listBindings(...args); }
   listConsumers(...args: Parameters<Store['listConsumers']>) { return this.inner.listConsumers(...args); }
   unbindCapability(...args: Parameters<Store['unbindCapability']>) { return this.inner.unbindCapability(...args); }
+  reserveIdentityClient(...args: Parameters<Store['reserveIdentityClient']>) { return this.inner.reserveIdentityClient(...args); }
+  getIdentityClient(...args: Parameters<Store['getIdentityClient']>) { return this.inner.getIdentityClient(...args); }
+  releaseIdentityClient(...args: Parameters<Store['releaseIdentityClient']>) { return this.inner.releaseIdentityClient(...args); }
   createInvitation(...args: Parameters<Store['createInvitation']>) { return this.inner.createInvitation(...args); }
   getInvitation(...args: Parameters<Store['getInvitation']>) { return this.inner.getInvitation(...args); }
   listInvitations(...args: Parameters<Store['listInvitations']>) { return this.inner.listInvitations(...args); }
