@@ -5,6 +5,19 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.7.1]
+
+### Fixed — show password recovery beside sign-in (#288)
+
+Keycloak sign-in always offers **Forgot password?**. It opens the email reset form when recovery is
+enabled and explains the available recovery steps while email is being set up. The hub also offers
+**Create an account** on its operator sign-in page.
+
+### Fixed — flag stale DNS targets on Railway (#288)
+
+DNS instructions flag a record whose observed value differs from the required value. CI includes
+the observed value alongside the record that needs updating.
+
 ## [0.7.0]
 
 Release candidate following `0.6.0`. The hub and private installation roles use separate identity

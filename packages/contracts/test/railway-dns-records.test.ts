@@ -2,8 +2,18 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RailwayInfraProvider, samplePlan, type InfraPlan } from '../src/index.ts';
 import { RailwayMock } from './railway-mock.ts';
+import { readRailwayCustomDomain } from '../src/railway-domains.ts';
 
 const CUSTOM = 'probe.example.com';
+
+test('a stale routing target needs updating even when Railway reports propagation', () => {
+  const routing = { fqdn: CUSTOM, zone: 'example.com', recordType: 'DNS_RECORD_TYPE_CNAME',
+    requiredValue: 'new.edge.example.test', status: 'DNS_RECORD_STATUS_PROPAGATED' };
+  const read = (currentValue: string) => readRailwayCustomDomain({ domain: CUSTOM,
+    status: { dnsRecords: [{ ...routing, currentValue }] } }).records[0];
+  assert.equal(read('old.edge.example.test')?.status, 'requires-update');
+  assert.equal(read('NEW.edge.example.test.')?.status, 'propagated');
+});
 
 function plan(): InfraPlan {
   const p = samplePlan();

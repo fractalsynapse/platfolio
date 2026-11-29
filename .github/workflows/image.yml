@@ -138,15 +138,22 @@ jobs:
           IDENTITY_IMAGE: ${{ steps.identity.outputs.image }}
         run: |
           export PLATFOLIO_INSTALL_OWNER_PASSWORD="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
-          docker run -d --rm --name identity-profile-smoke --publish 127.0.0.1::8080 \
-            -e PLATFOLIO_INSTALL_OWNER_PASSWORD -e PLATFOLIO_INSTALL_OWNER_EMAIL=owner@platfolio.test \
-            -e PLATFOLIO_SITE_ORIGIN=http://127.0.0.1:4321 "$IDENTITY_IMAGE" \
-            start-private --db=dev-file --http-enabled=true --hostname-strict=false
-          trap 'docker stop identity-profile-smoke >/dev/null' EXIT
-          origin="http://$(docker port identity-profile-smoke 8080/tcp)"
-          curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 "$origin/realms/platfolio" >/dev/null
-          KC_PKCE_USER=owner KC_USER_PASSWORD="$PLATFOLIO_INSTALL_OWNER_PASSWORD" \
-            pnpm run identity:pkce:smoke --local-owner-profile --base="$origin" --ui-origin=http://127.0.0.1:4321
+          trap 'docker stop identity-profile-smoke-private identity-profile-smoke-hub >/dev/null 2>&1 || true' EXIT
+          for role in private hub; do
+            identity="identity-profile-smoke-$role"
+            docker run -d --rm --name "$identity" --publish 127.0.0.1::8080 \
+              -e PLATFOLIO_INSTALLATION_ROLE="$role" -e PLATFOLIO_INSTALL_OWNER_PASSWORD -e PLATFOLIO_INSTALL_OWNER_EMAIL=owner@platfolio.test \
+              -e PLATFOLIO_SITE_ORIGIN=http://127.0.0.1:4321 "$IDENTITY_IMAGE" \
+              start-private --db=dev-file --http-enabled=true --hostname-strict=false
+            origin="http://$(docker port "$identity" 8080/tcp)"
+            curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 "$origin/realms/platfolio" >/dev/null
+            registration=hidden
+            if [ "$role" = hub ]; then registration=help; fi
+            KC_PKCE_USER=owner KC_USER_PASSWORD="$PLATFOLIO_INSTALL_OWNER_PASSWORD" \
+              pnpm run identity:pkce:smoke --local-owner-profile --expect-password-recovery=help \
+              --expect-registration="$registration" --base="$origin" --ui-origin=http://127.0.0.1:4321
+            docker stop "$identity" >/dev/null
+          done
 
       - name: Smoke test an existing operator realm upgrade
         env:
@@ -161,6 +168,9 @@ jobs:
           docker run --rm --entrypoint cat "$IDENTITY_IMAGE" /opt/keycloak/platfolio-private/platfolio-realm.json | jq '
             del(.clientScopeMappings.account, .users[0].clientRoles.account)
             | .editUsernameAllowed = false
+            | .resetPasswordAllowed = true
+            | .registrationAllowed = true
+            | .smtpServer = {host:"mailpit", port:"1025", from:"no-reply@platfolio.test"}
             | .users[0].username = "operator-before-upgrade"
             | .users[0].emailVerified = true
             | .users[0].attributes.upgradeFixture = ["retained"]
@@ -188,7 +198,7 @@ jobs:
           start_identity() {
             docker run -d --rm --name "$identity" --network identity-upgrade-smoke --publish 127.0.0.1::8080 \
               -e KC_DB=postgres -e KC_DB_URL_HOST=identity-upgrade-db -e KC_DB_URL_DATABASE=keycloak \
-              -e KC_DB_USERNAME=postgres -e KC_DB_PASSWORD=local-fixture-only \
+              -e KC_DB_USERNAME=postgres -e KC_DB_PASSWORD=local-fixture-only -e PLATFOLIO_INSTALLATION_ROLE=hub \
               -e PLATFOLIO_SITE_ORIGIN -e PLATFOLIO_INSTALL_OWNER_EMAIL -e PLATFOLIO_INSTALL_OWNER_PASSWORD -e PLATFOLIO_INSTALL_OWNER_SUBJECT "$@"
           }
           smoke() {
@@ -205,14 +215,14 @@ jobs:
           identity=identity-upgrade-legacy
           start_identity --mount "type=bind,source=$legacy_realm,target=/opt/keycloak/data/import/platfolio-realm.json,readonly" \
             "$IDENTITY_IMAGE" start --import-realm --http-enabled=true --hostname-strict=false
-          smoke --expect-account-unavailable
+          smoke --expect-account-unavailable --expect-password-recovery=email --expect-registration=form
           admin_login "http://$(docker port "$identity" 8080/tcp)" > admin-login.html
           if grep -Fq '/login/platfolio/css/' admin-login.html; then exit 1; fi
           for attempt in 1 2; do
             docker stop "$identity" >/dev/null
             identity="identity-upgrade-repaired-$attempt"
             start_identity "$IDENTITY_IMAGE" start-private --http-enabled=true --hostname-strict=false
-            smoke --expect-verified-email --expect-profile-attribute=upgradeFixture
+            smoke --expect-verified-email --expect-profile-attribute=upgradeFixture --expect-password-recovery=email --expect-registration=form
             origin="http://$(docker port "$identity" 8080/tcp)"
             admin_login "$origin" > admin-login.html
             css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth-[a-f0-9]{16}\.css' admin-login.html)"

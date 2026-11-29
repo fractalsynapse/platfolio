@@ -25647,12 +25647,16 @@ function dnsRecordName(fqdn, zone) {
   if (name === zone) return "@";
   return name.endsWith("." + zone) ? name.slice(0, -zone.length - 1) : name;
 }
+function dnsTarget(value, type) {
+  return type === "CNAME" || type === "NS" ? value.toLowerCase().replace(/\.$/, "") : value;
+}
 function readRailwayCustomDomain(domain3) {
   const raw = domain3.status?.dnsRecords ?? [];
   const records = raw.flatMap((record2) => {
     const { fqdn, zone: zone2, requiredValue, currentValue, recordType, status, purpose } = record2;
     const type = recordType?.endsWith("_CNAME") ? "CNAME" : recordType?.endsWith("_TXT") ? "TXT" : recordType?.endsWith("_A") ? "A" : recordType?.endsWith("_NS") ? "NS" : void 0;
     if (!type || !fqdn || !zone2 || !requiredValue) return [];
+    const mismatch = currentValue && dnsTarget(currentValue, type) !== dnsTarget(requiredValue, type);
     return [{
       host: dnsRecordName(record2.hostlabel || fqdn, zone2.replace(/\.$/, "")),
       fqdn,
@@ -25660,7 +25664,7 @@ function readRailwayCustomDomain(domain3) {
       type,
       value: requiredValue,
       ...currentValue ? { current: currentValue } : {},
-      status: status?.endsWith("PROPAGATED") ? "propagated" : status?.endsWith("REQUIRES_UPDATE") ? "requires-update" : "unspecified",
+      status: mismatch || status === "DNS_RECORD_STATUS_REQUIRES_UPDATE" ? "requires-update" : status === "DNS_RECORD_STATUS_PROPAGATED" ? "propagated" : "unspecified",
       purpose: purpose?.endsWith("TRAFFIC_ROUTE") ? "traffic" : purpose?.endsWith("ACME_DNS01_CHALLENGE") ? "challenge" : "unspecified"
     }];
   });
