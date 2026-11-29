@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — flag stale DNS targets on Railway (#288)
+
+DNS instructions flag a record whose observed value differs from the required value. CI includes
+the observed value alongside the record that needs updating.
+
 ## [0.7.0]
 
 Release candidate following `0.6.0`. The hub and private installation roles use separate identity

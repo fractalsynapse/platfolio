@@ -36,6 +36,10 @@ function dnsRecordName(fqdn: string, zone: string): string {
   return name.endsWith('.' + zone) ? name.slice(0, -zone.length - 1) : name;
 }
 
+function dnsTarget(value: string, type: HostedCustomDomain['records'][number]['type']): string {
+  return type === 'CNAME' || type === 'NS' ? value.toLowerCase().replace(/\.$/, '') : value;
+}
+
 export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCustomDomain {
   const raw = domain.status?.dnsRecords ?? [];
   const records: HostedCustomDomain['records'] = raw.flatMap((record) => {
@@ -43,10 +47,12 @@ export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCust
     const type = recordType?.endsWith('_CNAME') ? 'CNAME' : recordType?.endsWith('_TXT') ? 'TXT'
       : recordType?.endsWith('_A') ? 'A' : recordType?.endsWith('_NS') ? 'NS' : undefined;
     if (!type || !fqdn || !zone || !requiredValue) return [];
+    const mismatch = currentValue && dnsTarget(currentValue, type) !== dnsTarget(requiredValue, type);
     return [{
       host: dnsRecordName(record.hostlabel || fqdn, zone.replace(/\.$/, '')), fqdn, zone, type, value: requiredValue,
       ...(currentValue ? { current: currentValue } : {}),
-      status: status?.endsWith('PROPAGATED') ? 'propagated' : status?.endsWith('REQUIRES_UPDATE') ? 'requires-update' : 'unspecified',
+      status: mismatch || status === 'DNS_RECORD_STATUS_REQUIRES_UPDATE' ? 'requires-update'
+        : status === 'DNS_RECORD_STATUS_PROPAGATED' ? 'propagated' : 'unspecified',
       purpose: purpose?.endsWith('TRAFFIC_ROUTE') ? 'traffic' : purpose?.endsWith('ACME_DNS01_CHALLENGE') ? 'challenge' : 'unspecified',
     }];
   });
