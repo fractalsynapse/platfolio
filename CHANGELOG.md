@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.8.0]
+
 ### Added — let Railway spokes unlock OpenBao automatically (#288)
 
 Spoke owners can configure a local static seal in Railway, complete a pending migration with
