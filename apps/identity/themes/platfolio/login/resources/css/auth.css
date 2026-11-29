@@ -65,8 +65,12 @@
   flex-wrap: wrap;
 }
 
-.platfolio-auth #kc-form-buttons {
-  display: flex;
+.platfolio-auth .platfolio-auth-help {
+  margin-block: var(--ui-space-4) 0;
+}
+
+.platfolio-auth .platfolio-auth-help:not(:target) {
+  display: none;
 }
 
 .platfolio-auth .platfolio-auth-field:empty,

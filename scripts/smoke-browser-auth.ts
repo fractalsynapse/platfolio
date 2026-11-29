@@ -127,6 +127,8 @@ const { values: flags } = parseArgs({
     'ui-origin': { type: 'string', default: process.env.PLATFOLIO_ALLOWED_ORIGINS ?? LOOPBACK_UI_ORIGIN },
     'sign-in-only': { type: 'boolean' },
     'local-owner-profile': { type: 'boolean' },
+    'expect-password-recovery': { type: 'string' },
+    'expect-registration': { type: 'string' },
     'expect-account-unavailable': { type: 'boolean' },
     'expect-verified-email': { type: 'boolean' },
     'expect-profile-attribute': { type: 'string' },
@@ -148,6 +150,14 @@ const WEB_CLIENT = WEB_CLIENT_ID;
 const API_CLIENT = API_CLIENT_ID;
 const issuer = `${idp}/realms/${realm}`;
 const focusedSignIn = flags['sign-in-only'] || flags['local-owner-profile'];
+const recovery = flags['expect-password-recovery'];
+const registration = flags['expect-registration'];
+if (recovery !== undefined && (!focusedSignIn || (recovery !== 'email' && recovery !== 'help'))) {
+  throw new Error('Password recovery expectations require a focused sign-in smoke and either email or help');
+}
+if (registration !== undefined && (!focusedSignIn || !['form', 'help', 'hidden'].includes(registration))) {
+  throw new Error('Registration expectations require a focused sign-in smoke and form, help, or hidden');
+}
 if ((flags['expect-account-unavailable'] || flags['expect-verified-email'] || flags['expect-profile-attribute']) && !flags['local-owner-profile']) {
   throw new Error('Account expectations require --local-owner-profile');
 }
@@ -273,6 +283,23 @@ async function authorize(opts: {
     if (!action) return { verifier, params: {}, loginPageShown: false, status: 200, page: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) };
     if (focusedSignIn && new URL(action.replace(/&amp;/g, '&')).origin !== new URL(issuer).origin) {
       throw new Error('The candidate sign-in form points outside its configured issuer');
+    }
+    if (recovery) {
+      const actions = /<div id="kc-form-buttons"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
+      const link = /<a[^>]*id="kc-forgot-password"[^>]*href="([^"]+)"/.exec(actions)?.[1];
+      const destination = link && new URL(link.replace(/&amp;/g, '&'), u);
+      const correct = recovery === 'email'
+        ? destination && destination.origin === new URL(issuer).origin && destination.pathname === `/realms/${realm}/login-actions/reset-credentials`
+        : link === '#kc-recovery-help' && html.includes('id="kc-recovery-help"');
+      check('Forgot password is beside Sign in and opens the correct recovery option', actions.includes('id="kc-login"') && Boolean(correct), recovery);
+    }
+    if (registration) {
+      const link = /<a[^>]*id="kc-register"[^>]*href="([^"]+)"/.exec(html)?.[1];
+      const destination = link && new URL(link.replace(/&amp;/g, '&'), u);
+      const correct = registration === 'form'
+        ? destination && destination.origin === new URL(issuer).origin && destination.pathname === `/realms/${realm}/login-actions/registration`
+        : registration === 'help' ? link === '#kc-registration-help' && html.includes('id="kc-registration-help"') : !link;
+      check('Sign-in presents the expected registration option', Boolean(correct), registration);
     }
     loginPageShown = true;
     r = await fetch(action.replace(/&amp;/g, '&'), {
