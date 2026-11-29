@@ -25642,6 +25642,11 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 }
 
 // packages/contracts/src/railway-domains.ts
+function dnsRecordName(fqdn, zone) {
+  const name = fqdn.replace(/\.$/, "");
+  if (name === zone) return "@";
+  return name.endsWith("." + zone) ? name.slice(0, -zone.length - 1) : name;
+}
 function readRailwayCustomDomain(domain3) {
   const raw = domain3.status?.dnsRecords ?? [];
   const records = raw.flatMap((record2) => {
@@ -25649,7 +25654,7 @@ function readRailwayCustomDomain(domain3) {
     const type = recordType?.endsWith("_CNAME") ? "CNAME" : recordType?.endsWith("_TXT") ? "TXT" : recordType?.endsWith("_A") ? "A" : recordType?.endsWith("_NS") ? "NS" : void 0;
     if (!type || !fqdn || !zone2 || !requiredValue) return [];
     return [{
-      host: record2.hostlabel || fqdn,
+      host: dnsRecordName(record2.hostlabel || fqdn, zone2.replace(/\.$/, "")),
       fqdn,
       zone: zone2,
       type,
@@ -25661,12 +25666,13 @@ function readRailwayCustomDomain(domain3) {
   });
   const verificationHost = domain3.status?.verificationDnsHost;
   const verificationValue = domain3.status?.verificationToken;
-  const zone = raw.find((record2) => record2.zone)?.zone;
+  const zone = raw.find((record2) => record2.zone)?.zone.replace(/\.$/, "");
   if (verificationHost && verificationValue && zone) {
-    const fqdn = verificationHost === zone || verificationHost.endsWith("." + zone) ? verificationHost : `${verificationHost}.${zone}`;
-    const index = records.findIndex((record2) => record2.type === "TXT" && record2.fqdn === fqdn);
+    const host = dnsRecordName(verificationHost, zone);
+    const fqdn = host === "@" ? zone : `${host}.${zone}`;
+    const index = records.findIndex((record2) => record2.type === "TXT" && record2.fqdn.replace(/\.$/, "") === fqdn && record2.value === verificationValue);
     if (index === -1) records.push({
-      host: verificationHost,
+      host,
       fqdn,
       zone,
       type: "TXT",
