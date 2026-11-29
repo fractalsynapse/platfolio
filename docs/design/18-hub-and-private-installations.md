@@ -33,7 +33,7 @@ Use one image workflow for feature PR smoke checks and publish candidates on tru
 pushes. A maintainer can run the Image workflow from a reviewed branch to deploy an isolated
 preview. Staging deploys its exact push candidate. Production waits for a stable release tag
 after the exact commit has passed the Production gate on `main`, then deploys that commit's
-successful Image candidate. The production job uses its own GitHub environment, credentials,
+successful Image candidate. The production job uses its own GitHub environment, bootstrap credentials,
 Railway project, database, Keycloak issuer and OpenBao volume. The preview uses a dedicated
 Railway project and GitHub environment with a staging-shaped plan. Preview runs skip spoke
 launch so they can exercise the hub without provisioning customer projects.

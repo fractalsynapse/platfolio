@@ -222,13 +222,15 @@ One thing, one home (and the DNS/origin state both realms carry is recorded ther
 
 Set each repository variable to `true` after configuring its GitHub environment. Protect
 `production-hub` for stable tags and require maintainer approval for `preview-hub` before it can run
-reviewed feature branches. Give each target its own Railway project and credentials, with independent
-data and Keycloak issuers. Create these environment variables and secrets before enabling deployment.
+reviewed feature branches. Give each target its own Railway project, data and Keycloak issuer. Create
+these environment variables and secrets before enabling deployment.
 
 - Variables `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`,
   `PLATFOLIO_HUB_AUTH_HOST`, and `PLATFOLIO_INSTALL_OWNER_EMAIL`.
 - Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, and `KC_BOOTSTRAP_ADMIN_PASSWORD`.
-  Use independently generated bootstrap passwords and keep them in the operator's credential store.
+  Staging and production can use the repository's existing Railway workspace grant when both projects
+  belong to that workspace. Use independently generated bootstrap passwords and keep them in the
+  operator's credential store.
 - Production launcher variables `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`.
   Register the client against the production API's `/api/v1/hosting/installation-authorization/callback`.
   CI renders the image-only installer and embeds its digest. The hub creates its first-sign-in bootstrap

@@ -96,12 +96,12 @@ test('Railway DNS instructions supply a relative name for an apex and for fully 
   const domain = readRailwayCustomDomain({ domain: 'example.test', status: {
     verificationDnsHost: '_railway-verify.example.test.', verificationToken: 'proof',
     dnsRecords: [
-      { fqdn: 'example.test.', zone: 'example.test.', recordType: 'DNS_RECORD_TYPE_CNAME', requiredValue: 'provider.up.railway.app' },
+      { fqdn: 'example.test.', zone: 'example.test.', recordType: 'DNS_RECORD_TYPE_CNAME', requiredValue: 'edge.provider.test' },
       { fqdn: '_railway-verify.example.test.', zone: 'example.test.', recordType: 'DNS_RECORD_TYPE_TXT', requiredValue: 'other-proof' },
     ],
   } });
   assert.deepEqual(domain.records.map(({ type, host, value, purpose }) => [type, host, value, purpose]), [
-    ['CNAME', '@', 'provider.up.railway.app', 'unspecified'],
+    ['CNAME', '@', 'edge.provider.test', 'unspecified'],
     ['TXT', '_railway-verify', 'other-proof', 'unspecified'],
     ['TXT', '_railway-verify', 'proof', 'ownership'],
   ]);

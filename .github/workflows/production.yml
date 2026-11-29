@@ -215,3 +215,5 @@ jobs:
     with:
       target: production
       release-tag: ${{ github.ref_name }}
+    secrets:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
