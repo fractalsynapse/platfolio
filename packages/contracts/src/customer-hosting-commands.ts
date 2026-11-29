@@ -47,7 +47,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('template-redeploy', target.extend({ template: PrivateLaunchTemplateSchema })),
   command('authorize', empty),
   command('initialize', z.object({ publicKey: encoded.min(500).max(1024) }).strict()),
-  command('unlock', z.object({ recovery: encoded.min(500).max(640) }).strict()),
+  command('unlock', z.object({ recovery: encoded.min(500).max(640), migrate: z.literal(true).optional() }).strict()),
   command('callback', z.object({
     code: z.string().max(1024), state: z.string().max(1024), issuer: z.string().max(1024), error: z.string().max(1024),
   }).strict()),

@@ -8,6 +8,7 @@ export interface RailwayGrant { access: string; refresh: string; expires: number
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
 export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
+interface SealStatus { type: string; sealed: boolean; migration: boolean }
 const policy = 'platfolio-launcher';
 const recoveryRole = 'platfolio-owner-recovery';
 const recoveryAttempt = 'sys/generate-root-token/attempt';
@@ -29,7 +30,7 @@ const workerPolicy = [path, marketplacePath, clientPath].map((entry) =>
 ]).join('\n');
 const settings = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 
-function privateOpenBaoRequest(origin: string) {
+function privateOpenBaoRequest(origin: string, fetchImpl: typeof fetch = fetch) {
   const url = new URL(origin);
   if (!['http:', 'https:'].includes(url.protocol) || !/^[a-z0-9-]+\.railway\.internal$|^127\.0\.0\.1$/.test(url.hostname) ||
       url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Use the private OpenBao origin');
@@ -40,7 +41,7 @@ function privateOpenBaoRequest(origin: string) {
       headers: { ...(credential ? { 'x-vault-token': credential } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     };
-    const response = await fetch(new URL('/v1/' + path, url), init);
+    const response = await fetchImpl(new URL('/v1/' + path, url), init);
     return { ok: response.ok, status: response.status, data: await response.json().catch(() => undefined) as T | undefined };
   };
 }
@@ -49,8 +50,8 @@ function recoverySecret(first: string, second: string) {
   return createHash('sha256').update('platfolio-openbao-owner-recovery\0').update([first, second].sort().join('\0')).digest('base64url');
 }
 
-export function customerOpenBao(origin: string, secretId: string, directory: string) {
-  const request = privateOpenBaoRequest(origin);
+export function customerOpenBao(origin: string, secretId: string, directory: string, fetchImpl: typeof fetch = fetch) {
+  const request = privateOpenBaoRequest(origin, fetchImpl);
   const keys = generateKeyPairSync('rsa', { modulusLength: 3072 });
   const publicKey = keys.publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
   const openEnvelope = (value: string) => privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(value, 'base64')).toString();
@@ -59,6 +60,18 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
 
   async function health() {
     return (await request<{ initialized: boolean; sealed: boolean }>('sys/health')).data;
+  }
+
+  async function sealStatus(): Promise<SealStatus> {
+    const { ok, data } = await request<SealStatus>('sys/seal-status');
+    if (!ok || !data || typeof data.type !== 'string' ||
+        typeof data.sealed !== 'boolean' || typeof data.migration !== 'boolean') throw new Error('Cannot read the OpenBao seal configuration');
+    return data;
+  }
+
+  async function autoUnseal(): Promise<'configured' | 'migration-required' | undefined> {
+    const seal = await sealStatus();
+    if (seal.type === 'static') return seal.migration ? 'migration-required' : 'configured';
   }
   async function waitForActiveStorage() {
     for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -100,9 +113,13 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     }
     changing = true;
     try {
-      const reply = await request<{ keys_base64: string[]; root_token: string }>('sys/init', { secret_shares: 3, secret_threshold: 2 }, undefined, 'PUT');
-      if (!reply.ok || reply.data?.keys_base64?.length !== 3 || !reply.data.root_token) throw new Error('OpenBao initialization did not complete');
-      const data: Recovery = { shares: reply.data.keys_base64, bootstrap: reply.data.root_token };
+      const seal = await sealStatus();
+      const auto = seal.type === 'static';
+      const options = auto ? { recovery_shares: 3, recovery_threshold: 2 } : { secret_shares: 3, secret_threshold: 2 };
+      const reply = await request<{ keys_base64?: string[]; recovery_keys_base64?: string[]; root_token?: string }>('sys/init', options, undefined, 'PUT');
+      const shares = auto ? reply.data?.recovery_keys_base64 : reply.data?.keys_base64;
+      if (!reply.ok || shares?.length !== 3 || !reply.data?.root_token) throw new Error('OpenBao initialization did not complete');
+      const data: Recovery = { shares, bootstrap: reply.data.root_token };
       const recovery = publicEncrypt({ key: owner, ...settings }, Buffer.from(JSON.stringify(data))).toString('base64');
       writeFileSync(receipt + '.tmp', JSON.stringify({ ownerKey, recovery }), { mode: 0o600 });
       renameSync(receipt + '.tmp', receipt);
@@ -136,21 +153,25 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     await put('auth/approle/role/' + policy + '/custom-secret-id', { secret_id: secretId });
   }
 
-  async function unlock(envelope: string) {
+  async function unlock(envelope: string, migrate = false) {
     if (changing) throw new Error('The worker is completing setup');
     changing = true;
     try {
       const data = JSON.parse(openEnvelope(envelope)) as Recovery;
       if (!Array.isArray(data.shares) || data.shares.length !== 3 || data.shares.some((key) => typeof key !== 'string' || !/^[a-zA-Z0-9+/=]{40,64}$/.test(key)) ||
           typeof data.bootstrap !== 'string' || data.bootstrap.length > 100) throw new Error('Invalid recovery envelope');
-      if ((await health())?.sealed) {
+      const seal = await sealStatus();
+      if (seal.migration && (seal.type !== 'static' || !migrate)) throw new Error('Request the pending static seal migration explicitly');
+      if (migrate && (seal.type !== 'static' || (seal.sealed && !seal.migration))) throw new Error('No static seal migration is available');
+      if (seal.sealed && (seal.type === 'shamir' || seal.migration)) {
         for (const key of data.shares.slice(0, 2)) {
-          const reply = await request<{ sealed: boolean }>('sys/unseal', { key }, undefined, 'PUT');
+          const reply = await request<{ sealed: boolean }>('sys/unseal', { key, ...(seal.migration ? { migrate: true } : {}) }, undefined, 'PUT');
           if (!reply.ok) throw new Error('Invalid OpenBao recovery shares');
           if (reply.data?.sealed === false) break;
         }
       }
       await waitForActiveStorage();
+      if (seal.migration && (await sealStatus()).migration) throw new Error('OpenBao did not finish migrating its seal');
       if (!await serviceToken()) await configure(data.bootstrap, [data.shares[0]!, data.shares[1]!, data.shares[2]!]);
       const token = await serviceToken();
       if (!token) throw new Error('OpenBao did not authorize the worker');
@@ -187,7 +208,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, initialize, unlock, openEnvelope,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope,
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();
       return token !== undefined && !await identityPolicyReady(token);

@@ -1648,10 +1648,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         return relay(teamId, 'initializeStarterOpenBao', 'initialize', { publicKey: key });
       }),
       scoped('POST', launchPath + '/openbao/unlock', 'unlockStarterOpenBao', 'marketplace.manage', async ({ teamId }, request) => {
-        const body = bodyOf<{ recovery?: unknown }>(request);
-        const recovery = body.ok ? body.value?.recovery : undefined;
-        if (typeof recovery !== 'string' || !/^[a-zA-Z0-9+/=]{500,640}$/.test(recovery)) return badRequest('Choose the OpenBao recovery file');
-        return relay(teamId, 'unlockStarterOpenBao', 'unlock', { recovery });
+        const operation = 'unlockStarterOpenBao';
+        if (request.bodyError || !validateRequestBody(spec(), operation, request.body).ok) return badRequest('Choose the OpenBao recovery file');
+        return relay(teamId, operation, 'unlock', request.body as RequestBodyOf<typeof operation>);
       }),
       scoped('POST', launchPath + '/railway', 'beginStarterRailwayAuthorization', 'marketplace.manage',
         async ({ teamId, context }, request) => {
