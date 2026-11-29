@@ -5,6 +5,10 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — keep saved logins out of the Profile username field (#288)
+
+The Profile username field asks browsers, LastPass, and 1Password to skip autofill when editing an account.
+
 ## [0.7.1]
 
 ### Fixed — show password recovery beside sign-in (#288)
