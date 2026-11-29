@@ -228,6 +228,7 @@ function loadRegistry(): { entries: Entry[]; error?: string } {
 const HUMAN: Record<string, Partial<Entry>> = {
   PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'ci:env', note: 'Permits a reviewed branch dispatch to publish and deploy an isolated preview hub.' },
   PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['production'], deployedTo: 'ci:env', note: 'Permits a stable tag that passed the release policy to deploy the production hub.' },
+  PLATFOLIO_PREVIEW_RAILWAY_TOKEN: { kind: 'secret', secret: true, environments: ['staging'], deployedTo: 'github:environment-secret', note: 'Dedicated Railway workspace grant for the reviewed preview environment.' },
   PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset.' },
   PLATFOLIO_MARKETPLACE_ENABLED: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof.' },
   PLATFOLIO_OPENBAO_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Private OpenBao service origin, supplied to the customer installation worker.' },

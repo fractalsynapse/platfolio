@@ -1,0 +1,86 @@
+name: Deploy hub candidate
+description: Download and apply an exact Platfolio hub image candidate.
+inputs:
+  target:
+    description: Hub deployment target
+    required: true
+  artifact-id:
+    description: Artifact from this Image run
+    required: false
+  release-tag:
+    description: Exact stable production tag
+    required: false
+  railway-token:
+    description: Railway workspace grant
+    required: true
+  owner-password:
+    description: Initial Keycloak realm owner password
+    required: true
+  keycloak-admin-password:
+    description: Initial Keycloak administrator password
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: '.nvmrc'
+
+    - shell: bash
+      run: corepack enable
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Download this run's candidate
+      if: inputs.artifact-id != ''
+      uses: actions/download-artifact@v8
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/hub-candidate
+
+    - name: Bind the candidate to this Image run
+      if: inputs.artifact-id != ''
+      shell: bash
+      run: |
+        jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" '
+          .runId == $run and .sourceCommit == $sha
+        ' "$RUNNER_TEMP/hub-candidate/release-candidate.json" > /dev/null
+
+    - name: Download the exact main Image candidate
+      if: inputs.target == 'production' && inputs.artifact-id == ''
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/image.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=100")
+        read -r run attempt < <(jq -ers --arg sha "$GITHUB_SHA" '
+          [.[].workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success")]
+          | sort_by(.id) | first // error("No successful main Image run for this exact release")
+          | [.id, .run_attempt] | @tsv' <<< "$runs")
+        gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "release-candidate-$attempt" --dir "$RUNNER_TEMP/hub-candidate"
+        jq -e --arg run "$run" --arg attempt "$attempt" --arg sha "$GITHUB_SHA" '
+          .runId == $run and .runAttempt == $attempt and .sourceCommit == $sha
+        ' "$RUNNER_TEMP/hub-candidate/release-candidate.json" > /dev/null
+
+    - name: Render and deploy the selected hub
+      env:
+        HUB_TARGET: ${{ inputs.target }}
+        HUB_RELEASE_TAG: ${{ inputs.release-tag }}
+        RAILWAY_TOKEN: ${{ inputs.railway-token }}
+        PLATFOLIO_INSTALL_OWNER_PASSWORD: ${{ inputs.owner-password }}
+        KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ inputs.keycloak-admin-password }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        args=(--target="$HUB_TARGET" --candidate="$RUNNER_TEMP/hub-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
+        if [ -n "$HUB_RELEASE_TAG" ]; then args+=(--release-tag="$HUB_RELEASE_TAG"); fi
+        pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"
+
+    - name: Upload Railway DNS requirements
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: hub-dns-${{ inputs.target }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/hub-dns.json
+        if-no-files-found: ignore

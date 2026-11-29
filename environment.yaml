@@ -449,6 +449,12 @@ variables:
     environments: [production]
     deployedTo: ci:env
     note: "Permits a stable tag that passed the release policy to deploy the production hub."
+  - name: PLATFOLIO_PREVIEW_RAILWAY_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Dedicated Railway workspace grant for the reviewed preview environment."
   - name: PLATFOLIO_HUB_IDENTITY_ISSUER
     kind: value
     secret: false
