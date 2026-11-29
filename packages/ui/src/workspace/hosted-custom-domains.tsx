@@ -62,6 +62,7 @@ export function HostedCustomDomains({ params, canManage }: {
         event.preventDefault();
         if (hostname.trim() && !pending) void save('attach', hostname);
       }}>
+        <p>Add a hostname from a domain your team manages. Platfolio will show the DNS records to create for it.</p>
         <WorkspaceField id="custom-domain-hostname" label="Hostname">
           <input id="custom-domain-hostname" type="text" autoComplete="off" required maxLength={253} placeholder="staging.example.com"
             value={hostname} onChange={(event) => setHostname(event.currentTarget.value)} disabled={pending} />

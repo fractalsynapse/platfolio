@@ -2,7 +2,7 @@
 platform:
   metadata:
     name: platfolio-hub
-    version: 0.6.0
+    version: 0.7.0
     title: Platfolio Hub
     summary: Shared identity, marketplace and private Platfolio launches.
     kind: web

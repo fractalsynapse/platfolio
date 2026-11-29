@@ -27,6 +27,28 @@ extensions for the role before opening the listener. An operation absent from a 
 The hub receives no spoke worker or generic tenant hosting provider. Role-less installations remain
 on the legacy compatibility surface during migration.
 
+### Hub release pipeline
+
+Use one image workflow for feature PR smoke checks and publish candidates on trusted branch
+pushes. A maintainer can run the Image workflow from a reviewed branch to deploy an isolated
+preview. Staging deploys its exact push candidate. Production waits for a stable release tag
+after the exact commit has passed the Production gate on `main`, then deploys that commit's
+successful Image candidate. The production job uses its own GitHub environment, bootstrap credentials,
+Railway project, database, Keycloak issuer and OpenBao volume. The preview uses a dedicated
+Railway project and GitHub environment with a staging-shaped plan. Preview runs skip spoke
+launch so they can exercise the hub without provisioning customer projects.
+
+The shared deployment job renders the ordinary Compose files with `platfolio.hub.yaml`.
+The API, site and identity images are pinned by digest. Staging and production offer the
+image-only spoke package rendered from the same candidate as their hub. Existing spoke and
+app pins advance only through their own update flows.
+
+The shared job makes Railway's observed DNS records available in its summary and as an
+artifact, including when deployment is waiting for DNS. Add the records in the authoritative
+DNS console and retry the exact candidate. Team members use an app's **Domains** tab to
+read the records once its custom hostname is attached. Changing a spoke's own site, API or
+identity hostname also needs an installation-level endpoint and issuer migration.
+
 ### Staging rollout
 
 1. Check the OpenAPI role boundary, packaged spoke images and the dry-run hub plan locally.
