@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.8.0]
+
+### Added — let Railway spokes unlock OpenBao automatically (#288)
+
+Spoke owners can configure a local static seal in Railway, complete a pending migration with
+their original recovery file, and keep using the same vault across restarts.
+
 ## [0.7.2]
 
 ### Fixed — keep saved logins out of the Profile username field (#288)

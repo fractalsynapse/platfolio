@@ -3686,7 +3686,7 @@ paths:
       security: [{ bearerJwt: [] }]
       responses:
         '200':
-          description: Current readiness and the worker public encryption key. The Railway connection requires a usable or refreshable authorization. Older OpenBao policies can be updated separately from normal vault setup.
+          description: Current readiness and the worker public encryption key. The Railway connection requires a usable or refreshable authorization. The worker reports a static seal when configured, including when it is waiting for an owner to complete migration.
           content:
             application/json:
               schema:
@@ -3695,6 +3695,7 @@ paths:
                 required: [openBao, railway, workerKey]
                 properties:
                   openBao: { type: string, enum: [unreachable, uninitialized, sealed, setup-required, ready] }
+                  openBaoAutoUnseal: { type: string, enum: [configured, migration-required] }
                   railway: { type: string, enum: [connect, connected] }
                   workerKey: { type: string }
                   canWipeData: { type: boolean }
@@ -3747,7 +3748,7 @@ paths:
     post:
       operationId: unlockStarterOpenBao
       x-platfolio-role: private
-      summary: Restore OpenBao readiness with recovery material encrypted to the customer worker
+      summary: Restore OpenBao readiness or complete a pending seal migration with encrypted recovery material
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -3758,7 +3759,11 @@ paths:
               additionalProperties: false
               required: [recovery]
               properties:
-                recovery: { type: string, maxLength: 640 }
+                recovery: { type: string, minLength: 500, maxLength: 640, pattern: '^[a-zA-Z0-9+/=]+$' }
+                migrate:
+                  type: boolean
+                  enum: [true]
+                  description: Explicitly complete a pending Shamir-to-static seal migration.
       responses:
         '204': { description: The worker proved it can access its scoped secret path. }
         '400': { $ref: '#/components/responses/BadRequest' }

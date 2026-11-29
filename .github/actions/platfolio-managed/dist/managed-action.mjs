@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.9.0";
+var CONTRACT_VERSION = "8.10.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28083,7 +28083,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("template-redeploy", target.extend({ template: PrivateLaunchTemplateSchema })),
   command("authorize", empty),
   command("initialize", external_exports.object({ publicKey: encoded.min(500).max(1024) }).strict()),
-  command("unlock", external_exports.object({ recovery: encoded.min(500).max(640) }).strict()),
+  command("unlock", external_exports.object({ recovery: encoded.min(500).max(640), migrate: external_exports.literal(true).optional() }).strict()),
   command("callback", external_exports.object({
     code: external_exports.string().max(1024),
     state: external_exports.string().max(1024),

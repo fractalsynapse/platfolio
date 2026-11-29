@@ -23,6 +23,8 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
   const [pending, setPending] = React.useState(false);
   const [problem, setProblem] = React.useState('');
   const params = { teamId };
+  const autoUnseal = setup.openBaoAutoUnseal !== undefined;
+  const migrationPending = setup.openBaoAutoUnseal === 'migration-required';
   React.useEffect(() => () => { if (download) URL.revokeObjectURL(download); }, [download]);
   const fileUrl = (data: string) => URL.createObjectURL(new Blob([data], { type: 'application/json' }));
 
@@ -64,7 +66,7 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
 
   async function unlockWith(contents: ArrayBuffer | Uint8Array<ArrayBuffer>) {
     const recovery = await sealOwnerRecovery(setup.workerKey, contents);
-    const response = await unlock({ params, body: { recovery } });
+    const response = await unlock({ params, body: { recovery, ...(migrationPending ? { migrate: true as const } : {}) } });
     if (!response.ok) throw new Error('Unlock failed');
     saved.current = undefined;
     setDownload('');
@@ -94,8 +96,12 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
         <h3 id="setup-openbao-title">Secret storage</h3>
         <span className="ui-setup-status">{labels[setup.openBao]}</span>
       </div>
-      <p>OpenBao keeps app credentials in your Railway project. Keep your recovery file private so you can unlock it after a restart.</p>
+      <p>OpenBao keeps app credentials in your Railway project.</p>
+      {autoUnseal
+        ? <p>OpenBao uses the seal key in your Railway project after a restart. Keep the recovery file private for administrative recovery.</p>
+        : <p>Keep your recovery file private so you can unlock OpenBao after a restart.</p>}
       {setup.openBao === 'unreachable' && <p>Check the private OpenBao service and try again.</p>}
+      {autoUnseal && setup.openBao === 'sealed' && !migrationPending && <p>Check the OpenBao seal key in Railway and wait for OpenBao to start.</p>}
       {setup.openBao === 'ready' && setup.identityPolicyNeedsRecovery &&
         <p><label>Enable Shared Identity with your saved recovery file {ownerRecoveryInput}</label></p>}
       {setup.openBao !== 'ready' && setup.openBao !== 'unreachable' && <>
@@ -111,12 +117,13 @@ export function StarterLaunchSetup({ teamId, setup, refresh }: { readonly teamId
           <p><a href={download} download="platfolio-openbao-recovery.json">Download OpenBao recovery file</a></p>
           <button type="button" className="ui-hit-primary" disabled={pending} onClick={() => void run(async () => {
             if (saved.current) await unlockWith(new TextEncoder().encode(saved.current));
-          })}>I saved the recovery file. Unlock OpenBao</button>
+          })}>{autoUnseal ? 'I saved the recovery file. Finish setup' : 'I saved the recovery file. Unlock OpenBao'}</button>
         </>}
-        {setup.openBao !== 'uninitialized' && <>
+        {migrationPending && <p><label>Complete seal migration with your original recovery file {ownerRecoveryInput}</label></p>}
+        {!migrationPending && (setup.openBao === 'setup-required' || (setup.openBao === 'sealed' && !autoUnseal)) && <>
           {phase === 'key' && <p><label>Retrieve recovery file with your owner key <input type="file" accept=".json" disabled={pending}
             onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void run(() => restoreKey(file)); }} /></label></p>}
-          <label>Unlock with your saved recovery file {ownerRecoveryInput}</label>
+          <label>{autoUnseal ? 'Finish setup with your saved recovery file' : 'Unlock with your saved recovery file'} {ownerRecoveryInput}</label>
         </>}
       </>}
     </section>
