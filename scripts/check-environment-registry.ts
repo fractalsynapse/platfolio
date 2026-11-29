@@ -226,12 +226,14 @@ function loadRegistry(): { entries: Entry[]; error?: string } {
  * regenerated. Each one is a claim about custody, so each says why.
  */
 const HUMAN: Record<string, Partial<Entry>> = {
+  PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'ci:env', note: 'Permits a reviewed branch dispatch to publish and deploy an isolated preview hub.' },
+  PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED: { kind: 'value', secret: false, environments: ['production'], deployedTo: 'ci:env', note: 'Permits a stable tag that passed the release policy to deploy the production hub.' },
   PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset.' },
   PLATFOLIO_MARKETPLACE_ENABLED: { kind: 'value', secret: false, environments: 'all', deployedTo: 'railway:variable', note: 'Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof.' },
   PLATFOLIO_OPENBAO_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Private OpenBao service origin, supplied to the customer installation worker.' },
   PLATFOLIO_STARTER_HEALTH_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Optional private starter runtime health URL for the pilot worker.' },
-  RAILWAY_RUN_UID: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Allows the OpenBao entrypoint to prepare its volume before dropping privileges.' },
-  BAO_LOCAL_CONFIG: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'OpenBao private listener and Raft storage settings. Contains no recovery material.' },
+  RAILWAY_RUN_UID: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Allows the OpenBao entrypoint to prepare its volume before dropping privileges.' },
+  BAO_LOCAL_CONFIG: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'OpenBao private listener and Raft storage settings. Contains no recovery material.' },
   RAILWAY_API_TOKEN: { kind: 'secret', secret: true, environments: ['development'], deployedTo: 'host:shell', note: 'Workspace token forwarded in memory to the customer-side Railway CLI process.' },
   // The tenant application reads it; platfolio never does. It is credential-bearing, and it is the reason
   // `references` exist instead of a typed URL (D4, OD13).

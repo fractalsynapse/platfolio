@@ -9,7 +9,7 @@ name: Production
 # Tag rule (docs/MAINTAINING.md): a tag may be cut only on a commit that already passed this workflow
 # on main. release-gate requires an EARLIER successful run of this same workflow for the identical
 # commit whose ref was refs/heads/main — the tag's own run does not satisfy it.
-# Nothing here publishes a release.
+# An approved stable tag can deploy the verified hub candidate. GitHub Release publication is separate.
 on:
   push:
     branches:
@@ -203,3 +203,15 @@ jobs:
           echo "This workflow prepares and proves a release identity; it does not publish one."
           echo "Creating a GitHub Release, uploading installers or announcing availability are separate"
           echo "actions requiring the maintainer's authority (docs/MAINTAINING.md)."
+
+  deploy-production-hub:
+    name: Deploy the tagged production hub
+    needs: [classify_tag, release-gate, release-notes]
+    if: needs.classify_tag.outputs.kind == 'release' && !contains(github.ref_name, '-') && !contains(github.ref_name, '+') && vars.PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/hub-deploy.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      target: production
+      release-tag: ${{ github.ref_name }}

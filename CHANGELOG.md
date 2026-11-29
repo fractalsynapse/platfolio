@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — share the hub deployment pipeline across environments (#288)
+
+Staging, isolated preview and tagged production releases use the same deployment renderer.
+Deployments expose Railway's DNS requirements in the run summary and an operator artifact.
+The app Domains screen explains how to publish the required records.
+
+
 ### Added — link a hub account from a private spoke (#288)
 
 Spoke members can link or unlink their hub account in Account → Hub account.

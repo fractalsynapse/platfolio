@@ -101,27 +101,62 @@ test('the candidate accepts a SemVer release tag only on its exact source commit
   assert.throws(() => resolveCheckoutCandidate(artifact, cwd, 'staging'), /bare SemVer tag/);
 });
 
-test('the first-party hub candidate builds a staging-only plan with private persistent OpenBao', async () => {
-  const { stagingHubPlan } = await import('../../../scripts/deploy-staging-hub.ts');
+test('the first-party hub uses the same pinned images in isolated deployment targets', async () => {
+  const { hubPlan } = await import('../../../scripts/deploy-hub.ts');
   const digest = '31e2a6a5f9fe7312'.repeat(4);
-  const plan = stagingHubPlan((name) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${digest}`,
-    { site: 'hub.example.com', api: 'api.example.com', identity: 'auth.example.com' }, 'owner@example.com');
-  assert.equal(plan.instanceId, 'hub');
-  assert.deepEqual(plan.environments.map(({ name }) => name), ['staging']);
-  const staging = plan.environments[0]!;
-  assert.deepEqual(staging.services.map(({ name }) => name).sort(), ['api', 'identity', 'openbao', 'site']);
-  assert.equal(staging.databases[0]?.kind, 'postgres');
-  assert.deepEqual(staging.volumes?.map(({ service, mountPath }) => [service, mountPath]), [['openbao', '/openbao/file']]);
-  assert.deepEqual(staging.domains.map(({ service }) => service).sort(), ['api', 'identity', 'site']);
-  const vault = staging.services.find(({ name }) => name === 'openbao');
-  assert.equal(vault?.healthPath, '/v1/sys/init');
-  assert.equal(vault?.env.find(({ name }) => name === 'PORT')?.literal, String(vault?.port));
-  assert.equal(staging.services.find(({ name }) => name === 'api')?.env.find(({ name }) =>
-    name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, 'https://auth.example.com/realms/platfolio');
-  const { RailwayInfraProvider } = await import('../../contracts/src/railway-provider.ts');
+  const resolve = (name: string) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${digest}`;
+  const { RailwayInfraProvider, physicalServiceName } = await import('../../contracts/src/railway-provider.ts');
   const credential = { kind: 'workspace' as const, token: 'test' };
-  const provider = new RailwayInfraProvider({ workspaceId: 'test', credentials: {
-    async workspace() { return credential; }, async forEnvironment() { return credential; },
-  } });
-  assert.deepEqual(provider.validatePlan(plan), []);
+  for (const [target, instanceId, environment, project] of [
+    ['staging', 'hub', 'staging', 'platfolio-hub'],
+    ['preview', 'hub-preview', 'staging', 'platfolio-hub-preview'],
+    ['production', 'hub-production', 'production', 'platfolio-hub-production'],
+  ] as const) {
+    const hosts = { site: `${target}.example.com`, api: `api-${target}.example.com`, identity: `auth-${target}.example.com` };
+    const release = target === 'production' ? '1.2.3' : undefined;
+    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release);
+    assert.equal(plan.instanceId, instanceId);
+    assert.equal(plan.manifestRef.template, project);
+    assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
+    const placement = plan.environments[0]!;
+    assert.deepEqual(placement.services.map(({ name }) => name).sort(), ['api', 'identity', 'openbao', 'site']);
+    assert.equal(placement.databases[0]?.kind, 'postgres');
+    assert.deepEqual(placement.volumes?.map(({ service, mountPath }) => [service, mountPath]), [['openbao', '/openbao/file']]);
+    assert.deepEqual(placement.domains.map(({ host, service }) => [host, service]).sort(),
+      [[hosts.api, 'api'], [hosts.identity, 'identity'], [hosts.site, 'site']].sort());
+    const vault = placement.services.find(({ name }) => name === 'openbao');
+    assert.equal(vault?.healthPath, '/v1/sys/init');
+    assert.equal(vault?.env.find(({ name }) => name === 'PORT')?.literal, String(vault?.port));
+    const raft = JSON.parse(vault!.env.find(({ name }) => name === 'BAO_LOCAL_CONFIG')!.literal!);
+    assert.equal(raft.api_addr, `http://${physicalServiceName('openbao', environment)}.railway.internal:8200`);
+    const api = placement.services.find(({ name }) => name === 'api');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
+    for (const service of placement.services.filter(({ name }) => name !== 'openbao')) {
+      assert.equal(`${service.image}@${service.digest}`, resolve(service.name));
+    }
+    const provider = new RailwayInfraProvider({ workspaceId: 'test', credentials: {
+      async workspace() { return credential; }, async forEnvironment() { return credential; },
+    } });
+    assert.deepEqual(provider.validatePlan(plan), []);
+  }
+  assert.throws(() => hubPlan('preview', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
+    'owner@example.com', {}), /Preview does not provision/);
+});
+
+test('hub apply allows only the CI event, ref, release, and source for the selected target', async () => {
+  const { verifyHubApplyTarget } = await import('../../../scripts/deploy-hub.ts');
+  const commit = '2'.repeat(40);
+  const staging = { actions: 'true', event: 'push', ref: 'refs/heads/staging', commit };
+  const preview = { ...staging, event: 'workflow_dispatch', ref: 'refs/heads/feat/test' };
+  const production = { ...staging, ref: 'refs/tags/1.2.3' };
+  verifyHubApplyTarget('staging', staging, commit, null);
+  verifyHubApplyTarget('preview', preview, commit, null);
+  verifyHubApplyTarget('production', production, commit, '1.2.3');
+  assert.throws(() => verifyHubApplyTarget('production', staging, commit, '1.2.3'), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('production', { ...production, ref: 'refs/tags/1.2.3-rc.1' }, commit, '1.2.3-rc.1'), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('preview', { ...preview, ref: 'refs/tags/1.2.3' }, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...staging, event: 'pull_request' }, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', staging, '3'.repeat(40), null), /exact source commit/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...staging, actions: undefined }, commit, null), /Apply the hub from CI/);
 });

@@ -197,6 +197,52 @@ One thing, one home (and the DNS/origin state both realms carry is recorded ther
 
 ## Releases and credentials are operations, not console work
 
+### Official hub and private spoke release
+
+1. Open a feature PR against `staging`. The Image workflow builds and smoke-tests the API, site, and
+   themed Keycloak containers. For browser testing of a reviewed branch, dispatch Image with
+   `deploy_preview` selected. Preview uses its own hub project, DNS, and identity and skips spoke launch.
+2. Merge the verified PR to `staging`. Image publishes the exact branch push candidate and passes it
+   to the shared hub deploy job. Check its public origins and sign in through the staging UI. Verify a
+   pinned spoke launch or update before deciding whether to release.
+3. Prepare the release PR from `staging` to `main` for the maintainer. After the merge, wait for both
+   **Production** and **Image** to pass on the exact `main` commit. The maintainer cuts the bare stable
+   tag on that commit. An approved stable tag deploys the existing `main` candidate by digest through
+   the same hub job. Prerelease tags still record provenance. GitHub Release publication is separate.
+4. Use the production hub UI to launch a private Platfolio into the authorized workspace. Select
+   **Production**, finish first sign-in and SMTP setup, initialize OpenBao under that installation's
+   custody, then verify enrollment and deployment of a pinned catalog release. Record the hub commit,
+   package revision, spoke environment, app release pin, and browser evidence before closing acceptance.
+
+| CI target | GitHub environment | Railway project and environment | Repository variable |
+| --- | --- | --- | --- |
+| Staging | `staging-hub` | `platfolio-hub` / `staging` | `PLATFOLIO_HUB_DEPLOY_ENABLED` |
+| Preview | `preview-hub` | `platfolio-hub-preview` / `staging` | `PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED` |
+| Production | `production-hub` | `platfolio-hub-production` / `production` | `PLATFOLIO_HUB_PRODUCTION_DEPLOY_ENABLED` |
+
+Set each repository variable to `true` after configuring its GitHub environment. Protect
+`production-hub` for stable tags and require maintainer approval for `preview-hub` before it can run
+reviewed feature branches. Give each target its own Railway project and credentials, with independent
+data and Keycloak issuers. Create these environment variables and secrets before enabling deployment.
+
+- Variables `RAILWAY_WORKSPACE_ID`, `PLATFOLIO_HUB_SITE_HOST`, `PLATFOLIO_HUB_API_HOST`,
+  `PLATFOLIO_HUB_AUTH_HOST`, and `PLATFOLIO_INSTALL_OWNER_EMAIL`.
+- Secrets `RAILWAY_TOKEN`, `PLATFOLIO_INSTALL_OWNER_PASSWORD`, and `KC_BOOTSTRAP_ADMIN_PASSWORD`.
+  Use independently generated bootstrap passwords and keep them in the operator's credential store.
+- Production launcher variables `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`.
+  Register the client against the production API's `/api/v1/hosting/installation-authorization/callback`.
+  CI renders the image-only installer and embeds its digest. Leave both launcher variables unset in preview.
+
+For a new hub, copy the records from **Hub DNS** in the deploy summary or the `hub-dns-<target>-<attempt>`
+artifact. Add each record in the zone listed, including the ownership TXT records. Use the relative name
+when the DNS console appends the zone, or the full name if requested. A root CNAME needs CNAME flattening
+or a dynamic ALIAS at the DNS provider. Re-run the same deploy after DNS and HTTPS are ready. The deploy
+verifies both public build commits, the API's readiness and release tag, and Keycloak's exact issuer.
+Initialize and unseal the hub's OpenBao under operator custody before onboarding.
+[Railway custom-domain instructions](https://docs.railway.com/networking/domains/working-with-domains)
+
+### Candidate inspection
+
 For a first-party release candidate, use the `release-candidate-<attempt>` artifact from a successful
 **Image** workflow run. It records the full source commit, run and attempt, and the registry digest of each
 image the run published. Hosted candidates now contain `api`, `site`, and the themed `identity` image. The commit tag accompanies the

@@ -1,0 +1,100 @@
+name: Deploy hub candidate
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        required: true
+      artifact-id:
+        type: string
+        default: ''
+      release-tag:
+        type: string
+        default: ''
+    secrets:
+      RAILWAY_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    name: Apply hub candidate
+    runs-on: ubuntu-latest
+    environment: ${{ format('{0}-hub', inputs.target) }}
+    concurrency:
+      group: deploy-platfolio-hub-${{ inputs.target }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+
+      - name: Download this run's candidate
+        if: inputs.artifact-id != ''
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ inputs.artifact-id }}
+          path: ${{ runner.temp }}/hub-candidate
+
+      - name: Bind the candidate to this Image run
+        if: inputs.artifact-id != ''
+        run: |
+          jq -e --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" '
+            .runId == $run and .sourceCommit == $sha
+          ' "$RUNNER_TEMP/hub-candidate/release-candidate.json" > /dev/null
+
+      - name: Download the exact main Image candidate
+        if: inputs.target == 'production' && inputs.artifact-id == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/image.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success&per_page=100")
+          read -r run attempt < <(jq -ers --arg sha "$GITHUB_SHA" '
+            [.[].workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .conclusion == "success")]
+            | sort_by(.id) | first // error("No successful main Image run for this exact release")
+            | [.id, .run_attempt] | @tsv' <<< "$runs")
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "release-candidate-$attempt" --dir "$RUNNER_TEMP/hub-candidate"
+          jq -e --arg run "$run" --arg attempt "$attempt" --arg sha "$GITHUB_SHA" '
+            .runId == $run and .runAttempt == $attempt and .sourceCommit == $sha
+          ' "$RUNNER_TEMP/hub-candidate/release-candidate.json" > /dev/null
+
+      - name: Render and deploy the selected hub
+        env:
+          HUB_TARGET: ${{ inputs.target }}
+          HUB_RELEASE_TAG: ${{ inputs.release-tag }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_WORKSPACE_ID: ${{ vars.RAILWAY_WORKSPACE_ID }}
+          PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
+          PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
+          PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
+          PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
+          PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
+          PLATFOLIO_INSTALL_OWNER_PASSWORD: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
+          PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
+          PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ vars.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+          KC_BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          args=(--target="$HUB_TARGET" --candidate="$RUNNER_TEMP/hub-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
+          if [ -n "$HUB_RELEASE_TAG" ]; then args+=(--release-tag="$HUB_RELEASE_TAG"); fi
+          pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"
+
+      - name: Upload Railway DNS requirements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hub-dns-${{ inputs.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/hub-dns.json
+          if-no-files-found: ignore
