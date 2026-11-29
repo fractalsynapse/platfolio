@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "8.9.0",
-  "bump": "MINOR 8.8.0 -> 8.9.0 (surface diff: 0 removed, 0 widened, 2 added, 0 reordered)",
-  "digest": "68c18b2d2006f98b",
+  "version": "8.10.0",
+  "bump": "MINOR 8.9.0 -> 8.10.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "e4789bb502dcd6a7",
   "declarations": [
     "attestation.d.ts: action: z.ZodEnum<{",
     "attestation.d.ts: action: z.ZodEnum<{",
@@ -414,6 +414,7 @@
     "customer-hosting-commands.d.ts: literal: z.ZodOptional<z.ZodString>;",
     "customer-hosting-commands.d.ts: manifestRef: z.ZodObject<{",
     "customer-hosting-commands.d.ts: memoryMB: z.ZodNumber;",
+    "customer-hosting-commands.d.ts: migrate: z.ZodOptional<z.ZodLiteral<true>>;",
     "customer-hosting-commands.d.ts: mountPath: z.ZodString;",
     "customer-hosting-commands.d.ts: mysql: \"mysql\";",
     "customer-hosting-commands.d.ts: name: z.ZodString;",

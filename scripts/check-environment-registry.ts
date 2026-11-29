@@ -235,6 +235,7 @@ const HUMAN: Record<string, Partial<Entry>> = {
   PLATFOLIO_STARTER_HEALTH_URL: { kind: 'value', secret: false, environments: ['staging'], deployedTo: 'railway:variable', note: 'Optional private starter runtime health URL for the pilot worker.' },
   RAILWAY_RUN_UID: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Allows the OpenBao entrypoint to prepare its volume before dropping privileges.' },
   BAO_LOCAL_CONFIG: { kind: 'value', secret: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'OpenBao private listener and Raft storage settings. Contains no recovery material.' },
+  PLATFOLIO_OPENBAO_SEAL_KEY: { kind: 'secret', secret: true, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Owner-provided sealed variable on the private OpenBao service only. Optional static seal. The installer and worker receive the reference name only.' },
   RAILWAY_API_TOKEN: { kind: 'secret', secret: true, environments: ['development'], deployedTo: 'host:shell', note: 'Workspace token forwarded in memory to the customer-side Railway CLI process.' },
   // The tenant application reads it; platfolio never does. It is credential-bearing, and it is the reason
   // `references` exist instead of a typed URL (D4, OD13).

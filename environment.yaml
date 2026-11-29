@@ -710,6 +710,12 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Operator-provided secret for the local read-only notification directory service client."
+  - name: PLATFOLIO_OPENBAO_SEAL_KEY
+    kind: secret
+    secret: true
+    environments: [staging, production]
+    deployedTo: railway:variable
+    note: "Owner-provided sealed variable on the private OpenBao service only. Optional static seal. The installer and worker receive the reference name only."
   - name: PLATFOLIO_OPENBAO_WORKER_SECRET
     kind: secret
     secret: true

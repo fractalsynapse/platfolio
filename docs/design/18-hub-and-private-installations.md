@@ -471,6 +471,44 @@ to restore the launcher's shipped policy. The command verifies the policy and re
 its temporary administrator. Vaults initialized before the owner recovery role require
 an existing administrator to update the policy. Keep the legacy unauthenticated endpoints disabled.
 
+#### Railway static auto-unseal
+
+The owner can opt a Railway spoke into OpenBao's static seal. Set `PLATFOLIO_OPENBAO_SEAL_KEY`
+as a sealed variable on the spoke's OpenBao service in Railway. Use a fresh 32-byte key encoded
+as base64 and keep its backup separately from the Raft snapshot. `BAO_LOCAL_CONFIG` references
+it by name. The installer, hub, API, and worker handle the seal mode and readiness only. Keep
+changes to the vault service under the owner's control because Railway supplies the key to the
+running OpenBao container. The standard installer continues to start with a Shamir seal.
+The configuration generator in `scripts/customer-installation-topology.ts` accepts `static`
+to render the non-secret Railway value for the owner to apply.
+
+For example, render the config for the standard staging spoke service from the repository root.
+
+```bash
+pnpm exec tsx -e 'import { openBaoConfig } from "./scripts/customer-installation-topology.ts"; console.log(openBaoConfig("openbao-staging.railway.internal", "openbao-staging", "static"));'
+```
+
+For a customized service, retain its existing listener, Raft volume path, and node ID. Add only
+the generated static seal section to its configuration.
+
+For a fresh vault, configure the seal before initialization. The owner saves a recovery file and
+finishes setup in Connections. Auto-unseal recovery shares support administrative recovery.
+The original seal key is required to recover the encrypted vault and its backups.
+
+For an initialized Shamir vault, back up its volume and confirm possession of its original recovery
+file. Set the sealed key and static seal configuration in one Railway change on the existing vault
+service. Keep its Raft volume and node ID. Once the private Connections page shows that migration
+is pending, submit the original recovery file there. The worker supplies shares to the migration
+endpoint only for the explicitly requested Shamir-to-static transition. Confirm the vault is ready,
+restart OpenBao again, and verify the worker can read a saved record while the hub is unavailable.
+The Starter Web instance stays on its original release pin during this check.
+
+[OpenBao static seal](https://openbao.org/docs/configuration/seal/static/) ·
+[OpenBao seal migration](https://openbao.org/docs/concepts/seal/#seal-migration) ·
+[Railway sealed variables](https://docs.railway.com/variables#sealed-variables)
+
+#### Railway OAuth authorization
+
 After OpenBao is ready, the owner grants access in Railway. If the installation has no
 configured client ID, its worker first registers a public OAuth client with Railway for
 the exact callback and stores its registration in the local vault at
