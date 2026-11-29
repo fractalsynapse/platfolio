@@ -11,7 +11,7 @@ export function DomainDnsRecords({ records }: { readonly records: HostedCustomDo
     </ol>
     {records.some(({ host }) => host === '@') && <p>Use <code>@</code> for the root of a zone. For a root CNAME, your DNS provider needs to support flattening or a dynamic ALIAS record.</p>}
     <ul className="ui-workspace-list" aria-label="DNS records">
-      {records.map(({ host, fqdn, zone, type, value, current, status, purpose }) => <li key={`${type}.${fqdn}.${purpose}`}>
+      {records.map(({ host, fqdn, zone, type, value, current, status, purpose }) => <li key={`${type}.${fqdn}.${value}`}>
         <p><strong>{type} for {purpose === 'traffic' ? 'routing' : purpose === 'ownership' ? 'ownership' : purpose === 'challenge' ? 'certificate verification' : 'DNS'}</strong>
           {' · '}{status === 'propagated' ? 'Verified' : 'Waiting for DNS'}</p>
         <p className="ui-workspace-meta">Zone <code>{zone}</code>{' · '}Full hostname <code>{fqdn}</code></p>

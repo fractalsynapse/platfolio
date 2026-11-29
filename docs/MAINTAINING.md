@@ -231,7 +231,8 @@ data and Keycloak issuers. Create these environment variables and secrets before
   Use independently generated bootstrap passwords and keep them in the operator's credential store.
 - Production launcher variables `PLATFOLIO_RAILWAY_INSTALL_TEMPLATE` and `PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT`.
   Register the client against the production API's `/api/v1/hosting/installation-authorization/callback`.
-  CI renders the image-only installer and embeds its digest. Leave both launcher variables unset in preview.
+  CI renders the image-only installer and embeds its digest. The hub creates its first-sign-in bootstrap
+  key on the first apply and preserves it on later releases. Leave both launcher variables unset in preview.
 
 For a new hub, copy the records from **Hub DNS** in the deploy summary or the `hub-dns-<target>-<attempt>`
 artifact. Add each record in the zone listed, including the ownership TXT records. Use the relative name

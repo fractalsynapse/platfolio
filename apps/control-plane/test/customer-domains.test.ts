@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { customerRailway } from '../../../scripts/customer-railway.ts';
 import type { RailwayTransport } from '../../../packages/contracts/src/railway-transport.ts';
+import { readRailwayCustomDomain } from '../../../packages/contracts/src/railway-domains.ts';
 
 test('an explicit installation project is checked directly and fails closed outside its workspace', async () => {
   const target = { kind: 'installation', name: 'platfolio', id: 'chosen-installation' } as const;
@@ -89,4 +90,19 @@ test('custom domains use the verified app service and read back every change fro
   assert.deepEqual(await railway.starterDomains('deployed', 'detach', domain), { outcome: 'detached' });
   assert.equal(attaches, 1);
   assert.equal(detaches, 1);
+});
+
+test('Railway DNS instructions supply a relative name for an apex and for fully qualified records', () => {
+  const domain = readRailwayCustomDomain({ domain: 'example.test', status: {
+    verificationDnsHost: '_railway-verify.example.test.', verificationToken: 'proof',
+    dnsRecords: [
+      { fqdn: 'example.test.', zone: 'example.test.', recordType: 'DNS_RECORD_TYPE_CNAME', requiredValue: 'provider.up.railway.app' },
+      { fqdn: '_railway-verify.example.test.', zone: 'example.test.', recordType: 'DNS_RECORD_TYPE_TXT', requiredValue: 'other-proof' },
+    ],
+  } });
+  assert.deepEqual(domain.records.map(({ type, host, value, purpose }) => [type, host, value, purpose]), [
+    ['CNAME', '@', 'provider.up.railway.app', 'unspecified'],
+    ['TXT', '_railway-verify', 'other-proof', 'unspecified'],
+    ['TXT', '_railway-verify', 'proof', 'ownership'],
+  ]);
 });

@@ -142,6 +142,11 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   }
   assert.throws(() => hubPlan('preview', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}), /Preview does not provision/);
+  const launcherPlan = hubPlan('production', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
+    'owner@example.com', {}, undefined, '1.2.3');
+  const launcherApi = launcherPlan.environments[0]!.services.find(({ name }) => name === 'api')!;
+  assert.deepEqual(launcherApi.secrets.find(({ name }) => name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY'),
+    { name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
 });
 
 test('hub apply allows only the CI event, ref, release, and source for the selected target', async () => {

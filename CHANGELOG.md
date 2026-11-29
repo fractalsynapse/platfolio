@@ -5,12 +5,17 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.7.0]
+
+Release candidate following `0.6.0`. The hub and private installation roles use separate identity
+and secret storage. The release adds a classified marketplace, pinned installation packages, and
+opt-in hub account linking. Hosted production acceptance follows the [release runbook](docs/MAINTAINING.md#official-hub-and-private-spoke-release).
+
 ### Added — share the hub deployment pipeline across environments (#288)
 
 Staging, isolated preview and tagged production releases use the same deployment renderer.
 Deployments expose Railway's DNS requirements in the run summary and an operator artifact.
 The app Domains screen explains how to publish the required records.
-
 
 ### Added — link a hub account from a private spoke (#288)
 

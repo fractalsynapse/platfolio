@@ -30,6 +30,12 @@ export function customHostname(value: string): string | undefined {
   return host;
 }
 
+function dnsRecordName(fqdn: string, zone: string): string {
+  const name = fqdn.replace(/\.$/, '');
+  if (name === zone) return '@';
+  return name.endsWith('.' + zone) ? name.slice(0, -zone.length - 1) : name;
+}
+
 export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCustomDomain {
   const raw = domain.status?.dnsRecords ?? [];
   const records: HostedCustomDomain['records'] = raw.flatMap((record) => {
@@ -38,7 +44,7 @@ export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCust
       : recordType?.endsWith('_A') ? 'A' : recordType?.endsWith('_NS') ? 'NS' : undefined;
     if (!type || !fqdn || !zone || !requiredValue) return [];
     return [{
-      host: record.hostlabel || fqdn, fqdn, zone, type, value: requiredValue,
+      host: dnsRecordName(record.hostlabel || fqdn, zone.replace(/\.$/, '')), fqdn, zone, type, value: requiredValue,
       ...(currentValue ? { current: currentValue } : {}),
       status: status?.endsWith('PROPAGATED') ? 'propagated' : status?.endsWith('REQUIRES_UPDATE') ? 'requires-update' : 'unspecified',
       purpose: purpose?.endsWith('TRAFFIC_ROUTE') ? 'traffic' : purpose?.endsWith('ACME_DNS01_CHALLENGE') ? 'challenge' : 'unspecified',
@@ -46,11 +52,12 @@ export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCust
   });
   const verificationHost = domain.status?.verificationDnsHost;
   const verificationValue = domain.status?.verificationToken;
-  const zone = raw.find((record) => record.zone)?.zone;
+  const zone = raw.find((record) => record.zone)?.zone.replace(/\.$/, '');
   if (verificationHost && verificationValue && zone) {
-    const fqdn = verificationHost === zone || verificationHost.endsWith('.' + zone) ? verificationHost : `${verificationHost}.${zone}`;
-    const index = records.findIndex((record) => record.type === 'TXT' && record.fqdn === fqdn);
-    if (index === -1) records.push({ host: verificationHost, fqdn, zone, type: 'TXT', value: verificationValue,
+    const host = dnsRecordName(verificationHost, zone);
+    const fqdn = host === '@' ? zone : `${host}.${zone}`;
+    const index = records.findIndex((record) => record.type === 'TXT' && record.fqdn.replace(/\.$/, '') === fqdn && record.value === verificationValue);
+    if (index === -1) records.push({ host, fqdn, zone, type: 'TXT', value: verificationValue,
       status: domain.status?.verified ? 'propagated' : 'requires-update', purpose: 'ownership' });
     else records[index]!.purpose = 'ownership';
   }
