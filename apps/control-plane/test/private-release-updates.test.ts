@@ -191,6 +191,10 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   assert.ok(!teamAuditBody.includes(password));
 
   assert.equal((await request(instance + '/hosting/apply', {})).status, 200);
+  const installed = await request(instance);
+  assert.equal(installed.status, 200);
+  assert.deepEqual((await installed.json() as SuccessOf<'getInstance'>).environments.map(({ environment, state }) =>
+    [environment, state]).sort(), [['production', 'live'], ['staging', 'live']]);
   const payload = { release: next.release, expectedRelease: original.release, idempotencyKey: randomUUID() };
   assert.equal((await request(path + '/stage', payload, 'member')).status, 403);
   assert.equal((await request(path + '/stage', payload, 'outsider')).status, 404);

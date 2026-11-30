@@ -1163,6 +1163,7 @@ paths:
       x-platfolio-role: private
       summary: The caller's platforms, oldest first
       description: |
+        Includes the verified plan environments for OCI installs that have not reported through a source workflow.
         Filtered by team membership, never returned whole. Ordered by creation, not by recency: a tenant's
         platform list should not reshuffle when something reconciles -- ordering contracts belong in the
         interface, which the store conformance suite learned the hard way.
@@ -1290,6 +1291,7 @@ paths:
       operationId: getInstance
       x-platfolio-role: private
       summary: One instance, as recorded
+      description: Includes the verified plan environments for OCI installs that have not reported through a source workflow.
       security:
         - bearerJwt: []
       responses:
