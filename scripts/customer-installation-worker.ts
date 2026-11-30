@@ -18,6 +18,7 @@ import { railwaySharedIdentityHosting } from './launch-shared-identity.ts';
 import { railwayStarterHosting } from './launch-starter-app.ts';
 import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
 import { CustomerHostingCommandSchema, type PrivateLaunchTemplate } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
 import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
 import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
@@ -269,7 +270,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         const plugin = execution.infra.forInstance(target);
         if (!plugin) { reply(404, null); return; }
         if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
-        else if (command.action === 'hosting-observe') reply(200, await plugin.readState(target.id));
+        else if (command.action === 'hosting-observe') {
+          try { reply(200, await plugin.readState(target.id)); }
+          catch (error) {
+            if (!(error instanceof HostingProjectNotFound)) throw error;
+            reply(204, undefined);
+          }
+        }
         else if (command.action === 'hosting-remove') reply(200, await plugin.deleteInstance(target.id, command.body.options));
         else {
           const { environment, service } = command.body;

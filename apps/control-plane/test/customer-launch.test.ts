@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { createIdentityFixture, defaultIdentityConfig, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, defaultIdentityConfig, samplePlan, signToken } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { FREE_STARTER_RELEASE, SHARED_IDENTITY_RELEASE, STARTER_WORKER_RELEASE } from '@platfolio/manifest';
 import { hostedStarterObservation } from '../src/hosted-starter.ts';
@@ -71,6 +71,7 @@ test('customer launch is owner scoped and passes only the intended fields to a p
   let brandOutcome = 'requested';
   let legacyWorker = false;
   let identityPolicyNeedsRecovery = false;
+  let hostingObservationStatus = 204;
   const railwayState = 'r'.repeat(43);
   const domain = { host: 'preview.example.test', dnsStatus: 'pending', certificateStatus: 'pending', records: [] };
   const config = {
@@ -82,6 +83,7 @@ test('customer launch is owner scoped and passes only the intended fields to a p
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     assert.equal(init?.redirect, 'error');
     last = JSON.parse(String(init?.body)) as typeof last;
+    if (last?.action === 'hosting-observe') return new Response(null, { status: hostingObservationStatus });
     if (last?.action === 'report') return Response.json(workerReport);
     if (last?.action === 'template-start') {
       const release = (last.body as { template: string }).template === 'starter-worker' ? STARTER_WORKER_RELEASE : SHARED_IDENTITY_RELEASE;
@@ -298,6 +300,21 @@ test('customer launch is owner scoped and passes only the intended fields to a p
     const unverified = await readLaunch();
     assert.equal(unverified.status, 200);
     assert.deepEqual(await unverified.json(), { ...receipt, events: receipt.events.slice(0, 1) });
+
+    const prepared = await kernel.store.createInstance({ teamId, name: 'prepared-app', provider: 'railway', template: 'starter-web' });
+    assert.ok(prepared.ok);
+    const target = api + '/instances/' + prepared.value.id;
+    const plan = { ...samplePlan(), instanceId: prepared.value.id, teamId, provider: 'railway', planHash: 'b'.repeat(64) };
+    assert.equal((await fetch(target + '/plan', { method: 'PUT', headers: headers('owner'), body: JSON.stringify({ plan }) })).status, 200);
+    const observe = () => fetch(target + '/hosting', { headers: headers('owner') });
+    const missing = await observe();
+    assert.equal(missing.status, 404);
+    assert.deepEqual(await missing.json(), { error: 'hosting-not-provisioned', message: 'The app is ready for its first deployment.' });
+    assert.deepEqual(last, { action: 'hosting-observe', body: { id: prepared.value.id, name: 'prepared-app', provider: 'railway', teamId } });
+    for (const status of [404, 503]) {
+      hostingObservationStatus = status;
+      assert.equal((await observe()).status, 503);
+    }
   } finally { await disposeKernel(kernel); }
 });
 

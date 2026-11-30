@@ -1,4 +1,4 @@
-import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, RAILWAY_AUTHORIZATION_CALLBACK,
+import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, HostingProjectNotFound, RAILWAY_AUTHORIZATION_CALLBACK,
   PrivateLaunchTemplateSchema, RedeployResultSchema, StateSnapshotSchema, planIssues, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
@@ -63,7 +63,9 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),
         });
-        return response.ok ? { ok: true as const, body: await response.json() as unknown } : { ok: false as const, status: response.status };
+        if (!response.ok) return { ok: false as const, status: response.status };
+        const body = action === 'hosting-observe' && response.status === 204 ? undefined : await response.json() as unknown;
+        return { ok: true as const, body };
       } catch { return { ok: false as const, status: undefined }; }
     },
   };
@@ -104,7 +106,9 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
         applyPlan: async (plan) => ApplyResultSchema.parse(await call('hosting-apply', { target: await releaseTarget(), plan })),
         readState: async (id) => {
           if (target.id !== id) throw new Error('Hosting instance did not match the bound target');
-          return StateSnapshotSchema.parse(await call('hosting-observe', target));
+          const observation = await call('hosting-observe', target);
+          if (observation === undefined) throw new HostingProjectNotFound(id);
+          return StateSnapshotSchema.parse(observation);
         },
         deleteInstance: async (id, options = { data: 'wipe' }) => {
           if (target.id !== id) throw new Error('Hosting instance did not match the bound target');
