@@ -85,7 +85,7 @@ The second version's digest alone grants no access. Exercise a separate buyer te
 incomplete or altered registry copy. To continue into promotion with the same buyer, renew the
 test term and acquire the second version explicitly.
 
-Run `pnpm run marketplace:releases:smoke -- /path/to/platfolio-starter-web` with the OIDC-capable
+Run `pnpm run marketplace:releases:smoke /path/to/platfolio-starter-web` with the OIDC-capable
 publisher checkout. The smoke builds Starter Web twice, publishes both versions through a local
 hub, and uses separate OCI registries for delivery and retention. It starts each retained image
 after shutting down the hub and verifying the digest set through the customer registry.

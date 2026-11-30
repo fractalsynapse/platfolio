@@ -41,7 +41,7 @@ export function githubMarketplaceConfig(env: NodeJS.ProcessEnv, siteOrigin: stri
 }
 
 type Config = NonNullable<ReturnType<typeof githubMarketplaceConfig>>;
-type Session = { token: string; expires: number };
+type Session = { token: string; expires: number; repoList?: { checked: number; repos: Awaited<ReturnType<typeof repositories>> } };
 type Intent = {
   personId: string; teamId: string; platformId: string; repositoryId: string; repo: string; ref: string;
   commit: string; version: string; offer: 'free' | 'maintenance'; expires: number;
@@ -149,7 +149,13 @@ export function githubMarketplace(scopedRoute: typeof scoped, config: Config | u
         if (!config || !artifacts) return absent();
         const session = sessions.get(teamId + ':' + personId);
         try {
-          const eligible = session && session.expires >= Date.now() ? await repositories(session.token) : [];
+          let eligible: Awaited<ReturnType<typeof repositories>> = [];
+          if (session && session.expires >= Date.now()) {
+            if (!session.repoList || Date.now() - session.repoList.checked >= 60_000) {
+              session.repoList = { checked: Date.now(), repos: await repositories(session.token) };
+            }
+            eligible = session.repoList.repos;
+          }
           return { ...send('getGitHubPublishing', 200, {
             installUrl: `https://github.com/apps/${config.appSlug}/installations/new`,
             repositories: eligible.map((repo) => ({ id: String(repo.id), name: repo.full_name })),
@@ -221,10 +227,19 @@ export function githubMarketplace(scopedRoute: typeof scoped, config: Config | u
           const commitResponse = await github(session.token, repoPath + '/commits/' + encodeURIComponent(repo.default_branch));
           if (!commitResponse.ok) return unavailable(operation);
           const { sha: commit } = z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/) }).parse(await commitResponse.json());
-          const dispatchFile = await github(session.token, repoPath + '/contents/.github/workflows/' + workflow + '?ref=' + commit);
-          await dispatchFile.body?.cancel();
-          if (dispatchFile.status === 404) return conflict('Add the Platfolio publishing workflow to the repository’s default branch, then try again.');
-          if (!dispatchFile.ok) return unavailable(operation);
+          const dispatchWorkflow = await github(session.token, repoPath + '/actions/workflows/' + workflow);
+          if (dispatchWorkflow.status === 404) {
+            await dispatchWorkflow.body?.cancel();
+            return conflict('Add the Platfolio publishing workflow to the repository’s default branch, then try again.');
+          }
+          if (!dispatchWorkflow.ok) {
+            await dispatchWorkflow.body?.cancel();
+            return unavailable(operation);
+          }
+          const reviewed = z.object({ path: z.string(), state: z.string() }).parse(await dispatchWorkflow.json());
+          if (reviewed.path !== '.github/workflows/' + workflow || reviewed.state !== 'active') {
+            return conflict('Enable the Platfolio publishing workflow in this repository’s GitHub Actions settings.');
+          }
 
           let platform = await store.getMarketplacePublisherPlatformBySlug(teamId, listing.slug);
           if (!platform) {
