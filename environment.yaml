@@ -719,6 +719,12 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Use path-style S3 requests at the configured custom endpoint."
+  - name: REGISTRY_STORAGE_S3_ROOTDIRECTORY
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: host:shell
+    note: "Isolated R2 object prefix used by the staging CI registry preflight."
   - name: REGISTRY_STORAGE_S3_ACCESSKEY
     kind: secret
     secret: true
