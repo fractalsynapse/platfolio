@@ -7,9 +7,11 @@ import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace
 import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { marketplaceLayoutReader, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
-export function customerRegistryOrigin(raw: string) {
+export function customerRegistryOrigin(raw: string, privateBackend = false) {
   const url = new URL(raw);
-  if (url.origin !== raw || (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1'))) {
+  const privateHttp = url.protocol === 'http:' && (url.hostname === '127.0.0.1' ||
+    (privateBackend && /^[a-z0-9-]+\.railway\.internal$/.test(url.hostname)));
+  if (url.origin !== raw || (url.protocol !== 'https:' && !privateHttp)) {
     throw new Error('Use an HTTPS origin for the customer-owned OCI registry');
   }
   return url;
@@ -108,7 +110,7 @@ async function copyImage(source: Registry, destination: Registry, from: Artifact
 
 export function customerMarketplaceRetention(directory: string, ownerTeam: string, registry: Registry,
   savedLayout?: (receipt: MarketplacePlatformAcquisition) => Promise<string | undefined>) {
-  const destination = customerRegistryOrigin(registry.origin);
+  const destination = customerRegistryOrigin(registry.origin, true);
   const prefix = `platfolio/${createHash('sha256').update(ownerTeam).digest('hex')}`;
   const active = new Map<string, Promise<void>>();
   const failed = new Set<string>();

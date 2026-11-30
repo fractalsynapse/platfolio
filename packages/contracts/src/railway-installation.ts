@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { InstallationCheckpointObserver, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
-import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole } from './customer-installation-services.ts';
+import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
 import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
 import { configureRailwayService, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
@@ -73,14 +73,19 @@ type Service = {
   source: { image?: string } | null;
   activeDeployments: { status: string }[];
   latestDeployment?: { id: string; status: string };
-  domains: { serviceDomains: { domain: string }[]; customDomains: { id: string }[] };
+  domains: { serviceDomains: { domain: string; targetPort?: number }[]; customDomains: { id: string; targetPort?: number }[] };
 };
+
+function isSpokeRegistryBackend(service: Service, environment: string) {
+  return service.serviceName === spokeRegistryBackendName(environment) &&
+    /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/.test(service.source?.image ?? '');
+}
 
 async function readServices(access: RailwayAccess, projectId: string, environmentId: string): Promise<Service[]> {
   type Instances = { edges: { node: Service }[]; pageInfo: { hasNextPage: boolean } };
   const { environment: observed } = await access.transport.graphql<{ environment: { serviceInstances: Instances } }>({
     ...access, operation: 'installationServices',
-    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { domain } customDomains { id } } } } pageInfo { hasNextPage } } } }',
+    query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { serviceId serviceName source { image } latestDeployment { id status } activeDeployments { status } domains { serviceDomains { domain targetPort } customDomains { id targetPort } } } } pageInfo { hasNextPage } } } }',
     variables: { projectId, environmentId },
   });
   if (observed.serviceInstances.pageInfo.hasNextPage) throw new Error('The environment has more services than the installer can verify');
@@ -93,17 +98,23 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
   for (let attempt = 0; attempt < 84; attempt++) {
     const entries = await readServices(access, projectId, environmentId);
     const expected = Object.values(config.services);
-    if (entries.some(({ serviceName }) => !expected.some(({ name }) => serviceName === name))) throw new Error('Unexpected service in the new environment');
+    const registry = revision && entries.find((entry) => isSpokeRegistryBackend(entry, environment));
+    if (entries.some((entry) => entry !== registry && !expected.some(({ name }) => entry.serviceName === name))) {
+      throw new Error('Unexpected service in the installation environment');
+    }
     if (expected.every((service) => entries.some((row) => row.serviceName === service.name && row.source?.image === service.source?.image &&
         row.activeDeployments.some(({ status }) => status === 'SUCCESS')))) {
       const privateServices = entries.filter(({ serviceName }) => !roles.some((role) => Object.hasOwn(healthPaths, role) && names[role] === serviceName));
-      await Promise.all(privateServices.map(async ({ serviceId, domains }) => {
+      await Promise.all(privateServices.map(async ({ serviceId, serviceName, domains }) => {
         const { tcpProxies } = await access.transport.graphql<{ tcpProxies: { id: string }[] }>({
           ...access, operation: 'installationTcpIngress',
           query: 'query ($environmentId: String!, $serviceId: String!) { tcpProxies(environmentId: $environmentId, serviceId: $serviceId) { id } }',
           variables: { environmentId, serviceId },
         });
-        if (domains.serviceDomains.length || domains.customDomains.length || tcpProxies.length) throw new Error('A private installation service has public ingress');
+        const publicRoutes = [...domains.serviceDomains, ...domains.customDomains];
+        const registryOnly = registry && serviceName === names.worker && publicRoutes.length === 1 &&
+          publicRoutes[0]?.targetPort === spokeRegistryPort;
+        if (tcpProxies.length || (publicRoutes.length && !registryOnly)) throw new Error('A private installation service has public ingress');
       }));
       const origins = await Promise.all((Object.entries(healthPaths) as [keyof typeof healthPaths, string][]).map(async ([logical, path]) => {
         const domain = entries.find(({ serviceName }) => serviceName === names[logical])?.domains.serviceDomains[0]?.domain;
@@ -269,7 +280,8 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   if (action.action === 'wipe') {
     for (const placement of placements) {
       const expected = Object.values(customerInstallationNames(placement.name as InstallationEnvironment));
-      if ((await readServices(access, project.id, placement.id)).some(({ serviceName }) => !expected.includes(serviceName))) {
+      if ((await readServices(access, project.id, placement.id)).some((entry) =>
+        !expected.includes(entry.serviceName) && !isSpokeRegistryBackend(entry, placement.name))) {
         throw new Error('The project contains an unexpected service');
       }
     }
@@ -290,7 +302,8 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const plan = forEnvironment(serializedConfig, action.environment);
   const desired = Object.values(plan.services);
   const existing = await readServices(access, project.id, placement.id);
-  if (existing.length !== desired.length || desired.some(({ name }) => !existing.some((row) => row.serviceName === name))) {
+  const core = existing.filter((entry) => !isSpokeRegistryBackend(entry, placement.name));
+  if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
     throw new Error('The environment contains a different service layout');
   }
   const names = customerInstallationNames(action.environment);

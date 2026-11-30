@@ -1,4 +1,4 @@
-import { installationWorkerReadiness } from '../packages/contracts/src/customer-installation-services.ts';
+import { installationWorkerReadiness, spokeRegistryPort } from '../packages/contracts/src/customer-installation-services.ts';
 import { timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -55,7 +55,7 @@ const registryBackend = retainedRegistry && {
 };
 const registryRetention = registryBackend ? customerMarketplaceRetention(directory, team, registryBackend, marketplaceCopy.savedLayout) : undefined;
 const gatewayUrl = process.env.PLATFOLIO_SPOKE_REGISTRY_ORIGIN;
-const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? 8081);
+const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? spokeRegistryPort);
 const gatewayOrigin = gatewayUrl ? customerRegistryOrigin(gatewayUrl) : undefined;
 if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBackend.origin ||
     !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(process.env.PORT ?? 8080))) {

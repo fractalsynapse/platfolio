@@ -174,6 +174,12 @@ The listener uses `PLATFOLIO_SPOKE_REGISTRY_ORIGIN` and `PLATFOLIO_SPOKE_REGISTR
 (default `8081`). It uses the worker's configured retained registry as its backend. Route
 the registry hostname to the OCI port, and keep the management port private.
 
+On Railway, place one pinned Distribution backend with a persistent volume in the spoke
+environment. Use its Railway private-network origin for the retained registry and attach
+the worker's HTTPS domain to port 8081. Installation maintenance accepts the optional
+backend and verifies that it has no public ingress. It checks that the worker's only
+public route targets the OCI port.
+
 After acquisition, the worker can sync the exact manifests, image indexes, child manifests and
 blobs from the release's authorized registry source. Use the receipt's short-lived hub grant for
 hub-hosted images. Reuse local blobs by digest, resume an interrupted sync against the same receipt,

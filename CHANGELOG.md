@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — private Railway storage for the spoke registry (#288)
+
+The spoke worker can use a registry on its Railway private network. Spoke upgrades preserve
+the registry and allow its HTTPS route on the worker's OCI port.
+
 ### Added — Railway pulls from a verified spoke registry copy (#288)
 
 A new app can deploy from its spoke's registry with a release-scoped deployment credential.

@@ -14,6 +14,15 @@ import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
 import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
 import { verifyMarketplaceImage } from '../../../scripts/marketplace-image-verification.ts';
+import { customerRegistryOrigin } from '../../../scripts/customer-marketplace-retention.ts';
+
+test('only the configured backend may use Railway private-network HTTP', () => {
+  const backend = 'http://spoke-registry-backend-staging.railway.internal:5000';
+  assert.equal(customerRegistryOrigin(backend, true).origin, backend);
+  assert.throws(() => customerRegistryOrigin(backend));
+  assert.throws(() => customerRegistryOrigin('http://registry.example.test:5000', true));
+  assert.throws(() => customerRegistryOrigin(backend + '/v2/', true));
+});
 import { buildCapabilities } from '../src/capabilities.ts';
 import { customerLaunch } from '../src/customer-launch.ts';
 import type { SuccessOf } from '@platfolio/api-contract/generated/types';
