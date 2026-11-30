@@ -141,6 +141,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listInstanceEnvironments(...args: Parameters<Store['listInstanceEnvironments']>) { return this.inner.listInstanceEnvironments(...args); }
   putPlan(instanceId: string, plan: unknown, planHash: string) { return this.inner.putPlan(instanceId, plan, planHash); }
   getPlan(instanceId: string) { return this.inner.getPlan(instanceId); }
+  getMarketplaceReleasePin(...args: Parameters<Store['getMarketplaceReleasePin']>) { return this.inner.getMarketplaceReleasePin(...args); }
+  getMarketplaceReleaseUpdate(...args: Parameters<Store['getMarketplaceReleaseUpdate']>) { return this.inner.getMarketplaceReleaseUpdate(...args); }
+  findMarketplaceReleaseUpdate(...args: Parameters<Store['findMarketplaceReleaseUpdate']>) { return this.inner.findMarketplaceReleaseUpdate(...args); }
+  findRetainedMarketplaceRelease(...args: Parameters<Store['findRetainedMarketplaceRelease']>) { return this.inner.findRetainedMarketplaceRelease(...args); }
+  recordMarketplaceReleaseUpdate(...args: Parameters<Store['recordMarketplaceReleaseUpdate']>) { return this.inner.recordMarketplaceReleaseUpdate(...args); }
+  verifyMarketplaceReleaseUpdate(...args: Parameters<Store['verifyMarketplaceReleaseUpdate']>) { return this.inner.verifyMarketplaceReleaseUpdate(...args); }
   createDispatch(input: Parameters<Store['createDispatch']>[0]) { return this.inner.createDispatch(input); }
   getDispatch(id: string) { return this.inner.getDispatch(id); }
   consumeDispatch(id: string) { return this.inner.consumeDispatch(id); }

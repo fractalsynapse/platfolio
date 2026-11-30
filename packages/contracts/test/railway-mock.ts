@@ -71,7 +71,7 @@ export const TEMPLATE_DATABASE_VARIABLES = [
  * before and after a redeploy to answer `verified` from observation instead of from the mutations own boolean,
  * so a double without an identity would make every redeploy assertion vacuous.
  */
-interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: number }; settledDomains?: boolean | undefined; verifiedDomains?: boolean | undefined; status: string | null; image: string; numReplicas: number; domains: string[]; polls: number; variables: Set<string>; deploymentId?: string }
+interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: number }; settledDomains?: boolean | undefined; verifiedDomains?: boolean | undefined; status: string | null; image: string; numReplicas: number; domains: string[]; polls: number; variables: Set<string>; deploymentId?: string; deployedDigest?: string | undefined }
 
 export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly endpoint = RAILWAY_ENDPOINT;
@@ -717,6 +717,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         // movement and would answer `verified: false` for a restart that did happen -- the mirror image of the
         // failure that matters more, which is answering `true` for one that did not.
         instance.deploymentId = `dep-${String(this.deploys)}`;
+        instance.deployedDigest = instance.image.split('@')[1];
         instance.status = 'DEPLOYING';
         return { serviceInstanceDeploy: true } as T;
       }
@@ -742,13 +743,13 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
               serviceId: key.split(':')[1],
               numReplicas: instance.numReplicas,
               source: { image: instance.image },
-              latestDeployment: { status: instance.status, id: instance.deploymentId },
+              latestDeployment: { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } },
               // What is actually RUNNING. The real API returns this (measured 2026-11-12 on our own
               // deployment: a service whose process had exited still showed an older SUCCESS deployment as
               // active), and a mock that always invented an active deployment would let the provider keep
               // mapping "finished" to "live" forever. `completedOnly` simulates the exit-0 case.
               activeDeployments: instance.status === 'SUCCESS' && this.options.completedOnly === false
-                ? [{ status: 'SUCCESS' }]
+                ? [{ status: 'SUCCESS', id: instance.deploymentId }]
                 : [],
               // Mirrors the measured API: custom status is an object, service syncStatus an enum.
               domains: {

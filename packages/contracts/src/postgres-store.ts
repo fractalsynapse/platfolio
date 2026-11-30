@@ -21,6 +21,8 @@ import { nextAppCheck } from './hosted-availability.ts';
 import { notificationEvents } from './notification-events.ts';
 import type { NotificationEmailDelivery, NotificationEmailPreference } from './persistence.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
+import { MarketplaceReleasePinSchema, MarketplaceReleaseUpdateRecordSchema, releaseEvidenceMatches, releaseUpdateConflict,
+  type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 
 /**
  * The Postgres implementation of `Store`. This is the case that decides whether the `Store` interface is real:
@@ -481,6 +483,104 @@ export class PostgresStore implements Store {
     const instance = this.asInstance(row);
     if (!instance.ok) throw new Error('The stored marketplace instance is invalid');
     return { instance: instance.value, receipt: MarketplaceAcquisitionReceiptSchema.parse(row.marketplace_receipt) };
+  }
+
+  async getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']) {
+    return this.readMarketplaceReleasePin(this.pool, instanceId, environment);
+  }
+
+  private async readMarketplaceReleasePin(client: Pool | PoolClient, instanceId: string, environment: MarketplaceReleasePin['environment']) {
+    const { rows } = await client.query(
+      `SELECT evidence FROM ${this.q('marketplace_release_pins')} WHERE instance_id = $1 AND environment = $2`, [instanceId, environment]);
+    return rows[0] && MarketplaceReleasePinSchema.parse(rows[0].evidence);
+  }
+
+  async getMarketplaceReleaseUpdate(instanceId: string, operationId: string) {
+    if (!z.uuid().safeParse(operationId).success) return;
+    return this.readMarketplaceReleaseUpdate(this.pool, instanceId, 'id', operationId);
+  }
+
+  async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
+    if (!z.uuid().safeParse(idempotencyKey).success) return;
+    return this.readMarketplaceReleaseUpdate(this.pool, instanceId, 'idempotency_key', idempotencyKey);
+  }
+
+  private async readMarketplaceReleaseUpdate(client: Pool | PoolClient, instanceId: string, key: 'id' | 'idempotency_key', value: string) {
+    const { rows } = await client.query(
+      `SELECT record FROM ${this.q('marketplace_release_updates')} WHERE instance_id = $1 AND ${key} = $2`, [instanceId, value]);
+    return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record);
+  }
+
+  async findRetainedMarketplaceRelease(instanceId: string, release: MarketplacePlatformAcquisitionInput) {
+    const { rows } = await this.pool.query(
+      `SELECT record FROM ${this.q('marketplace_release_updates')}
+       WHERE instance_id = $1 AND record -> 'operation' ->> 'state' = 'verified'
+         AND record -> 'operation' -> 'release' = $2::jsonb ORDER BY id LIMIT 1`,
+      [instanceId, JSON.stringify(release)]);
+    return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record).candidate;
+  }
+
+  private async withMarketplaceReleaseLock(instanceId: string,
+    write: (client: PoolClient) => Promise<StoreResult<MarketplaceReleaseUpdateRecord>>): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const instance = await client.query(
+        `SELECT id FROM ${this.q('instances')} WHERE id = $1 AND marketplace_receipt -> 'release' ? 'bundle' FOR UPDATE`,
+        [instanceId]);
+      const result = instance.rowCount
+        ? await write(client)
+        : err({ code: 'not-found', what: 'marketplace instance', id: instanceId });
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async recordMarketplaceReleaseUpdate(record: MarketplaceReleaseUpdateRecord): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    const parsed = MarketplaceReleaseUpdateRecordSchema.parse(record);
+    const { operation, idempotencyKey, requestHash, previous } = parsed;
+    const { id, instanceId, environment } = operation;
+    return this.withMarketplaceReleaseLock(instanceId, async (client) => {
+      const replay = await this.readMarketplaceReleaseUpdate(client, instanceId, 'idempotency_key', idempotencyKey);
+      if (replay) return replay.requestHash === requestHash ? ok(replay) : err({ code: 'conflict', reason: 'This idempotency key is already in use.' });
+      const active = await this.readMarketplaceReleasePin(client, instanceId, environment);
+      const reason = releaseUpdateConflict(parsed, active);
+      if (reason) return err({ code: 'conflict', reason });
+      const inserted = await client.query(
+        `INSERT INTO ${this.q('marketplace_release_updates')} (id, instance_id, environment, idempotency_key, record)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [id, instanceId, environment, idempotencyKey, JSON.stringify(parsed)]);
+      if (!inserted.rowCount) return err({ code: 'conflict', reason: 'Finish the recorded release operation for this environment before starting another.' });
+      if (!active) await this.writeMarketplaceReleasePin(client, instanceId, previous);
+      await this.appendAuditRecord(client, { actorKind: 'user', actorRef: operation.requestedBy, action: 'marketplace.release-update.recorded',
+        target: instanceId, detail: { operationId: id, action: operation.action, environment } });
+      return ok(parsed);
+    });
+  }
+
+  private async writeMarketplaceReleasePin(client: PoolClient, instanceId: string, evidence: MarketplaceReleasePin) {
+    await client.query(`INSERT INTO ${this.q('marketplace_release_pins')} (instance_id, environment, evidence)
+       VALUES ($1, $2, $3) ON CONFLICT (instance_id, environment) DO UPDATE SET evidence = excluded.evidence`,
+    [instanceId, evidence.environment, JSON.stringify(evidence)]);
+  }
+
+  async verifyMarketplaceReleaseUpdate(instanceId: string, operationId: string, evidence: MarketplaceReleasePin): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    const pin = MarketplaceReleasePinSchema.parse(evidence);
+    return this.withMarketplaceReleaseLock(instanceId, async (client) => {
+      const prior = z.uuid().safeParse(operationId).success && await this.readMarketplaceReleaseUpdate(client, instanceId, 'id', operationId);
+      if (!prior) return err({ code: 'not-found', what: 'release operation', id: operationId });
+      if (prior.operation.state === 'verified') return ok(prior);
+      if (!releaseEvidenceMatches(prior, pin)) return err({ code: 'conflict', reason: 'Deployment evidence does not match the recorded release.' });
+      const verified = { ...prior, operation: { ...prior.operation, state: 'verified' as const, evidence: pin } };
+      await this.writeMarketplaceReleasePin(client, instanceId, pin);
+      await client.query(`UPDATE ${this.q('marketplace_release_updates')} SET record = $3 WHERE instance_id = $1 AND id = $2`,
+        [instanceId, operationId, JSON.stringify(verified)]);
+      return ok(verified);
+    });
   }
 
   async recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>> {

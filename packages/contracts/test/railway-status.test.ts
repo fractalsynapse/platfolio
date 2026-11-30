@@ -36,13 +36,22 @@ test('a deployment that finished with nothing running is `stopped`, never `live`
   const dead = state.services.find((s) => s.status === 'stopped');
   assert.ok(dead, `readState lost the stopped state: ${JSON.stringify(state.services.map((s) => [s.name, s.status]))}`);
   assert.equal(dead.rawStatus, 'SUCCESS', 'the exit-0 case is exactly the point: the deployment succeeded, the service is not running');
+  assert.equal(dead.deploymentId, undefined);
+  assert.equal(dead.deployedDigest, undefined);
 });
 
 test('the same plan with something running behind it is live and verified', async () => {
-  const { provider } = harness({});
+  const { provider, mock } = harness({});
   const plan = samplePlan();
   const applied = await provider.applyPlan(plan);
   assert.deepEqual(applied.failures, [], JSON.stringify(applied.failures));
   assert.ok(applied.services.every((s) => s.status === 'live'), JSON.stringify(applied.services.map((s) => [s.name, s.status])));
   assert.equal(applied.verified, true, 'the healthy case must still be able to report success -- otherwise the fix is just pessimism');
+  for (const instance of mock.instances.values()) {
+    if (instance.deployedDigest) instance.image = 'ghcr.io/acme/api:1.5.0@sha256:' + 'b'.repeat(64);
+  }
+  const snapshot = await provider.readState(plan.instanceId);
+  const api = snapshot.services.find(({ name }) => name === 'api-staging');
+  assert.ok(api?.deploymentId);
+  assert.equal(api.deployedDigest, 'sha256:' + 'a'.repeat(64), 'desired image changes do not count as an observed deployment');
 });

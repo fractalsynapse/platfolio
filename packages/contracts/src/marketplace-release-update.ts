@@ -1,0 +1,91 @@
+import { z } from 'zod';
+import { MarketplacePlatformAcquisitionInputSchema } from './marketplace-release.ts';
+import { VerifiedMarketplaceInstallSchema, matchesMarketplaceRelease } from './marketplace-install.ts';
+import { ServicePlanSchema } from './infra.ts';
+import { InstallationLaunchInputSchema } from './installation-provider.ts';
+
+const selection = MarketplacePlatformAcquisitionInputSchema;
+const environment = InstallationLaunchInputSchema.shape.environments.element;
+const request = z.object({ idempotencyKey: z.uuid(), expectedRelease: selection }).strict();
+
+export const MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
+export const MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: z.uuid() });
+export const MarketplaceRestoreReleaseInputSchema = request.extend({
+  release: selection, environment, checkpointId: z.uuid(),
+});
+
+export const MarketplaceReleasePinSchema = z.object({
+  environment,
+  release: selection,
+  receiptId: z.string().min(1),
+  planHash: z.string().regex(/^[a-f0-9]{64}$/),
+  projectId: z.string().min(1),
+  verifiedAt: z.iso.datetime(),
+  services: z.array(z.object({
+    name: ServicePlanSchema.shape.name,
+    digest: ServicePlanSchema.shape.digest,
+    deploymentId: z.string().min(1),
+  }).strict()).min(1),
+}).strict();
+export type MarketplaceReleasePin = z.infer<typeof MarketplaceReleasePinSchema>;
+
+export const MarketplaceReleaseUpdateSchema = z.object({
+  id: z.uuid(),
+  instanceId: z.string().min(1),
+  environment,
+  action: z.enum(['stage', 'promote', 'restore']),
+  state: z.enum(['recorded', 'verified']),
+  requestedBy: z.string().min(1),
+  requestedAt: z.iso.datetime(),
+  release: selection,
+  receiptId: z.string().min(1),
+  stagingOperationId: z.uuid().optional(),
+  checkpointId: z.uuid().optional(),
+  evidence: MarketplaceReleasePinSchema.optional(),
+}).strict();
+
+export const MarketplaceReleaseUpdateStatusSchema = z.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  active: MarketplaceReleasePinSchema.optional(),
+}).strict();
+
+export const MarketplaceReleaseUpdateRecordSchema = z.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  idempotencyKey: z.uuid(),
+  requestHash: z.string().regex(/^[a-f0-9]{64}$/),
+  previous: MarketplaceReleasePinSchema,
+  candidate: VerifiedMarketplaceInstallSchema,
+}).strict();
+export type MarketplaceReleaseUpdateRecord = z.infer<typeof MarketplaceReleaseUpdateRecordSchema>;
+
+/** Only receipt, validated plan, and observed deployment metadata are kept with an operation. */
+export function releaseUpdateConflict(record: MarketplaceReleaseUpdateRecord, active?: MarketplaceReleasePin): string | undefined {
+  const { operation, previous, candidate } = record;
+  if (operation.state !== 'recorded' || operation.evidence ||
+      operation.environment !== previous.environment ||
+      (operation.action === 'stage' && operation.environment !== 'staging') ||
+      (operation.action === 'promote' && operation.environment !== 'production') ||
+      (operation.action === 'promote') !== Boolean(operation.stagingOperationId) ||
+      (operation.action === 'restore') !== Boolean(operation.checkpointId)) {
+    return 'Record a new release request for the verified environment.';
+  }
+  if (!candidate.plan || candidate.plan.instanceId !== operation.instanceId ||
+      !candidate.receipt.release.bundle || candidate.receipt.variant === 'starter-template' ||
+      candidate.receipt.id !== operation.receiptId ||
+      !matchesMarketplaceRelease(candidate.receipt.release, operation.release) ||
+      operation.release.platformId !== previous.release.platformId) {
+    return 'Select an acquired OCI release of the installed platform.';
+  }
+  if (active && (!matchesMarketplaceRelease(active.release, previous.release) || active.planHash !== previous.planHash ||
+      active.projectId !== previous.projectId)) return 'The active release changed. Refresh the environment and retry.';
+}
+
+export function releaseEvidenceMatches(record: MarketplaceReleaseUpdateRecord, evidence: MarketplaceReleasePin): boolean {
+  const { operation, candidate, previous } = record;
+  const services = candidate.plan?.environments.find(({ name }) => name === operation.environment)?.services;
+  return evidence.environment === operation.environment && evidence.projectId === previous.projectId &&
+    evidence.receiptId === operation.receiptId && candidate.plan?.planHash === evidence.planHash &&
+    matchesMarketplaceRelease(evidence.release, operation.release) &&
+    services !== undefined && services.length === evidence.services.length &&
+    services.every(({ name, digest }) => evidence.services.some((observed) => observed.name === name && observed.digest === digest));
+}

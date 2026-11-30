@@ -4,7 +4,7 @@ import {
   type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
   type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplacePublisherPlatform, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
-import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
+import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
@@ -20,6 +20,8 @@ import { nextAppCheck } from './hosted-availability.ts';
 import { notificationEventFor } from './notification-events.ts';
 import type { MarketplaceInstallation, NotificationEmailDelivery, NotificationEmailPreference } from './persistence.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
+import { MarketplaceReleasePinSchema, MarketplaceReleaseUpdateRecordSchema, releaseEvidenceMatches, releaseUpdateConflict,
+  type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 
 /**
  * The in-memory implementation of `Store` -- the second implementation that makes the interface a claim
@@ -62,6 +64,8 @@ export class MemoryStore implements Store {
   private readonly hostedStarters = new Map<string, HostedStarter>();
   private readonly instances = new Map<string, Instance>();
   private readonly marketplaceReceipts = new Map<string, MarketplacePlatformAcquisition>();
+  private readonly marketplaceReleasePins = new Map<string, MarketplaceReleasePin>();
+  private readonly marketplaceReleaseUpdates = new Map<string, MarketplaceReleaseUpdateRecord>();
   private readonly repos = new Map<string, RepoConnection>();
   private readonly providers = new Map<string, ProviderConnection>();
   private readonly dispatches = new Map<string, DispatchRecord>();
@@ -348,6 +352,64 @@ export class MemoryStore implements Store {
     const instance = [...this.instances.values()].find((i) => i.teamId === teamId && i.name === name);
     const receipt = instance && this.marketplaceReceipts.get(instance.id);
     return instance && receipt ? copy({ instance, receipt }) : undefined;
+  }
+
+  async getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']) {
+    const pin = this.marketplaceReleasePins.get(`${instanceId}/${environment}`);
+    return pin && copy(pin);
+  }
+
+  async getMarketplaceReleaseUpdate(instanceId: string, operationId: string) {
+    const record = this.marketplaceReleaseUpdates.get(operationId);
+    return record?.operation.instanceId === instanceId ? copy(record) : undefined;
+  }
+
+  async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
+    const record = [...this.marketplaceReleaseUpdates.values()].find((entry) =>
+      entry.operation.instanceId === instanceId && entry.idempotencyKey === idempotencyKey);
+    return record && copy(record);
+  }
+
+  async findRetainedMarketplaceRelease(instanceId: string, release: MarketplacePlatformAcquisitionInput) {
+    const record = [...this.marketplaceReleaseUpdates.values()].find(({ operation }) =>
+      operation.instanceId === instanceId && operation.state === 'verified' && matchesMarketplaceRelease(operation.release, release));
+    return record && copy(record.candidate);
+  }
+
+  async recordMarketplaceReleaseUpdate(record: MarketplaceReleaseUpdateRecord): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    if (this.closed) return this.refuse('recordMarketplaceReleaseUpdate');
+    const parsed = MarketplaceReleaseUpdateRecordSchema.parse(record);
+    const { operation, previous, idempotencyKey, requestHash } = parsed;
+    const { id, instanceId, environment } = operation;
+    if (!this.marketplaceReceipts.get(instanceId)?.release.bundle) return err({ code: 'not-found', what: 'marketplace instance', id: instanceId });
+    const operations = [...this.marketplaceReleaseUpdates.values()].filter((entry) => entry.operation.instanceId === instanceId);
+    const replay = operations.find((entry) => entry.idempotencyKey === idempotencyKey);
+    if (replay) return replay.requestHash === requestHash ? ok(copy(replay)) : err({ code: 'conflict', reason: 'This idempotency key is already in use.' });
+    if (operations.some((entry) => entry.operation.environment === environment && entry.operation.state === 'recorded')) {
+      return err({ code: 'conflict', reason: 'Finish the recorded release operation for this environment before starting another.' });
+    }
+    const pinKey = `${instanceId}/${environment}`;
+    const active = this.marketplaceReleasePins.get(pinKey);
+    const reason = releaseUpdateConflict(parsed, active);
+    if (reason) return err({ code: 'conflict', reason });
+    if (!active) this.marketplaceReleasePins.set(pinKey, previous);
+    this.marketplaceReleaseUpdates.set(id, parsed);
+    await this.appendAudit({ actorKind: 'user', actorRef: operation.requestedBy, action: 'marketplace.release-update.recorded',
+      target: instanceId, detail: { operationId: id, action: operation.action, environment } });
+    return ok(copy(parsed));
+  }
+
+  async verifyMarketplaceReleaseUpdate(instanceId: string, operationId: string, evidence: MarketplaceReleasePin): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    if (this.closed) return this.refuse('verifyMarketplaceReleaseUpdate');
+    const prior = this.marketplaceReleaseUpdates.get(operationId);
+    if (prior?.operation.instanceId !== instanceId) return err({ code: 'not-found', what: 'release operation', id: operationId });
+    const pin = MarketplaceReleasePinSchema.parse(evidence);
+    if (prior.operation.state === 'verified') return ok(copy(prior));
+    if (!releaseEvidenceMatches(prior, pin)) return err({ code: 'conflict', reason: 'Deployment evidence does not match the recorded release.' });
+    const verified = { ...prior, operation: { ...prior.operation, state: 'verified' as const, evidence: pin } };
+    this.marketplaceReleasePins.set(`${instanceId}/${pin.environment}`, pin);
+    this.marketplaceReleaseUpdates.set(operationId, verified);
+    return ok(copy(verified));
   }
 
   async recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>> {

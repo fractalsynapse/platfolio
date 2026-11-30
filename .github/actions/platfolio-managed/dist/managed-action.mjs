@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.10.0";
+var CONTRACT_VERSION = "8.11.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25195,6 +25195,8 @@ var ServiceStateSchema = external_exports.object({
    * reading only `stopped` cannot tell whether the platform finished, crashed, or was never deployed.
    */
   rawStatus: external_exports.string().optional(),
+  deploymentId: external_exports.string().min(1).optional(),
+  deployedDigest: external_exports.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
   image: external_exports.string().min(1),
   numReplicas: external_exports.number().int().min(0)
 });
@@ -25565,36 +25567,36 @@ var MintingRailwayCredentials = class {
   async workspace() {
     return this.workspaceCredential;
   }
-  async forEnvironment(projectId, environment) {
-    const key = `${projectId}:${environment}`;
+  async forEnvironment(projectId, environment2) {
+    const key = `${projectId}:${environment2}`;
     const existing = this.cache.get(key);
     if (existing) return { kind: "project", token: existing };
-    const environmentId = await this.environmentId(projectId, environment);
+    const environmentId = await this.environmentId(projectId, environment2);
     const data = await this.transport.graphql({
       operation: "projectTokenCreate",
       credential: this.workspaceCredential,
       query: "mutation ($input: ProjectTokenCreateInput!) { projectTokenCreate(input: $input) }",
       // String!, no selection
-      variables: { input: { projectId, environmentId, name: `${this.tokenName}-${environment}` } }
+      variables: { input: { projectId, environmentId, name: `${this.tokenName}-${environment2}` } }
     });
     this.cache.set(key, data.projectTokenCreate);
-    this.mintedNames.push(`${this.tokenName}-${environment}`);
+    this.mintedNames.push(`${this.tokenName}-${environment2}`);
     return { kind: "project", token: data.projectTokenCreate };
   }
   /** Revoke what we minted. Called on the failure path so a run does not leave live credentials behind. */
   async revokeAll() {
     for (const [key, token] of this.cache) {
       void token;
-      const [projectId, environment] = key.split(":");
+      const [projectId, environment2] = key.split(":");
       try {
-        const environmentId = await this.environmentId(projectId, environment);
+        const environmentId = await this.environmentId(projectId, environment2);
         const listing = await this.transport.graphql({
           operation: "projectTokens",
           credential: this.workspaceCredential,
           query: "query ($projectId: String!) { projectTokens(projectId: $projectId) { edges { node { id name environmentId } } } }",
           variables: { projectId }
         });
-        const mine = listing.projectTokens.edges.filter((e) => e.node.environmentId === environmentId && e.node.name === `${this.tokenName}-${environment}`);
+        const mine = listing.projectTokens.edges.filter((e) => e.node.environmentId === environmentId && e.node.name === `${this.tokenName}-${environment2}`);
         for (const edge of mine) {
           await this.transport.graphql({
             operation: "projectTokenDelete",
@@ -25608,15 +25610,15 @@ var MintingRailwayCredentials = class {
       this.cache.delete(key);
     }
   }
-  async environmentId(projectId, environment) {
+  async environmentId(projectId, environment2) {
     const data = await this.transport.graphql({
       operation: "project",
       credential: this.workspaceCredential,
       query: "query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }",
       variables: { projectId }
     });
-    const found = data.project.environments.edges.find((e) => e.node.name === environment);
-    if (!found) throw new Error(`railway: project "${projectId}" has no environment "${environment}"`);
+    const found = data.project.environments.edges.find((e) => e.node.name === environment2);
+    if (!found) throw new Error(`railway: project "${projectId}" has no environment "${environment2}"`);
     return found.node.id;
   }
 };
@@ -25903,11 +25905,11 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
 
 // packages/contracts/src/railway-provider.ts
 var MARKER = "platfolio:plan=";
-function physicalServiceName(logical, environment) {
-  return `${logical}-${environment.toLowerCase()}`;
+function physicalServiceName(logical, environment2) {
+  return `${logical}-${environment2.toLowerCase()}`;
 }
-function physicalNames(environment, logicalNames) {
-  return new Map(logicalNames.map((name) => [name, physicalServiceName(name, environment)]));
+function physicalNames(environment2, logicalNames) {
+  return new Map(logicalNames.map((name) => [name, physicalServiceName(name, environment2)]));
 }
 var STATUS_MAP = {
   SUCCESS: "live",
@@ -26056,14 +26058,14 @@ var RailwayInfraProvider = class {
         message: coverage.covered ? "This plan was applied but an expected service is unhealthy. Resuming deployment." : `this plan's marker is present but ${String(coverage.missing.length)} declared thing(s) are absent in the provider (${coverage.missing.slice(0, 6).join("; ")}); resuming the apply rather than reporting success`
       });
     }
-    for (const environment of parsed.data.environments) {
-      const environmentId = await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
-      const token = await this.credentials.forEnvironment(projectId, environment.name);
+    for (const environment2 of parsed.data.environments) {
+      const environmentId = await this.ensureEnvironment(projectId, environment2.name, workspaceCredential);
+      const token = await this.credentials.forEnvironment(projectId, environment2.name);
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
       const physical = physicalNames(
-        environment.name,
-        [...environment.services.map((s) => s.name), ...environment.databases.map((d) => d.name)]
+        environment2.name,
+        [...environment2.services.map((s) => s.name), ...environment2.databases.map((d) => d.name)]
       );
       const previousFailures = failures.length;
       const deployService = async (service, name2, serviceId) => {
@@ -26080,18 +26082,18 @@ var RailwayInfraProvider = class {
           // report what the provider calls the service. Reporting the plan's logical name here would give one
           // service two identities depending on which method produced the row.
           name: name2,
-          environment: environment.name,
+          environment: environment2.name,
           externalId: outcome.instanceId,
           status: outcome.status,
           image: `${service.image}@${service.digest}`,
           numReplicas: service.replicas
         });
       };
-      for (const service of environment.services) {
+      for (const service of environment2.services) {
         const name2 = physical.get(service.name) ?? service.name;
         let known = projectServices.find((s) => s.name === name2);
         if (!known) {
-          const legacy = await this.renameLegacyRow(projectId, environmentId, environment.name, service.name, name2, projectServices, placed, workspaceCredential, notes, failures);
+          const legacy = await this.renameLegacyRow(projectId, environmentId, environment2.name, service.name, name2, projectServices, placed, workspaceCredential, notes, failures);
           if (legacy.blocked) continue;
           known = legacy.row ? { id: legacy.row.id, name: name2 } : void 0;
         }
@@ -26099,28 +26101,28 @@ var RailwayInfraProvider = class {
         if (known && !placedHere) {
           if (await this.reclaimUnplacedService(projectId, environmentId, known, workspaceCredential)) {
             notes.push({
-              step: `services.${name2}@${environment.name}`,
+              step: `services.${name2}@${environment2.name}`,
               code: "service-row-reclaimed",
-              message: `"${name2}" existed in the project with no instance in any environment; the row was deleted so "${environment.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`
+              message: `"${name2}" existed in the project with no instance in any environment; the row was deleted so "${environment2.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`
             });
             known = void 0;
             placedHere = false;
           } else {
             failures.push({
-              step: `services.${service.name}@${environment.name}`,
+              step: `services.${service.name}@${environment2.name}`,
               code: "instance-missing-in-environment",
-              message: `"${service.name}" resolves to "${known.name}" in "${environment.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
+              message: `"${service.name}" resolves to "${known.name}" in "${environment2.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
             });
             continue;
           }
         }
         const serviceId = await this.ensureService(projectId, environmentId, service, name2, known, placedHere, token, notes);
-        serviceIds.set(`${environment.name}/${service.name}`, serviceId);
+        serviceIds.set(`${environment2.name}/${service.name}`, serviceId);
         for (const entry of service.env) {
           if (entry.literal === void 0) continue;
           await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
         }
-        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment.name, failures, token);
+        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment2.name, failures, token);
         if (service.limits) {
           try {
             await this.transport.graphql({
@@ -26141,25 +26143,25 @@ var RailwayInfraProvider = class {
         }
         if (!this.deployAfterResources) await deployService(service, name2, serviceId);
       }
-      for (const database of environment.databases) {
-        await this.provisionDatabase(projectId, environmentId, environment.name, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
+      for (const database of environment2.databases) {
+        await this.provisionDatabase(projectId, environmentId, environment2.name, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
       }
-      for (const volume of environment.volumes ?? []) {
-        await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes);
+      for (const volume of environment2.volumes ?? []) {
+        await this.provisionVolume(projectId, environmentId, volume, environment2.name, serviceIds, workspaceCredential, failures, notes);
       }
       if (this.deployAfterResources) {
         if (failures.length > previousFailures) continue;
-        for (const service of environment.services) {
-          const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
+        for (const service of environment2.services) {
+          const serviceId = serviceIds.get(`${environment2.name}/${service.name}`);
           if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
         }
       }
-      for (const domain3 of environment.domains) {
-        const targetServiceId = serviceIds.get(`${environment.name}/${domain3.service}`);
+      for (const domain3 of environment2.domains) {
+        const targetServiceId = serviceIds.get(`${environment2.name}/${domain3.service}`);
         const domainServiceName = physical.get(domain3.service) ?? domain3.service;
-        const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment.name);
+        const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment2.name);
         if (!target2 || !targetServiceId) {
-          failures.push({ step: `domains.${domain3.host}`, code: "unknown-service", message: `domain targets "${domain3.service}", which this plan does not define in "${environment.name}"` });
+          failures.push({ step: `domains.${domain3.host}`, code: "unknown-service", message: `domain targets "${domain3.service}", which this plan does not define in "${environment2.name}"` });
           continue;
         }
         const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
@@ -26175,7 +26177,7 @@ var RailwayInfraProvider = class {
           targetService: domainServiceName
         });
       }
-      for (const bucket of environment.buckets) {
+      for (const bucket of environment2.buckets) {
         try {
           const created = await this.transport.graphql({
             operation: "bucketCreate",
@@ -26232,13 +26234,13 @@ var RailwayInfraProvider = class {
       try {
         const placements2 = () => Promise.all(environments.map(({ id: id2 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id2)));
         const keptPlacements = await placements2();
-        for (const environment of environments) {
-          const token = await this.credentials.forEnvironment(project.id, environment.name);
+        for (const environment2 of environments) {
+          const token = await this.credentials.forEnvironment(project.id, environment2.name);
           await stopRailwayDeployments({
             transport: this.transport,
             credential: token,
             sleep: this.sleep,
-            read: () => this.readRemovableDeployments(project.id, environment.id, token),
+            read: () => this.readRemovableDeployments(project.id, environment2.id, token),
             attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
             intervalMs: this.pollIntervalMs
           });
@@ -26257,15 +26259,15 @@ var RailwayInfraProvider = class {
     }
     if (data !== "wipe") throw new Error("Unknown storage removal option");
     const services = await this.listServices(project.id, credential);
-    const placements = (await Promise.all(environments.map(async (environment) => {
-      const token = await this.credentials.forEnvironment(project.id, environment.name);
-      const placed = await this.environmentInstances(project.id, environment.id, token);
-      return services.filter((service) => placed.has(service.id)).map((service) => ({ environment, service }));
+    const placements = (await Promise.all(environments.map(async (environment2) => {
+      const token = await this.credentials.forEnvironment(project.id, environment2.name);
+      const placed = await this.environmentInstances(project.id, environment2.id, token);
+      return services.filter((service) => placed.has(service.id)).map((service) => ({ environment: environment2, service }));
     }))).flat();
     const expected = [
       ...volumes.map(({ name }) => `volume:${name}`),
       ...(await this.buckets(project.id, credential)).map((name) => `bucket:${name}`),
-      ...placements.map(({ environment, service }) => `service:${environment.name}/${service.name}`)
+      ...placements.map(({ environment: environment2, service }) => `service:${environment2.name}/${service.name}`)
     ];
     const accepted = [];
     const failures = [];
@@ -26278,10 +26280,10 @@ var RailwayInfraProvider = class {
       }).catch(() => void 0);
       if (deleted?.volumeDelete === true) accepted.push(`volume:${volume.name}`);
     }
-    for (const { environment, service } of placements) {
-      const step = `service:${environment.name}/${service.name}`;
+    for (const { environment: environment2, service } of placements) {
+      const step = `service:${environment2.name}/${service.name}`;
       try {
-        await this.deleteServiceWithRetry(environment, service, credential);
+        await this.deleteServiceWithRetry(environment2, service, credential);
         accepted.push(step);
       } catch (error62) {
         failures.push({ step, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
@@ -26386,18 +26388,18 @@ var RailwayInfraProvider = class {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!this.project || this.project.instanceId !== input2.instanceId || !project || project.description !== this.projectDescription(input2.planHash)) throw new Error("Apply the pinned plan before changing identity configuration");
     const workspace = await this.credentials.workspace();
-    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === input2.environment);
-    const service = environment && await this.serviceInEnvironment(project.id, environment, "web", workspace);
-    if (!environment || !service) throw new Error("The pinned web service is missing from this environment");
-    const credential = await this.credentials.forEnvironment(project.id, environment.name);
-    const active = await this.instanceStatus(project.id, environment.id, service.id, credential);
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name }) => name === input2.environment);
+    const service = environment2 && await this.serviceInEnvironment(project.id, environment2, "web", workspace);
+    if (!environment2 || !service) throw new Error("The pinned web service is missing from this environment");
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const active = await this.instanceStatus(project.id, environment2.id, service.id, credential);
     const callback = new URL(input2.callback);
     if (!active || active.image !== input2.image || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
       throw new Error("The running image or callback does not match the pinned deployment");
     }
     if (input2.checkOnly) return;
     if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
-    const scope = { projectId: project.id, environmentId: environment.id, serviceId: service.id };
+    const scope = { projectId: project.id, environmentId: environment2.id, serviceId: service.id };
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
@@ -26641,11 +26643,11 @@ var RailwayInfraProvider = class {
    * passing suite). `skipInitialDeploys` stays on: the tenant's daily deploy ceiling is shared and finite, and
    * nothing here is a decision to deploy.
    */
-  async ensureEnvironment(projectId, environment, credential) {
+  async ensureEnvironment(projectId, environment2, credential) {
     const found = await this.environments(projectId, credential);
-    const existing = found.find((e) => e.name === environment);
+    const existing = found.find((e) => e.name === environment2);
     if (existing) return existing.id;
-    return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment)).id;
+    return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment2)).id;
   }
   async listServices(projectId, credential) {
     const cred = credential ?? await this.credentials.workspace();
@@ -26714,13 +26716,13 @@ var RailwayInfraProvider = class {
    * secret ends up on the wrong service while the report says it landed on the right one. Run the apply first;
    * it renames the row, and delivery then resolves.
    */
-  async serviceInEnvironment(projectId, environment, logical, workspaceCredential) {
+  async serviceInEnvironment(projectId, environment2, logical, workspaceCredential) {
     const [projectServices, token] = await Promise.all([
       this.listServices(projectId, workspaceCredential),
-      this.credentials.forEnvironment(projectId, environment.name)
+      this.credentials.forEnvironment(projectId, environment2.name)
     ]);
-    const placed = await this.environmentInstances(projectId, environment.id, token);
-    const name = physicalServiceName(logical, environment.name);
+    const placed = await this.environmentInstances(projectId, environment2.id, token);
+    const name = physicalServiceName(logical, environment2.name);
     const row = projectServices.find((s) => s.name === name);
     return row && placed.has(row.id) ? row : void 0;
   }
@@ -27014,7 +27016,7 @@ var RailwayInfraProvider = class {
       credential,
       // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
       // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { status } activeDeployments { status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }",
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }",
       variables: { projectId, environmentId }
     });
     const out = /* @__PURE__ */ new Map();
@@ -27023,6 +27025,9 @@ var RailwayInfraProvider = class {
       const serviceId = typeof node2.serviceId === "string" ? node2.serviceId : "";
       if (!serviceId) continue;
       const deployment = node2.latestDeployment;
+      const active = node2.activeDeployments;
+      const deployedDigest = deployment?.meta?.imageDigest;
+      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id2, status }) => id2 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
       const source = node2.source;
       const domains = node2.domains;
       out.set(serviceId, {
@@ -27036,19 +27041,19 @@ var RailwayInfraProvider = class {
         // whatever the last deployment's outcome was.
         status: (() => {
           const mapped = STATUS_MAP[deployment?.status ?? ""] ?? "pending";
-          const active = node2.activeDeployments;
           const running = active === void 0 ? true : active.some((a) => a.status === "SUCCESS");
           return mapped === "live" && !running ? "stopped" : mapped;
         })(),
         image: source?.image ?? "unknown",
+        ...observedDeployment ? { observedDeployment } : {},
         numReplicas: typeof node2.numReplicas === "number" ? node2.numReplicas : 0,
         ...(() => {
           const states = {};
           const ids = {};
           const recordsByHost = {};
           for (const d of domains?.serviceDomains ?? []) {
-            const active = d.syncStatus === "ACTIVE";
-            states[d.domain] = { dnsStatus: active ? "verified" : "pending", certificateStatus: active ? "issued" : "pending" };
+            const active2 = d.syncStatus === "ACTIVE";
+            states[d.domain] = { dnsStatus: active2 ? "verified" : "pending", certificateStatus: active2 ? "issued" : "pending" };
             if (d.id) ids[d.domain] = d.id;
           }
           for (const domain3 of domains?.customDomains ?? []) {
@@ -27106,13 +27111,22 @@ var RailwayInfraProvider = class {
     const services = await this.listServices(projectId, credential);
     const out = [];
     const domains = [];
-    for (const environment of environments) {
-      const token = await this.credentials.forEnvironment(projectId, environment.name).catch(() => credential);
-      const instances = await this.environmentInstances(projectId, environment.id, token);
+    for (const environment2 of environments) {
+      const token = await this.credentials.forEnvironment(projectId, environment2.name).catch(() => credential);
+      const instances = await this.environmentInstances(projectId, environment2.id, token);
       for (const service of services) {
         const info = instances.get(service.id);
         if (!info) continue;
-        out.push({ name: service.name, environment: environment.name, externalId: info.instanceId, status: info.status, ...info.rawStatus === void 0 ? {} : { rawStatus: info.rawStatus }, image: info.image, numReplicas: info.numReplicas });
+        out.push({
+          name: service.name,
+          environment: environment2.name,
+          externalId: info.instanceId,
+          status: info.status,
+          ...info.rawStatus === void 0 ? {} : { rawStatus: info.rawStatus },
+          ...info.observedDeployment ? { deploymentId: info.observedDeployment.id, deployedDigest: info.observedDeployment.digest } : {},
+          image: info.image,
+          numReplicas: info.numReplicas
+        });
         for (const host of info.domainHosts) {
           const state = info.domainStates[host];
           domains.push({
@@ -27138,9 +27152,9 @@ var RailwayInfraProvider = class {
     if (!projectId) throw new Error("retryCertificate needs a project resolved by a prior readState or applyPlan");
     const credential = await this.credentials.workspace();
     const environments = await this.environments(projectId, credential);
-    for (const environment of environments) {
-      const token = await this.credentials.forEnvironment(projectId, environment.name).catch(() => credential);
-      const instances = await this.environmentInstances(projectId, environment.id, token);
+    for (const environment2 of environments) {
+      const token = await this.credentials.forEnvironment(projectId, environment2.name).catch(() => credential);
+      const instances = await this.environmentInstances(projectId, environment2.id, token);
       const attached = [...instances.values()].some((info) => Object.values(info.domainIds).includes(domainId));
       if (!attached) continue;
       await this.transport.graphql({
@@ -27173,7 +27187,7 @@ var RailwayInfraProvider = class {
    * The name matters more than it looks: this is the service whose DSN ends up inside every referencing
    * service, and a database shared between two environments is two environments writing one dataset.
    */
-  async provisionDatabase(projectId, environmentId, envName, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
+  async provisionDatabase(projectId, environmentId, envName, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
     const step = `databases.${database.name}@${envName}`;
     const databaseName = physical.get(database.name) ?? database.name;
     const templateCode = this.databaseTemplates[database.kind];
@@ -27211,7 +27225,7 @@ var RailwayInfraProvider = class {
             }
           }
         }
-        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment, serviceIds, token, failures, notes, step, renamedFrom);
+        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step, renamedFrom);
         return;
       }
       if (await this.reclaimUnplacedService(projectId, environmentId, existing, workspaceForLookup)) {
@@ -27284,7 +27298,7 @@ var RailwayInfraProvider = class {
         failures.push({ step, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of success` });
         return;
       }
-      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment, serviceIds, token, failures, notes, step);
+      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step);
     } catch (error62) {
       failures.push({ step, code: "database-provision-failed", message: error62.message.slice(0, 240) });
     }
@@ -27304,9 +27318,9 @@ var RailwayInfraProvider = class {
    * database by name, which is the same leak the duplicated environment had, arrived at by a different route
    * (D57).
    */
-  async wireReferences(projectId, environmentId, database, databaseName, envName, environment, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
+  async wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
     const rewritten = [];
-    for (const service of environment.services) {
+    for (const service of environment2.services) {
       for (const reference of service.references ?? []) {
         if (reference.database !== database.name) continue;
         const target2 = serviceIds.get(`${envName}/${service.name}`);
@@ -27401,7 +27415,7 @@ var RailwayInfraProvider = class {
    * deleted inside the window. One retry with a short pause keeps the surface honest -- if both attempts
    * fail, the reason still lands in DeleteResult.failures rather than in an empty catch.
    */
-  async deleteServiceWithRetry(environment, service, credential) {
+  async deleteServiceWithRetry(environment2, service, credential) {
     let lastError;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -27409,7 +27423,7 @@ var RailwayInfraProvider = class {
           operation: "serviceDelete",
           credential,
           query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
-          variables: { environmentId: environment.id, id: service.id }
+          variables: { environmentId: environment2.id, id: service.id }
         });
         if (result.serviceDelete !== true) throw new Error("Railway refused serviceDelete");
         return;
@@ -27500,37 +27514,37 @@ var RailwayInfraProvider = class {
     const missing = [];
     const listed = await this.environments(projectId, workspaceCredential);
     const projectServices = await this.listServices(projectId, workspaceCredential);
-    for (const environment of environments) {
-      const env = listed.find((e) => e.name === environment.name);
+    for (const environment2 of environments) {
+      const env = listed.find((e) => e.name === environment2.name);
       if (!env) {
-        missing.push(`environment "${environment.name}"`);
+        missing.push(`environment "${environment2.name}"`);
         continue;
       }
       const token = await this.credentials.forEnvironment(projectId, env.name);
       const placed = await this.environmentInstances(projectId, env.id, token);
       const physical = physicalNames(
-        environment.name,
-        [...environment.services.map((s) => s.name), ...(environment.databases ?? []).map((d) => d.name)]
+        environment2.name,
+        [...environment2.services.map((s) => s.name), ...(environment2.databases ?? []).map((d) => d.name)]
       );
       for (const kind of ["service", "database"]) {
-        const declared = kind === "service" ? environment.services : environment.databases ?? [];
+        const declared = kind === "service" ? environment2.services : environment2.databases ?? [];
         for (const resource of declared) {
           const name = physical.get(resource.name) ?? resource.name;
           const known = projectServices.find((s) => s.name === name);
-          if (!known) missing.push(`${kind} "${name}" (project level) for "${environment.name}"`);
-          else if (!placed.has(known.id)) missing.push(`${kind} "${name}" is not placed in "${environment.name}"`);
+          if (!known) missing.push(`${kind} "${name}" (project level) for "${environment2.name}"`);
+          else if (!placed.has(known.id)) missing.push(`${kind} "${name}" is not placed in "${environment2.name}"`);
         }
       }
-      for (const domain3 of environment.domains ?? []) {
+      for (const domain3 of environment2.domains ?? []) {
         const assigned = /\.up\.railway\.app$/.test(domain3.host);
         if (assigned) {
           const target2 = projectServices.find((s) => s.name === (physical.get(domain3.service) ?? domain3.service));
           const info = target2 ? placed.get(target2.id) : void 0;
-          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain3.service}" in "${environment.name}" (plan asserted the generated host "${domain3.host}")`);
+          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain3.service}" in "${environment2.name}" (plan asserted the generated host "${domain3.host}")`);
           continue;
         }
         const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain3.host));
-        if (!bound) missing.push(`domain "${domain3.host}" in "${environment.name}"`);
+        if (!bound) missing.push(`domain "${domain3.host}" in "${environment2.name}"`);
       }
     }
     return { covered: missing.length === 0, missing };
@@ -28144,6 +28158,56 @@ var IdentityClientRequestSchema = external_exports.object({
 var IdentityClientPlacementSchema = external_exports.object({
   state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
   clientId: id.optional()
+}).strict();
+
+// packages/contracts/src/marketplace-release-update.ts
+var selection = MarketplacePlatformAcquisitionInputSchema;
+var environment = InstallationLaunchInputSchema.shape.environments.element;
+var request = external_exports.object({ idempotencyKey: external_exports.uuid(), expectedRelease: selection }).strict();
+var MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
+var MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: external_exports.uuid() });
+var MarketplaceRestoreReleaseInputSchema = request.extend({
+  release: selection,
+  environment,
+  checkpointId: external_exports.uuid()
+});
+var MarketplaceReleasePinSchema = external_exports.object({
+  environment,
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  projectId: external_exports.string().min(1),
+  verifiedAt: external_exports.iso.datetime(),
+  services: external_exports.array(external_exports.object({
+    name: ServicePlanSchema.shape.name,
+    digest: ServicePlanSchema.shape.digest,
+    deploymentId: external_exports.string().min(1)
+  }).strict()).min(1)
+}).strict();
+var MarketplaceReleaseUpdateSchema = external_exports.object({
+  id: external_exports.uuid(),
+  instanceId: external_exports.string().min(1),
+  environment,
+  action: external_exports.enum(["stage", "promote", "restore"]),
+  state: external_exports.enum(["recorded", "verified"]),
+  requestedBy: external_exports.string().min(1),
+  requestedAt: external_exports.iso.datetime(),
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  stagingOperationId: external_exports.uuid().optional(),
+  checkpointId: external_exports.uuid().optional(),
+  evidence: MarketplaceReleasePinSchema.optional()
+}).strict();
+var MarketplaceReleaseUpdateStatusSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  active: MarketplaceReleasePinSchema.optional()
+}).strict();
+var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  idempotencyKey: external_exports.uuid(),
+  requestHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  previous: MarketplaceReleasePinSchema,
+  candidate: VerifiedMarketplaceInstallSchema
 }).strict();
 
 // node_modules/.pnpm/pg@8.23.1/node_modules/pg/esm/index.mjs
