@@ -236,6 +236,15 @@ uploads after their publication window. For upstream delivery, publish the exact
 and leave image bytes upstream. Spoke enrollment and a private image push create no hub
 listing or upload. Acquisition sync moves published releases toward the spoke.
 
+The spoke team owner issues a revocable push and pull key for one image repository from
+Connections. Standard OCI clients use the key from their own CI secret store. These keys
+cannot access acquired releases.
+
+For explicit GitHub publication, the hub dispatches the selected digest. The approved job
+reads that digest from the private repository configured in its own Actions settings.
+It copies the exact OCI graph using the existing release upload grant and submits the
+deployment recipe. The hub checks the release against the selected digest.
+
 **Acceptance.** Push and cold-pull a private build with the hub offline. Confirm that the
 hub receives no requests, catalog entry, or image objects. Select one exact release and
 publish it explicitly. Confirm that the hub can grant access only to that release's image

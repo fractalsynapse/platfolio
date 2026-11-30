@@ -9,6 +9,7 @@ import { HubMarketplaceInstallations } from './hub-marketplace-installations.tsx
 import { HubInstallationLaunch } from './hub-installation-launch.tsx';
 import { MarketplaceConnection } from './marketplace-connection.tsx';
 import { HubSignInSettings } from './hub-sign-in-settings.tsx';
+import { SpokeCiRegistryKeys } from './spoke-ci-registry-keys.tsx';
 import { WorkspaceLink } from './workspace-link.tsx';
 import { workspacePaths } from './routes.ts';
 
@@ -39,6 +40,7 @@ export function TeamConnections({ teamId, teamName, owner, hub }: {
         <MarketplaceConnection key={teamId} teamId={teamId} />
         {owner && <HubSignInSettings teamId={teamId} />}
       </div>
+      {owner && <SpokeCiRegistryKeys teamId={teamId} />}
       <p><WorkspaceLink href={workspacePaths.launchForTeam(teamName)}>Set up Starter Web</WorkspaceLink></p>
     </>}
   </Stack></section>;

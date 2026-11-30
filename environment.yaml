@@ -773,6 +773,24 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "Short-lived team-scoped Keycloak bearer for the publisher command, minted by the publisher CI."
+  - name: PLATFOLIO_CI_IMAGE
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: host:shell
+    note: "Private image repository from Spoke Connections, supplied by the publisher's CI to the publisher command."
+  - name: PLATFOLIO_CI_REGISTRY_USER
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: host:shell
+    note: "Username for the spoke repository CI key, supplied from the publisher's CI secret store."
+  - name: PLATFOLIO_CI_REGISTRY_PASSWORD
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: host:shell
+    note: "Password for the spoke repository CI key, supplied from the publisher's CI secret store."
   - name: PLATFOLIO_ARTIFACT_BACKEND
     kind: value
     secret: false

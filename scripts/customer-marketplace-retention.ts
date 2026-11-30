@@ -57,18 +57,22 @@ export async function verifyCustomerCopy(registry: Registry, image: ArtifactImag
   }
 }
 
-async function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
+export async function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
   const destinationPath = `/v2/${to.repo}`;
   const headers = source.authorization ? new Headers({ authorization: source.authorization }) : undefined;
+  const destinationHeaders = destination.authorization ? new Headers({ authorization: destination.authorization }) : undefined;
   const graph = await loadArtifactGraph(source.origin, from, request, headers);
   for (const [digest, size] of graph.blobs) {
-    const existing = await registryRequest(destination, `${destinationPath}/blobs/${digest}`, { method: 'HEAD' });
+    const existing = await requestArtifactBlob(destination.origin, to, digest, {
+      method: 'HEAD', ...(destinationHeaders ? { headers: destinationHeaders } : {}), signal: AbortSignal.timeout(120_000),
+    });
+    await existing.body?.cancel();
     if (existing.ok && existing.headers.get('content-length') === String(size)) continue;
-    if (existing.status !== 404) throw new Error('The customer registry did not confirm blob availability');
+    if (existing.status !== 404) throw new Error('The destination registry did not confirm blob availability');
     const upload = await registryRequest(destination, `${destinationPath}/blobs/uploads/`, { method: 'POST' });
     const location = upload.headers.get('location');
     await upload.body?.cancel();
-    if (upload.status !== 202 || !location) throw new Error('The customer registry did not start a blob upload');
+    if (upload.status !== 202 || !location) throw new Error('The destination registry did not start a blob upload');
     const target = new URL(location, destination.origin);
     if (target.origin !== destination.origin || !target.pathname.startsWith(`${destinationPath}/blobs/uploads/`)) {
       throw new Error('The customer registry returned an unexpected upload location');
@@ -79,7 +83,7 @@ async function copyImage(source: Registry, destination: Registry, from: Artifact
     }, request);
     if (blob.status !== 200 || !blob.body) {
       await blob.body?.cancel();
-      throw new Error('A published blob is missing from the marketplace registry');
+      throw new Error('A required blob is missing from the source registry');
     }
     const committed = await registryRequest(destination, target.pathname + target.search, {
       method: 'PUT', body: size ? blob.body : null, duplex: 'half',
@@ -87,7 +91,7 @@ async function copyImage(source: Registry, destination: Registry, from: Artifact
     });
     if (!size) await blob.body.cancel();
     await committed.body?.cancel();
-    if (committed.status !== 201) throw new Error('The customer registry did not accept the pinned blob');
+    if (committed.status !== 201) throw new Error('The destination registry did not accept the pinned blob');
   }
 
   const copied = new Set<string>();
@@ -102,7 +106,7 @@ async function copyImage(source: Registry, destination: Registry, from: Artifact
       method: 'PUT', body: manifest.bytes, headers: { 'content-type': manifest.type },
     });
     await response.body?.cancel();
-    if (response.status !== 201 || response.headers.get('docker-content-digest') !== digest) throw new Error('The customer registry changed a manifest digest');
+    if (response.status !== 201 || response.headers.get('docker-content-digest') !== digest) throw new Error('The destination registry changed a manifest digest');
     copied.add(digest);
   }
   await publish(to.digest);

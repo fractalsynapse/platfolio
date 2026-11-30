@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — private CI image publishing on spokes (#288)
+
+Team owners can issue repository-scoped CI push keys. An explicit GitHub marketplace
+publish can copy one selected spoke image digest into an immutable release.
+
 ### Added — private Railway storage for the spoke registry (#288)
 
 The spoke worker can use a registry on its Railway private network. Spoke upgrades preserve

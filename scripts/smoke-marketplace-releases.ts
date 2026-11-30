@@ -66,6 +66,46 @@ try {
     run('postgres:17.11', 5432, ['-e', 'POSTGRES_PASSWORD=local-fixture-only', '-e', 'POSTGRES_DB=platfolio']),
   ]);
   await Promise.all([ready(backend.origin + '/v2/'), ready(customer.origin + '/v2/')]);
+  const spoke = { origin: '', backend: customer.origin };
+  const targetTeam = randomUUID();
+  const registryKeys = customerRegistryKeys(temporary, targetTeam, async () => ({ state: 'available' }));
+  spoke.origin = await listen(createRegistryGateway(spoke, registryKeys.authorize));
+  const host = new URL(spoke.origin).host;
+  const dockerConfig = join(temporary, 'docker-config');
+  await mkdir(dockerConfig, { mode: 0o700 });
+  const login = (username: string, secret: string, registry = host) => new Promise<void>((resolve, reject) => {
+    const child = execFile('docker', ['--config', dockerConfig, 'login', '--username', username, '--password-stdin', registry],
+      (error) => error ? reject(error) : resolve());
+    child.stdin!.end(secret);
+  });
+  const ciKeys = registryKeys.ci(new URL(spoke.origin));
+  const ciKey = await ciKeys.create({ label: 'Private CI', repository: 'starter-web' });
+  const ciAuth = 'Basic ' + Buffer.from(`${ciKey.id}:${ciKey.password}`).toString('base64');
+  const privateRepo = ciKey.image.slice(host.length + 1);
+  const privateImages = new Map<string, string>();
+  await login(ciKey.id, ciKey.password);
+  for (const tag of ['selected', 'internal']) {
+    const name = ciKey.image + ':' + tag;
+    await docker('docker', ['build', '--quiet', '--provenance=true', '--label', `org.opencontainers.image.revision=${tag}`, '--tag', name, app]);
+    const { stdout } = await docker('docker', ['--config', dockerConfig, 'push', name]);
+    const digest = /(sha256:[a-f0-9]{64}) size: \d+/.exec(stdout)?.[1];
+    assert.ok(digest);
+    privateImages.set(tag, digest);
+    await docker('docker', ['image', 'rm', name]);
+    await docker('docker', ['--config', dockerConfig, 'pull', ciKey.image + '@' + digest]);
+  }
+  const internal = privateImages.get('internal')!;
+  const selected = privateImages.get('selected')!;
+  assert.notEqual(internal, selected);
+  const spokeRequest = async (path: string, method = 'HEAD', authorization = ciAuth) => {
+    const response = await fetch(spoke.origin + path, { method, headers: { authorization } });
+    await response.body?.cancel();
+    return response.status;
+  };
+  assert.equal(await spokeRequest(`/v2/${privateRepo}-other/manifests/${selected}`), 404);
+  assert.equal(await spokeRequest('/v2/' + privateRepo.replace('/projects/starter-web', '/releases/starter-web/0.1.0/web') + '/blobs/uploads/', 'POST'), 404);
+  assert.deepEqual(await (await fetch(backend.origin + '/v2/_catalog')).json(), { repositories: [] });
+  console.log('Pushed and cold-pulled two Starter Web builds with no hub running. The hub registry stayed empty.');
   for (let attempt = 0; ; attempt += 1) {
     try { await docker('docker', ['exec', database.container, 'pg_isready', '-h', '127.0.0.1']); break; }
     catch (error) { if (attempt === 30) throw error; await delay(500); }
@@ -124,7 +164,9 @@ try {
   for (const version of ['0.1.1', '0.1.2']) {
     const builtImage = `platfolio-starter-web:release-smoke-${runId}-${version}`;
     await docker('docker', ['build', '--quiet', '--provenance=true', '--label', `org.opencontainers.image.version=${version}`, '--tag', builtImage, app]);
-    releases.push(await publishMarketplaceBundle({ ...publication, version, builtImage }));
+    const spokeSource = { image: ciKey.image, digest: selected, username: ciKey.id, password: ciKey.password };
+    releases.push(await publishMarketplaceBundle(version === '0.1.2'
+      ? { ...publication, version, spoke: spokeSource } : { ...publication, version, builtImage }));
     if (version === '0.1.1') {
       assert.deepEqual(await publishMarketplaceBundle({ ...publication, version, builtImage }), releases[0]);
       await assert.rejects(publishMarketplaceBundle({ ...publication, version, builtImage,
@@ -162,6 +204,18 @@ try {
   await coverage(true);
   const secondReceipt = await enrolled.client.acquire(second);
   assert.ok(secondReceipt);
+  assert.ok(secondReceipt.release.images[0]?.endsWith('@' + selected));
+  const publishedRepo = artifactNamespace(platformId, second.version) + '/web';
+  assert.equal((await fetch(backend.origin + '/v2/' + publishedRepo + '/manifests/' + internal, { method: 'HEAD' })).status, 404);
+  assert.equal((await fetch(backend.origin + '/v2/' + privateRepo + '/manifests/' + internal, { method: 'HEAD' })).status, 404);
+  assert.deepEqual(await ciKeys.list(), [{ id: ciKey.id, label: ciKey.label, createdAt: ciKey.createdAt,
+    image: ciKey.image, repository: ciKey.repository }]);
+  const otherTeamKeys = customerRegistryKeys(temporary, 'other-team', async () => ({ state: 'available' }));
+  assert.equal(await otherTeamKeys.authorize(ciAuth), undefined);
+  assert.equal(await otherTeamKeys.ci(new URL(spoke.origin)).revoke(ciKey.id), false);
+  assert.ok(await ciKeys.revoke(ciKey.id));
+  assert.equal(await spokeRequest(`/v2/${privateRepo}/manifests/${internal}`), 401);
+  assert.equal(await spokeRequest(`/v2/${privateRepo}/manifests/${internal}`, 'HEAD', ''), 401);
   const verifiedSecond = await verifyMarketplaceInstall(target, secondReceipt, noSource, undefined, () => enrolled.client.pullGrant(second));
   assert.equal((await retention.start(secondReceipt, () => enrolled.client.pullGrant(second))).state, 'syncing');
   for (let tries = 0; (await retention.status(secondReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
@@ -234,9 +288,9 @@ try {
   assert.equal(await outside.revoke(firstReceipt, key.id), false);
   assert.equal(await keys.revoke(secondReceipt, key.id), false);
 
-  const spoke = { origin: '', backend: customer.origin };
+  const retainedGateway = { origin: '', backend: customer.origin };
   const reopenedKeys = customerRegistryKeys(temporary, target.teamId, restarted.status);
-  spoke.origin = await listen(createRegistryGateway(spoke, reopenedKeys.authorize));
+  retainedGateway.origin = await listen(createRegistryGateway(retainedGateway, reopenedKeys.authorize));
   const authorization = 'Basic ' + Buffer.from(`${key.id}:${password}`).toString('base64');
   assert.equal(await outside.authorize(authorization), undefined);
   const [own, otherRelease] = [imported, await retention.status(secondReceipt)].map((status) => {
@@ -246,7 +300,7 @@ try {
   assert.ok(own && otherRelease);
   const manifestRoute = (ref: string) => '/v2/' + ref.replace(/:[^:@]+@/, '/manifests/');
   const pull = async (ref: string, method = 'GET', headers: Record<string, string> = { authorization }) => {
-    const reply = await fetch(spoke.origin + manifestRoute(ref), { method, headers });
+    const reply = await fetch(retainedGateway.origin + manifestRoute(ref), { method, headers });
     await reply.body?.cancel();
     return reply.status;
   };
@@ -270,22 +324,15 @@ try {
   assert.equal(await pull(otherRelease, 'GET', { authorization: deploymentAuthorization }), 404);
   assert.equal(await outside.authorize(deploymentAuthorization), undefined);
 
-  const dockerConfig = join(temporary, 'docker-config');
-  await mkdir(dockerConfig, { mode: 0o700 });
-  const host = new URL(spoke.origin).host;
-  const login = (username: string, secret: string) => new Promise<void>((resolve, reject) => {
-    const child = execFile('docker', ['--config', dockerConfig, 'login', '--username', username, '--password-stdin', host],
-      (error) => error ? reject(error) : resolve());
-    child.stdin!.end(secret);
-  });
-  await login(key.id, password);
-  await docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]);
+  const retainedHost = new URL(retainedGateway.origin).host;
+  await login(key.id, password, retainedHost);
+  await docker('docker', ['--config', dockerConfig, 'pull', retainedHost + '/' + own]);
   assert.equal(await reopenedKeys.revoke(firstReceipt, key.id), true);
   assert.deepEqual(await reopenedKeys.list(firstReceipt), []);
   assert.equal(await pull(own), 401);
-  await assert.rejects(docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]));
-  await login(deployment.username, deployment.password);
-  await docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]);
+  await assert.rejects(docker('docker', ['--config', dockerConfig, 'pull', retainedHost + '/' + own]));
+  await login(deployment.username, deployment.password, retainedHost);
+  await docker('docker', ['--config', dockerConfig, 'pull', retainedHost + '/' + own]);
   console.log('Docker pulled with both operator and deployment credentials with the hub offline. Verified release scope, team isolation and operator revocation.');
 
   for (const { image, reference } of retained) {
