@@ -635,6 +635,12 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Public HTTPS origin for the marketplace OCI gateway, shared by the hub API and gateway."
+  - name: PLATFOLIO_HUB_ARTIFACT_HOST
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "Optional staging hub OCI gateway hostname. CI publishes its Railway DNS requirements."
   - name: PLATFOLIO_RETAINED_REGISTRY
     kind: value
     secret: false
@@ -671,7 +677,7 @@ variables:
     environments: all
     required: false
     deployedTo: railway:shared-variable
-    note: "Operator-supplied signing key shared by the marketplace hub and gateway. Rotate to end all outstanding grants."
+    note: "Signing key held by the OCI gateway and referenced by the hub API. Rotate to end all outstanding grants."
   - name: PLATFOLIO_RAILWAY_INSTALL_REVISION
     kind: value
     secret: false

@@ -98,6 +98,11 @@ worker writes verified receipts and released-to-retained image references under
 `retained-marketplace-releases` on its persistent volume. A failed copy fails verification and
 can be retried with the same acquisition. Phase 3D uses these artifacts for offline restore.
 
+The staging hub's CI deployment enables OCI delivery when `PLATFOLIO_HUB_ARTIFACT_HOST` is set in
+`staging-hub`. It gives the authenticated gateway its own HTTPS hostname and keeps Distribution
+and its retained volume on the hub's private network. CI seeds the gateway's signing key once
+and references it from the hub API. Use the existing Hub DNS artifact to set up that hostname.
+
 ## 3C — Verify staging and promote the same images
 
 Stage a release on the existing instance in a separately configured staging environment. Before
