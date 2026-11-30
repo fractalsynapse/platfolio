@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, requestArtifactBlob, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 
-export function marketplaceRetainedReleaseId(receipt: MarketplacePlatformAcquisition) {
+export function marketplaceRetainedReleaseId(receipt: { id: string; release: { descriptorDigest: string } }) {
   return createHash('sha256').update(JSON.stringify([receipt.id, receipt.release.descriptorDigest])).digest('hex');
 }
 

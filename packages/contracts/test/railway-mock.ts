@@ -19,6 +19,8 @@ import { RAILWAY_ENDPOINT, type RailwayCredential, type RailwayCredentialSource,
  *   be tested against a real ceiling.
  */
 export interface MockOptions {
+  /** Model the spoke's Railway OAuth workspace grant, which also reaches service operations. */
+  allowWorkspaceServiceActions?: boolean;
   /** When false, no variable exists for the plan's preserve-references, so they must be reported. */
   secretsPresent?: boolean;
   /** Polls before a deployment settles; lets the timeout path be tested. */
@@ -160,6 +162,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // that drops its own configuration is the same failure class as a stub that passes vacuously.
     this.options = {
       completedOnly: options.completedOnly ?? false,
+      allowWorkspaceServiceActions: options.allowWorkspaceServiceActions ?? false,
       templateRevealAfter: options.templateRevealAfter ?? 2,
       templateNeverReveals: options.templateNeverReveals ?? false,
       refuseTemplateServiceDelete: options.refuseTemplateServiceDelete ?? false,
@@ -238,7 +241,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // fails on the first real call.
     const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
     const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
-    if (needsProject.includes(operation) && credential.kind !== 'project') {
+    if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
       throw new Error(`railway ${operation}: Not Authorized [INTERNAL_SERVER_ERROR]`);
     }

@@ -189,6 +189,13 @@ Keep existing pins, published digest references and saved copies during import. 
 installation's pull source through an explicit verified deployment or recovery action. Preserve
 the original Starter Web 0.1.0 deployment and its current pull path.
 
+A first Railway apply can use a verified retained copy when a spoke OCI gateway is configured.
+Resolve the provider pull reference from the original acquisition receipt and require the same
+digest. Keep the catalog image and plan hash in the stored plan. On reapply, redeploy, and identity
+placement, use the current provider image reference so existing services keep their pull source.
+Issue a separate release-scoped deployment credential from the spoke. Its derivation seed and
+verifier live on the private worker volume and the credential goes directly to Railway.
+
 The first API reports and syncs the original OCI acquisition for an existing app. It uses the
 spoke's configured retained registry. An older installation without this configuration can
 still use its saved layout. Sync prefers a verified saved layout when available and records the

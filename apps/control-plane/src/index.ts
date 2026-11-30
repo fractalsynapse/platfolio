@@ -306,9 +306,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     if (!running) throw new Error('The private installation is starting');
     const saved = await running.store.getMarketplaceInstall(instance.teamId, instance.name);
     const release = saved?.receipt.release;
-    if (saved?.instance.id !== instance.id || !release?.bundle) return;
+    if (!saved || saved.instance.id !== instance.id || !release?.bundle) return;
     const { platformId, version, descriptorDigest, images } = release;
-    return { selection: { platformId, version, descriptorDigest }, images };
+    return { selection: { platformId, version, descriptorDigest }, images, receiptId: saved.receipt.id };
   })] : []);
   const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
   const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);

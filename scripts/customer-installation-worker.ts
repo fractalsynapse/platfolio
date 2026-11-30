@@ -63,10 +63,14 @@ if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBacke
 }
 const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
 
+function registryAlias(origin: URL, retained: string) {
+  return origin.host + retained.slice(retained.indexOf('/'));
+}
+
 function registryReleaseStatus(status: PrivateRegistryReleaseStatus | undefined): PrivateRegistryReleaseStatus {
   if (status?.state === 'ready' && gatewayOrigin) return {
     ...status, registry: gatewayOrigin.origin, images: status.images.map(({ published, retained }) => ({
-      published, retained: gatewayOrigin.host + retained.slice(retained.indexOf('/')),
+      published, retained: registryAlias(gatewayOrigin, retained),
     })),
   };
   return status ?? { state: 'unconfigured' };
@@ -91,13 +95,23 @@ function privateRun(template: PrivateLaunchTemplate) {
 const hosting = privateRailwayExecution(team, async () => {
   if (await bao.status() !== 'ready') throw new Error('Unlock OpenBao before managing a project');
   return oauth.credential();
-}, async ({ selection, images }) => {
-  const ticket = await marketplace.pullGrant(selection);
-  const namespace = artifactNamespace(selection.platformId, selection.version);
-  if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
-  artifactImages({ origin: ticket.registry }, namespace, images);
-  const pins = new Set(images);
-  return (image) => pins.has(image) ? { username: ticket.username, password: ticket.password } : undefined;
+}, {
+  async retained(artifact) {
+    if (!gatewayOrigin || !registryRetention || !registryKeys) return;
+    const copy = await registryRetention.deploymentCopy(artifact);
+    if (!copy) return;
+    return {
+      images: new Map(copy.images.map(({ published, retained }) => [published, registryAlias(gatewayOrigin, retained)])),
+      credential: () => registryKeys.deployment(copy.receipt),
+    };
+  },
+  async published({ selection, images }) {
+    const ticket = await marketplace.pullGrant(selection);
+    const namespace = artifactNamespace(selection.platformId, selection.version);
+    if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
+    artifactImages({ origin: ticket.registry }, namespace, images);
+    return { username: ticket.username, password: ticket.password };
+  },
 });
 const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });

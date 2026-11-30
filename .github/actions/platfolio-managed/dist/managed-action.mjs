@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.16.0";
+var CONTRACT_VERSION = "8.17.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28072,7 +28072,8 @@ var InstallationJournalSchema = external_exports.object({
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
-  images: MarketplacePlatformReleaseSchema.shape.images
+  images: MarketplacePlatformReleaseSchema.shape.images,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional()
 }).strict();
 var HostingTargetSchema = external_exports.object({
   id: external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),

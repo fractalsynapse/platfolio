@@ -255,20 +255,38 @@ try {
   assert.equal(await pull(otherRelease), 404);
   assert.equal(await pull(own, 'PUT'), 404);
 
+  const receiptTarget = { selection: firstReceipt.release, receiptId: firstReceipt.id, images: firstReceipt.release.images };
+  const deploymentCopy = await restarted.deploymentCopy(receiptTarget);
+  assert.deepEqual(deploymentCopy, { receipt: firstReceipt, images: imported.images });
+  assert.equal(await restarted.deploymentCopy({ ...receiptTarget, receiptId: secondReceipt.id }), undefined);
+  await assert.rejects(restarted.deploymentCopy({ ...receiptTarget, images: secondReceipt.release.images }));
+  assert.ok(deploymentCopy);
+  const [deployment, replay] = await Promise.all([keys.deployment(deploymentCopy.receipt), reopenedKeys.deployment(firstReceipt)]);
+  assert.deepEqual(replay, deployment);
+  assert.deepEqual(await keys.list(firstReceipt), [metadata]);
+  assert.equal(await keys.revoke(firstReceipt, deployment.username), false);
+  const deploymentAuthorization = 'Basic ' + Buffer.from(`${deployment.username}:${deployment.password}`).toString('base64');
+  assert.equal(await pull(own, 'GET', { authorization: deploymentAuthorization }), 200);
+  assert.equal(await pull(otherRelease, 'GET', { authorization: deploymentAuthorization }), 404);
+  assert.equal(await outside.authorize(deploymentAuthorization), undefined);
+
   const dockerConfig = join(temporary, 'docker-config');
   await mkdir(dockerConfig, { mode: 0o700 });
   const host = new URL(spoke.origin).host;
-  await new Promise<void>((resolve, reject) => {
-    const child = execFile('docker', ['--config', dockerConfig, 'login', '--username', key.id, '--password-stdin', host],
+  const login = (username: string, secret: string) => new Promise<void>((resolve, reject) => {
+    const child = execFile('docker', ['--config', dockerConfig, 'login', '--username', username, '--password-stdin', host],
       (error) => error ? reject(error) : resolve());
-    child.stdin!.end(password);
+    child.stdin!.end(secret);
   });
+  await login(key.id, password);
   await docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]);
   assert.equal(await reopenedKeys.revoke(firstReceipt, key.id), true);
   assert.deepEqual(await reopenedKeys.list(firstReceipt), []);
   assert.equal(await pull(own), 401);
   await assert.rejects(docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]));
-  console.log('Docker pulled through the spoke OCI gateway with the hub offline. Verified release scope, team isolation and immediate revocation.');
+  await login(deployment.username, deployment.password);
+  await docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]);
+  console.log('Docker pulled with both operator and deployment credentials with the hub offline. Verified release scope, team isolation and operator revocation.');
 
   for (const { image, reference } of retained) {
     await verifyCustomerCopy(retainRegistry, image);

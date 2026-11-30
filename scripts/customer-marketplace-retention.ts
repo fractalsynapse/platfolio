@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, requestArtifactBlob, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
-import { marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
-import { PrivateRegistryReleaseStatusSchema, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
+import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
+import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { marketplaceLayoutReader, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
 export function customerRegistryOrigin(raw: string) {
@@ -193,5 +194,26 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     return { state: 'syncing' } as const;
   }
 
-  return { retain, status, start };
+  async function deploymentCopy({ selection, receiptId, images }: NonNullable<HostingTarget['artifact']>) {
+    if (!receiptId) return;
+    const id = marketplaceRetainedReleaseId({ id: receiptId, release: selection });
+    let saved: string;
+    try { saved = await readFile(record(id), 'utf8'); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
+    }
+    const receipt = MarketplaceAcquisitionReceiptSchema.parse(JSON.parse(saved).receipt);
+    const { descriptorDigest, ...descriptor } = receipt.release;
+    if (receipt.id !== receiptId || !matchesMarketplaceRelease(receipt.release, selection) ||
+        marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest ||
+        images.length !== descriptor.images.length || images.some((image, index) => image !== descriptor.images[index])) {
+      throw new Error('The retained copy did not match the deployment receipt');
+    }
+    const copy = await status(receipt);
+    if (copy.state !== 'ready') throw new Error('Verify the retained release before deploying it');
+    return { receipt, images: copy.images };
+  }
+
+  return { retain, status, start, deploymentCopy };
 }

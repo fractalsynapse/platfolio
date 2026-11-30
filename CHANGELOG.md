@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Railway pulls from a verified spoke registry copy (#288)
+
+A new app can deploy from its spoke's registry with a release-scoped deployment credential.
+Existing service sources and the original marketplace pins stay in place on reapply and redeploy.
+
 ### Added — release-scoped pull keys for the spoke OCI gateway (#288)
 
 Owners can issue and revoke Docker and Podman credentials for a verified marketplace release.

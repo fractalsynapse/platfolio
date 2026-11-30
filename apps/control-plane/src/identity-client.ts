@@ -53,7 +53,7 @@ export function identityClient(route: typeof scoped, worker?: ReturnType<typeof 
           const retained = await store.getMarketplaceInstall(teamId, consumer.value.name);
           const release = retained?.instance.id === instanceId ? retained.receipt.release : undefined;
           const bundle = release?.bundle;
-          if (bundle && release) {
+          if (bundle && release && retained) {
             const stored = await store.getPlan(instanceId);
             const plan = stored.ok ? InfraPlanSchema.safeParse(stored.value.plan) : undefined;
             const web = plan?.success ? plan.data.environments.find(({ name }) => name === environment)?.services.find(({ name }) => name === 'web') : undefined;
@@ -64,7 +64,7 @@ export function identityClient(route: typeof scoped, worker?: ReturnType<typeof 
             }
             const { platformId, version, descriptorDigest, images } = release;
             railway = { id: instanceId, name: consumer.value.name, teamId, provider: 'railway', image,
-              planHash: plan.data.planHash, artifact: { selection: { platformId, version, descriptorDigest }, images } };
+              planHash: plan.data.planHash, artifact: { selection: { platformId, version, descriptorDigest }, images, receiptId: retained.receipt.id } };
           }
           const binding = await store.getBinding(instanceId, 'identity');
           if (!binding.ok || binding.value.state !== 'bound') return conflict(operation, 'Record a same-team Shared Identity binding first.');

@@ -7,6 +7,7 @@ export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 const artifact = z.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
   images: MarketplacePlatformReleaseSchema.shape.images,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional(),
 }).strict();
 export const HostingTargetSchema = z.object({
   id: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
