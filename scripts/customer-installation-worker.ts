@@ -9,6 +9,7 @@ import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-sh
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
+import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention } from './customer-marketplace-retention.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
@@ -37,6 +38,7 @@ mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
 const marketplace = customerMarketplaceConnection(registryOrigin, bao);
+const marketplaceCopy = customerMarketplaceCopy(directory);
 const retainedRegistry = process.env.PLATFOLIO_RETAINED_REGISTRY;
 const retainedUser = process.env.PLATFOLIO_RETAINED_REGISTRY_USER;
 const retainedPassword = process.env.PLATFOLIO_RETAINED_REGISTRY_PASSWORD;
@@ -129,6 +131,14 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-platform-releases': {
         const result = await marketplace.platformCatalog(command.body?.platformId);
         reply(result.status, result.ok ? await result.json() : null);
+        return;
+      }
+      case 'marketplace-copy-status':
+        reply(200, await marketplaceCopy.status(command.body));
+        return;
+      case 'marketplace-copy-start': {
+        const { platformId, version, descriptorDigest } = command.body.release;
+        reply(200, await marketplaceCopy.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest })));
         return;
       }
       case 'marketplace-verify-install': {

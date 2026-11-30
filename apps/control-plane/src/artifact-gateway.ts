@@ -3,7 +3,7 @@ import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { artifactConfigFromEnv, readArtifactGraph, verifyArtifactGrant, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactBlobRedirect, artifactConfigFromEnv, readArtifactGraph, verifyArtifactGrant, type ArtifactConfig } from './marketplace-artifacts.ts';
 
 function registryError(response: ServerResponse, status: number, code: string) {
   response.writeHead(status, {
@@ -63,7 +63,7 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
         }
         if (!(await graph)[kind].has(selected)) return registryError(response, 404, kind === 'manifests' ? 'MANIFEST_UNKNOWN' : 'BLOB_UNKNOWN');
       }
-      return proxy(request, response, new URL(`/v2/${repo}/${kind}/${selected}`, config.backend));
+      return proxy(request, response, new URL(`/v2/${repo}/${kind}/${selected}`, config.backend), kind === 'blobs' ? selected : undefined);
     }
 
     const upload = kind === 'blobs' && /^uploads\/[A-Za-z0-9-]*$/.test(reference);
@@ -77,10 +77,10 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
       const value = url.searchParams.get(parameter);
       if (value) target.searchParams.set(parameter, value);
     }
-    return proxy(request, response, target);
+    return proxy(request, response, target, read && kind === 'blobs' ? reference : undefined);
   }
 
-  function proxy(request: IncomingMessage, response: ServerResponse, target: URL) {
+  function proxy(request: IncomingMessage, response: ServerResponse, target: URL, blobDigest?: string) {
     const transport = target.protocol === 'https:' ? httpsRequest : httpRequest;
     const headers: RequestOptions['headers'] = {};
     for (const name of ['accept', 'content-type', 'content-length', 'content-range', 'range']) {
@@ -89,6 +89,16 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
     }
     return new Promise<void>((resolve, reject) => {
       const outgoing = transport(target, { method: request.method, headers }, (upstream) => {
+        if (upstream.statusCode === 307 && config.r2 && blobDigest) {
+          const download = artifactBlobRedirect(upstream.headers.location ?? null, blobDigest, config.r2);
+          if (download) {
+            upstream.resume();
+            response.writeHead(307, { location: download.href, 'cache-control': 'private, no-store' });
+            response.end();
+            resolve();
+            return;
+          }
+        }
         if (!upstream.statusCode || (upstream.statusCode >= 300 && upstream.statusCode < 400)) {
           upstream.resume();
           reject(new Error('The registry backend returned an unsupported redirect'));

@@ -11,6 +11,7 @@
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",
     "@platfolio/kernel": "workspace:*",
-    "@platfolio/manifest": "workspace:*"
+    "@platfolio/manifest": "workspace:*",
+    "jose": "6.2.16"
   }
 }

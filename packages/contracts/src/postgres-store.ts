@@ -251,6 +251,14 @@ export class PostgresStore implements Store {
     return team.ok ? err({ code: 'conflict', reason: 'A platform with that slug already exists for this team.' }) : err(team);
   }
 
+  async getMarketplacePublisherPlatformBySlug(teamId: string, slug: string) {
+    const result = await this.pool.query(
+      `SELECT id, variant, slug, title, publisher_team_id AS "publisherTeamId" FROM ${this.q('marketplace_platforms')}
+       WHERE publisher_team_id = $1 AND slug = $2`, [teamId, slug],
+    );
+    return result.rows[0] ? MarketplacePublisherPlatformSchema.parse(result.rows[0]) : undefined;
+  }
+
   async getMarketplacePublisherPlatform(teamId: string, platformId: string) {
     const result = await this.pool.query(
       `SELECT id, variant, slug, title, publisher_team_id AS "publisherTeamId" FROM ${this.q('marketplace_platforms')}

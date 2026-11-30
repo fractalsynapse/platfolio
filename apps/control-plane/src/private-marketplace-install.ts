@@ -1,5 +1,5 @@
 import {
-  MarketplaceInstallInputSchema, VerifiedMarketplaceInstallSchema, matchesMarketplaceRelease, newId, type Instance,
+  MarketplaceCopyStatusSchema, MarketplaceInstallInputSchema, VerifiedMarketplaceInstallSchema, matchesMarketplaceRelease, newId, type Instance,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import type { scoped as scopedRoute } from './capabilities.ts';
@@ -14,10 +14,30 @@ const unavailable = () => send(operation, 503, {
 const conflict = (message: string) => send(operation, 409, { error: 'conflict', message });
 
 export function privateMarketplaceInstall(scoped: typeof scopedRoute, customer: ReturnType<typeof customerLaunch> | undefined): ExtensionDescriptor {
+  const copy = (method: 'GET' | 'POST') => {
+    const start = method === 'POST';
+    const id = start ? 'keepPrivateMarketplaceCopy' : 'getPrivateMarketplaceCopy';
+    return scoped(method, '/api/v1/instances/{instanceId}/marketplace-copy', id, 'marketplace.manage',
+      async ({ context: { store }, teamId, personId }, _request, params) => {
+        const absent = () => notFound('OCI release for this app', '');
+        if (!customer || customer.teamId !== teamId) return absent();
+        const found = await store.getInstance(params.instanceId ?? '');
+        if (!found.ok || found.value.teamId !== teamId) return absent();
+        const install = await store.getMarketplaceInstall(teamId, found.value.name);
+        if (install?.instance.id !== found.value.id || !install.receipt.release.bundle) return absent();
+        const result = await customer.call(start ? 'marketplace-copy-start' : 'marketplace-copy-status', install.receipt);
+        const status = result.ok && MarketplaceCopyStatusSchema.safeParse(result.body);
+        if (!status || !status.success) return send(id, 503, { error: 'copy-unavailable',
+          message: 'The private worker could not check the copy. Check Secret storage and the marketplace connection, then retry.' });
+        if (start) await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.copy.request',
+          target: found.value.id, detail: { teamId, receiptId: install.receipt.id } });
+        return send(id, start ? 202 : 200, status.data);
+      }, true);
+  };
   return {
     id: 'private-marketplace-install',
     requires: ['store', 'identity', 'scm'],
-    routes: [scoped('POST', '/api/v1/teams/{teamId}/marketplace/installs', operation, 'marketplace.manage',
+    routes: [copy('GET'), copy('POST'), scoped('POST', '/api/v1/teams/{teamId}/marketplace/installs', operation, 'marketplace.manage',
       async ({ context, teamId, personId }, request) => {
         if (!customer || customer.teamId !== teamId) return notFound('private marketplace', '');
         const input = MarketplaceInstallInputSchema.safeParse(request.body);

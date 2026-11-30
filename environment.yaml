@@ -641,6 +641,96 @@ variables:
     environments: [staging]
     deployedTo: github:environment-variable
     note: "Optional staging hub OCI gateway hostname. CI publishes its Railway DNS requirements."
+  - name: PLATFOLIO_MARKETPLACE_GITHUB_APP
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "Slug of the GitHub App that publishes OCI releases on the staging hub."
+  - name: PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_ID
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "OAuth client ID of the marketplace GitHub App."
+  - name: PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_SECRET
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Operator-owned App OAuth client secret delivered to the hub API by staging CI."
+  - name: PLATFOLIO_MARKETPLACE_GITHUB_CALLBACK
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Exact HTTPS callback of the marketplace GitHub App, derived from the staging hub API origin."
+  - name: PLATFOLIO_ARTIFACT_R2_ORIGIN
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "S3 API origin for the optional staging marketplace storage bucket. Passed to the registry and gateway."
+  - name: PLATFOLIO_ARTIFACT_R2_BUCKET
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "Private R2 bucket holding marketplace registry objects."
+  - name: PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Bucket-scoped access key ID for the staging registry."
+  - name: PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Bucket-scoped secret access key for the staging registry."
+  - name: REGISTRY_STORAGE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Distribution storage driver override when the staging hub uses R2."
+  - name: REGISTRY_STORAGE_S3_BUCKET
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Distribution bucket name in the R2 S3 driver."
+  - name: REGISTRY_STORAGE_S3_REGION
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Distribution S3 signing region for R2."
+  - name: REGISTRY_STORAGE_S3_REGIONENDPOINT
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Private registry S3-compatible endpoint."
+  - name: REGISTRY_STORAGE_S3_FORCEPATHSTYLE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Use path-style S3 requests at the configured custom endpoint."
+  - name: REGISTRY_STORAGE_S3_ACCESSKEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Bucket-scoped R2 access key ID delivered to the registry by staging CI."
+  - name: REGISTRY_STORAGE_S3_SECRETKEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Bucket-scoped R2 secret access key delivered to the registry by staging CI."
   - name: PLATFOLIO_RETAINED_REGISTRY
     kind: value
     secret: false

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { parse, stringify } from 'yaml';
@@ -9,10 +13,11 @@ import {
   MarketplaceBundlePublicationSchema, signToken,
 } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
+import { customerMarketplaceCopy } from '../../../scripts/customer-marketplace-copy.ts';
 import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
 import { createArtifactGateway } from '../src/artifact-gateway.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
-import { registryAuthorization } from '../src/marketplace-artifacts.ts';
+import { artifactBlobRedirect, registryAuthorization, requestArtifactBlob } from '../src/marketplace-artifacts.ts';
 
 const hex = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 const mediaType = 'application/vnd.oci.image.manifest.v1+json';
@@ -228,6 +233,66 @@ x-platfolio:
   const bytes = await fetch(`${config.origin}/v2/${firstRepo}/blobs/sha256:${hex(firstBlob)}`, { headers });
   assert.deepEqual(Buffer.from(await bytes.arrayBuffer()), firstBlob);
   assert.equal((await fetch(`${config.origin}/v2/${firstRepo}/manifests/release`, { method: 'PUT', headers })).status, 404);
+  const privateVolume = await mkdtemp(join(tmpdir(), 'platfolio-copy-'));
+  t.after(() => rm(privateVolume, { recursive: true, force: true }));
+  const copy = customerMarketplaceCopy(privateVolume);
+  assert.deepEqual(await copy.status(acquired), { state: 'available' });
+  const blobPath = `/v2/${firstRepo}/blobs/sha256:${hex(firstBlob)}`;
+  files.set(blobPath, { type: 'application/octet-stream', content: Buffer.alloc(firstBlob.length, 0xff) });
+  async function finished() {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const status = await copy.status(acquired);
+      if (status.state !== 'copying') return status;
+      await setTimeout(20);
+    }
+    assert.fail('The release copy did not settle');
+  }
+  assert.equal((await copy.start(acquired, pull)).state, 'copying');
+  assert.equal((await finished()).state, 'failed');
+  assert.deepEqual(await readdir(join(privateVolume, 'marketplace-copies')), []);
+  files.set(blobPath, { type: 'application/octet-stream', content: firstBlob });
+  assert.equal((await copy.start(acquired, pull)).state, 'copying');
+  assert.equal((await copy.start(acquired, pull)).state, 'copying');
+  const saved = await finished();
+  assert.equal(saved.state, 'saved');
+  const copyRoot = join(privateVolume, 'marketplace-copies');
+  const [copyName] = await readdir(copyRoot);
+  assert.ok(copyName);
+  const layout = join(copyRoot, copyName);
+  assert.deepEqual(JSON.parse(await readFile(join(layout, 'receipt.json'), 'utf8')), acquired);
+  assert.deepEqual(await readFile(join(layout, 'blobs', 'sha256', hex(firstBlob))), firstBlob);
+  assert.equal(JSON.parse(await readFile(join(layout, 'index.json'), 'utf8')).manifests[0].digest, firstDigest);
   advanceClock = 16 * 60 * 1000;
   assert.equal((await fetch(`${config.origin}/v2/${firstRepo}/manifests/release`, { headers })).status, 401);
+  assert.deepEqual(await customerMarketplaceCopy(privateVolume).start(acquired, async () => {
+    assert.fail('A saved copy must remain available without the marketplace');
+  }), saved);
+});
+
+test('blob reads follow only the signed matching R2 object and drop registry credentials', async () => {
+  const hash = 'a'.repeat(64);
+  const digest = 'sha256:' + hash;
+  const origin = `https://${'b'.repeat(32)}.r2.cloudflarestorage.com`;
+  const r2 = { origin, bucket: 'private-releases' };
+  const object = `/docker/registry/v2/blobs/sha256/aa/${hash}/data`;
+  const signed = '?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=' + 'c'.repeat(64);
+  const destination = origin + '/' + r2.bucket + object + signed;
+  assert.equal(artifactBlobRedirect(destination, digest, r2)?.href, destination);
+  assert.equal(artifactBlobRedirect(origin + '/another-bucket' + object + signed, digest, r2), undefined);
+  assert.equal(artifactBlobRedirect(destination, 'sha256:' + 'd'.repeat(64), r2), undefined);
+  assert.equal(artifactBlobRedirect(destination.replace('.com/', '.com.example.org/'), digest, r2), undefined);
+  const next = await requestArtifactBlob('https://registry.example.org', { repo: 'releases/test/1.0.0/web', tag: 'release', digest },
+    digest, { method: 'HEAD', headers: { authorization: 'Basic fixture' } }, async (input, init) => {
+      const url = new URL(String(input));
+      if (url.hostname === 'registry.example.org') {
+        assert.equal(new Headers(init?.headers).get('authorization'), 'Basic fixture');
+        return new Response(null, { status: 307, headers: { location: destination } });
+      }
+      assert.equal(url.href, destination);
+      assert.equal(init?.method, 'HEAD');
+      assert.equal(init?.redirect, 'error');
+      assert.equal(new Headers(init?.headers).get('authorization'), null);
+      return new Response(null, { status: 200, headers: { 'content-length': '100' } });
+    });
+  assert.equal(next.headers.get('content-length'), '100');
 });

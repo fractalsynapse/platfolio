@@ -4,6 +4,7 @@ import * as React from 'react';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { StarterLaunchSetup } from '../components/starter-launch-setup.tsx';
 import { useOperation } from '../sdk/use-operation.ts';
+import { GitHubMarketplace } from './github-marketplace.tsx';
 import { HubMarketplaceInstallations } from './hub-marketplace-installations.tsx';
 import { HubInstallationLaunch } from './hub-installation-launch.tsx';
 import { MarketplaceConnection } from './marketplace-connection.tsx';
@@ -21,6 +22,7 @@ export function TeamConnections({ teamId, teamName, owner, hub }: {
     <Stack>
       <HubInstallationLaunch key={`offer-${teamId}`} teamId={teamId} />
       <HubMarketplaceInstallations key={teamId} teamId={teamId} />
+      {owner && <GitHubMarketplace key={`github-${teamId}`} teamId={teamId} />}
     </Stack>
   </section>;
   return <section aria-label="Private installation connections"><Stack>

@@ -10,6 +10,7 @@ import type { StarterLaunch } from './starter-launch.ts';
 import { customerLaunch, customerLaunchConfig, privateHostingPlugin, type CustomerLaunchConfig } from './customer-launch.ts';
 import { isReleaseTag } from './release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
+import { githubMarketplaceConfig } from './github-marketplace.ts';
 import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
@@ -24,6 +25,7 @@ export interface BootConfig {
   role?: InstallationRole;
   marketplaceEnabled?: boolean;
   artifacts?: ArtifactConfig;
+  githubMarketplace?: NonNullable<ReturnType<typeof githubMarketplaceConfig>>;
   marketplacePublisherTeam?: string;
   installation?: { configuration: RailwayInstallationConfig; returnTo: string };
   installationProvider?: { provider: InstallationProvider; returnTo: string };
@@ -80,6 +82,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   const revision = env.PLATFOLIO_RAILWAY_INSTALL_REVISION;
   const installerJson = env.PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON;
   const artifacts = artifactConfigFromEnv(env);
+  const githubMarketplace = marketplaceEnabled ? githubMarketplaceConfig(env, allowedOrigins[0]) : undefined;
   if (artifacts && !marketplaceEnabled) throw new Error('Artifact registry delivery requires a marketplace hub');
   const clientId = env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
   const callbackValue = env.PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK;
@@ -130,6 +133,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     ...(role ? { role } : {}),
     marketplaceEnabled,
     ...(artifacts ? { artifacts } : {}),
+    ...(githubMarketplace ? { githubMarketplace } : {}),
     ...(env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM ? { marketplacePublisherTeam: env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM } : {}),
     ...(launcher ? { customerLaunch: launcher } : {}),
     ...(installation ? { installation } : {}),
@@ -347,6 +351,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         build: config.build,
         marketplaceEnabled,
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
+        ...(config.githubMarketplace ? { githubMarketplace: config.githubMarketplace } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),
         ...(marketplaceEnabled && installation ? { installation } : {}),
         ...(marketplaceEnabled && config.hubBootstrapKey ? { hubBootstrapKey: config.hubBootstrapKey } : {}),

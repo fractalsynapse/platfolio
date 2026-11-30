@@ -12,7 +12,7 @@ import { parseComposeDeploymentConfiguration } from '../packages/manifest/src/co
 import { customerRegistryOrigin } from './customer-marketplace-retention.ts';
 
 type Publication = {
-  api: string; teamId: string; platformId: string; version: string; token: string;
+  api: string; teamId: string; platformId: string; version: string; token: string | (() => Promise<string>); intentId?: string;
   compose: string; inventory: string; configuration: string; service: string; builtImage: string; offer: 'free' | 'maintenance';
 };
 const docker = promisify(execFile);
@@ -26,13 +26,14 @@ export async function publishMarketplaceBundle(input: Publication) {
   if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('Supply platform metadata in the companion configuration');
   const configuration = stringify({ ...configured, platform: { ...configured.platform, metadata: { ...metadata, version } } });
   const namespace = artifactNamespace(input.platformId, version);
-  const path = `/api/v1/teams/${encodeURIComponent(input.teamId)}/marketplace/platforms/${encodeURIComponent(input.platformId)}`;
+  const path = input.intentId ? '/api/v1/marketplace/github/releases/' + encodeURIComponent(input.intentId) : `/api/v1/teams/${encodeURIComponent(input.teamId)}/marketplace/platforms/${encodeURIComponent(input.platformId)}`;
   if (!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(input.service) || !input.token || input.builtImage.startsWith('-')) {
     throw new Error('Supply a built image, its Compose service, and the publisher credential');
   }
   async function post(action: string, body: object) {
+    const token = typeof input.token === 'string' ? input.token : await input.token();
     const reply = await fetch(new URL(path + action, api), { method: 'POST', redirect: 'error',
-      signal: AbortSignal.timeout(40_000), headers: { authorization: 'Bearer ' + input.token, 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(40_000), headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
     if (!reply.ok) throw new Error(`Marketplace ${action.slice(1)} rejected the request (${reply.status})`);
@@ -77,19 +78,36 @@ export async function publishMarketplaceBundle(input: Publication) {
   } finally { rmSync(config, { recursive: true }); }
 }
 
+async function githubJobToken(intentId: string) {
+  const endpoint = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  const credential = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  const url = endpoint && new URL(endpoint);
+  if (!credential || !url || url.protocol !== 'https:' || !url.hostname.endsWith('.actions.githubusercontent.com') ||
+      url.username || url.password) throw new Error('Enable id-token: write for the GitHub publishing job');
+  url.searchParams.set('audience', 'platfolio-marketplace:' + intentId);
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10_000),
+    headers: { authorization: 'Bearer ' + credential } });
+  if (!response.ok) throw new Error('GitHub Actions did not issue a publishing identity');
+  const { value } = await response.json() as { value?: unknown };
+  if (typeof value !== 'string') throw new Error('GitHub Actions did not return a publishing identity');
+  return value;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: {
     api: { type: 'string' }, team: { type: 'string' }, platform: { type: 'string' }, version: { type: 'string' },
     compose: { type: 'string' }, inventory: { type: 'string' }, configuration: { type: 'string' },
-    service: { type: 'string' }, image: { type: 'string' }, offer: { type: 'string', default: 'maintenance' },
+    intent: { type: 'string' }, service: { type: 'string' }, image: { type: 'string' }, offer: { type: 'string', default: 'maintenance' },
   } });
-  const token = process.env.PLATFOLIO_PUBLISH_TOKEN;
+  const intentId = values.intent;
+  if (intentId && !/^[0-9a-f-]{36}$/.test(intentId)) throw new Error('Supply the GitHub publishing intent from the dispatch.');
+  const token = intentId ? () => githubJobToken(intentId) : process.env.PLATFOLIO_PUBLISH_TOKEN;
   if (!values.api || !values.team || !values.platform || !values.version || !values.compose || !values.inventory ||
       !values.configuration || !values.service || !values.image || !token || !['free', 'maintenance'].includes(values.offer!)) {
     throw new Error('Supply the hub, team, platform, version, recipe files, service and built image, and the publisher credential');
   }
   const release = await publishMarketplaceBundle({
-    api: values.api, teamId: values.team, platformId: values.platform, version: values.version, token,
+    api: values.api, teamId: values.team, platformId: values.platform, version: values.version, token, ...(intentId ? { intentId } : {}),
     compose: readFileSync(values.compose, 'utf8'), inventory: readFileSync(values.inventory, 'utf8'),
     configuration: readFileSync(values.configuration, 'utf8'), service: values.service, builtImage: values.image,
     offer: values.offer === 'free' ? 'free' : 'maintenance',

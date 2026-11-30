@@ -13,6 +13,46 @@ export interface ArtifactConfig {
   origin: string;
   backend: string;
   key: string;
+  r2?: { origin: string; bucket: string };
+}
+
+export function artifactR2Config(env: NodeJS.ProcessEnv): ArtifactConfig['r2'] {
+  const origin = env.PLATFOLIO_ARTIFACT_R2_ORIGIN;
+  const bucket = env.PLATFOLIO_ARTIFACT_R2_BUCKET;
+  if (!origin && !bucket) return;
+  if (!origin || !validR2Origin(origin) || !bucket || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) {
+    throw new Error('Configure the artifact R2 S3 endpoint and private bucket together.');
+  }
+  return { origin, bucket };
+}
+
+function validR2Origin(origin: string) {
+  return /^https:\/\/[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(origin);
+}
+
+/** Accept only a signed R2 read for the same digest. Never forward registry authorization to storage. */
+export function artifactBlobRedirect(location: string | null, digest: string, r2?: NonNullable<ArtifactConfig['r2']>): URL | undefined {
+  if (!location || !digestPattern.test(digest)) return;
+  let url: URL;
+  try { url = new URL(location); } catch { return; }
+  const hex = digest.slice(7);
+  const path = `/docker/registry/v2/blobs/sha256/${hex.slice(0, 2)}/${hex}/data`;
+  if (!validR2Origin(url.origin) || url.username || url.password || url.hash ||
+      (r2 ? url.origin !== r2.origin || url.pathname !== '/' + r2.bucket + path
+        : !url.pathname.endsWith(path)) ||
+      url.searchParams.get('X-Amz-Algorithm') !== 'AWS4-HMAC-SHA256' ||
+      !/^[a-f0-9]{64}$/.test(url.searchParams.get('X-Amz-Signature') ?? '')) return;
+  return url;
+}
+
+export async function requestArtifactBlob(origin: string, image: ArtifactImage, digest: string,
+  init: RequestInit, request = fetch) {
+  const response = await request(`${origin}/v2/${image.repo}/blobs/${digest}`, { ...init, redirect: 'manual' });
+  if (response.status !== 307) return response;
+  const target = artifactBlobRedirect(response.headers.get('location'), digest);
+  await response.body?.cancel();
+  if (!target) throw new Error('The registry returned an unsupported blob download location');
+  return request(target.href, { method: init.method ?? 'GET', signal: init.signal ?? null, redirect: 'error' });
 }
 
 export function artifactConfigFromEnv(env: NodeJS.ProcessEnv): ArtifactConfig | undefined {
@@ -28,7 +68,8 @@ export function artifactConfigFromEnv(env: NodeJS.ProcessEnv): ArtifactConfig | 
       !['https:', 'http:'].includes(internal.protocol) || external.origin === internal.origin) {
     throw new Error('Use distinct origins for the marketplace registry and its private backend.');
   }
-  return { origin, backend, key };
+  const r2 = artifactR2Config(env);
+  return { origin, backend, key, ...(r2 ? { r2 } : {}) };
 }
 
 export function artifactNamespace(platformId: string, version: string): string {
@@ -158,7 +199,7 @@ export async function loadArtifactGraph(origin: string, image: ArtifactImage, re
     entries.set(item.digest, { bytes, type, children });
   }
   for (const [digest, size] of blobSizes) {
-    const response = await request(`${origin}/v2/${image.repo}/blobs/${digest}`, { ...options, method: 'HEAD' });
+    const response = await requestArtifactBlob(origin, image, digest, { ...options, method: 'HEAD' }, request);
     if (!response.ok || response.headers.get('content-length') !== String(size)) throw new Error('An OCI image blob is missing or incomplete');
   }
   return { manifests: entries, blobs: blobSizes };

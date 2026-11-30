@@ -71,6 +71,9 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   redeemMarketplaceEnrollment(...args: Parameters<Store['redeemMarketplaceEnrollment']>) { return this.inner.redeemMarketplaceEnrollment(...args); }
   listMarketplacePlatformAliases() { return this.inner.listMarketplacePlatformAliases(); }
   createMarketplacePlatform(...args: Parameters<Store['createMarketplacePlatform']>) { return this.inner.createMarketplacePlatform(...args); }
+  getMarketplacePublisherPlatformBySlug(...args: Parameters<Store['getMarketplacePublisherPlatformBySlug']>) {
+    return this.inner.getMarketplacePublisherPlatformBySlug(...args);
+  }
   getMarketplacePublisherPlatform(...args: Parameters<Store['getMarketplacePublisherPlatform']>) { return this.inner.getMarketplacePublisherPlatform(...args); }
   publishMarketplacePlatformRelease(...args: Parameters<Store['publishMarketplacePlatformRelease']>) { return this.inner.publishMarketplacePlatformRelease(...args); }
   listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }

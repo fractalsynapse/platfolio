@@ -103,6 +103,44 @@ The staging hub's CI deployment enables OCI delivery when `PLATFOLIO_HUB_ARTIFAC
 and its retained volume on the hub's private network. CI seeds the gateway's signing key once
 and references it from the hub API. Use the existing Hub DNS artifact to set up that hostname.
 
+### Publisher and buyer onboarding
+
+On the hub, use **Connections → Publish from GitHub**. Approve the GitHub App for the selected
+repository and authorize it as a publishing team owner. Pick the repository, marketplace listing,
+release version, and offer. For an existing listing, use the same title, slug, and platform type.
+The repository's default branch must include the Platfolio publishing workflow. GitHub Actions
+builds inside the publisher's account and signs in with its job identity. The hub checks the
+repository ID, workflow path, exact commit, release version, and offer before it issues an upload
+grant or accepts publication. A publisher supplies no deployment token or Keycloak credentials.
+OAuth approval and the pending release request expire and can be recreated after a hub restart.
+
+On the spoke, prepare an OCI release from the marketplace, open **Manage app**, and select
+**Keep a private copy**. The spoke worker saves a verified OCI image layout and the original
+receipt, which includes the Compose recipe and configuration, on the spoke's persistent volume.
+The action works before provisioning. Local storage must have room for the release. Application
+data and exporting or restoring these images are separate from this copy action.
+
+For the staging hub, register the GitHub App callback at
+`https://<staging-api-host>/api/v1/marketplace/github/callback` and configure the App variables
+and secret in the `staging-hub` GitHub environment as declared in [the environment registry](../../environment.yaml).
+Use a dedicated App for rollout. Repository dispatch needs Contents write on the selected repository.
+
+### R2 storage for the staging registry
+
+The staging registry can use a private R2 bucket as its Distribution storage backend. The OCI
+hostname and digest pins stay the same. When Distribution sends a signed download for a blob,
+the gateway forwards it only after confirming the grant covers the blob and the redirect targets
+that digest in the configured bucket. Cloudflare serves the body directly. Keep the bucket private
+and use a bucket-scoped Object Read & Write token for Distribution. GitHub Actions delivers the
+S3 credentials to the backend and only that service. Use the staging R2 settings in
+[the environment registry](../../environment.yaml). Unset those settings for the filesystem backend.
+
+Before switching storage for an existing registry, copy its objects or mirror every referenced
+manifest and blob without rewriting any digest. Check a clean client's push, authorized pull,
+denied pull, and copy using the new storage, including Railway's fresh pull behavior. Preserve the
+old volume until the new backend is verified. The signed R2 URL can be used until its own expiry,
+including after a new registry request would be denied.
+
 ## 3C — Verify staging and promote the same images
 
 Stage a release on the existing instance in a separately configured staging environment. Before

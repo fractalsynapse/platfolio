@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — publish from GitHub and save private release copies (#288)
+
+Marketplace owners can authorize a GitHub App and request publication from the repository's
+workflow. Private workspace owners can save and verify an acquired OCI release in their own
+workspace storage. Staging can opt into private R2 storage for the artifact registry.
+
 ### Added — record private marketplace release updates (#288)
 
 Private owners can record exact OCI release requests and track each environment's verified pin.
