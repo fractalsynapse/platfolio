@@ -171,9 +171,9 @@ blobs from the release's authorized registry source. Use the receipt's short-liv
 hub-hosted images. Reuse local blobs by digest, resume an interrupted sync against the same receipt,
 and make a release available only after the destination graph and its digests verify. The spoke
 can check for newer releases and show them in the UI.
-Only acquired releases enter the durable registry. Acquiring a successor and promoting it
-are distinct owner actions. Retain releases referenced by a deployment, receipt or recovery
-checkpoint across restarts, maintenance expiry and hub disconnect.
+For marketplace content, retain releases the team has acquired. Acquiring a successor and
+promoting it are distinct owner actions. Retain releases referenced by a deployment, receipt
+or recovery checkpoint across restarts, maintenance expiry and hub disconnect.
 
 Roll out the registry and its credential issuer alongside the existing copy paths. Import
 verified worker-volume layouts and existing customer registry copies using the original receipts.
@@ -199,6 +199,26 @@ key, an out-of-scope digest and a revoked key. Interrupt sync midway and verify 
 without publishing an incomplete release or fetching already verified blobs again. With the hub
 API and registry offline, repeat a fresh client pull and a Railway cold redeploy from the spoke.
 Confirm the same digest set, the original 0.1.0 pin, and the UI's registry and sync status.
+
+### Spoke-owned images and publication
+
+Team CI pushes internal project images to the spoke registry by default. A team can create,
+pull, and deploy its own images locally with the hub disconnected. Scope push keys to the
+team's private image repositories. Scope deployment and operator keys to the images they
+can pull. The spoke owns the private repository names, image bytes, and lifecycle.
+
+An explicit publisher action selects the exact release descriptor, deployment files and
+image digests for the hub. Publish only those coordinates and their required OCI objects.
+For hub-hosted delivery, an authorized submission can upload to the version-scoped namespace
+for verification. Grant marketplace access after publication succeeds and reclaim abandoned
+uploads after their publication window. For upstream delivery, publish the exact references
+and leave image bytes upstream. Spoke enrollment and a private image push create no hub
+listing or upload. Acquisition sync moves published releases toward the spoke.
+
+**Acceptance.** Push and cold-pull a private build with the hub offline. Confirm that the
+hub receives no requests, catalog entry, or image objects. Select one exact release and
+publish it explicitly. Confirm that the hub can grant access only to that release's image
+graph and that the team's other builds remain visible only on the spoke.
 
 ### Upstream registry delivery
 
