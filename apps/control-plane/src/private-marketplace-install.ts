@@ -30,7 +30,7 @@ export function privateMarketplaceInstall(scoped: typeof scopedRoute, customer: 
         if (!status || !status.success) return send(id, 503, { error: 'copy-unavailable',
           message: 'The private worker could not check the copy. Check Secret storage and the marketplace connection, then retry.' });
         if (start) await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.copy.request',
-          target: found.value.id, detail: { teamId, receiptId: install.receipt.id } });
+          target: found.value.id, detail: { teamId } });
         return send(id, start ? 202 : 200, status.data);
       }, true);
   };
