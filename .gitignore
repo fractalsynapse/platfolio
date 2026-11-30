@@ -1,5 +1,6 @@
 # Reference clones kept for context, not project source (e.g. examples/scaffold)
 examples/
+context/
 
 # Tool scratch (agent/code-index artifacts for this workspace)
 .codegraph/
