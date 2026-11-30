@@ -294,6 +294,12 @@ applies through the existing provider integration. Read back the running image s
 readiness, and application health. Tie the verification result to the staged operation and its
 resolved plan.
 
+For an image-only staging upgrade, keep the hosting recipe and existing placements unchanged.
+Record the selected immutable release before applying it. The worker uses the spoke registry
+and updates only the existing staging image sources. Verify the live digests before advancing
+the active pin. Image-only staging rollback uses the previous verified release through the same
+path. Treat data checkpoint recovery as a separate operation.
+
 Offer production promotion only for a verified staging operation. Show the owner the exact
 candidate and any production configuration or dependency failures. Resolve production
 configuration locally and use the identical service-to-image digest set from staging. Recheck

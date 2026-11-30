@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — image-only marketplace upgrades and rollback in staging (#288)
+
+Spoke owners can stage a verified release, apply it to the existing staging services, and
+return to the prior verified images. The Deployments page shows the observed digest and deployment.
+Unused prepared apps can be removed from their setup page.
+
 ### Added — private CI image publishing on spokes (#288)
 
 Team owners can issue repository-scoped CI push keys. An explicit GitHub marketplace

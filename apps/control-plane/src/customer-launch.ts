@@ -58,7 +58,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       if (!command.success) return { ok: false as const, status: 400 };
       try {
         const response = await request(config.workerUrl + '/launch', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' ? privateOperationTimeoutMs
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-staging-release' ? privateOperationTimeoutMs
             : ['initialize', 'unlock', 'callback', 'hosting-remove', 'marketplace-verify-install'].includes(action) ? 120_000 : 15000),
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),
@@ -74,7 +74,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
 
 /** RPC adapter for the customer execution worker. The installation owns the provider grant. */
 export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
-  loadArtifacts?: (instance: HostingTarget) => Promise<HostingTarget['artifact']>): HostingPlugin {
+  loadArtifacts?: (instance: HostingTarget, environment?: string) => Promise<HostingTarget['artifact']>): HostingPlugin {
   const info = () => ({
     provider: 'railway', contract: CONTRACT_VERSION,
     operations: ['describe', 'validatePlan', 'applyPlan', 'readState', 'deleteInstance', 'redeploy'] as const,
@@ -96,8 +96,8 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
     bindInstance(instance) {
       if (instance.teamId !== launch.teamId || instance.provider !== 'railway') return undefined;
       const target: HostingTarget = { id: instance.id, teamId: instance.teamId, name: instance.name, provider: instance.provider };
-      async function releaseTarget() {
-        const artifact = await loadArtifacts?.(target);
+      async function releaseTarget(environment?: string) {
+        const artifact = await loadArtifacts?.(target, environment);
         return artifact ? { ...target, artifact } : target;
       }
       return {
@@ -126,7 +126,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
             return { instanceId, environment: input.environment, services: [], budgetSkipped: [], verified: false,
               refused: outcome.ok ? [] : [{ service: target.name, code: 'operation-conflict', reason: 'Finish the current setup or refresh the app before trying again.' }] };
           }
-          return RedeployResultSchema.parse(await call('hosting-redeploy', { target: await releaseTarget(), ...input }));
+          return RedeployResultSchema.parse(await call('hosting-redeploy', { target: await releaseTarget(input.environment), ...input }));
         },
       };
     },

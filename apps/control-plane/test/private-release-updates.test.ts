@@ -42,6 +42,8 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   let keyCalls = 0;
   let keysEnabled = false;
   let ciKeyCalls = 0;
+  let switchCalls = 0;
+  let unhealthy = true;
   const key = { id: randomUUID(), label: 'Workstation', createdAt: at };
   const ciKey = { id: randomUUID(), label: 'CI', createdAt: at, repository: 'starter-web',
     image: 'registry.example.test/platfolio/' + 'a'.repeat(64) + '/projects/starter-web' };
@@ -49,6 +51,23 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const worker = customerLaunch({ teamId, siteOrigin: 'https://site.example.test', workerUrl: 'http://127.0.0.1:9091',
     workerKey: 'private-worker-key-for-test-only' }, async (_input, init) => {
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'hosting-staging-release') {
+      switchCalls += 1;
+      const { target, plan, previous } = command.body;
+      assert.equal(target.id, instanceId);
+      assert.equal(target.teamId, teamId);
+      assert.equal(previous.environment, 'staging');
+      const snapshot = await readState(instanceId);
+      const staging = plan.environments.find(({ name }) => name === 'staging')!;
+      assert.equal(target.artifact?.receiptId, plan.planHash === next.plan.planHash ? next.receipt.id : original.receipt.id);
+      return Response.json({ ...snapshot, services: snapshot.services.map((service) => {
+        if (service.environment !== 'staging') return service;
+        const image = staging.services[0]!;
+        return { ...service, status: unhealthy ? 'failed' : 'live',
+          name: physicalServiceName(image.name, 'staging'), image: image.image + '@' + image.digest,
+          deployedDigest: image.digest, deploymentId: 'switch-' + switchCalls };
+      }) });
+    }
     if (command.action === 'registry-ci-keys-list' || command.action === 'registry-ci-key-create' || command.action === 'registry-ci-key-revoke') {
       ciKeyCalls += 1;
       if (command.action === 'registry-ci-keys-list') return Response.json([ciKey]);
@@ -199,11 +218,34 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const evidence = { ...saved.active!, release: next.release, receiptId: next.receipt.id, planHash: next.plan.planHash,
     services: [{ name: 'api', digest: 'sha256:' + 'b'.repeat(64), deploymentId: 'verified-stage' }] };
   assert.equal((await app.store.verifyMarketplaceReleaseUpdate(instanceId, recorded.id, { ...evidence, services: saved.active!.services })).ok, false);
-  assert.ok((await app.store.verifyMarketplaceReleaseUpdate(instanceId, recorded.id, evidence)).ok);
+  const applyPath = path + '/' + recorded.id + '/apply';
+  assert.equal((await request(applyPath, {}, 'member')).status, 403);
+  assert.equal((await request(applyPath, {}, 'outsider')).status, 404);
+  assert.equal((await request(applyPath, {})).status, 503);
+  assert.deepEqual((await app.store.getMarketplaceReleasePin(instanceId, 'staging'))?.release, original.release);
+  unhealthy = false;
+  const applied = await request(applyPath, {});
+  assert.equal(applied.status, 200, await applied.clone().text());
+  const result = await applied.json() as SuccessOf<'applyStagingMarketplaceRelease'>;
+  assert.deepEqual(result.active?.release, next.release);
+  assert.equal(result.active?.services[0]?.deploymentId, 'switch-2');
+  assert.deepEqual(await (await request(applyPath, {})).json(), result);
+  assert.equal(switchCalls, 2);
+  const overview = await request(path, undefined, 'member');
+  assert.equal(overview.status, 200);
+  assert.deepEqual((await overview.json() as SuccessOf<'readStagingMarketplaceRelease'>).rollback, original.release);
   const promotion = await request(path + '/promote', promote);
   assert.equal(promotion.status, 202, await promotion.clone().text());
+  const opening = await request(path + '/rollback', { release: original.release, expectedRelease: next.release, idempotencyKey: randomUUID() });
+  assert.equal(opening.status, 202, await opening.clone().text());
+  const rollback = await opening.json() as SuccessOf<'rollbackStagingMarketplaceRelease'>;
+  assert.equal(rollback.action, 'restore');
+  assert.equal(rollback.checkpointId, undefined);
+  const rolledBack = await request(path + '/' + rollback.id + '/apply', {});
+  assert.equal(rolledBack.status, 200, await rolledBack.clone().text());
+  assert.deepEqual((await rolledBack.json() as SuccessOf<'applyStagingMarketplaceRelease'>).active?.release, original.release);
   const restore = await request(path + '/restore', {
-    release: original.release, expectedRelease: next.release, environment: 'staging', checkpointId: randomUUID(), idempotencyKey: randomUUID(),
+    release: next.release, expectedRelease: original.release, environment: 'staging', checkpointId: randomUUID(), idempotencyKey: randomUUID(),
   });
   assert.equal(restore.status, 202, await restore.clone().text());
 

@@ -369,6 +369,14 @@ export class MemoryStore implements Store {
     return record?.operation.instanceId === instanceId ? copy(record) : undefined;
   }
 
+  async latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const latest = [...this.marketplaceReleaseUpdates.values()].filter(({ operation }) =>
+      operation.instanceId === instanceId && operation.environment === 'staging' &&
+      (operation.action === 'stage' || operation.action === 'restore' && !operation.checkpointId))
+      .sort((a, b) => b.operation.requestedAt.localeCompare(a.operation.requestedAt) || b.operation.id.localeCompare(a.operation.id))[0];
+    return latest && copy(latest);
+  }
+
   async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
     const record = [...this.marketplaceReleaseUpdates.values()].find((entry) =>
       entry.operation.instanceId === instanceId && entry.idempotencyKey === idempotencyKey);

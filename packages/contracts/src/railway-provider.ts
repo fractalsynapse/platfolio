@@ -13,6 +13,7 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
+import type { MarketplaceReleasePin } from './marketplace-release-update.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -527,6 +528,63 @@ export class RailwayInfraProvider implements InfraProvider {
       // Deliberately empty: ceilings are not readable here, and an invented number is worse than none.
       ceilings: [],
     };
+  }
+
+  /** Replace existing staging image sources without changing database, configuration, or other environments. */
+  async switchStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[]): Promise<StateSnapshot> {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.environment !== 'staging' ||
+        previous.services.length !== candidate.length) throw new Error('The verified staging project no longer matches.');
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === 'staging');
+    if (!environment) throw new Error('The existing staging environment was not found.');
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const placed = await this.environmentInstances(project.id, environment.id, credential);
+    const services = await this.listServices(project.id, workspace);
+    const jobs = previous.services.map((old) => {
+      const id = services.find(({ name }) => name === physicalServiceName(old.name, environment.name))?.id;
+      const service = candidate.find(({ name }) => name === old.name);
+      const image = service && service.image + '@' + service.digest;
+      const observed = id && placed.get(id);
+      const registryCredentials = image && this.registryCredentials?.(image);
+      if (!id || !image || !service || !observed || !registryCredentials) throw new Error('Check the staging service and retained image.');
+      const expected = observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest;
+      if (!expected && observed.image !== image) throw new Error('The staging deployment changed since the last verified pin.');
+      const required = [...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable)];
+      return { id, image, digest: service.digest, observed, oldDeployment: old.deploymentId, registryCredentials, required };
+    });
+    for (const job of jobs) {
+      if (!job.required.length) continue;
+      const configured = await this.configVariableNames(project.id, environment.id, job.id, true);
+      if (job.required.some((name) => !configured.includes(name))) throw new Error('The staging service is missing required configuration.');
+    }
+    const deadline = Date.now() + this.deployTimeoutMs;
+    const verified = (seen: InstanceInfo | null | undefined, job: typeof jobs[number]) =>
+      seen?.image === job.image && seen.status === 'live' && seen.observedDeployment?.digest === job.digest &&
+      seen.observedDeployment.id !== job.oldDeployment;
+    for (const job of jobs) {
+      if (verified(job.observed, job)) continue;
+      const placement = { environmentId: environment.id, serviceId: job.id };
+      if (job.observed.image !== job.image) {
+        await configureRailwayService({ transport: this.transport, credential }, placement, {
+          source: { image: job.image }, registryCredentials: job.registryCredentials,
+        });
+      }
+      if (job.observed.image !== job.image || !IN_FLIGHT.has(job.observed.status)) {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error('The staging deployment budget is exhausted.');
+        this.deploymentsUsed += 1;
+        await deployRailwayService({ transport: this.transport, credential }, placement);
+      }
+      for (;;) {
+        const seen = await this.instanceStatus(project.id, environment.id, job.id, credential);
+        if (verified(seen, job)) break;
+        if (Date.now() >= deadline || seen && seen.status !== 'live' && !IN_FLIGHT.has(seen.status)) {
+          throw new Error('Railway did not verify the staged image deployment.');
+        }
+        await this.sleep(this.pollIntervalMs);
+      }
+    }
+    return this.readState(instanceId);
   }
 
   async deleteInstance(instanceId: string, options?: { retainMounts?: string[] }): Promise<DeleteResult>;

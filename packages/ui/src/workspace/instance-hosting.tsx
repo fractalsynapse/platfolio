@@ -76,6 +76,7 @@ export function InstanceHosting({ app }: { readonly app: InstanceResponse }): Re
     {!removed && readyToDeploy && <>
       <p role="status">Ready to deploy</p>
       <p className="ui-workspace-meta">{ageLabel(hosting.state.freshness, clock().toISOString()).text}</p>
+      <HostingRemoval name={app.name} pending={pending} onRemove={removeApp} />
     </>}
     {!removed && !readyToDeploy && <OperationState status={hosting.state.status} pending="Checking the app’s hosting project…"
       failed="Platfolio couldn’t verify the hosting project." retry={hosting.reload}>
