@@ -117,8 +117,8 @@ OAuth approval and the pending release request expire and can be recreated after
 On the spoke, prepare an OCI release from the marketplace, open **Manage app**, and select
 **Keep a private copy**. The spoke worker saves a verified OCI image layout and the original
 receipt, which includes the Compose recipe and configuration, on the spoke's persistent volume.
-The action works before provisioning. Local storage must have room for the release. Application
-data and exporting or restoring these images are separate from this copy action.
+The action works before provisioning. The [spoke registry rollout](#integrated-private-registry)
+will import these saved copies and replace this workflow with Docker and Podman access.
 When the provider confirms that a prepared app has no hosting project yet, **Manage app**
 shows **Ready to deploy**. If Platfolio cannot check the provider, the panel offers a retry.
 The spoke worker replies with an empty 204 for a confirmed missing project. A refused or
@@ -145,10 +145,59 @@ denied pull, and copy using the new storage, including Railway's fresh pull beha
 old volume until the new backend is verified. The signed R2 URL can be used until its own expiry,
 including after a new registry request would be denied.
 
+### Integrated private registry
+
+Complete this rollout before the first 3C release deployment. The hub remains the publishing
+registry and issues exact-release pull grants from acquisition receipts. Each spoke can enable
+one OCI Distribution registry in its own infrastructure, with an authenticated HTTPS gateway,
+durable storage, and a repository namespace per local team. Keep the storage backend on the
+spoke's private network. Verify that the gateway is reachable from the hosting provider's image
+pull path. Reuse the existing registry gateway, OCI graph verification and
+[copy worker](../../scripts/customer-marketplace-retention.ts).
+The hub and spoke have separate credentials and signing authority.
+
+Start in [OpenAPI](../../apps/control-plane/openapi.yaml) with team-scoped registry status,
+release sync, and key creation, listing and revocation. An owner creates a registry key with
+pull access to selected repositories or releases within the team. The spoke displays the secret
+once, stores a verifier locally, and returns only key metadata on later reads. Docker and
+Podman use the key as the registry password. Scope short-lived registry tokens to the authorized
+repository and actions. Check access before serving manifests, child manifests, and blobs,
+including when teams share storage for identical content. Use a separate, narrowly scoped
+service credential for deployments and a separate write identity for the spoke worker. A revoked
+key can no longer mint a token. Document how long an already issued token can remain valid.
+
+After acquisition, the worker syncs the exact manifests, image indexes, child manifests and
+blobs using the receipt's short-lived hub grant. Reuse local blobs by digest, resume an interrupted
+sync against the same receipt, and make a release available only after the destination graph
+and its digests verify. The spoke can check for newer releases and show them in the UI.
+Only acquired releases enter the durable registry. Acquiring a successor and promoting it
+are distinct owner actions. Retain releases referenced by a deployment, receipt or recovery
+checkpoint across restarts, maintenance expiry and hub disconnect.
+
+Roll out the registry and its credential issuer alongside the existing copy paths. Import
+verified worker-volume layouts and existing customer registry copies using the original receipts.
+Keep existing pins, published digest references and saved copies during import. Switch an
+installation's pull source through an explicit verified deployment or recovery action. Preserve
+the original Starter Web 0.1.0 deployment and its current pull path.
+
+Show registry setup, DNS instructions and key management under team **Connections**. Show sync
+status, the exact image reference, and copyable Docker and Podman login and pull commands under
+**Manage app**. The commands prompt for the key or read it from standard input. Retire the
+manual copy workflow after retained images have a verified registry path. Use the spoke's
+registry for 3C deployments and cold redeploys when the release is available there.
+
+**Acceptance.** Import a release already saved on the worker and sync a second acquired release.
+Use clean Docker and Podman clients to pull both releases by digest. Deny a different team's
+key, an out-of-scope digest and a revoked key. Interrupt sync midway and verify that it resumes
+without publishing an incomplete release or fetching already verified blobs again. With the hub
+API and registry offline, repeat a fresh client pull and a Railway cold redeploy from the spoke.
+Confirm the same digest set, the original 0.1.0 pin, and the UI's registry and sync status.
+
 ## 3C — Verify staging and promote the same images
 
-Stage a release on the existing instance in a separately configured staging environment. Before
-applying, verify the acquired receipt, expected current pin, target project and environment,
+Use the [integrated private registry](#integrated-private-registry) as the pull source for the
+candidate. Stage a release on the existing instance in a separately configured staging environment.
+Before applying, verify the acquired receipt, expected current pin, target project and environment,
 required configuration, and declared dependencies. Check that Shared Identity bindings and
 credential placements still resolve for the target when the release declares them. The worker
 applies through the existing provider integration. Read back the running image set, provider
