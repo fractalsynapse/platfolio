@@ -3,8 +3,10 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
+import { parse, stringify } from 'yaml';
 import {
-  createIdentityFixture, defaultIdentityConfig, MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, signToken,
+  createIdentityFixture, defaultIdentityConfig, MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema,
+  MarketplaceBundlePublicationSchema, signToken,
 } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { verifyMarketplaceInstall } from '../../../scripts/customer-marketplace-install.ts';
@@ -99,7 +101,7 @@ test('OCI delivery binds publication, checkout eligibility, and durable pulls to
     }));
     const rootDigest = 'sha256:' + hex(root);
     const image = new URL(config.origin).host + '/' + repo + ':release@' + rootDigest;
-    const body = {
+    const body = MarketplaceBundlePublicationSchema.parse({
       version, images: [image],
       bundle: { offer: version === '1.2.0' ? 'free' : 'maintenance', inventory: `
 variables:
@@ -140,7 +142,7 @@ x-platfolio:
     staging: { enabled: true, branch: staging }
     preview: { enabled: false }
 ` },
-    };
+    });
     const manifestPath = `/v2/${repo}/manifests/${rootDigest}`;
     const blobPath = `/v2/${repo}/blobs/${digest}`;
     files.set(manifestPath, { content: root, type: mediaType });
@@ -152,7 +154,22 @@ x-platfolio:
     assert.equal((await call(sellerPath + '/bundles', seller.token, invalid)).status, 400);
     const inlineSecret = { ...body, bundle: { ...body.bundle, inventory: body.bundle.inventory.replace('secret: true', 'secret: true\n    default: fixture-forbidden') } };
     assert.equal((await call(sellerPath + '/bundles', seller.token, inlineSecret)).status, 400);
-    const published = await call(sellerPath + '/bundles', seller.token, body);
+    let publication = body;
+    if (version === '1.1.0') {
+      const { 'x-platfolio': platform, ...development } = parse(body.bundle.compose);
+      development.services.keycloak = { build: { context: '.' }, expose: ['8080'] };
+      const deployment = { configuration: stringify({ platform, services: { keycloak: { hosting: { public: true } } } }),
+        services: { keycloak: image } };
+      const compose = stringify(development);
+      const wrongService = { ...body, bundle: { ...body.bundle, compose, deployment: { ...deployment, services: { worker: image } } } };
+      assert.equal((await call(sellerPath + '/bundles', seller.token, wrongService)).status, 400);
+      const inlineBuildSecret = { ...body, bundle: { ...body.bundle, deployment,
+        compose: compose.replace('context: .', 'context: .\n      args:\n        CLIENT_SECRET: local-fixture-only') } };
+      assert.equal((await call(sellerPath + '/bundles', seller.token, inlineBuildSecret)).status, 400);
+      publication = { ...body, bundle: { ...body.bundle, deployment,
+        compose: compose.replace('context: .', 'context: .\n      args:\n        CLIENT_SECRET: ${CLIENT_SECRET}') } };
+    }
+    const published = await call(sellerPath + '/bundles', seller.token, publication);
     assert.equal(published.status, 200, await published.clone().text());
     const summary = await published.json() as { platformId: string; version: string; descriptorDigest: string; images: []; bundle?: unknown; source?: unknown };
     assert.deepEqual(summary.images, []);

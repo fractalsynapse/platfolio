@@ -34,6 +34,10 @@ const MarketplaceBundleSchema = z.object({
   compose: z.string().min(1).max(131072),
   inventory: z.string().min(1).max(65536),
   offer: z.enum(['free', 'maintenance']),
+  deployment: z.object({
+    configuration: z.string().min(1).max(131072),
+    services: z.record(z.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), MarketplaceImagesSchema.element),
+  }).strict().optional(),
 }).strict();
 export const MarketplaceBundlePublicationSchema = MarketplaceArtifactVersionSchema.extend({
   bundle: MarketplaceBundleSchema,
@@ -88,7 +92,10 @@ export const MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSch
 export type MarketplacePlatformDescriptor = z.infer<typeof MarketplacePlatformDescriptorSchema>;
 
 export function marketplacePlatformDescriptorDigest(descriptor: MarketplacePlatformDescriptor): string {
-  return createHash('sha256').update(JSON.stringify(MarketplacePlatformDescriptorSchema.parse(descriptor))).digest('hex');
+  const parsed = MarketplacePlatformDescriptorSchema.parse(descriptor);
+  const deployment = parsed.bundle?.deployment;
+  if (deployment) deployment.services = Object.fromEntries(Object.entries(deployment.services).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  return createHash('sha256').update(JSON.stringify(parsed)).digest('hex');
 }
 
 export const MarketplacePlatformSchema = z.object({

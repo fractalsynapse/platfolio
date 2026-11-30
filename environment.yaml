@@ -635,6 +635,30 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Public HTTPS origin for the marketplace OCI gateway, shared by the hub API and gateway."
+  - name: PLATFOLIO_RETAINED_REGISTRY
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Optional customer-owned OCI registry origin. Set on the private worker only."
+  - name: PLATFOLIO_RETAINED_REGISTRY_USER
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Dedicated customer registry username, set on the private worker only."
+  - name: PLATFOLIO_RETAINED_REGISTRY_PASSWORD
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Dedicated customer registry credential, set and sealed in the customer's worker service."
+  - name: PLATFOLIO_PUBLISH_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: host:shell
+    note: "Short-lived team-scoped Keycloak bearer for the publisher command, minted by the publisher CI."
   - name: PLATFOLIO_ARTIFACT_BACKEND
     kind: value
     secret: false

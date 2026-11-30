@@ -16,6 +16,12 @@ Phase 3 slices.
 Hub and private Platfolio sign-in defaults to Remember me. Existing operator realms adopt the
 30-day session policy on upgrade. A fresh sign-in keeps the session across browser restarts.
 
+### Added — retain maintained OCI releases in a customer registry (#288)
+
+Publisher CI can pair its unmodified Compose file with a hosting configuration and exact image
+pins. Private workers configured with a customer registry copy each acquired OCI image and
+verify its manifests and blobs before saving the receipt and registry references locally.
+
 ## [0.8.0]
 
 ### Added — let Railway spokes unlock OpenBao automatically (#288)

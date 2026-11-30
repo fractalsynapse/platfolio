@@ -22,7 +22,10 @@ function summarize(descriptor: MarketplacePlatformDescriptor, publicCoordinates:
   return {
     platformId, version, installer,
     ...(publicCoordinates && source ? { source } : {}),
-    ...(publicCoordinates && bundle ? { bundle } : {}),
+    ...(publicCoordinates && bundle ? { bundle: {
+      compose: bundle.compose, inventory: bundle.inventory, offer: bundle.offer,
+      ...(bundle.deployment ? { deployment: bundle.deployment } : {}),
+    } } : {}),
     ...(!publicCoordinates && bundle ? { offer: bundle.offer } : {}),
     images: publicCoordinates ? images : [],
     descriptorDigest: marketplacePlatformDescriptorDigest(descriptor),
@@ -205,7 +208,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         };
         let images: ReturnType<typeof artifactImages>;
         try {
-          marketplaceBundleManifest(descriptor.bundle, descriptor.images, platform.variant);
+          marketplaceBundleManifest(descriptor.bundle, descriptor.images, platform.variant, descriptor.version);
           images = artifactImages(artifacts, artifactNamespace(platform.id, descriptor.version), descriptor.images);
         } catch {
           return badRequest('Verify the deployment recipe, secret declarations and exact pins in this release namespace.');

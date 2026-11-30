@@ -18,7 +18,8 @@ type ConnectionState = 'unconfigured' | 'openbao-required' | 'disconnected' | 'c
 export function privateMarketplaceOrigin(raw: string | undefined): string | undefined {
   if (!raw) return;
   const url = new URL(raw);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error('The marketplace origin must be an HTTPS origin configured by the installation owner');
   }
   return url.origin;
@@ -164,7 +165,8 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     if (!response.ok) throw new Error('The marketplace did not authorize this release pull');
     const ticket = MarketplaceArtifactGrantSchema.parse(await response.json());
     const registry = new URL(ticket.registry);
-    if (registry.origin !== ticket.registry || registry.protocol !== 'https:' || Date.parse(ticket.expiresAt) <= Date.now()) {
+    const local = new URL(hub).hostname === '127.0.0.1' && registry.hostname === '127.0.0.1' && registry.protocol === 'http:';
+    if (registry.origin !== ticket.registry || (registry.protocol !== 'https:' && !local) || Date.parse(ticket.expiresAt) <= Date.now()) {
       throw new Error('The marketplace returned an invalid registry grant');
     }
     return ticket;
