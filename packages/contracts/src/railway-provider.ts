@@ -1,6 +1,6 @@
 import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.ts';
 import {
-  InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
+  HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
   CONTRACT_VERSION,
   type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider,
   type Issue, type RedeployResult, type SecretPresence, type SecretWriteResult, type ServicePlan, type StateSnapshot,
@@ -516,7 +516,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // the one that makes read-back work -- and read-back is the whole point of the controller loop.
     const project = await this.findProject(this.projectName({ instanceId }))
       ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
-    if (!project) throw new Error(`railway readState: no project for instance "${instanceId}"`);
+    if (!project) throw new HostingProjectNotFound(instanceId);
     const state = await this.snapshot(project.id);
     return {
       instanceId,

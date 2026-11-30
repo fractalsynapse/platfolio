@@ -1,4 +1,4 @@
-import { HostingRemovalRequestSchema, InfraPlanSchema, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, bindingImpact } from '@platfolio/contracts';
+import { HostingProjectNotFound, HostingRemovalRequestSchema, InfraPlanSchema, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, bindingImpact } from '@platfolio/contracts';
 import type { ExtensionDescriptor, Response_ } from '@platfolio/kernel';
 import type { scoped as scopedRoute } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
@@ -21,10 +21,19 @@ export function hostingLifecycle(scoped: typeof scopedRoute): ExtensionDescripto
         const id = params.instanceId ?? '';
         const instance = await scope.context.store.getInstance(id);
         if (!instance.ok) return notFound('instance', id);
+        const { state, desiredPlanHash, lastAppliedPlanHash } = instance.value;
         const provider = scope.context.infra.forInstance(instance.value);
         if (!provider?.describe().operations.includes('readState')) return providerUnavailable();
         try { return send('getInstanceHostingState', 200, await provider.readState(id)); }
-        catch { return providerUnavailable(); }
+        catch (error) {
+          if (error instanceof HostingProjectNotFound && state === 'pending' && desiredPlanHash && !lastAppliedPlanHash) {
+            return send('getInstanceHostingState', 404, {
+              error: 'hosting-not-provisioned',
+              message: 'The app is ready for its first deployment.',
+            });
+          }
+          return providerUnavailable();
+        }
       }),
       scoped('POST', '/api/v1/instances/{instanceId}/environments/{environment}/deployments', 'redeployHostedStarter', 'marketplace.manage', async (scope, _request, params) => {
         const id = params.instanceId ?? '';

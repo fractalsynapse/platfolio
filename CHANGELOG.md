@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — show when a prepared app is ready to deploy (#288)
+
+Manage app shows **Ready to deploy** when the hosting provider confirms the app has yet to be
+provisioned. Hosting checks that fail still offer a retry.
+
 ### Added — publish from GitHub and save private release copies (#288)
 
 Marketplace owners can authorize a GitHub App and request publication from the repository's

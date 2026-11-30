@@ -50,6 +50,14 @@ export class ProviderUnsupported extends Error {
   }
 }
 
+/** Thrown when a provider confirms there is no hosting project for the instance. */
+export class HostingProjectNotFound extends Error {
+  constructor(instanceId: string) {
+    super(`No hosting project for instance "${instanceId}"`);
+    this.name = 'HostingProjectNotFound';
+  }
+}
+
 export class ContractMismatch extends Error {
   readonly contractMismatch = true;
   readonly found: string;
@@ -319,6 +327,7 @@ export interface InfraProvider {
   validatePlan(plan: InfraPlan): Issue[];
   /** Idempotent for the same planHash; must verify by read-back before reporting success. */
   applyPlan(plan: InfraPlan): Promise<ApplyResult>;
+  /** Throw HostingProjectNotFound only when the provider confirms the project is absent. */
   readState(instanceId: string): Promise<StateSnapshot>;
   deleteInstance(instanceId: string): Promise<DeleteResult>;
   deleteInstance(instanceId: string, options: DeleteOptions): Promise<DeleteResult>;

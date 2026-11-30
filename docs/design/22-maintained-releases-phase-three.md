@@ -119,6 +119,8 @@ On the spoke, prepare an OCI release from the marketplace, open **Manage app**, 
 receipt, which includes the Compose recipe and configuration, on the spoke's persistent volume.
 The action works before provisioning. Local storage must have room for the release. Application
 data and exporting or restoring these images are separate from this copy action.
+When the provider confirms that a prepared app has no hosting project yet, **Manage app**
+shows **Ready to deploy**. If Platfolio cannot check the provider, the panel offers a retry.
 
 For the staging hub, register the GitHub App callback at
 `https://<staging-api-host>/api/v1/marketplace/github/callback` and configure the App variables

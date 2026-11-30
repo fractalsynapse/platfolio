@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "8.13.0",
-  "bump": "MINOR 8.12.0 -> 8.13.0 (surface diff: 0 removed, 0 widened, 27 added, 0 reordered)",
-  "digest": "981cb98aedde759d",
+  "version": "8.14.0",
+  "bump": "MINOR 8.13.0 -> 8.14.0 (surface diff: 0 removed, 0 widened, 2 added, 0 reordered)",
+  "digest": "418aac3c25d01017",
   "declarations": [
     "attestation.d.ts: action: z.ZodEnum<{",
     "attestation.d.ts: action: z.ZodEnum<{",
@@ -1020,6 +1020,7 @@
     "infra.d.ts: command: z.ZodOptional<z.ZodString>;",
     "infra.d.ts: confirmation: z.ZodOptional<z.ZodString>;",
     "infra.d.ts: constructor(found: string, required: string);",
+    "infra.d.ts: constructor(instanceId: string);",
     "infra.d.ts: constructor(operation: Operation, detail?: string);",
     "infra.d.ts: contract: z.ZodString;",
     "infra.d.ts: contract: z.ZodString;",
@@ -1081,6 +1082,7 @@
     "infra.d.ts: environments: z.ZodArray<z.ZodObject<{",
     "infra.d.ts: expectedDeployment?: {",
     "infra.d.ts: export declare class ContractMismatch extends Error {",
+    "infra.d.ts: export declare class HostingProjectNotFound extends Error {",
     "infra.d.ts: export declare class ProviderUnsupported extends Error {",
     "infra.d.ts: export declare const ApplyResultSchema: z.ZodObject<{",
     "infra.d.ts: export declare const CONTRACT_NAME: \"infra.provider\";",
