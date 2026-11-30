@@ -121,6 +121,8 @@ The action works before provisioning. Local storage must have room for the relea
 data and exporting or restoring these images are separate from this copy action.
 When the provider confirms that a prepared app has no hosting project yet, **Manage app**
 shows **Ready to deploy**. If Platfolio cannot check the provider, the panel offers a retry.
+The spoke worker replies with an empty 204 for a confirmed missing project. A refused or
+unavailable worker continues to report a failed check.
 
 For the staging hub, register the GitHub App callback at
 `https://<staging-api-host>/api/v1/marketplace/github/callback` and configure the App variables
