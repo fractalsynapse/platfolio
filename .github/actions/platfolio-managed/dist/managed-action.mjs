@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.14.0";
+var CONTRACT_VERSION = "8.17.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28072,7 +28072,8 @@ var InstallationJournalSchema = external_exports.object({
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
-  images: MarketplacePlatformReleaseSchema.shape.images
+  images: MarketplacePlatformReleaseSchema.shape.images,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional()
 }).strict();
 var HostingTargetSchema = external_exports.object({
   id: external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
@@ -28093,6 +28094,11 @@ var boundEnvironment = external_exports.object({
   service: external_exports.string().min(1).max(64).optional()
 }).strict();
 var command = (action, body) => external_exports.object({ action: external_exports.literal(action), body }).strict();
+var PrivateRegistryKeyInputSchema = external_exports.object({ label: external_exports.string().trim().min(1).max(80) }).strict();
+var PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: external_exports.uuid(), createdAt: external_exports.iso.datetime() });
+var IssuedPrivateRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  password: external_exports.string().regex(/^[a-zA-Z0-9_-]{43}$/)
+});
 var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action", [
   command("report", empty),
   command("setup", external_exports.object({ identityPolicy: external_exports.literal(true).optional() }).strict().optional()),
@@ -28124,6 +28130,17 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-verify-install", external_exports.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command("marketplace-copy-status", MarketplaceAcquisitionReceiptSchema),
   command("marketplace-copy-start", MarketplaceAcquisitionReceiptSchema),
+  command("registry-release-status", MarketplaceAcquisitionReceiptSchema),
+  command("registry-release-sync", MarketplaceAcquisitionReceiptSchema),
+  command("registry-keys-list", MarketplaceAcquisitionReceiptSchema),
+  command("registry-key-create", external_exports.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    input: PrivateRegistryKeyInputSchema
+  }).strict()),
+  command("registry-key-revoke", external_exports.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    keyId: PrivateRegistryKeySchema.shape.id
+  }).strict()),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("domains-list", target),
   command("domain-attach", domain2),
@@ -28138,6 +28155,16 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
 var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
   external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),
   external_exports.object({ state: external_exports.literal("saved"), verifiedAt: external_exports.iso.datetime() }).strict()
+]);
+var registryImage = MarketplacePlatformReleaseSchema.shape.images.element;
+var PrivateRegistryReleaseStatusSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.enum(["unconfigured", "available", "syncing", "failed"]) }).strict(),
+  external_exports.object({
+    state: external_exports.literal("ready"),
+    registry: external_exports.url(),
+    verifiedAt: external_exports.iso.datetime(),
+    images: external_exports.array(external_exports.object({ published: registryImage, retained: registryImage }).strict()).min(1).max(24)
+  }).strict()
 ]);
 
 // packages/contracts/src/shared-identity-execution.ts

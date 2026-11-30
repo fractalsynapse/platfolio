@@ -137,11 +137,12 @@ function descriptor(value: OciDescriptor): { digest: string; size: number } {
   return { digest: value.digest, size: value.size };
 }
 
-export async function loadArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {
+export async function loadArtifactManifestGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers,
+  signal = AbortSignal.timeout(25_000)) {
   const entries = new Map<string, { bytes: Buffer; type: string; children: string[] }>();
   const wire = new Headers(headers);
   wire.set('accept', accept);
-  const options = { headers: wire, redirect: 'error', signal: AbortSignal.timeout(25_000) } as const;
+  const options = { headers: wire, redirect: 'error', signal } as const;
   const pending = [{ digest: image.digest, size: undefined as number | undefined }];
   const blobSizes = new Map<string, number>();
   let manifestBytes = 0;
@@ -176,7 +177,7 @@ export async function loadArtifactGraph(origin: string, image: ArtifactImage, re
         'sha256:' + createHash('sha256').update(bytes).digest('hex') !== item.digest) {
       throw new Error('An OCI manifest did not match its descriptor');
     }
-    const type = response.headers.get('content-type')?.split(';')[0] ?? '';
+    const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
     const document = JSON.parse(bytes.toString('utf8')) as {
       schemaVersion?: number; manifests?: OciDescriptor[]; config?: OciDescriptor; layers?: OciDescriptor[];
     };
@@ -198,11 +199,23 @@ export async function loadArtifactGraph(origin: string, image: ArtifactImage, re
     if (pending.length > 320 || blobSizes.size > 2048) throw new Error('The OCI image exceeds release graph limits');
     entries.set(item.digest, { bytes, type, children });
   }
-  for (const [digest, size] of blobSizes) {
-    const response = await requestArtifactBlob(origin, image, digest, { ...options, method: 'HEAD' }, request);
-    if (!response.ok || response.headers.get('content-length') !== String(size)) throw new Error('An OCI image blob is missing or incomplete');
-  }
   return { manifests: entries, blobs: blobSizes };
+}
+
+export async function loadArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {
+  const signal = AbortSignal.timeout(25_000);
+  const graph = await loadArtifactManifestGraph(origin, image, request, headers, signal);
+  const wire = new Headers(headers);
+  wire.set('accept', accept);
+  for (const [digest, size] of graph.blobs) {
+    const response = await requestArtifactBlob(origin, image, digest, {
+      headers: wire, method: 'HEAD', signal,
+    }, request);
+    const complete = response.ok && response.headers.get('content-length') === String(size);
+    await response.body?.cancel();
+    if (!complete) throw new Error('An OCI image blob is missing or incomplete');
+  }
+  return graph;
 }
 
 export async function readArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {

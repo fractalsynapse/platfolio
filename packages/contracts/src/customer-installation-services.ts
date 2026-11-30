@@ -11,6 +11,8 @@ export const customerInstallationServices = {
 
 export const installationWorkerReadiness = '/readyz';
 export const privateInstallationRole = { name: 'PLATFOLIO_INSTALLATION_ROLE', value: 'private' } as const;
+export const spokeRegistryPort = 8081;
+export const spokeRegistryBackendName = (environment: string) => physicalServiceName('spoke-registry-backend', environment);
 
 export function customerInstallationNames(environment: string) {
   const place = (service: keyof typeof customerInstallationServices) => physicalServiceName(customerInstallationServices[service], environment);

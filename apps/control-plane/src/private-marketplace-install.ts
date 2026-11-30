@@ -1,5 +1,7 @@
 import {
-  MarketplaceCopyStatusSchema, MarketplaceInstallInputSchema, VerifiedMarketplaceInstallSchema, matchesMarketplaceRelease, newId, type Instance,
+  IssuedPrivateRegistryKeySchema, MarketplaceCopyStatusSchema, MarketplaceInstallInputSchema,
+  PrivateRegistryKeyInputSchema, PrivateRegistryKeySchema, PrivateRegistryReleaseStatusSchema,
+  VerifiedMarketplaceInstallSchema, matchesMarketplaceRelease, newId, type Instance, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import type { scoped as scopedRoute } from './capabilities.ts';
@@ -13,31 +15,95 @@ const unavailable = () => send(operation, 503, {
 });
 const conflict = (message: string) => send(operation, 409, { error: 'conflict', message });
 
+async function installedBundle(store: Pick<Store, 'getInstance' | 'getMarketplaceInstall'>, teamId: string, id: string) {
+  const found = await store.getInstance(id);
+  if (!found.ok || found.value.teamId !== teamId) return;
+  const install = await store.getMarketplaceInstall(teamId, found.value.name);
+  if (install?.instance.id === id && install.receipt.release.bundle) return install;
+}
+
 export function privateMarketplaceInstall(scoped: typeof scopedRoute, customer: ReturnType<typeof customerLaunch> | undefined): ExtensionDescriptor {
-  const copy = (method: 'GET' | 'POST') => {
+  const copy = (method: 'GET' | 'POST', registry = false) => {
     const start = method === 'POST';
-    const id = start ? 'keepPrivateMarketplaceCopy' : 'getPrivateMarketplaceCopy';
-    return scoped(method, '/api/v1/instances/{instanceId}/marketplace-copy', id, 'marketplace.manage',
+    const id = registry ? (start ? 'syncPrivateRegistryRelease' : 'getPrivateRegistryRelease')
+      : (start ? 'keepPrivateMarketplaceCopy' : 'getPrivateMarketplaceCopy');
+    const path = registry ? 'registry-release' : 'marketplace-copy';
+    return scoped(method, '/api/v1/instances/{instanceId}/' + path, id, 'marketplace.manage',
       async ({ context: { store }, teamId, personId }, _request, params) => {
         const absent = () => notFound('OCI release for this app', '');
         if (!customer || customer.teamId !== teamId) return absent();
-        const found = await store.getInstance(params.instanceId ?? '');
-        if (!found.ok || found.value.teamId !== teamId) return absent();
-        const install = await store.getMarketplaceInstall(teamId, found.value.name);
-        if (install?.instance.id !== found.value.id || !install.receipt.release.bundle) return absent();
-        const result = await customer.call(start ? 'marketplace-copy-start' : 'marketplace-copy-status', install.receipt);
-        const status = result.ok && MarketplaceCopyStatusSchema.safeParse(result.body);
-        if (!status || !status.success) return send(id, 503, { error: 'copy-unavailable',
+        const install = await installedBundle(store, teamId, params.instanceId ?? '');
+        if (!install) return absent();
+        const command = registry ? (start ? 'registry-release-sync' : 'registry-release-status')
+          : (start ? 'marketplace-copy-start' : 'marketplace-copy-status');
+        const result = await customer.call(command, install.receipt);
+        // Older workers reject the status command before dispatch.
+        if (registry && !result.ok && result.status === 400 && !start) {
+          return send(id, 200, { state: 'unconfigured' });
+        }
+        const schema = registry ? PrivateRegistryReleaseStatusSchema : MarketplaceCopyStatusSchema;
+        const status = result.ok && schema.safeParse(result.body);
+        if (!status || !status.success) return send(id, 503, registry ? { error: 'registry-sync-unavailable',
+          message: 'Check the spoke worker and registry connection, then retry.' } : { error: 'copy-unavailable',
           message: 'The private worker could not check the copy. Check Secret storage and the marketplace connection, then retry.' });
-        if (start) await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.copy.request',
-          target: found.value.id, detail: { teamId } });
+        if (start && status.data.state === 'unconfigured') return send(id, 409, {
+          error: 'registry-not-configured',
+          message: 'Configure the spoke’s OCI registry before syncing this release.',
+        });
+        if (start) await store.appendAudit({ actorKind: 'user', actorRef: personId,
+          action: registry ? 'marketplace.registry.sync' : 'marketplace.copy.request',
+          target: install.instance.id, detail: { teamId } });
         return send(id, start ? 202 : 200, status.data);
       }, true);
+  };
+  const keys = (method: 'GET' | 'POST' | 'DELETE') => {
+    const id = method === 'GET' ? 'listPrivateRegistryKeys' : method === 'POST' ? 'createPrivateRegistryKey' : 'revokePrivateRegistryKey';
+    const path = '/api/v1/instances/{instanceId}/registry-keys' + (method === 'DELETE' ? '/{keyId}' : '');
+    return scoped(method, path, id, 'marketplace.manage', async ({ context: { store }, teamId, personId }, request, params) => {
+      const absent = () => notFound('registry key or OCI release', '');
+      if (!customer || customer.teamId !== teamId) return absent();
+      const install = await installedBundle(store, teamId, params.instanceId ?? '');
+      if (!install) return absent();
+      const receipt = install.receipt;
+      let input;
+      const keyId = params.keyId ?? '';
+      if (method === 'POST') {
+        const parsed = PrivateRegistryKeyInputSchema.safeParse(request.body);
+        if (request.bodyError || !parsed.success) return badRequest('Enter a name for this pull key.');
+        input = parsed.data;
+      }
+      if (method === 'DELETE' && !PrivateRegistryKeySchema.shape.id.safeParse(keyId).success) return absent();
+      const result = input ? await customer.call('registry-key-create', { receipt, input })
+        : method === 'DELETE' ? await customer.call('registry-key-revoke', { receipt, keyId })
+          : await customer.call('registry-keys-list', receipt);
+      if (!result.ok && (result.status === 400 || result.status === 409)) return send(id, 409, {
+        error: 'registry-keys-unavailable', message: 'Configure the spoke OCI gateway and sync the release before creating a pull key.',
+      });
+      if (!result.ok && method === 'DELETE' && result.status === 404) return absent();
+      const failure = () => send(id, 503, {
+        error: 'registry-keys-unavailable', message: 'Check the spoke worker, then retry the registry operation.',
+      });
+      if (!result.ok) return failure();
+      if (method === 'DELETE') {
+        if (result.body !== true) return failure();
+        await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.registry.key.revoke',
+          target: install.instance.id, detail: { teamId, registryEntryId: keyId } });
+        return send(id, 204, undefined);
+      }
+      const key = (method === 'POST' ? IssuedPrivateRegistryKeySchema : PrivateRegistryKeySchema.array()).safeParse(result.body);
+      if (!key.success) return failure();
+      if (method === 'POST' && !Array.isArray(key.data)) {
+        await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.registry.key.create',
+          target: install.instance.id, detail: { teamId, registryEntryId: key.data.id } });
+      }
+      return { ...send(id, method === 'POST' ? 201 : 200, key.data), headers: { 'cache-control': 'no-store' } };
+    }, true);
   };
   return {
     id: 'private-marketplace-install',
     requires: ['store', 'identity', 'scm'],
-    routes: [copy('GET'), copy('POST'), scoped('POST', '/api/v1/teams/{teamId}/marketplace/installs', operation, 'marketplace.manage',
+    routes: [copy('GET'), copy('POST'), copy('GET', true), copy('POST', true), keys('GET'), keys('POST'), keys('DELETE'),
+      scoped('POST', '/api/v1/teams/{teamId}/marketplace/installs', operation, 'marketplace.manage',
       async ({ context, teamId, personId }, request) => {
         if (!customer || customer.teamId !== teamId) return notFound('private marketplace', '');
         const input = MarketplaceInstallInputSchema.safeParse(request.body);

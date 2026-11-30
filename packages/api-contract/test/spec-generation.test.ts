@@ -80,11 +80,11 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
   const generated = generatedComponentNames(names, side.all);
   assert.deepEqual(generated, [
     'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
-    'CapabilityShare', 'DeleteResult', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation',
+    'CapabilityShare', 'DeleteResult', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey',
     'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',
     'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform', 'MarketplaceRelease', 'MarketplaceReleasePublication',
     'MarketplaceReleaseSelection', 'MarketplaceReleaseUpdate', 'MarketplaceReleaseUpdateStatus', 'MarketplaceRestoreReleaseInput',
-    'MarketplaceStageReleaseInput', 'NotificationRule', 'StarterBrandChange', 'StateSnapshot',
+    'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'StarterBrandChange', 'StateSnapshot',
   ], 'the generated set is the matched set plus the composed response -- stated, so an addition is a decision');
   // The hand-written half is envelopes and operational shapes: no code-side definition shares their name.
   for (const hand of ['HubInstallationJournal', 'HubInstallationLaunch', 'Slug', 'TeamWithRole', 'CurrentPerson', 'Health', 'Ready', 'ReadinessCheck', 'Version', 'Whoami', 'Error']) {

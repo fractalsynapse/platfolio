@@ -755,6 +755,18 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Dedicated customer registry credential, set and sealed in the customer's worker service."
+  - name: PLATFOLIO_SPOKE_REGISTRY_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Optional HTTPS origin for the spoke OCI listener. Requires the private worker's retained registry backend."
+  - name: PLATFOLIO_SPOKE_REGISTRY_PORT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "The spoke OCI listener port, 8081 by default. Route the registry hostname to this port."
   - name: PLATFOLIO_PUBLISH_TOKEN
     kind: secret
     secret: true

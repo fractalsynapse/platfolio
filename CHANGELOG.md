@@ -5,6 +5,31 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — private Railway storage for the spoke registry (#288)
+
+The spoke worker can use a registry on its Railway private network. Spoke upgrades preserve
+the registry and allow its HTTPS route on the worker's OCI port.
+
+### Added — Railway pulls from a verified spoke registry copy (#288)
+
+A new app can deploy from its spoke's registry with a release-scoped deployment credential.
+Existing service sources and the original marketplace pins stay in place on reapply and redeploy.
+
+### Added — release-scoped pull keys for the spoke OCI gateway (#288)
+
+Owners can issue and revoke Docker and Podman credentials for a verified marketplace release.
+The spoke checks its own key verifier before serving any image content.
+
+### Added — sync existing releases to the spoke registry (#288)
+
+Manage app shows sync progress and pinned pull commands when the spoke has a retained OCI
+registry configured. Sync can import a verified saved copy with the hub offline.
+
+### Fixed — verify multi-architecture manifests from public registries (#288)
+
+When preparing a marketplace install from a public image, the spoke validates each child manifest
+against the pinned OCI index.
+
 ### Fixed — show when a prepared app is ready to deploy (#288)
 
 Manage app shows **Ready to deploy** when the hosting provider confirms the app has yet to be

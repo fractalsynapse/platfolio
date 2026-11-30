@@ -38,9 +38,31 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const original = fixture('1.4.0', 'a');
   const next = fixture('1.5.0', 'b');
   let acquisitions = 0;
+  let syncs = 0;
+  let keyCalls = 0;
+  let keysEnabled = false;
+  const key = { id: randomUUID(), label: 'Workstation', createdAt: at };
+  const password = 'x'.repeat(43);
   const worker = customerLaunch({ teamId, siteOrigin: 'https://site.example.test', workerUrl: 'http://127.0.0.1:9091',
     workerKey: 'private-worker-key-for-test-only' }, async (_input, init) => {
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'registry-release-status' || command.action === 'registry-release-sync') {
+      assert.deepEqual(command.body, original.receipt);
+      if (command.action === 'registry-release-status') return Response.json({ state: 'available' });
+      syncs += 1;
+      return Response.json({ state: 'syncing' });
+    }
+    if (command.action === 'registry-keys-list' || command.action === 'registry-key-create' || command.action === 'registry-key-revoke') {
+      keyCalls += 1;
+      assert.deepEqual(command.action === 'registry-keys-list' ? command.body : command.body.receipt, original.receipt);
+      if (!keysEnabled) return new Response(null, { status: 409 });
+      if (command.action === 'registry-keys-list') return Response.json([key]);
+      if (command.action === 'registry-key-create') {
+        assert.deepEqual(command.body.input, { label: key.label });
+        return Response.json({ ...key, password });
+      }
+      return command.body.keyId === key.id ? Response.json(true) : new Response(null, { status: 404 });
+    }
     if (command.action !== 'marketplace-verify-install') return new Response(null, { status: 404 });
     acquisitions += 1;
     assert.deepEqual(command.body.release, next.release);
@@ -76,11 +98,47 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   });
   const instance = '/api/v1/instances/' + instanceId;
   const path = instance + '/release-updates';
-  const request = (url: string, body?: object, subject = 'owner') => fetch('http://127.0.0.1:' + app.server.address.port + url, {
-    method: body ? 'POST' : 'GET',
+  const request = (url: string, body?: object, subject = 'owner', method = body ? 'POST' : 'GET') => fetch('http://127.0.0.1:' + app.server.address.port + url, {
+    method,
     headers: { authorization: 'Bearer ' + signToken(identity, { scope: 'platfolio.user', subject }), 'content-type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+  const registry = instance + '/registry-release';
+  assert.deepEqual(await (await request(registry)).json(), { state: 'available' });
+  assert.equal((await request(registry, {}, 'member')).status, 403);
+  assert.equal((await request(registry, {}, 'outsider')).status, 404);
+  assert.equal(syncs, 0);
+  const sync = await request(registry, {});
+  assert.equal(sync.status, 202);
+  assert.deepEqual(await sync.json(), { state: 'syncing' });
+  assert.equal(syncs, 1);
+  assert.deepEqual((await app.store.getMarketplaceInstall(teamId, 'portal'))?.receipt, original.receipt);
+
+  const keyPath = instance + '/registry-keys';
+  assert.equal((await request(keyPath, undefined, 'member')).status, 403);
+  assert.equal((await request(keyPath, { label: key.label }, 'outsider')).status, 404);
+  assert.equal((await request(keyPath + '/' + key.id, undefined, 'member', 'DELETE')).status, 403);
+  assert.equal((await request(keyPath + '/invalid-id', undefined, 'owner', 'DELETE')).status, 404);
+  assert.equal((await request(keyPath, { label: ' ' })).status, 400);
+  assert.equal(keyCalls, 0);
+  assert.equal((await request(keyPath)).status, 409);
+  assert.equal((await request(keyPath, { label: key.label })).status, 409);
+  keysEnabled = true;
+  const issued = await request(keyPath, { label: key.label });
+  assert.equal(issued.status, 201, await issued.clone().text());
+  assert.equal(issued.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await issued.json(), { ...key, password });
+  assert.deepEqual(await (await request(keyPath)).json(), [key]);
+  assert.equal((await request(keyPath + '/' + randomUUID(), undefined, 'owner', 'DELETE')).status, 404);
+  assert.equal((await request(keyPath + '/' + key.id, undefined, 'owner', 'DELETE')).status, 204);
+  const audit = await request('/api/v1/audit?limit=20');
+  assert.equal(audit.status, 200);
+  const auditBody = await audit.text();
+  assert.match(auditBody, /marketplace.registry.key.create/);
+  assert.match(auditBody, /marketplace.registry.key.revoke/);
+  assert.ok(auditBody.includes(key.id));
+  assert.ok(!auditBody.includes(password));
+
   assert.equal((await request(instance + '/hosting/apply', {})).status, 200);
   const payload = { release: next.release, expectedRelease: original.release, idempotencyKey: randomUUID() };
   assert.equal((await request(path + '/stage', payload, 'member')).status, 403);

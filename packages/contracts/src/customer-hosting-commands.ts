@@ -7,6 +7,7 @@ export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 const artifact = z.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
   images: MarketplacePlatformReleaseSchema.shape.images,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional(),
 }).strict();
 export const HostingTargetSchema = z.object({
   id: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
@@ -32,6 +33,12 @@ const boundEnvironment = z.object({
 
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
+
+export const PrivateRegistryKeyInputSchema = z.object({ label: z.string().trim().min(1).max(80) }).strict();
+export const PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: z.uuid(), createdAt: z.iso.datetime() });
+export const IssuedPrivateRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  password: z.string().regex(/^[a-zA-Z0-9_-]{43}$/),
+});
 
 export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('report', empty),
@@ -61,6 +68,17 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-verify-install', z.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command('marketplace-copy-status', MarketplaceAcquisitionReceiptSchema),
   command('marketplace-copy-start', MarketplaceAcquisitionReceiptSchema),
+  command('registry-release-status', MarketplaceAcquisitionReceiptSchema),
+  command('registry-release-sync', MarketplaceAcquisitionReceiptSchema),
+  command('registry-keys-list', MarketplaceAcquisitionReceiptSchema),
+  command('registry-key-create', z.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    input: PrivateRegistryKeyInputSchema,
+  }).strict()),
+  command('registry-key-revoke', z.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    keyId: PrivateRegistryKeySchema.shape.id,
+  }).strict()),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('domains-list', target),
   command('domain-attach', domain),
@@ -77,5 +95,17 @@ export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.enum(['available', 'copying', 'failed']) }).strict(),
   z.object({ state: z.literal('saved'), verifiedAt: z.iso.datetime() }).strict(),
 ]);
+
+const registryImage = MarketplacePlatformReleaseSchema.shape.images.element;
+export const PrivateRegistryReleaseStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.enum(['unconfigured', 'available', 'syncing', 'failed']) }).strict(),
+  z.object({
+    state: z.literal('ready'),
+    registry: z.url(),
+    verifiedAt: z.iso.datetime(),
+    images: z.array(z.object({ published: registryImage, retained: registryImage }).strict()).min(1).max(24),
+  }).strict(),
+]);
+export type PrivateRegistryReleaseStatus = z.infer<typeof PrivateRegistryReleaseStatusSchema>;
 
 export type CustomerHostingCommand = z.infer<typeof CustomerHostingCommandSchema>;
