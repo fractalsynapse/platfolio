@@ -237,8 +237,8 @@ export class PollTransport implements Transport {
         ok: false,
         error: {
           status: response.status,
-          // Preserve the OpenAPI Error's stable code and accept the legacy `code` field.
-          code: typeof err?.error === 'string' ? err.error : typeof err?.code === 'string' ? err.code : 'request_failed',
+          // Keep the legacy code when supplied and recognize the OpenAPI Error field.
+          code: typeof err?.code === 'string' ? err.code : typeof err?.error === 'string' ? err.error : 'request_failed',
           message: typeof err?.message === 'string' ? err.message : `${op} responded ${String(response.status)}`,
         },
       };
