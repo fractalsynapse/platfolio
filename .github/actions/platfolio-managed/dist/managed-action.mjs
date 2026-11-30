@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.13.0";
+var CONTRACT_VERSION = "8.14.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25086,6 +25086,12 @@ var OPERATIONS = [
   // the same way: the API answers 501 from `describe()`, not from a failed attempt.
   "redeploy"
 ];
+var HostingProjectNotFound = class extends Error {
+  constructor(instanceId) {
+    super(`No hosting project for instance "${instanceId}"`);
+    this.name = "HostingProjectNotFound";
+  }
+};
 var HostSchema = external_exports.string().min(1).refine((host) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(host), {
   message: "host must be a lowercase FQDN without scheme, port or wildcard"
 });
@@ -26207,7 +26213,7 @@ var RailwayInfraProvider = class {
   }
   async readState(instanceId) {
     const project = await this.findProject(this.projectName({ instanceId })) ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
-    if (!project) throw new Error(`railway readState: no project for instance "${instanceId}"`);
+    if (!project) throw new HostingProjectNotFound(instanceId);
     const state = await this.snapshot(project.id);
     return {
       instanceId,
