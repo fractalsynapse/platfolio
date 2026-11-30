@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -15,6 +15,7 @@ import { createArtifactGateway } from '../apps/control-plane/src/artifact-gatewa
 import { buildCapabilities } from '../apps/control-plane/src/capabilities.ts';
 import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
+import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerMarketplaceRetention, verifyCustomerCopy } from './customer-marketplace-retention.ts';
 import { publishMarketplaceBundle } from './publish-marketplace-bundle.ts';
@@ -152,18 +153,56 @@ try {
 
   const target = { id: randomUUID(), teamId: buyer.id, name: 'starter-web', provider: 'railway' } as const;
   const retainRegistry = { origin: customer.origin };
-  const retain = customerMarketplaceRetention(temporary, target.teamId, retainRegistry);
+  const saved = customerMarketplaceCopy(temporary);
+  const retention = customerMarketplaceRetention(temporary, target.teamId, retainRegistry, saved.savedLayout);
   const noSource = async () => { throw new Error('OCI installs cannot read the publisher repository'); };
-  const verifiedFirst = await verifyMarketplaceInstall(target, firstReceipt, noSource, undefined, () => enrolled.client.pullGrant(first), retain);
+  const verifiedFirst = await verifyMarketplaceInstall(target, firstReceipt, noSource, undefined, () => enrolled.client.pullGrant(first));
+  assert.equal((await saved.start(firstReceipt, () => enrolled.client.pullGrant(first))).state, 'copying');
   await coverage(true);
   const secondReceipt = await enrolled.client.acquire(second);
   assert.ok(secondReceipt);
-  const verifiedSecond = await verifyMarketplaceInstall(target, secondReceipt, noSource, undefined, () => enrolled.client.pullGrant(second), retain);
+  const verifiedSecond = await verifyMarketplaceInstall(target, secondReceipt, noSource, undefined, () => enrolled.client.pullGrant(second));
+  assert.equal((await retention.start(secondReceipt, () => enrolled.client.pullGrant(second))).state, 'syncing');
+  for (let tries = 0; (await retention.status(secondReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
+  assert.equal((await retention.status(secondReceipt)).state, 'ready');
+  for (let tries = 0; (await saved.status(firstReceipt)).state === 'copying' && tries < 240; tries += 1) await delay(250);
+  const layout = await saved.savedLayout(firstReceipt);
+  assert.ok(layout);
   const digests = [verifiedFirst, verifiedSecond].map(({ plan }) => plan?.environments.find(({ name }) => name === 'staging')?.services[0]?.digest);
   assert.ok(digests[0] && digests[1] && digests[0] !== digests[1]);
   for (const receipt of [firstReceipt, secondReceipt]) assert.equal(receipt.release.bundle?.compose, source.compose);
   console.log('Published two immutable Starter Web versions. Verified replay, conflict, expiry, separate buyer and renewal.');
 
+  // Verify digest scoping at the gateway before taking the hub offline.
+  const firstGrant = await enrolled.client.pullGrant(first);
+  const secondImage = artifactImages({ origin: config.origin }, artifactNamespace(platformId, second.version), secondReceipt.release.images)[0]!;
+  assert.equal((await fetch(`${config.origin}/v2/${secondImage.repo}/manifests/${secondImage.digest}`, {
+    headers: { authorization: registryAuthorization(firstGrant) },
+  })).status, 404);
+  const revoke = await request(`/api/v1/teams/${buyer.id}/marketplace/installations/${enrolled.installationId}`, buyer.token, {}, 'DELETE');
+  assert.equal(revoke.status, 204);
+  await assert.rejects(enrolled.client.pullGrant(first));
+  gateway.closeAllConnections();
+  await new Promise<void>((resolve) => gateway.close(() => resolve()));
+  cleanup.pop();
+  await stopHub();
+  await assert.rejects(enrolled.client.pullGrant(first));
+  let pullAttempts = 0;
+  const noHub = async () => { pullAttempts += 1; throw new Error('Imports must work with the hub offline'); };
+  const manifestPath = join(layout, 'blobs', 'sha256', digests[0].slice(7));
+  const manifest = await readFile(manifestPath);
+  await writeFile(manifestPath, Buffer.alloc(manifest.length, 0));
+  await assert.rejects(retention.retain(firstReceipt, noHub));
+  assert.equal((await retention.status(firstReceipt)).state, 'failed');
+  await writeFile(manifestPath, manifest);
+  assert.equal((await retention.start(firstReceipt, noHub)).state, 'syncing');
+  for (let tries = 0; (await retention.status(firstReceipt)).state === 'syncing' && tries < 240; tries += 1) await delay(250);
+  const imported = await retention.status(firstReceipt);
+  assert.equal(imported.state, 'ready');
+  assert.deepEqual(await retention.start(firstReceipt, noHub), imported);
+  assert.equal(pullAttempts, 0);
+  const restarted = customerMarketplaceRetention(temporary, target.teamId, retainRegistry, saved.savedLayout);
+  assert.deepEqual(await restarted.status(firstReceipt), imported);
   const records = join(temporary, 'retained-marketplace-releases');
   const entries = await Promise.all((await readdir(records)).map(async (file) => JSON.parse(await readFile(join(records, file), 'utf8')) as {
     receipt: unknown; registry: string; images: Array<{ published: string; retained: string }>;
@@ -180,21 +219,7 @@ try {
     assert.equal(digest, mapping.published.split('@')[1]);
     return { reference: mapping.retained, image: { repo: repo!, tag: tag!, digest: digest! } };
   });
-
-  // Verify digest scoping at the gateway before taking the hub offline.
-  const firstGrant = await enrolled.client.pullGrant(first);
-  const secondImage = artifactImages({ origin: config.origin }, artifactNamespace(platformId, second.version), secondReceipt.release.images)[0]!;
-  assert.equal((await fetch(`${config.origin}/v2/${secondImage.repo}/manifests/${secondImage.digest}`, {
-    headers: { authorization: registryAuthorization(firstGrant) },
-  })).status, 404);
-  const revoke = await request(`/api/v1/teams/${buyer.id}/marketplace/installations/${enrolled.installationId}`, buyer.token, {}, 'DELETE');
-  assert.equal(revoke.status, 204);
-  await assert.rejects(enrolled.client.pullGrant(first));
-  gateway.closeAllConnections();
-  await new Promise<void>((resolve) => gateway.close(() => resolve()));
-  cleanup.pop();
-  await stopHub();
-  await assert.rejects(enrolled.client.pullGrant(first));
+  console.log('Imported the existing saved layout with the hub offline, rejected tampering, and recovered the sync status after restart.');
   for (const { image, reference } of retained) {
     await verifyCustomerCopy(retainRegistry, image);
     const launched = await run(reference, 8080, ['--pull=always']);

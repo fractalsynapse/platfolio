@@ -1,11 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, readdir, rename, rm, statfs, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, requestArtifactBlob } from '../apps/control-plane/src/marketplace-artifacts.ts';
-import { marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
+import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, requestArtifactBlob, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
+
+export function marketplaceRetainedReleaseId(receipt: MarketplacePlatformAcquisition) {
+  return createHash('sha256').update(JSON.stringify([receipt.id, receipt.release.descriptorDigest])).digest('hex');
+}
 
 export function customerMarketplaceCopy(directory: string) {
   const active = new Set<string>();
@@ -13,8 +17,7 @@ export function customerMarketplaceCopy(directory: string) {
   const root = join(directory, 'marketplace-copies');
 
   function path(receipt: MarketplacePlatformAcquisition) {
-    const id = createHash('sha256').update(JSON.stringify([receipt.id, receipt.release.descriptorDigest])).digest('hex');
-    return join(root, id);
+    return join(root, marketplaceRetainedReleaseId(receipt));
   }
 
   async function status(receipt: MarketplacePlatformAcquisition) {
@@ -111,7 +114,48 @@ export function customerMarketplaceCopy(directory: string) {
     }
   }
 
-  return { status, start };
+  async function savedLayout(receipt: MarketplacePlatformAcquisition) {
+    if ((await status(receipt)).state !== 'saved') return undefined;
+    const directory = path(receipt);
+    const stored = MarketplaceAcquisitionReceiptSchema.parse(JSON.parse(await readFile(join(directory, 'receipt.json'), 'utf8')));
+    const { descriptorDigest, ...descriptor } = stored.release;
+    if (stored.id !== receipt.id || stored.teamId !== receipt.teamId || descriptorDigest !== receipt.release.descriptorDigest ||
+        marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
+      throw new Error('The saved layout does not match the acquired release');
+    }
+    return directory;
+  }
+
+  return { status, start, savedLayout };
+}
+
+export async function marketplaceLayoutReader(directory: string, image: ArtifactImage) {
+  type Reference = { digest: string; mediaType: string };
+  const index = JSON.parse(await readFile(join(directory, 'index.json'), 'utf8')) as { manifests: Reference[] };
+  const root = index.manifests.find(({ digest }) => digest === image.digest);
+  if (!root) throw new Error('The saved layout is missing the acquired manifest');
+  const types = new Map([[root.digest, root.mediaType]]);
+  const prefix = '/v2/' + image.repo + '/';
+  const request: typeof fetch = async (input, init) => {
+    const { pathname } = new URL(String(input));
+    const match = /^(manifests|blobs)\/sha256:([a-f0-9]{64})$/.exec(pathname.slice(prefix.length));
+    if (!pathname.startsWith(prefix) || !match) return new Response(null, { status: 404 });
+    const [, kind, hex] = match;
+    const file = join(directory, 'blobs', 'sha256', hex!);
+    const size = (await stat(file)).size;
+    if (kind === 'blobs') {
+      const headers = { 'content-length': String(size) };
+      if (init?.method === 'HEAD') return new Response(null, { headers });
+      return new Response(Readable.toWeb(createReadStream(file)) as NonNullable<Response['body']>, { headers });
+    }
+    const mediaType = types.get('sha256:' + hex);
+    if (!mediaType || size > 4 * 1024 * 1024) throw new Error('The saved layout contains an invalid manifest');
+    const bytes = await readFile(file);
+    const document = JSON.parse(bytes.toString('utf8')) as { manifests?: Reference[] };
+    for (const child of document.manifests ?? []) types.set(child.digest, child.mediaType);
+    return new Response(bytes, { headers: { 'content-type': mediaType } });
+  };
+  return request;
 }
 
 async function verify(file: string, expected: string) {

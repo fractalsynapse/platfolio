@@ -47,10 +47,12 @@ if (Boolean(retainedUser) !== Boolean(retainedPassword) || (!retainedRegistry &&
     (retainedRegistry?.startsWith('https:') && !retainedUser)) {
   throw new Error('Configure the customer release registry and its dedicated credentials on the private worker');
 }
-const retainMarketplaceRelease = retainedRegistry ? customerMarketplaceRetention(directory, team, {
+const registryRetention = retainedRegistry ? customerMarketplaceRetention(directory, team, {
   origin: retainedRegistry,
   ...(retainedUser ? { authorization: 'Basic ' + Buffer.from(`${retainedUser}:${retainedPassword}`).toString('base64') } : {}),
-}) : undefined;
+}, marketplaceCopy.savedLayout) : undefined;
+const retainMarketplaceRelease = registryRetention && ((receipt: Parameters<typeof registryRetention.retain>[0],
+  grant: Awaited<ReturnType<typeof marketplace.pullGrant>>) => registryRetention.retain(receipt, () => Promise.resolve(grant)));
 const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
 const sourceHosting = railwayStarterHosting(oauth.credential);
 const launch = customerLaunchRun(team, join(directory, 'launch.json'), sourceHosting);
@@ -140,6 +142,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-copy-start': {
         const { platformId, version, descriptorDigest } = command.body.release;
         reply(200, await marketplaceCopy.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest })));
+        return;
+      }
+      case 'registry-release-status':
+        reply(200, await registryRetention?.status(command.body) ?? { state: 'unconfigured' });
+        return;
+      case 'registry-release-sync': {
+        const { platformId, version, descriptorDigest } = command.body.release;
+        reply(200, await registryRetention?.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest })) ??
+          { state: 'unconfigured' });
         return;
       }
       case 'marketplace-verify-install': {

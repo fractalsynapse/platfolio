@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.14.0";
+var CONTRACT_VERSION = "8.15.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28124,6 +28124,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-verify-install", external_exports.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command("marketplace-copy-status", MarketplaceAcquisitionReceiptSchema),
   command("marketplace-copy-start", MarketplaceAcquisitionReceiptSchema),
+  command("registry-release-status", MarketplaceAcquisitionReceiptSchema),
+  command("registry-release-sync", MarketplaceAcquisitionReceiptSchema),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("domains-list", target),
   command("domain-attach", domain2),
@@ -28138,6 +28140,16 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
 var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
   external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),
   external_exports.object({ state: external_exports.literal("saved"), verifiedAt: external_exports.iso.datetime() }).strict()
+]);
+var registryImage = MarketplacePlatformReleaseSchema.shape.images.element;
+var PrivateRegistryReleaseStatusSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.enum(["unconfigured", "available", "syncing", "failed"]) }).strict(),
+  external_exports.object({
+    state: external_exports.literal("ready"),
+    registry: external_exports.url(),
+    verifiedAt: external_exports.iso.datetime(),
+    images: external_exports.array(external_exports.object({ published: registryImage, retained: registryImage }).strict()).min(1).max(24)
+  }).strict()
 ]);
 
 // packages/contracts/src/shared-identity-execution.ts

@@ -38,9 +38,16 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const original = fixture('1.4.0', 'a');
   const next = fixture('1.5.0', 'b');
   let acquisitions = 0;
+  let syncs = 0;
   const worker = customerLaunch({ teamId, siteOrigin: 'https://site.example.test', workerUrl: 'http://127.0.0.1:9091',
     workerKey: 'private-worker-key-for-test-only' }, async (_input, init) => {
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'registry-release-status' || command.action === 'registry-release-sync') {
+      assert.deepEqual(command.body, original.receipt);
+      if (command.action === 'registry-release-status') return Response.json({ state: 'available' });
+      syncs += 1;
+      return Response.json({ state: 'syncing' });
+    }
     if (command.action !== 'marketplace-verify-install') return new Response(null, { status: 404 });
     acquisitions += 1;
     assert.deepEqual(command.body.release, next.release);
@@ -81,6 +88,17 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
     headers: { authorization: 'Bearer ' + signToken(identity, { scope: 'platfolio.user', subject }), 'content-type': 'application/json' },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
+  const registry = instance + '/registry-release';
+  assert.deepEqual(await (await request(registry)).json(), { state: 'available' });
+  assert.equal((await request(registry, {}, 'member')).status, 403);
+  assert.equal((await request(registry, {}, 'outsider')).status, 404);
+  assert.equal(syncs, 0);
+  const sync = await request(registry, {});
+  assert.equal(sync.status, 202);
+  assert.deepEqual(await sync.json(), { state: 'syncing' });
+  assert.equal(syncs, 1);
+  assert.deepEqual((await app.store.getMarketplaceInstall(teamId, 'portal'))?.receipt, original.receipt);
+
   assert.equal((await request(instance + '/hosting/apply', {})).status, 200);
   const payload = { release: next.release, expectedRelease: original.release, idempotencyKey: randomUUID() };
   assert.equal((await request(path + '/stage', payload, 'member')).status, 403);

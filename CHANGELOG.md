@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — sync existing releases to the spoke registry (#288)
+
+Manage app shows sync progress and pinned pull commands when the spoke has a retained OCI
+registry configured. Sync can import a verified saved copy with the hub offline.
+
 ### Fixed — verify multi-architecture manifests from public registries (#288)
 
 When preparing a marketplace install from a public image, the spoke validates each child manifest

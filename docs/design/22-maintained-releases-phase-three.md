@@ -181,6 +181,12 @@ Keep existing pins, published digest references and saved copies during import. 
 installation's pull source through an explicit verified deployment or recovery action. Preserve
 the original Starter Web 0.1.0 deployment and its current pull path.
 
+The first API reports and syncs the original OCI acquisition for an existing app. It uses the
+spoke's configured retained registry. An older installation without this configuration can
+still use its saved layout. Sync prefers a verified saved layout when available and records the
+repository references only after verifying the destination. Team-issued pull keys and the
+spoke registry gateway build on these recorded references.
+
 Show registry setup, DNS instructions and key management under team **Connections**. Show sync
 status, the exact image reference, and copyable Docker and Podman login and pull commands under
 **Manage app**. The commands prompt for the key or read it from standard input. Retire the

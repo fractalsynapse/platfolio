@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/792b034548fadaae
+ * Input digest: sha256/82852a887a1b63e5
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -733,6 +733,18 @@ export interface NotificationRule {
   environment?: string;
 }
 
+export type PrivateRegistryReleaseStatus = {
+  state: 'unconfigured' | 'available' | 'syncing' | 'failed';
+} | {
+  state: 'ready';
+  registry: string;
+  verifiedAt: string;
+  images: Array<{
+    published: string;
+    retained: string;
+  }>;
+};
+
 export interface ReadinessCheck {
   /** Dependency identifier, stable across builds (`database`, `identity`). */
   name: string;
@@ -1047,6 +1059,10 @@ export interface ApiParameters {
   getPrivateMarketplaceCopy: {
     instanceId: string;
   };
+  /** GET /api/v1/instances/{instanceId}/registry-release */
+  getPrivateRegistryRelease: {
+    instanceId: string;
+  };
   /** GET /api/v1/setup */
   getPrivateSetup: Record<string, never>;
   /** GET /api/v1/marketplace/catalog */
@@ -1309,6 +1325,10 @@ export interface ApiParameters {
   startStarterLaunch: {
     teamId: string;
     template?: 'shared-identity' | 'starter-worker';
+  };
+  /** POST /api/v1/instances/{instanceId}/registry-release */
+  syncPrivateRegistryRelease: {
+    instanceId: string;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: {
@@ -2165,6 +2185,14 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/registry-release */
+  getPrivateRegistryRelease: {
+    '200': PrivateRegistryReleaseStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/setup */
   getPrivateSetup: {
     '200': {
@@ -2867,6 +2895,15 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/instances/{instanceId}/registry-release */
+  syncPrivateRegistryRelease: {
+    '202': PrivateRegistryReleaseStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: {
     '202': {
@@ -3138,6 +3175,8 @@ export const ENDPOINTS = {
   getPrivateMarketplaceConnection: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/connection' },
   /** GET /api/v1/instances/{instanceId}/marketplace-copy */
   getPrivateMarketplaceCopy: { method: 'get', path: '/api/v1/instances/{instanceId}/marketplace-copy' },
+  /** GET /api/v1/instances/{instanceId}/registry-release */
+  getPrivateRegistryRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/registry-release' },
   /** GET /api/v1/setup */
   getPrivateSetup: { method: 'get', path: '/api/v1/setup' },
   /** GET /api/v1/marketplace/catalog */
@@ -3274,6 +3313,8 @@ export const ENDPOINTS = {
   startHubInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
   /** POST /api/v1/teams/{teamId}/starter-launch */
   startStarterLaunch: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch' },
+  /** POST /api/v1/instances/{instanceId}/registry-release */
+  syncPrivateRegistryRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/registry-release' },
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: { method: 'post', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger' },
   /** DELETE /api/v1/instances/{instanceId}/bindings/{capability} */
