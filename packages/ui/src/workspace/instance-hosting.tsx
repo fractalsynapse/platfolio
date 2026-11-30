@@ -20,6 +20,8 @@ export function InstanceHosting({ app }: { readonly app: InstanceResponse }): Re
   const [outcome, setOutcome] = React.useState('');
   const [removed, setRemoved] = React.useState(app.state === 'removed');
   const clock = useClock();
+  const readyToDeploy = hosting.state.status === 'failed' && hosting.state.error.status === 404 &&
+    hosting.state.error.code === 'hosting-not-provisioned';
   const services = hosting.state.status === 'loaded' ? hosting.state.data.services : [];
   const environments = [...new Set(services.map(({ environment }) => environment))]
     .filter((environment): environment is RedeployEnvironment => isSelectableEnvironment(environment) || environment === 'preview');
@@ -71,7 +73,10 @@ export function InstanceHosting({ app }: { readonly app: InstanceResponse }): Re
 
   return <WorkspacePanel title="Hosting">
     <p className="ui-workspace-meta">{app.provider}</p>
-    {!removed && <OperationState status={hosting.state.status} pending="Checking the app’s hosting project…"
+    {!removed && readyToDeploy && <p role="status">Ready to deploy <span className="ui-workspace-meta">
+      · {ageLabel(hosting.state.freshness, clock().toISOString()).text}
+    </span></p>}
+    {!removed && !readyToDeploy && <OperationState status={hosting.state.status} pending="Checking the app’s hosting project…"
       failed="Platfolio couldn’t verify the hosting project." retry={hosting.reload}>
       {hosting.state.status === 'loaded' && <>
         <p>Project <code>{hosting.state.data.projectExternalId}</code></p>

@@ -244,6 +244,15 @@ test('an unknown operation id reaching the transport is refused by name and send
 /* ------------------------------------------------------------------ the driver's other answers */
 
 test('a server error keeps the spec\'s stable code, and never invents one', async () => {
+  const { transport: hosting } = recorder(() => ({
+    status: 404,
+    body: { error: 'hosting-not-provisioned', message: 'The app is ready for its first deployment.' },
+  }));
+  const prepared = await hosting.call('getInstanceHostingState', { params: { instanceId: 'prepared-app' } }, auth);
+  assert.deepEqual(prepared, { ok: false, error: {
+    status: 404, code: 'hosting-not-provisioned', message: 'The app is ready for its first deployment.',
+  } });
+
   const { transport } = recorder(() => ({ status: 409, body: { code: 'capability_in_use', message: 'two dependants' } }));
   const result = await transport.call('listInstances', { params: {} }, auth);
   assert.deepEqual(result, { ok: false, error: { status: 409, code: 'capability_in_use', message: 'two dependants' } });

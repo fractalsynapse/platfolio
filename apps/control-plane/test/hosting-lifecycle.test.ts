@@ -45,6 +45,19 @@ test('an additional hosting plugin runs a stored instance lifecycle through the 
   assert.equal((await request(base + '/plan', 'PUT', { plan })).status, 200);
   assert.equal((await request(base + '/hosting/apply', 'POST', undefined, 'outsider')).status, 404);
 
+  const prepared = await request(base + '/hosting', 'GET');
+  assert.equal(prepared.status, 404);
+  assert.equal((await prepared.json()).error, 'hosting-not-provisioned');
+  const hidden = await request(base + '/hosting', 'GET', undefined, 'outsider');
+  assert.equal(hidden.status, 404);
+  assert.equal((await hidden.json()).error, 'not-found');
+  const unavailable = t.mock.method(compute, 'readState', async () => { throw new Error('Provider request failed'); });
+  try {
+    assert.equal((await request(base + '/hosting', 'GET')).status, 503);
+  } finally {
+    unavailable.mock.restore();
+  }
+
   const raw = new IncomingMessage(new Socket());
   const setTimeout = t.mock.method(raw, 'setTimeout', () => raw);
   const path = base + '/hosting/apply';

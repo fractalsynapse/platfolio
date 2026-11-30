@@ -232,14 +232,13 @@ export class PollTransport implements Transport {
       return { ok: false, error: { status: response.status, code: 'invalid_response', message: `${op}: ${String(response.status)} with a body that is not JSON` } };
     }
     if (!response.ok) {
-      const err = body as Partial<ApiError> | undefined;
+      const err = body as (Partial<ApiError> & { error?: unknown }) | undefined;
       return {
         ok: false,
         error: {
           status: response.status,
-          // The spec's `Error.code` is the stable field (07). A body that omits it gets a transport-level code,
-          // never a fabricated echo of the status.
-          code: typeof err?.code === 'string' ? err.code : 'request_failed',
+          // Preserve the OpenAPI Error's stable code and accept the legacy `code` field.
+          code: typeof err?.error === 'string' ? err.error : typeof err?.code === 'string' ? err.code : 'request_failed',
           message: typeof err?.message === 'string' ? err.message : `${op} responded ${String(response.status)}`,
         },
       };

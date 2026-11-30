@@ -1327,7 +1327,13 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
+        '404':
+          description: >
+            No visible instance, or `hosting-not-provisioned` when the provider confirms
+            there is no hosting project for an instance awaiting its first deployment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '409':
           description: The current hosting state or dependent apps prevent this operation.
           content:
