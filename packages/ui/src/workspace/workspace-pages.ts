@@ -66,7 +66,10 @@ export const workspacePages = {
     'getPrivateRegistryRelease', 'syncPrivateRegistryRelease', 'getPrivateMarketplaceCopy', 'keepPrivateMarketplaceCopy',
     'listPrivateRegistryKeys', 'createPrivateRegistryKey', 'revokePrivateRegistryKey'], true),
   'workspace.environment-overview': page('workspace.environment-overview', 'Environment overview', TeamWorkspace, environmentReads),
-  'workspace.environment-deployments': page('workspace.environment-deployments', 'Deployments', TeamWorkspace, [...environmentReads, 'redeployHostedStarter']),
+  'workspace.environment-deployments': page('workspace.environment-deployments', 'Deployments', TeamWorkspace, [
+    ...environmentReads, 'redeployHostedStarter', 'readStagingMarketplaceRelease', 'listMarketplacePlatformReleases',
+    'stageMarketplaceRelease', 'applyStagingMarketplaceRelease', 'rollbackStagingMarketplaceRelease',
+  ]),
   'workspace.environment-configuration': page('workspace.environment-configuration', 'Configuration', TeamWorkspace,
     [...environmentReads, 'getHostedStarterBrand', 'updateHostedStarterBrand', 'listSecretPresence']),
   'workspace.environment-domains': page('workspace.environment-domains', 'Domains', TeamWorkspace,

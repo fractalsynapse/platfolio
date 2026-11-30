@@ -1,5 +1,5 @@
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, RailwayInfraProvider, physicalServiceName,
-  planIssues, type DeleteOptions, type HostingTarget, type InfraProvider, type RailwayProviderOptions } from '@platfolio/contracts';
+  planIssues, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider, type MarketplaceReleasePin, type RailwayProviderOptions } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 
@@ -15,6 +15,7 @@ type ReleaseSources = {
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
   sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
     configureIdentity(target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Readonly<Record<string, string>> | 'check'): Promise<void>;
+    switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): ReturnType<RailwayInfraProvider['switchStagingImages']>;
   } {
   const operations = new Set<string>();
   const describe: InfraProvider['describe'] = () => ({
@@ -32,6 +33,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       transport, workspaceId: grant.workspaceId,
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project: { instanceId: target.id, name: target.name },
+      deployAfterResources: Boolean(target.artifact),
       ...(credentials ? { registryCredentials: (image: string) => credentials.get(image) } : {}),
       deployTimeoutMs: 600_000,
     });
@@ -72,6 +74,28 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
 
   return {
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
+    switchStagingRelease(target, plan, previous) {
+      const artifact = target.artifact;
+      const services = plan.environments.find(({ name }) => name === 'staging')?.services;
+      if (target.teamId !== team || target.provider !== 'railway' || plan.instanceId !== target.id ||
+          plan.teamId !== team || plan.provider !== target.provider || !artifact || !services?.length) {
+        throw new Error('The release does not match the authorized staging instance.');
+      }
+      return perform(target, async (driver, credentials) => {
+        const retained = await sources.retained(artifact);
+        if (!retained) throw new Error('Sync the release to the spoke registry.');
+        const aliases = services.map((service) => {
+          const published = service.image + '@' + service.digest;
+          const alias = retained.images.get(published);
+          if (!artifact.images.includes(published) || !alias?.endsWith('@' + service.digest)) {
+            throw new Error('The spoke registry did not confirm the selected image.');
+          }
+          return { ...service, image: alias.slice(0, alias.lastIndexOf('@')) };
+        });
+        await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
+        return driver.switchStagingImages(target.id, previous, aliases);
+      });
+    },
     async configureIdentity(target, environment, callback, variables) {
       if (target.teamId !== team || !target.artifact.images.includes(target.image)) throw new Error('Invalid hosting scope');
       await perform(target, async (driver, credentials) => {

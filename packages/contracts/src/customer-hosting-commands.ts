@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
+import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -99,6 +100,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('brand-read', target),
   command('brand-apply', target.extend({ value: z.string().max(60) })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command('hosting-staging-release', z.object({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
+  }).strict()),
   command('hosting-observe', HostingTargetSchema),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),

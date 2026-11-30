@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.18.0";
+var CONTRACT_VERSION = "8.19.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26224,6 +26224,60 @@ var RailwayInfraProvider = class {
       // Deliberately empty: ceilings are not readable here, and an invented number is worse than none.
       ceilings: []
     };
+  }
+  /** Replace existing staging image sources without changing database, configuration, or other environments. */
+  async switchStagingImages(instanceId, previous, candidate) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.environment !== "staging" || previous.services.length !== candidate.length) throw new Error("The verified staging project no longer matches.");
+    const workspace = await this.credentials.workspace();
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name }) => name === "staging");
+    if (!environment2) throw new Error("The existing staging environment was not found.");
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const placed = await this.environmentInstances(project.id, environment2.id, credential);
+    const services = await this.listServices(project.id, workspace);
+    const jobs = previous.services.map((old) => {
+      const id2 = services.find(({ name }) => name === physicalServiceName(old.name, environment2.name))?.id;
+      const service = candidate.find(({ name }) => name === old.name);
+      const image = service && service.image + "@" + service.digest;
+      const observed = id2 && placed.get(id2);
+      const registryCredentials = image && this.registryCredentials?.(image);
+      if (!id2 || !image || !service || !observed || !registryCredentials) throw new Error("Check the staging service and retained image.");
+      const expected = observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest;
+      if (!expected && observed.image !== image) throw new Error("The staging deployment changed since the last verified pin.");
+      const required2 = [...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable)];
+      return { id: id2, image, digest: service.digest, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
+    });
+    for (const job of jobs) {
+      if (!job.required.length) continue;
+      const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
+      if (job.required.some((name) => !configured.includes(name))) throw new Error("The staging service is missing required configuration.");
+    }
+    const deadline = Date.now() + this.deployTimeoutMs;
+    const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && seen.observedDeployment.id !== job.oldDeployment;
+    for (const job of jobs) {
+      if (verified(job.observed, job)) continue;
+      const placement = { environmentId: environment2.id, serviceId: job.id };
+      if (job.observed.image !== job.image) {
+        await configureRailwayService({ transport: this.transport, credential }, placement, {
+          source: { image: job.image },
+          registryCredentials: job.registryCredentials
+        });
+      }
+      if (job.observed.image !== job.image || !IN_FLIGHT.has(job.observed.status)) {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error("The staging deployment budget is exhausted.");
+        this.deploymentsUsed += 1;
+        await deployRailwayService({ transport: this.transport, credential }, placement);
+      }
+      for (; ; ) {
+        const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
+        if (verified(seen, job)) break;
+        if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
+          throw new Error("Railway did not verify the staged image deployment.");
+        }
+        await this.sleep(this.pollIntervalMs);
+      }
+    }
+    return this.readState(instanceId);
   }
   async deleteInstance(instanceId, options) {
     const data = options && "data" in options ? options.data : options?.retainMounts?.length ? "keep" : "wipe";
@@ -28069,6 +28123,62 @@ var InstallationJournalSchema = external_exports.object({
   leaseUntil: external_exports.iso.datetime()
 }).strict();
 
+// packages/contracts/src/marketplace-release-update.ts
+var selection = MarketplacePlatformAcquisitionInputSchema;
+var environment = InstallationLaunchInputSchema.shape.environments.element;
+var request = external_exports.object({ idempotencyKey: external_exports.uuid(), expectedRelease: selection }).strict();
+var MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
+var MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: external_exports.uuid() });
+var MarketplaceRestoreReleaseInputSchema = request.extend({
+  release: selection,
+  environment,
+  checkpointId: external_exports.uuid()
+});
+var MarketplaceReleasePinSchema = external_exports.object({
+  environment,
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  projectId: external_exports.string().min(1),
+  verifiedAt: external_exports.iso.datetime(),
+  services: external_exports.array(external_exports.object({
+    name: ServicePlanSchema.shape.name,
+    digest: ServicePlanSchema.shape.digest,
+    deploymentId: external_exports.string().min(1)
+  }).strict()).min(1)
+}).strict();
+var MarketplaceReleaseUpdateSchema = external_exports.object({
+  id: external_exports.uuid(),
+  instanceId: external_exports.string().min(1),
+  environment,
+  action: external_exports.enum(["stage", "promote", "restore"]),
+  state: external_exports.enum(["recorded", "verified"]),
+  requestedBy: external_exports.string().min(1),
+  requestedAt: external_exports.iso.datetime(),
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  stagingOperationId: external_exports.uuid().optional(),
+  checkpointId: external_exports.uuid().optional(),
+  evidence: MarketplaceReleasePinSchema.optional()
+}).strict();
+var MarketplaceReleaseUpdateStatusSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  active: MarketplaceReleasePinSchema.optional()
+}).strict();
+var StagingMarketplaceReleaseSchema = external_exports.object({
+  installed: selection,
+  active: MarketplaceReleasePinSchema.optional(),
+  operation: MarketplaceReleaseUpdateSchema.optional(),
+  rollback: selection.optional()
+}).strict();
+var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  idempotencyKey: external_exports.uuid(),
+  requestHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  previous: MarketplaceReleasePinSchema,
+  candidate: VerifiedMarketplaceInstallSchema
+}).strict();
+
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -28161,6 +28271,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("brand-read", target),
   command("brand-apply", target.extend({ value: external_exports.string().max(60) })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command("hosting-staging-release", external_exports.object({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: MarketplaceReleasePinSchema
+  }).strict()),
   command("hosting-observe", HostingTargetSchema),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment)
@@ -28214,56 +28329,6 @@ var IdentityClientRequestSchema = external_exports.object({
 var IdentityClientPlacementSchema = external_exports.object({
   state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
   clientId: id.optional()
-}).strict();
-
-// packages/contracts/src/marketplace-release-update.ts
-var selection = MarketplacePlatformAcquisitionInputSchema;
-var environment = InstallationLaunchInputSchema.shape.environments.element;
-var request = external_exports.object({ idempotencyKey: external_exports.uuid(), expectedRelease: selection }).strict();
-var MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
-var MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: external_exports.uuid() });
-var MarketplaceRestoreReleaseInputSchema = request.extend({
-  release: selection,
-  environment,
-  checkpointId: external_exports.uuid()
-});
-var MarketplaceReleasePinSchema = external_exports.object({
-  environment,
-  release: selection,
-  receiptId: external_exports.string().min(1),
-  planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
-  projectId: external_exports.string().min(1),
-  verifiedAt: external_exports.iso.datetime(),
-  services: external_exports.array(external_exports.object({
-    name: ServicePlanSchema.shape.name,
-    digest: ServicePlanSchema.shape.digest,
-    deploymentId: external_exports.string().min(1)
-  }).strict()).min(1)
-}).strict();
-var MarketplaceReleaseUpdateSchema = external_exports.object({
-  id: external_exports.uuid(),
-  instanceId: external_exports.string().min(1),
-  environment,
-  action: external_exports.enum(["stage", "promote", "restore"]),
-  state: external_exports.enum(["recorded", "verified"]),
-  requestedBy: external_exports.string().min(1),
-  requestedAt: external_exports.iso.datetime(),
-  release: selection,
-  receiptId: external_exports.string().min(1),
-  stagingOperationId: external_exports.uuid().optional(),
-  checkpointId: external_exports.uuid().optional(),
-  evidence: MarketplaceReleasePinSchema.optional()
-}).strict();
-var MarketplaceReleaseUpdateStatusSchema = external_exports.object({
-  operation: MarketplaceReleaseUpdateSchema,
-  active: MarketplaceReleasePinSchema.optional()
-}).strict();
-var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
-  operation: MarketplaceReleaseUpdateSchema,
-  idempotencyKey: external_exports.uuid(),
-  requestHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
-  previous: MarketplaceReleasePinSchema,
-  candidate: VerifiedMarketplaceInstallSchema
 }).strict();
 
 // node_modules/.pnpm/pg@8.23.1/node_modules/pg/esm/index.mjs

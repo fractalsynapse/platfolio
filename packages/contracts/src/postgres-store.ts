@@ -508,6 +508,15 @@ export class PostgresStore implements Store {
     return this.readMarketplaceReleaseUpdate(this.pool, instanceId, 'id', operationId);
   }
 
+  async latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const { rows } = await this.pool.query<{ record: unknown }>(
+      `SELECT record FROM ${this.q('marketplace_release_updates')} WHERE instance_id = $1 AND environment = 'staging'
+       AND (record -> 'operation' ->> 'action' = 'stage'
+         OR (record -> 'operation' ->> 'action' = 'restore' AND NOT (record -> 'operation' ? 'checkpointId')))
+       ORDER BY record -> 'operation' ->> 'requestedAt' DESC, id DESC LIMIT 1`, [instanceId]);
+    return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record);
+  }
+
   async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
     if (!z.uuid().safeParse(idempotencyKey).success) return;
     return this.readMarketplaceReleaseUpdate(this.pool, instanceId, 'idempotency_key', idempotencyKey);

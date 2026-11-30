@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/251881115e7c8405
+ * Input digest: sha256/a7601b58f7dbd11d
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -800,6 +800,70 @@ export interface SpokeCiRegistryKeyInput {
   repository: string;
 }
 
+export interface StagingMarketplaceRelease {
+  installed: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  active?: {
+    environment: 'staging' | 'production';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+  };
+  operation?: {
+    id: string;
+    instanceId: string;
+    environment: 'staging' | 'production';
+    action: 'stage' | 'promote' | 'restore';
+    state: 'recorded' | 'verified';
+    requestedBy: string;
+    requestedAt: string;
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    stagingOperationId?: string;
+    checkpointId?: string;
+    evidence?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+    };
+  };
+  rollback?: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+}
+
 export interface StarterBrandChange {
   value: string;
 }
@@ -898,6 +962,11 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/hosting/apply */
   applyInstanceHostingPlan: {
     instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
+  applyStagingMarketplaceRelease: {
+    instanceId: string;
+    operationId: string;
   };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: {
@@ -1294,6 +1363,10 @@ export interface ApiParameters {
     instanceId: string;
     name: string;
   };
+  /** GET /api/v1/instances/{instanceId}/release-updates */
+  readStagingMarketplaceRelease: {
+    instanceId: string;
+  };
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: {
     installationId: string;
@@ -1362,6 +1435,10 @@ export interface ApiParameters {
   revokeSpokeCiRegistryKey: {
     teamId: string;
     keyId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: {
+    instanceId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: {
@@ -1653,6 +1730,8 @@ export interface ApiRequestBodies {
   };
   /** POST /api/v1/instances/{instanceId}/release-updates/restore */
   restoreMarketplaceRelease: MarketplaceRestoreReleaseInput;
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: MarketplaceStageReleaseInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: MarketplaceMaintenanceInput;
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
@@ -1769,6 +1848,15 @@ export interface ApiResponses {
   applyInstanceHostingPlan: {
     '200': ApplyResult;
     '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
+  applyStagingMarketplaceRelease: {
+    '200': MarketplaceReleaseUpdateStatus;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -2731,6 +2819,14 @@ export interface ApiResponses {
     '502': Error;
     '503': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/release-updates */
+  readStagingMarketplaceRelease: {
+    '200': StagingMarketplaceRelease;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: {
     '204': void;
@@ -2937,6 +3033,16 @@ export interface ApiResponses {
   /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
   revokeSpokeCiRegistryKey: {
     '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -3204,6 +3310,8 @@ export const ENDPOINTS = {
   acquireMarketplacePlatformRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/acquisitions' },
   /** POST /api/v1/instances/{instanceId}/hosting/apply */
   applyInstanceHostingPlan: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/apply' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
+  applyStagingMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
@@ -3408,6 +3516,8 @@ export const ENDPOINTS = {
   putPlan: { method: 'put', path: '/api/v1/instances/{instanceId}/plan' },
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
   putSecret: { method: 'put', path: '/api/v1/instances/{instanceId}/secrets/{name}' },
+  /** GET /api/v1/instances/{instanceId}/release-updates */
+  readStagingMarketplaceRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates' },
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/enrollment' },
   /** POST /api/v1/instances/{instanceId}/environments/{environment}/deployments */
@@ -3440,6 +3550,8 @@ export const ENDPOINTS = {
   revokeSharedIdentityClient: { method: 'delete', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
   /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
   revokeSpokeCiRegistryKey: { method: 'delete', path: '/api/v1/teams/{teamId}/registry-ci-keys/{keyId}' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/rollback' },
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */

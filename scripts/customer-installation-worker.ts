@@ -335,6 +335,9 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         else if (command.body.data === 'keep' || !project) reply(200, await launch.remove(command.body.data));
         else reply(400, null);
         return;
+      case 'hosting-staging-release':
+        reply(200, await hosting.switchStagingRelease(command.body.target, command.body.plan, command.body.previous));
+        return;
       case 'hosting-apply':
       case 'hosting-observe':
       case 'hosting-remove':

@@ -10,7 +10,7 @@ import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated
 import { validateRequestBody } from '@platfolio/api-contract';
 import { matchWorkspaceRoute, workspaceReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
-import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope } from '@platfolio/contracts';
+import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope, type Instance } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
 import { hostedStarterLink, hostedStarterObservation } from './hosted-starter.ts';
 import { checkHostedApp, hostedAppStatus } from './hosted-availability.ts';
@@ -105,6 +105,23 @@ const bodyOf = <T>(request: Request): Body<T> => {
 
 type Scope = { context: KernelContext; claims: VerifiedClaims; personId: string; role: 'owner' | 'member'; teamId: string };
 type ScopedHandler = (scope: Scope, request: Request, params: Record<string, string>) => Promise<Response_>;
+
+async function instanceEnvironments(store: KernelContext['store'], instance: Instance) {
+  const recorded = await store.listInstanceEnvironments(instance.id);
+  if (!instance.lastAppliedPlanHash || instance.templateRef || recorded.length || instance.state !== 'live') return recorded;
+  // OCI installs apply through their worker, so an initial provider-verified plan has no source attestations.
+  const install = await store.getMarketplaceInstall(instance.teamId, instance.name);
+  if (install?.instance.id !== instance.id || !install.receipt.release.bundle) return recorded;
+  const stored = await store.getPlan(instance.id);
+  const plan = stored.ok && InfraPlanSchema.safeParse(stored.value.plan);
+  if (!plan || !plan.success || plan.data.planHash !== instance.lastAppliedPlanHash) return recorded;
+  const staged = await store.getMarketplaceReleasePin(instance.id, 'staging');
+  return plan.data.environments.map(({ name }) => {
+    const pin = name === 'staging' ? staged : undefined;
+    return { instanceId: instance.id, environment: name, state: 'live' as const,
+      appliedPlanHash: pin?.planHash ?? plan.data.planHash, updatedAt: pin?.verifiedAt ?? instance.updatedAt };
+  });
+}
 
 /**
  * The authorization boundary, resolved once per request.
@@ -317,7 +334,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           // production's truth or the average of everything (#179).
           const instances = visible.flat();
           const withEnvs = await Promise.all(instances.map(async (instance) => ({
-            ...instance, environments: await context.store.listInstanceEnvironments(instance.id),
+            ...instance, environments: await instanceEnvironments(context.store, instance),
           })));
           return send('listInstances', 200, withEnvs);
         },
@@ -480,7 +497,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         // resolveScope already proved the instance exists and is the caller's team's; a mismatch here means the
         // row went away mid-request, which is a 404 like any other missing record.
         if (found.ok === false) return notFound('instance', params.instanceId ?? '');
-        return send('getInstance', 200, { ...found.value, environments: await scope.context.store.listInstanceEnvironments(found.value.id) });
+        return send('getInstance', 200, { ...found.value, environments: await instanceEnvironments(scope.context.store, found.value) });
       }),
       scoped('GET', '/api/v1/instances/{instanceId}/environments/{environment}', 'getInstanceEnvironment', 'instance.read', async (scope, _request, params) => {
         const instanceId = params.instanceId ?? '';

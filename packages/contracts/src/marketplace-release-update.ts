@@ -49,6 +49,13 @@ export const MarketplaceReleaseUpdateStatusSchema = z.object({
   active: MarketplaceReleasePinSchema.optional(),
 }).strict();
 
+export const StagingMarketplaceReleaseSchema = z.object({
+  installed: selection,
+  active: MarketplaceReleasePinSchema.optional(),
+  operation: MarketplaceReleaseUpdateSchema.optional(),
+  rollback: selection.optional(),
+}).strict();
+
 export const MarketplaceReleaseUpdateRecordSchema = z.object({
   operation: MarketplaceReleaseUpdateSchema,
   idempotencyKey: z.uuid(),
@@ -63,10 +70,10 @@ export function releaseUpdateConflict(record: MarketplaceReleaseUpdateRecord, ac
   const { operation, previous, candidate } = record;
   if (operation.state !== 'recorded' || operation.evidence ||
       operation.environment !== previous.environment ||
-      (operation.action === 'stage' && operation.environment !== 'staging') ||
+      ((operation.action === 'stage' || operation.action === 'restore' && !operation.checkpointId) && operation.environment !== 'staging') ||
       (operation.action === 'promote' && operation.environment !== 'production') ||
       (operation.action === 'promote') !== Boolean(operation.stagingOperationId) ||
-      (operation.action === 'restore') !== Boolean(operation.checkpointId)) {
+      (operation.action !== 'restore' && Boolean(operation.checkpointId))) {
     return 'Record a new release request for the verified environment.';
   }
   if (!candidate.plan || candidate.plan.instanceId !== operation.instanceId ||

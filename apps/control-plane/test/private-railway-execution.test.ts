@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { samplePlan, type HostingTarget } from '@platfolio/contracts';
+import { samplePlan, type HostingTarget, type MarketplaceReleasePin } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 
@@ -93,4 +93,34 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   assert.equal(hubPulls, initialHubPulls);
   assert.ok(writes.some(({ operation, image, username }) => operation === 'serviceCreate' && image === alias && username === 'spoke-pull-fixture'));
   assert.ok(writes.some(({ operation, username }) => operation === 'serviceInstanceUpdate' && username === 'spoke-pull-fixture'));
+
+  const digest = ('sha256:' + 'e'.repeat(64)) as typeof web.digest;
+  const candidate = { ...web, image: 'registry.example.test/releases/web-fixture/1.1.0/web:release', digest };
+  const candidateImage = candidate.image + '@' + candidate.digest;
+  const candidateAlias = 'spoke.example.test/platfolio/fixture/releases/web-fixture/1.1.0/web:verified@' + digest;
+  images.set(candidateImage, candidateAlias);
+  const candidateArtifact = { selection: { ...artifact.selection, version: '1.1.0' }, receiptId: 'next', images: [candidateImage] };
+  const candidateTarget = { ...target, artifact: candidateArtifact };
+  const candidatePlan = { ...planned, environments: [{ ...staging, services: [candidate] }] };
+  function pin(snapshot: typeof after, release: typeof artifact): MarketplaceReleasePin {
+    return { projectId: snapshot.projectExternalId, verifiedAt: snapshot.capturedAt, environment: 'staging',
+      release: release.selection, receiptId: release.receiptId, planHash: planned.planHash,
+      services: [{ name: 'web', digest: snapshot.services[0]!.deployedDigest!, deploymentId: snapshot.services[0]!.deploymentId! }] };
+  }
+  const previous = pin(after, artifact);
+  await assert.rejects(execution.switchStagingRelease(candidateTarget, candidatePlan, { ...previous, projectId: 'unknown' }), /project no longer matches/);
+  await assert.rejects(execution.switchStagingRelease(candidateTarget, candidatePlan, {
+    ...previous, services: [{ ...previous.services[0]!, deploymentId: 'stale' }],
+  }), /deployment changed/);
+  const updated = await execution.switchStagingRelease(candidateTarget, candidatePlan, previous);
+  assert.equal(updated.services[0]?.image, candidateAlias);
+  assert.equal(updated.services[0]?.deployedDigest, digest);
+  assert.notEqual(updated.services[0]?.deploymentId, after.services[0]?.deploymentId);
+  const replayed = await execution.switchStagingRelease(candidateTarget, candidatePlan, previous);
+  assert.equal(replayed.services[0]?.deploymentId, updated.services[0]?.deploymentId);
+  const restored = await execution.switchStagingRelease(target, planned, pin(updated, candidateArtifact));
+  assert.equal(restored.services[0]?.image, alias);
+  assert.equal(restored.services[0]?.deployedDigest, web.digest);
+  assert.notEqual(restored.services[0]?.deploymentId, updated.services[0]?.deploymentId);
+  assert.equal(hubPulls, initialHubPulls);
 });

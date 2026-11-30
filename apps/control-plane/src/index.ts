@@ -302,13 +302,17 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
   let running: KernelContext | undefined;
-  const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance) => {
+  const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance, environment) => {
     if (!running) throw new Error('The private installation is starting');
     const saved = await running.store.getMarketplaceInstall(instance.teamId, instance.name);
-    const release = saved?.receipt.release;
-    if (!saved || saved.instance.id !== instance.id || !release?.bundle) return;
+    if (!saved || saved.instance.id !== instance.id || !saved.receipt.release.bundle) return;
+    const active = environment === 'staging' ? await running.store.getMarketplaceReleasePin(instance.id, environment) : undefined;
+    const receipt = active && active.receiptId !== saved.receipt.id
+      ? (await running.store.findRetainedMarketplaceRelease(instance.id, active.release))?.receipt : saved.receipt;
+    if (!receipt || active && active.receiptId !== receipt.id) throw new Error('The verified release receipt is unavailable');
+    const release = receipt.release;
     const { platformId, version, descriptorDigest, images } = release;
-    return { selection: { platformId, version, descriptorDigest }, images, receiptId: saved.receipt.id };
+    return { selection: { platformId, version, descriptorDigest }, images, receiptId: receipt.id };
   })] : []);
   const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
   const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);
