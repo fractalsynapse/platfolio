@@ -1,6 +1,7 @@
 import { WorkspaceAction } from './workspace-action.tsx';
 import type { InstanceResponse } from '@platfolio/api-contract/generated/types';
 import { isPrivateLaunchTemplate } from './routes.ts';
+import { MarketplaceCopy } from './marketplace-copy.tsx';
 import { InstanceHosting } from './instance-hosting.tsx';
 import { useWorkspaceModel } from './workspace-model.ts';
 import * as React from 'react';
@@ -19,7 +20,7 @@ export function AppSetup({ app, teamId }: { readonly app: InstanceResponse; read
     <WorkspaceAction type="button" onClick={staged.reload}>Try again</WorkspaceAction>
   </p>;
   if (staged.state.status !== 'loaded' || !staged.state.data.hosting) {
-    return <InstanceHosting app={app} />;
+    return <><InstanceHosting app={app} /><MarketplaceCopy instanceId={app.id} /></>;
   }
   return <StarterLaunchScreen teams={teams.data} selectedTeamId={teamId} template={isPrivateLaunchTemplate(app.template) ? app.template : undefined} managedProjectId={staged.state.data.hosting.projectId} />;
 }

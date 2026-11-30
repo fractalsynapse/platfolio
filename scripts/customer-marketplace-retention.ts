@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, requestArtifactBlob, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 
 export function customerRegistryOrigin(raw: string) {
@@ -28,7 +28,10 @@ function readGraph(registry: Registry, image: ArtifactImage) {
 export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage) {
   const graph = await readGraph(registry, image);
   for (const [digest, size] of graph.blobs) {
-    const response = await registryRequest(registry, `/v2/${image.repo}/blobs/${digest}`);
+    const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
+    const response = await requestArtifactBlob(registry.origin, image, digest, {
+      ...(headers ? { headers } : {}), signal: AbortSignal.timeout(120_000),
+    });
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel();
       throw new Error('Cannot read a retained image blob from the customer registry');
@@ -65,7 +68,10 @@ async function copyImage(source: Registry, destination: Registry, from: Artifact
       throw new Error('The customer registry returned an unexpected upload location');
     }
     target.searchParams.set('digest', digest);
-    const blob = await registryRequest(source, `/v2/${from.repo}/blobs/${digest}`);
+    const headers = source.authorization ? new Headers({ authorization: source.authorization }) : undefined;
+    const blob = await requestArtifactBlob(source.origin, from, digest, {
+      ...(headers ? { headers } : {}), signal: AbortSignal.timeout(120_000),
+    });
     if (blob.status !== 200 || !blob.body) {
       await blob.body?.cancel();
       throw new Error('A published blob is missing from the marketplace registry');

@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/0822fcf2f0cb31e8
+ * Input digest: sha256/52001cc6455a2511
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -419,6 +419,13 @@ export interface MarketplaceBundlePublication {
   };
   images: string[];
 }
+
+export type MarketplaceCopyStatus = {
+  state: 'available' | 'copying' | 'failed';
+} | {
+  state: 'saved';
+  verifiedAt: string;
+};
 
 export interface MarketplaceInstall {
   instance: {
@@ -851,6 +858,10 @@ export interface ApiParameters {
   authorizeHubInstallation: {
     teamId: string;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/github */
+  beginGitHubPublishing: {
+    teamId: string;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
     teamId: string;
@@ -872,6 +883,11 @@ export interface ApiParameters {
   claimFreeMarketplaceRelease: {
     teamId: string;
     installationId: string;
+  };
+  /** GET /api/v1/marketplace/github/callback */
+  completeGitHubPublishing: {
+    code?: string;
+    state?: string;
   };
   /** GET /api/v1/hosting/installation-authorization/callback */
   completeHubInstallationAuthorization: {
@@ -963,6 +979,10 @@ export interface ApiParameters {
     installationId: string;
     format?: 'releases';
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/github */
+  getGitHubPublishing: {
+    teamId: string;
+  };
   /** GET /healthz */
   getHealth: Record<string, never>;
   /** GET /api/v1/instances/{instanceId}/status */
@@ -1023,6 +1043,10 @@ export interface ApiParameters {
   getPrivateMarketplaceConnection: {
     teamId: string;
   };
+  /** GET /api/v1/instances/{instanceId}/marketplace-copy */
+  getPrivateMarketplaceCopy: {
+    instanceId: string;
+  };
   /** GET /api/v1/setup */
   getPrivateSetup: Record<string, never>;
   /** GET /api/v1/marketplace/catalog */
@@ -1057,6 +1081,10 @@ export interface ApiParameters {
   initializeStarterOpenBao: {
     teamId: string;
   };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: {
+    intentId: string;
+  };
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment */
   issueMarketplaceEnrollment: {
     teamId: string;
@@ -1070,6 +1098,10 @@ export interface ApiParameters {
   issueMarketplaceUploadGrant: {
     teamId: string;
     platformId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/marketplace-copy */
+  keepPrivateMarketplaceCopy: {
+    instanceId: string;
   };
   /** PUT /api/v1/me/hub-identity */
   linkMyHubIdentity: Record<string, never>;
@@ -1159,6 +1191,10 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     instanceId: string;
+  };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: {
+    intentId: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: {
@@ -1259,6 +1295,10 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/release-updates/stage */
   stageMarketplaceRelease: {
     instanceId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/github/releases */
+  startGitHubMarketplaceRelease: {
+    teamId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: {
@@ -1417,6 +1457,8 @@ export interface ApiRequestBodies {
   initializeStarterOpenBao: {
     publicKey: string;
   };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: MarketplaceArtifactVersion;
   /** POST /api/v1/marketplace/installations/{installationId}/pulls */
   issueMarketplacePullGrant: MarketplacePlatformAcquisitionInput;
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
@@ -1455,6 +1497,8 @@ export interface ApiRequestBodies {
       state?: 'not-issued' | 'issued-and-placed' | 'placement-unknown' | 're-issue-required';
     }>;
   };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: MarketplaceBundlePublication;
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: MarketplaceBundlePublication;
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
@@ -1529,6 +1573,13 @@ export interface ApiRequestBodies {
   };
   /** POST /api/v1/instances/{instanceId}/release-updates/stage */
   stageMarketplaceRelease: MarketplaceStageReleaseInput;
+  /** POST /api/v1/teams/{teamId}/marketplace/github/releases */
+  startGitHubMarketplaceRelease: {
+    repositoryId: string;
+    platform: MarketplacePlatformCreation;
+    version: string;
+    offer: 'free' | 'maintenance';
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: InstallationLaunchInput;
   /** POST /api/v1/teams/{teamId}/starter-launch */
@@ -1655,6 +1706,16 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/github */
+  beginGitHubPublishing: {
+    '200': {
+      authorizationUrl: string;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
     '200': {
@@ -1708,6 +1769,11 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/marketplace/github/callback */
+  completeGitHubPublishing: {
+    '303': void;
     '404': Error;
   };
   /** GET /api/v1/hosting/installation-authorization/callback */
@@ -1899,6 +1965,20 @@ export interface ApiResponses {
     '400': Error;
     '404': Error;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/github */
+  getGitHubPublishing: {
+    '200': {
+      installUrl: string;
+      repositories: Array<{
+        id: string;
+        name: string;
+      }>;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /healthz */
   getHealth: {
     '200': Health;
@@ -2077,6 +2157,14 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/marketplace-copy */
+  getPrivateMarketplaceCopy: {
+    '200': MarketplaceCopyStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/setup */
   getPrivateSetup: {
     '200': {
@@ -2187,6 +2275,13 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: {
+    '200': MarketplaceArtifactGrant;
+    '400': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment */
   issueMarketplaceEnrollment: {
     '201': {
@@ -2209,6 +2304,14 @@ export interface ApiResponses {
   issueMarketplaceUploadGrant: {
     '200': MarketplaceArtifactGrant;
     '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/marketplace-copy */
+  keepPrivateMarketplaceCopy: {
+    '202': MarketplaceCopyStatus;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -2422,6 +2525,14 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '404': Error;
+  };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: {
+    '200': MarketplacePlatformRelease;
+    '400': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: {
@@ -2704,6 +2815,19 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/github/releases */
+  startGitHubMarketplaceRelease: {
+    '202': {
+      actionsUrl: string;
+      commit: string;
+    };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: {
     '202': HubInstallationLaunch;
@@ -2920,6 +3044,8 @@ export const ENDPOINTS = {
   attachHostedCustomDomain: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
   authorizeHubInstallation: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installation-launches' },
+  /** POST /api/v1/teams/{teamId}/marketplace/github */
+  beginGitHubPublishing: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/github' },
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/railway' },
   /** PUT /api/v1/instances/{instanceId}/bindings/{capability} */
@@ -2930,6 +3056,8 @@ export const ENDPOINTS = {
   claimEnrolledMarketplaceRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/claim' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/claim */
   claimFreeMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}/claim' },
+  /** GET /api/v1/marketplace/github/callback */
+  completeGitHubPublishing: { method: 'get', path: '/api/v1/marketplace/github/callback' },
   /** GET /api/v1/hosting/installation-authorization/callback */
   completeHubInstallationAuthorization: { method: 'get', path: '/api/v1/hosting/installation-authorization/callback' },
   /** GET /api/v1/railway/callback */
@@ -2974,6 +3102,8 @@ export const ENDPOINTS = {
   getDispatchPlan: { method: 'get', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}' },
   /** POST /api/v1/marketplace/installations/{installationId}/catalog */
   getEnrolledMarketplaceCatalog: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/catalog' },
+  /** GET /api/v1/teams/{teamId}/marketplace/github */
+  getGitHubPublishing: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/github' },
   /** GET /healthz */
   getHealth: { method: 'get', path: '/healthz' },
   /** GET /api/v1/instances/{instanceId}/status */
@@ -3006,6 +3136,8 @@ export const ENDPOINTS = {
   getMyNotificationEmail: { method: 'get', path: '/api/v1/me/notification-email' },
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
   getPrivateMarketplaceConnection: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/connection' },
+  /** GET /api/v1/instances/{instanceId}/marketplace-copy */
+  getPrivateMarketplaceCopy: { method: 'get', path: '/api/v1/instances/{instanceId}/marketplace-copy' },
   /** GET /api/v1/setup */
   getPrivateSetup: { method: 'get', path: '/api/v1/setup' },
   /** GET /api/v1/marketplace/catalog */
@@ -3028,12 +3160,16 @@ export const ENDPOINTS = {
   getWhoami: { method: 'get', path: '/api/v1/whoami' },
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao */
   initializeStarterOpenBao: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/openbao' },
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: { method: 'post', path: '/api/v1/marketplace/github/releases/{intentId}/uploads' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment */
   issueMarketplaceEnrollment: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment' },
   /** POST /api/v1/marketplace/installations/{installationId}/pulls */
   issueMarketplacePullGrant: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/pulls' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
   issueMarketplaceUploadGrant: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads' },
+  /** POST /api/v1/instances/{instanceId}/marketplace-copy */
+  keepPrivateMarketplaceCopy: { method: 'post', path: '/api/v1/instances/{instanceId}/marketplace-copy' },
   /** PUT /api/v1/me/hub-identity */
   linkMyHubIdentity: { method: 'put', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/audit */
@@ -3084,6 +3220,8 @@ export const ENDPOINTS = {
   promoteMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/promote' },
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: { method: 'post', path: '/api/v1/instances/{instanceId}/capability' },
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: { method: 'post', path: '/api/v1/marketplace/github/releases/{intentId}/bundles' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
@@ -3130,6 +3268,8 @@ export const ENDPOINTS = {
   shareCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares' },
   /** POST /api/v1/instances/{instanceId}/release-updates/stage */
   stageMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/stage' },
+  /** POST /api/v1/teams/{teamId}/marketplace/github/releases */
+  startGitHubMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/github/releases' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
   /** POST /api/v1/teams/{teamId}/starter-launch */

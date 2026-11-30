@@ -558,6 +558,7 @@ export interface Store {
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
   listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;
   createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation): Promise<StoreResult<MarketplacePublisherPlatform>>;
+  getMarketplacePublisherPlatformBySlug(teamId: string, slug: string): Promise<MarketplacePublisherPlatform | undefined>;
   getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;

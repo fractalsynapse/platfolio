@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.12.0";
+var CONTRACT_VERSION = "8.13.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28116,6 +28116,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-platforms", empty),
   command("marketplace-platform-releases", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command("marketplace-verify-install", external_exports.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
+  command("marketplace-copy-status", MarketplaceAcquisitionReceiptSchema),
+  command("marketplace-copy-start", MarketplaceAcquisitionReceiptSchema),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("domains-list", target),
   command("domain-attach", domain2),
@@ -28126,6 +28128,10 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("hosting-observe", HostingTargetSchema),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment)
+]);
+var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),
+  external_exports.object({ state: external_exports.literal("saved"), verifiedAt: external_exports.iso.datetime() }).strict()
 ]);
 
 // packages/contracts/src/shared-identity-execution.ts

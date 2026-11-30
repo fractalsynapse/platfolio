@@ -26,14 +26,16 @@ test('the shipped spec is internally true', () => {
   // The public half declares itself explicitly rather than by omission -- that is what the security check is for.
   const publicOps = ops.filter((o) => Array.isArray(o.security) && o.security.length === 0).map((o) => o.operationId).sort();
   assert.deepEqual(publicOps, [
-    'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
+    'completeGitHubPublishing', 'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
     'getHubSignIn', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getVersion',
     'listMarketplacePlatformReleases', 'listMarketplacePlatforms',
   ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
+  const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
     const scheme = guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
-      : installationOperations.has(guarded.operationId) ? 'marketplaceCredential' : 'bearerJwt';
+      : installationOperations.has(guarded.operationId) ? 'marketplaceCredential'
+        : publishingWorkflowOperations.has(guarded.operationId) ? 'githubActionsJwt' : 'bearerJwt';
     const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof'] : [scheme];
     assert.deepEqual(guarded.security, expected, `${guarded.operationId} must declare exactly ${expected.join(' and ')}`);
   }

@@ -165,6 +165,7 @@ export { HostedCustomDomainSchema, type HostedCustomDomain } from './infra.ts';
 export { NotificationRuleSchema, type NotificationRule, type NewNotificationRule } from './persistence.ts';
 
 export { hostingProviders } from './hosting-providers.ts';
+export { MarketplaceCopyStatusSchema } from './customer-hosting-commands.ts';
 export { CustomerHostingCommandSchema, PrivateLaunchTemplateSchema, type PrivateLaunchTemplate, HostingTargetSchema, RAILWAY_AUTHORIZATION_CALLBACK, type CustomerHostingCommand, type HostingTarget } from './customer-hosting-commands.ts';
 
 export { InstallationLaunchInputSchema, type InstallationProvider, type InstallationAuthorization, type InstallationObserver, type InstallationLaunchInput } from './installation-provider.ts';

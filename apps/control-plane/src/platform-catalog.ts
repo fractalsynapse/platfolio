@@ -82,6 +82,36 @@ const unavailable = () => ({
   body: { error: 'marketplace-unavailable', message: 'The platform catalog is unavailable. Check the hub catalog and release pins.' },
 });
 
+export async function publishArtifactBundle(operation: string, store: Pick<Store, 'publishMarketplacePlatformRelease' | 'appendAudit'>,
+  platform: { id: string; variant: Platform['variant'] }, teamId: string, personId: string,
+  artifacts: ArtifactConfig, input: ReturnType<typeof MarketplaceBundlePublicationSchema.parse>) {
+  const descriptor = {
+    platformId: platform.id, version: input.version, installer: 'compose-bundle@1',
+    bundle: input.bundle, images: [...input.images].sort(),
+  };
+  let images: ReturnType<typeof artifactImages>;
+  try {
+    if (platform.variant === 'starter-template') return badRequest('Publish the source commit for a starter template.');
+    marketplaceBundleManifest(descriptor.bundle, descriptor.images, platform.variant, descriptor.version);
+    images = artifactImages(artifacts, artifactNamespace(platform.id, descriptor.version), descriptor.images);
+  } catch {
+    return badRequest('Verify the deployment recipe, secret declarations and exact pins in this release namespace.');
+  }
+  try {
+    await Promise.all(images.map((image) => readArtifactGraph(artifacts.backend, image)));
+  } catch {
+    return badRequest('Push every pinned image and its layers to the marketplace registry before publishing.');
+  }
+  const result = await store.publishMarketplacePlatformRelease(teamId, descriptor);
+  if (result === 'not-found') return notFound('platform', '');
+  if (result === 'conflict') return send(operation, 409, {
+    error: 'release-already-published', message: 'This version has a different pin. Publish a new version.',
+  });
+  if (result === 'created') await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.platform.publish',
+    target: `${platform.id}@${descriptor.version}`, detail: { teamId } });
+  return send(operation, 200, summarize(descriptor, false));
+}
+
 export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped, registryRoute: RegistryRoute,
   artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>): ExtensionDescriptor {
   const publishing = '/api/v1/teams/{teamId}/marketplace/platforms';
@@ -202,30 +232,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         if (!artifacts) return unavailable();
         const input = MarketplaceBundlePublicationSchema.safeParse(request.body);
         if (request.bodyError || !input.success) return badRequest('Supply the release recipe and all pinned image references.');
-        const descriptor = {
-          platformId: platform.id, version: input.data.version, installer: 'compose-bundle@1',
-          bundle: input.data.bundle, images: [...input.data.images].sort(),
-        };
-        let images: ReturnType<typeof artifactImages>;
-        try {
-          marketplaceBundleManifest(descriptor.bundle, descriptor.images, platform.variant, descriptor.version);
-          images = artifactImages(artifacts, artifactNamespace(platform.id, descriptor.version), descriptor.images);
-        } catch {
-          return badRequest('Verify the deployment recipe, secret declarations and exact pins in this release namespace.');
-        }
-        try {
-          await Promise.all(images.map((image) => readArtifactGraph(artifacts.backend, image)));
-        } catch {
-          return badRequest('Push every pinned image and its layers to the marketplace registry before publishing.');
-        }
-        const result = await store.publishMarketplacePlatformRelease(teamId, descriptor);
-        if (result === 'not-found') return notFound('platform', '');
-        if (result === 'conflict') return send('publishMarketplaceArtifactBundle', 409, {
-          error: 'release-already-published', message: 'This version has a different pin. Publish a new version.',
-        });
-        if (result === 'created') await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.platform.publish',
-          target: `${platform.id}@${descriptor.version}`, detail: { teamId } });
-        return send('publishMarketplaceArtifactBundle', 200, summarize(descriptor, false));
+        return publishArtifactBundle('publishMarketplaceArtifactBundle', store, platform, teamId, personId, artifacts, input.data);
       }), publisherRoute('PUT', publishing + '/{platformId}/maintenance', 'setMarketplaceMaintenance', 'marketplace.manage',
       async ({ context, teamId, personId }, request, { platformId }) => {
         if (!enabled) return notFound('marketplace', '');

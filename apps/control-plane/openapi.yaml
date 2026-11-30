@@ -3330,6 +3330,147 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '503': *marketplace-artifact-unavailable
 
+  /api/v1/teams/{teamId}/marketplace/github:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getGitHubPublishing
+      x-platfolio-role: hub
+      summary: List the GitHub repositories available to the authorized publisher
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: GitHub App installation and eligible repositories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [installUrl, repositories]
+                properties:
+                  installUrl: { type: string, format: uri }
+                  repositories:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+    post:
+      operationId: beginGitHubPublishing
+      x-platfolio-role: hub
+      summary: Authorize the GitHub App for this publishing session
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Redirect the owner to GitHub to approve the App.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string, format: uri }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/marketplace/github/callback:
+    get:
+      operationId: completeGitHubPublishing
+      x-platfolio-role: hub
+      summary: Complete the GitHub App authorization and return to the publishing team
+      description: Uses the single-use OAuth state issued to the signed-in owner and the GitHub PKCE proof.
+      security: []
+      parameters:
+        - { name: code, in: query, schema: { type: string, maxLength: 512 } }
+        - { name: state, in: query, schema: { type: string, maxLength: 128 } }
+      responses:
+        '303': { description: Return to the publishing team's Connections page. }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/teams/{teamId}/marketplace/github/releases:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: startGitHubMarketplaceRelease
+      x-platfolio-role: hub
+      summary: Dispatch the reviewed publishing workflow at the connected repository's current commit
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [repositoryId, platform, version, offer]
+              properties:
+                repositoryId: { type: string, pattern: '^[0-9]{1,20}$' }
+                platform: { $ref: '#/components/schemas/MarketplacePlatformCreation' }
+                version: { type: string, pattern: '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' }
+                offer: { type: string, enum: [free, maintenance] }
+      responses:
+        '202':
+          description: The repository accepted a publishing request, which GitHub Actions will execute.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [actionsUrl, commit]
+                properties:
+                  actionsUrl: { type: string, format: uri }
+                  commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/marketplace/github/releases/{intentId}/uploads:
+    parameters: &github-publish-intent
+      - { name: intentId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: issueGitHubMarketplaceUpload
+      x-platfolio-role: hub
+      summary: Issue a release-scoped upload grant to the dispatched GitHub workflow
+      security: [{ githubActionsJwt: [] }]
+      requestBody: *marketplace-version-request
+      responses:
+        '200': *marketplace-grant-response
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/marketplace/github/releases/{intentId}/bundles:
+    parameters: *github-publish-intent
+    post:
+      operationId: publishGitHubMarketplaceBundle
+      x-platfolio-role: hub
+      summary: Publish immutable image digests built by the dispatched GitHub workflow
+      security: [{ githubActionsJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceBundlePublication' }
+      responses:
+        '200':
+          description: Exact published release.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplacePlatformRelease' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
   /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance:
     parameters: *marketplace-publisher-params
     put:
@@ -3579,6 +3720,37 @@ paths:
       responses:
         '200': *marketplace-grant-response
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/instances/{instanceId}/marketplace-copy:
+    parameters:
+      - { name: instanceId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getPrivateMarketplaceCopy
+      x-platfolio-role: private
+      summary: Check the private copy of the installed release
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200': &marketplace-copy-response
+          description: Status of the copy of this instance's original OCI acquisition.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceCopyStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+    post:
+      operationId: keepPrivateMarketplaceCopy
+      x-platfolio-role: private
+      summary: Save the installed release in the customer's infrastructure
+      description: Copy the original receipt, recipe, manifest graph, and OCI blobs. Retrying while a copy is active or verified returns its current state. This action does not change the instance or deploy anything.
+      security: [{ bearerJwt: [] }]
+      responses:
+        '202': *marketplace-copy-response
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': *marketplace-artifact-unavailable
 
@@ -4021,6 +4193,11 @@ paths:
 
 components:
   securitySchemes:
+    githubActionsJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: GitHub Actions OIDC token verified against a single approved publishing workflow and commit.
     installationSignInGrant:
       type: http
       scheme: bearer
@@ -4153,6 +4330,24 @@ components:
           maxItems: 64
           items: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
       additionalProperties: false
+    MarketplaceCopyStatus:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceCopyStatusSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      oneOf:
+          - type: object
+            required: [state]
+            properties:
+              state: { type: string, enum: [available, copying, failed] }
+            additionalProperties: false
+          - type: object
+            required: [state, verifiedAt]
+            properties:
+              state: { type: string, const: saved }
+              verifiedAt:
+                type: string
+                format: date-time
+                pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            additionalProperties: false
+
     MarketplaceInstallInput:
       # GENERATED by scripts/gen-api-spec.ts from MarketplaceInstallInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
       type: object

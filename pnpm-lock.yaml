@@ -199,6 +199,12 @@ importers:
       '@platfolio/manifest':
         specifier: workspace:*
         version: link:../../packages/manifest
+      jose:
+        specifier: 6.2.16
+        version: 6.2.16
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   apps/site:
     dependencies:
@@ -1821,6 +1827,9 @@ packages:
   is-wsl@3.1.1:
     resolution: {integrity: sha512-e6rvdUCiQCAuumZslxRJWR/Doq4VpPR82kqclvcS0efgt430SlGIk05vdCN58+VrzgtIcfNODjozVielycD4Sw==}
     engines: {node: '>=16'}
+
+  jose@6.2.16:
+    resolution: {integrity: sha512-4LSJpbuBuPdGrONCdZUy0xnxtLf8eEz+EY0SMXdHQEBU7bgUHDVblU/JAjryv3wID9/LK7/YuwFwq+AQNfMscQ==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -4016,6 +4025,8 @@ snapshots:
   is-wsl@3.1.1:
     dependencies:
       is-inside-container: 1.0.0
+
+  jose@6.2.16: {}
 
   js-tokens@4.0.0: {}
 

@@ -210,6 +210,11 @@ export class MemoryStore implements Store {
     return ok(copy(platform));
   }
 
+  async getMarketplacePublisherPlatformBySlug(teamId: string, slug: string) {
+    const platform = [...this.marketplacePlatforms.values()].find((entry) => entry.publisherTeamId === teamId && entry.slug === slug);
+    return !this.closed && platform ? copy(platform) : undefined;
+  }
+
   async getMarketplacePublisherPlatform(teamId: string, platformId: string) {
     const platform = this.marketplacePlatforms.get(platformId);
     return !this.closed && platform?.publisherTeamId === teamId ? copy(platform) : undefined;

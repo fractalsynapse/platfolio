@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
+import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
@@ -59,6 +59,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-platforms', empty),
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-verify-install', z.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
+  command('marketplace-copy-status', MarketplaceAcquisitionReceiptSchema),
+  command('marketplace-copy-start', MarketplaceAcquisitionReceiptSchema),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('domains-list', target),
   command('domain-attach', domain),
@@ -69,6 +71,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-observe', HostingTargetSchema),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
+]);
+
+export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.enum(['available', 'copying', 'failed']) }).strict(),
+  z.object({ state: z.literal('saved'), verifiedAt: z.iso.datetime() }).strict(),
 ]);
 
 export type CustomerHostingCommand = z.infer<typeof CustomerHostingCommandSchema>;
