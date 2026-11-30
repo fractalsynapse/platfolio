@@ -47,10 +47,13 @@ test('an additional hosting plugin runs a stored instance lifecycle through the 
 
   const prepared = await request(base + '/hosting', 'GET');
   assert.equal(prepared.status, 404);
-  assert.equal((await prepared.json()).error, 'hosting-not-provisioned');
+  assert.deepEqual(await prepared.json(), {
+    error: 'hosting-not-provisioned',
+    message: 'The app is ready for its first deployment.',
+  });
   const hidden = await request(base + '/hosting', 'GET', undefined, 'outsider');
   assert.equal(hidden.status, 404);
-  assert.equal((await hidden.json()).error, 'not-found');
+  assert.equal((await hidden.json() as { error: string }).error, 'not-found');
   const unavailable = t.mock.method(compute, 'readState', async () => { throw new Error('Provider request failed'); });
   try {
     assert.equal((await request(base + '/hosting', 'GET')).status, 503);
