@@ -166,10 +166,11 @@ including when teams share storage for identical content. Use a separate, narrow
 service credential for deployments and a separate write identity for the spoke worker. A revoked
 key can no longer mint a token. Document how long an already issued token can remain valid.
 
-After acquisition, the worker syncs the exact manifests, image indexes, child manifests and
-blobs using the receipt's short-lived hub grant. Reuse local blobs by digest, resume an interrupted
-sync against the same receipt, and make a release available only after the destination graph
-and its digests verify. The spoke can check for newer releases and show them in the UI.
+After acquisition, the worker can sync the exact manifests, image indexes, child manifests and
+blobs from the release's authorized registry source. Use the receipt's short-lived hub grant for
+hub-hosted images. Reuse local blobs by digest, resume an interrupted sync against the same receipt,
+and make a release available only after the destination graph and its digests verify. The spoke
+can check for newer releases and show them in the UI.
 Only acquired releases enter the durable registry. Acquiring a successor and promoting it
 are distinct owner actions. Retain releases referenced by a deployment, receipt or recovery
 checkpoint across restarts, maintenance expiry and hub disconnect.
@@ -192,6 +193,39 @@ key, an out-of-scope digest and a revoked key. Interrupt sync midway and verify 
 without publishing an incomplete release or fetching already verified blobs again. With the hub
 API and registry offline, repeat a fresh client pull and a Railway cold redeploy from the spoke.
 Confirm the same digest set, the original 0.1.0 pin, and the UI's registry and sync status.
+
+### Upstream registry delivery
+
+For open-source applications with anonymous OCI pulls, use the publisher's upstream registry.
+The hub distributes the release metadata and pins. Resolve the spoke's image alias to the
+verified upstream digest and let the client download from that upstream wherever the client
+supports it. When a client needs a proxy, serve that request through the spoke. Keep mirroring
+into the spoke's durable storage optional for public releases that need offline recovery.
+
+Allow customers to connect an existing private OCI registry under team **Connections**. A local
+owner approves its HTTPS origin, repository scope and pull credential. Put the credential in the
+spoke's OpenBao and retain its reference locally. The spoke can serve authorized pulls through its
+own registry or sync the acquired digests for durable retention. Marketplace listings for an
+external private registry need a publisher-approved way to delegate narrowly scoped pull access.
+Use the hub acquisition receipt to authorize the release and resolve delegated access at the spoke.
+Keep publisher and buyer upstream credentials separate from the marketplace record and client login keys.
+
+Record delivery mode, upstream repository and immutable digests in the hashed release descriptor
+when publishing external image bundles. The absence of a delivery mode continues to mean the
+existing registry route. Show **Pulls from upstream** and **Available offline** as distinct
+states. Enable offline recovery after the spoke verifies a complete local copy. Route public and
+private reads only to verified upstreams and approved token or storage origins. Scope token
+requests to the exact repository and strip credentials on cross-origin redirects. For public
+image verification, start with the existing anonymous registry allowlist and reuse the OCI
+manifest graph checks. Then add public bundle delivery, followed by private connections and
+delegated pulls, through OpenAPI and the spoke gateway.
+
+**Acceptance.** Exercise an anonymous upstream and a private upstream by digest. For a public
+proxied release, confirm that the hub serves metadata and no image bytes or retained objects.
+For a private release, verify authorized pulls and reject cross-team, revoked and out-of-scope
+credentials. Confirm that the upstream sees only its own credential. An upstream outage makes a
+proxy-only release unavailable and leaves a locally retained release pullable. Repeat with both
+Docker and Podman, and preserve all existing release digests.
 
 ## 3C — Verify staging and promote the same images
 

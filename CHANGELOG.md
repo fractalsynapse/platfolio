@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — verify multi-architecture manifests from public registries (#288)
+
+When preparing a marketplace install from a public image, the spoke validates each child manifest
+against the pinned OCI index.
+
 ### Fixed — show when a prepared app is ready to deploy (#288)
 
 Manage app shows **Ready to deploy** when the hosting provider confirms the app has yet to be

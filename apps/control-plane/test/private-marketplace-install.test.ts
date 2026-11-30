@@ -20,7 +20,9 @@ import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const epoch = '2026-11-27T00:00:00Z';
-const imageDocument = JSON.stringify({ schemaVersion: 2, manifests: [] });
+const imageMediaType = 'application/vnd.oci.image.manifest.v1+json';
+const indexMediaType = 'application/vnd.oci.image.index.v1+json';
+const imageDocument = JSON.stringify({ schemaVersion: 2, config: { digest: 'sha256:' + digest('{}'), size: 2 }, layers: [] });
 const image = `ghcr.io/platfolio-fixtures/install:1.0.0@sha256:${digest(imageDocument)}`;
 const build = { version: null, commit: 'c'.repeat(40), buildTime: epoch };
 const workerKey = 'private-worker-key-for-test-only';
@@ -77,7 +79,7 @@ test('all marketplace variants follow an exact acquisition into a local private 
           verifyMarketplaceImage(reference, async (input) => {
             assert.equal(String(input), `https://ghcr.io/v2/platfolio-fixtures/install/manifests/sha256:${digest(imageDocument)}`);
             return new Response(tamperImage ? '{}' : imageDocument, {
-              headers: { 'content-type': 'application/vnd.oci.image.index.v1+json', 'docker-content-digest': reference.split('@')[1]! },
+              headers: { 'content-type': imageMediaType, 'docker-content-digest': reference.split('@')[1]! },
             });
           })));
       } catch (error) {
@@ -235,4 +237,41 @@ test('the verifier refuses unsupported registry addresses before making any requ
       assert.fail('The reference must be rejected before making a registry request');
     }), /registry/);
   }
+});
+
+test('public registry verification checks child manifests with a repository-scoped anonymous token', async () => {
+  const repo = 'platfolio-fixtures/install';
+  const child = 'sha256:' + digest(imageDocument);
+  const index = JSON.stringify({ schemaVersion: 2, manifests: [{
+    mediaType: imageMediaType, digest: child, size: Buffer.byteLength(imageDocument),
+  }] });
+  const root = 'sha256:' + digest(index);
+  const reference = 'ghcr.io/' + repo + ':1.0.0@' + root;
+  let tamper = false;
+  let tokenRequests = 0;
+  const request: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const authorization = new Headers(init?.headers).get('authorization');
+    assert.equal(url.origin, 'https://ghcr.io');
+    assert.equal(init?.redirect, 'error');
+    if (url.pathname === '/token') {
+      assert.equal(authorization, null);
+      assert.equal(url.searchParams.get('scope'), 'repository:' + repo + ':pull');
+      tokenRequests += 1;
+      return Response.json({ token: 'anonymous-pull-fixture' });
+    }
+    if (url.pathname === '/v2/' + repo + '/manifests/' + root) {
+      if (!authorization) return new Response(null, { status: 401 });
+      return new Response(index, { headers: { 'content-type': indexMediaType } });
+    }
+    assert.equal(url.pathname, '/v2/' + repo + '/manifests/' + child);
+    assert.equal(authorization, 'Bearer anonymous-pull-fixture');
+    return new Response(tamper ? imageDocument.replace('layers', 'blobsX') : imageDocument,
+      { headers: { 'content-type': imageMediaType } });
+  };
+  await verifyMarketplaceImage(reference, request);
+  assert.equal(tokenRequests, 1);
+  tamper = true;
+  await assert.rejects(() => verifyMarketplaceImage(reference, request), /did not match its descriptor/);
+  assert.equal(tokenRequests, 2);
 });
