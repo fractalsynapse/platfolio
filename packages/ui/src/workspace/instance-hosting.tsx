@@ -73,9 +73,10 @@ export function InstanceHosting({ app }: { readonly app: InstanceResponse }): Re
 
   return <WorkspacePanel title="Hosting">
     <p className="ui-workspace-meta">{app.provider}</p>
-    {!removed && readyToDeploy && <p role="status">Ready to deploy <span className="ui-workspace-meta">
-      · {ageLabel(hosting.state.freshness, clock().toISOString()).text}
-    </span></p>}
+    {!removed && readyToDeploy && <>
+      <p role="status">Ready to deploy</p>
+      <p className="ui-workspace-meta">{ageLabel(hosting.state.freshness, clock().toISOString()).text}</p>
+    </>}
     {!removed && !readyToDeploy && <OperationState status={hosting.state.status} pending="Checking the app’s hosting project…"
       failed="Platfolio couldn’t verify the hosting project." retry={hosting.reload}>
       {hosting.state.status === 'loaded' && <>
