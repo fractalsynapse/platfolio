@@ -1,0 +1,162 @@
+# Phase 3 implementation plan
+
+A publisher ships an immutable OCI release. A private Platfolio owner acquires it, deploys it to
+staging, and promotes the tested images to production. The owner can restore a previously acquired
+release and its data with the hub offline, even after maintenance eligibility expires. This plan
+implements the maintained releases phase of the [marketplace roadmap](19-marketplace-migration.md).
+Payments, automated updates across customer fleets, and updates to source projects imported from
+starter templates are outside this phase.
+
+## Starting point
+
+- The hub already issues version-scoped upload grants, publishes immutable bundles, records
+  acquisitions, checks maintenance eligibility, and issues short-lived pull grants from receipts.
+  Use the existing [OpenAPI operations](../../apps/control-plane/openapi.yaml) and
+  [Phase 1 artifact delivery model](20-platform-catalog-phase-one.md).
+- A private installation retains the receipt and plan for an exact release. Preparing the same
+  install again returns the existing instance. Selecting a different release under that name
+  currently returns a conflict. The existing redeploy path uses the retained release.
+  See [private install preparation](../../apps/control-plane/src/private-marketplace-install.ts).
+- The Phase 2 customer worker places credentials and tracks dependencies within the private
+  installation. The staging spoke has demonstrated a vault restart and saved credential read
+  with the hub API offline. That check covers secret recovery. Phase 3 also needs to exercise
+  application artifacts and data from customer-controlled storage.
+  [Shared Identity acceptance](21-shared-services-phase-two.md#hosted-acceptance-on-2026-11-27) ·
+  [Staging vault acceptance](https://github.com/fractalsynapse/platfolio/pull/372)
+
+## 3A — Define the API and preserve existing pins
+
+Start in [OpenAPI](../../apps/control-plane/openapi.yaml). Add private, instance-scoped operations
+to stage an acquired release, read update status, promote the verified candidate, and restore a
+retained release. Use explicit platform ID, version, and descriptor digest to select a release.
+Mutation requests carry an idempotency key. Promotion names the staged operation and the expected
+current production release. The API records the requesting owner and returns a durable operation
+ID for polling. Read access uses the existing instance scope. Mutations require the local owner.
+
+Record the active release per environment, the staged candidate, and its verified deployment
+evidence. Store the acquisition reference, image set, applied plan hash, and provider deployment
+identity alongside the operation. Reuse the existing control-plane store and deployment read-back
+paths. Keep recovery and provider credential references in customer infrastructure. Status and
+audits carry identifiers, observed outcomes, and redacted failure reasons.
+
+Use a forward-only migration alongside the [existing persistence migrations](../../db/migrations/).
+Initialize release tracking from the retained receipt and verified environment state. An older
+install with no confirmed deployment pin can still use its established redeploy path. Require
+read-back of the active deployment before offering it an upgrade. Preserve existing instance IDs,
+initial receipts, and plan history. Keep the original install and redeploy API contracts compatible.
+
+**Acceptance.** Run the API, generated type, and contract checks. Exercise the migration against
+PostgreSQL with a pre-Phase 3 install. Its original pin still reads and redeploys. A repeat request
+returns the same operation, a conflicting request returns a conflict, and cross-team lookups reveal
+no instance or operation. An interrupted job resumes from recorded evidence without creating a
+second deployment for the same action.
+
+The 3A API records requests and last verified pins. Promotion requires stored staging evidence.
+A restore request records a checkpoint reference for verification in 3D. The workers that apply
+and reconcile these operations arrive in 3C and 3D.
+
+## 3B — Publish, acquire, and retain two immutable releases
+
+Use publisher CI for the selected application to build a release once. Reuse the hub's upload
+grant and bundle publication operations. CI supplies the Compose recipe, the companion Platfolio
+configuration, and the verified image digests. Keep the publisher's source repository and build
+credentials in the publisher's account. Preserve the development Compose definition. Apply
+hosting choices in the companion configuration and resolve service image pins when preparing the
+deployment plan.
+
+Use the existing offer and maintenance term to grant access to newly acquired maintained releases.
+Acquisition still requires the exact descriptor digest. An existing receipt continues to allow
+pull-grant renewal while marketplace enrollment is active, even after the maintenance term ends.
+Keep explicit enrollment revocation separate. A customer-owned copy remains available through
+the customer's own registry and credentials.
+
+Before offering an offline restore for a release, have the private worker verify a customer-owned
+copy of its receipt, recipe, image manifests, and layers. Preserve all published digests, including
+indexes and their child manifests. Record the verified copy location and the mapping from each
+published image to its customer registry reference. Resolve registry credentials through the
+customer's OpenBao or provider path. Mark a release recoverable only after an independent pull
+from that copy verifies the digest set.
+
+**Acceptance.** Publish two versions of one approved OCI app. A repeat publication of identical
+content returns the same descriptor. Different content at the same version is refused. Acquire
+the first release and expire the maintenance term. A clean client can still obtain a grant for
+the acquired version, and acquisition of the previously unacquired maintained version is refused.
+The second version's digest alone grants no access. Exercise a separate buyer team and reject an
+incomplete or altered registry copy. To continue into promotion with the same buyer, renew the
+test term and acquire the second version explicitly.
+
+## 3C — Verify staging and promote the same images
+
+Stage a release on the existing instance in a separately configured staging environment. Before
+applying, verify the acquired receipt, expected current pin, target project and environment,
+required configuration, and declared dependencies. Check that Shared Identity bindings and
+credential placements still resolve for the target when the release declares them. The worker
+applies through the existing provider integration. Read back the running image set, provider
+readiness, and application health. Tie the verification result to the staged operation and its
+resolved plan.
+
+Offer production promotion only for a verified staging operation. Show the owner the exact
+candidate and any production configuration or dependency failures. Resolve production
+configuration locally and use the identical service-to-image digest set from staging. Recheck
+that the staged deployment still matches its evidence and that the expected production pin is
+current. Serialize operations against the same environment and reconcile after lost responses
+before retrying provider changes. Advance the active pin only after the candidate is observed
+healthy in that environment. Record any mismatch between the last verified pin and the observed
+provider deployment while a failed change is being recovered.
+
+Deliver the update, verification, and promotion states through the spoke's existing Deployments
+screen and generated API SDK. Surface the specific failed prerequisite and the action the owner
+can take. The first promotion demonstration can use an update with no data migration. A stateful
+upgrade requires the verified recovery checkpoint in 3D before production apply.
+
+**Acceptance.** Deploy the successor to staging while production keeps its original pin. A
+missing binding, unhealthy deployment, changed staged image, or stale production pin blocks
+promotion. After explicit approval, Railway read-back shows the same staged and production image
+digests. Record each environment's plan hash and deployment ID. Verify that a retry and a
+concurrent request cannot advance the release twice.
+
+## 3D — Rehearse stateful recovery and an offline restore
+
+Before applying a stateful upgrade, require a customer-owned checkpoint that pairs the previous
+release, its verified registry copy, and the matching application data backup. Record the scope
+of the backup, the data or schema compatibility declared by the release, the restoration target,
+and the evidence from a restore rehearsal. Establish the write cutoff and show the owner the
+recovery point that will be restored. Refuse stateful production apply until the checkpoint is
+usable and the owner has reviewed the recovery point.
+
+Use the existing provider and storage paths to verify one recovery method for the chosen app.
+Confirm whether that method can restore the required state to the authorized target before adding
+provider automation. A restore uses the saved release and verified customer registry copy,
+the matching data backup, and current environment configuration from the private installation.
+Keep secret values in the owner's infrastructure. Verify the data restore and app health before
+marking the restored release active. Expose a resumable operation when the provider accepts a
+restore but the final read-back is interrupted.
+
+**Acceptance.** Write a known record before a versioned data migration. Rehearse restoring the
+previous schema and verify the exact record with the previous pinned image. Apply the successor
+and verify that its migration ran and the record remains readable. Expire maintenance and make
+the hub API and marketplace registry unavailable to the restoration target. Start from a fresh
+runtime that must pull from the customer's registry. With local owner access and the spoke's
+saved credentials, restore the previous release and its matching data. Verify startup, the
+digest, and the saved record through the application. A missing backup, missing layer, mismatched
+digest, or incompatible checkpoint stops recovery with a specific failure.
+
+## Delivery and sign-off
+
+Start with the OIDC-capable Starter Web OCI line as the approved stateful test app. Confirm an
+authorized existing staging target for it before any Railway apply. Keep the original staging
+Starter Web **0.1.0** deployment on its recorded revision. Check that pin before and after hosted
+acceptance. Keep the hosted owner sign-in outage check and the production spoke's first pinned
+app deployment visible in [#288](https://github.com/fractalsynapse/platfolio/issues/288).
+
+Exercise the contracts and the full release and recovery sequence locally before using Railway
+quota. Run `pnpm run verify` for implementation changes, including its OpenAPI, generated API
+types, contract and UI checks. Run Postgres conformance against migrated data. For hosted
+acceptance, use the approved projects and record observed deployment IDs, image digests,
+health results, backup and restore identifiers, and the offline read-back. Verify promotion and
+recovery through the spoke UI. Follow the [release policy](../MAINTAINING.md#release-policy) for
+production approval and the [tenant safety checks](../../.agents/skills/tenant-safety-check/SKILL.md)
+for authorization, credential custody, and tenant isolation.
+
+Start implementation with 3A. Schedule the hosted run after the local stateful recovery rehearsal
+and confirmation of the existing test target and its backup method.

@@ -7,6 +7,7 @@ import { marketplacePlatformDescriptorDigest } from '../src/marketplace-release.
 import { PostgresStore } from '../src/postgres-store.ts';
 import { applyMigrations, dropSchema } from '../src/migrations.ts';
 import { runStoreConformance, type StoreReport } from '../src/store-conformance.ts';
+import { samplePlan } from '../src/conformance.ts';
 
 /**
  * The same suite the memory double passes, against a real database.
@@ -24,6 +25,45 @@ const url = process.env.PLATFOLIO_DB_URL ?? '';
 // connecting to "undefined".
 const dbUrl: string = url;
 const summarize = (report: StoreReport): string => report.results.filter((r) => r.status !== 'pass').map((r) => `  - ${r.name}: ${r.status} -- ${r.detail}`).join('\n') || '  (none)';
+
+test('the release-update migration preserves a pre-Phase 3 OCI receipt and applied plan', { skip: !url }, async (t) => {
+  const schema = `release_updates_${Date.now().toString(36)}`;
+  const before030 = await mkdtemp(join(tmpdir(), 'platfolio-before-release-updates-'));
+  const dir = resolve(import.meta.dirname, '../../../db/migrations');
+  const store = new PostgresStore({ connectionString: dbUrl, schema });
+  t.after(async () => {
+    await store.close();
+    await dropSchema(dbUrl, schema);
+    await rm(before030, { recursive: true, force: true });
+  });
+  const earlier = (await readdir(dir)).filter((file) => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) < 30);
+  await Promise.all(earlier.map((file) => copyFile(join(dir, file), join(before030, file))));
+  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: before030 })).at.at(-1), 29);
+  const team = await store.createTeam({ name: 'existing-buyer' });
+  assert.ok(team.ok);
+  const instanceId = 'inst-existing-bundle';
+  const plan = samplePlan({ instanceId, teamId: team.value.id, provider: 'railway', planHash: 'a'.repeat(64) });
+  const descriptor = {
+    platformId: 'fixture.portal', version: '1.4.0', installer: 'compose-bundle@1',
+    images: [`ghcr.io/acme/api:1.4.0@sha256:${'a'.repeat(64)}`],
+    bundle: { compose: 'services: {}', inventory: 'variables: []', offer: 'free' as const },
+  };
+  const now = new Date().toISOString();
+  const receipt = { id: 'existing-receipt', teamId: 'hub-buyer', acquiredAt: now, variant: 'hosted-application' as const,
+    release: { ...descriptor, descriptorDigest: marketplacePlatformDescriptorDigest(descriptor) } };
+  assert.ok((await store.recordMarketplaceInstall({
+    id: instanceId, teamId: team.value.id, name: 'portal', template: descriptor.platformId, provider: plan.provider,
+    state: 'pending', desiredPlanHash: plan.planHash, createdAt: now, updatedAt: now,
+  }, { receipt, plan })).ok);
+  assert.ok((await store.setInstanceEnvironment({ instanceId, environment: 'staging', state: 'live', appliedPlanHash: plan.planHash })).ok);
+  const before = await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
+    store.getInstanceEnvironment(instanceId, 'staging')]);
+  const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
+  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30]);
+  assert.deepEqual(await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
+    store.getInstanceEnvironment(instanceId, 'staging')]), before);
+  assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'migration cannot invent provider evidence');
+});
 
 test('the Postgres Store satisfies the same conformance suite as the double', { skip: url ? false : 'PLATFOLIO_DB_URL is not set -- run docker compose up -d postgres && pnpm run db:migrate' }, async () => {
   // A scratch schema, migrated from the same files production uses, torn down afterwards. Conformance asserts

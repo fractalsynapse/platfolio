@@ -224,6 +224,8 @@ export const ServiceStateSchema = z.object({
    * reading only `stopped` cannot tell whether the platform finished, crashed, or was never deployed.
    */
   rawStatus: z.string().optional(),
+  deploymentId: z.string().min(1).optional(),
+  deployedDigest: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
   image: z.string().min(1),
   numReplicas: z.number().int().min(0),
 });

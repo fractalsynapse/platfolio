@@ -57,6 +57,9 @@ registered client and local app authorization. See [identity boundaries](05-iden
 
 ## Phase 3 — Maintained releases
 
+The [Phase 3 implementation plan](22-maintained-releases-phase-three.md) covers the API and
+existing pins, publication and retention, promotion, and offline stateful recovery.
+
 Deliver a publisher-built release to staging, verify declared dependency and health checks, and
 promote the same image digests. Rehearse recovery for a stateful upgrade. Prove a customer can restore
 an acquired release and its state from retained artifacts while the hub is down and maintenance

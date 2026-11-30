@@ -5,6 +5,17 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — record private marketplace release updates (#288)
+
+Private owners can record exact OCI release requests and track each environment's verified pin.
+Existing install receipts and redeploy paths remain compatible. Provider execution follows in later
+Phase 3 slices.
+
+### Fixed — keep operators signed in for 30 days (#288)
+
+Hub and private Platfolio sign-in defaults to Remember me. Existing operator realms adopt the
+30-day session policy on upgrade. A fresh sign-in keeps the session across browser restarts.
+
 ## [0.8.0]
 
 ### Added — let Railway spokes unlock OpenBao automatically (#288)

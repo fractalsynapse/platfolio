@@ -23,6 +23,7 @@ import { installationLaunch } from './installation-launch.ts';
 import { hostingLifecycle } from './hosting-lifecycle.ts';
 import { platformCatalog } from './platform-catalog.ts';
 import { privateMarketplaceInstall } from './private-marketplace-install.ts';
+import { privateReleaseUpdates } from './private-release-updates.ts';
 import { sharedIdentityBinding } from './shared-identity-binding.ts';
 import { identityClient, hasIdentityClient } from './identity-client.ts';
 import { hubSignIn } from './hub-sign-in.ts';
@@ -113,8 +114,8 @@ type ScopedHandler = (scope: Scope, request: Request, params: Record<string, str
  * Cross-team reads answer 404, not 403. A 403 confirms the record exists, which is a finding in itself; the
  * caller is told nothing about what they cannot see.
  */
-async function resolveScope(context: KernelContext, request: Request, params: Record<string, string>, action: PolicyAction, viaTeamId?: string): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response_ }> {
-  const auth = await authorize(context, request);
+async function resolveScope(context: KernelContext, request: Request, params: Record<string, string>, action: PolicyAction, viaTeamId?: string, localOnly = false): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response_ }> {
+  const auth = await authorize(context, request, localOnly);
   if (auth.ok === false) return { ok: false, response: auth.response };
   // #177: the verified claims resolve to a **person**, and membership is read from the person. Keying teams
   // off a bare `sub` made two realms that mint the same subject string the same person, and left no way to
@@ -163,7 +164,7 @@ function actionFor(operationId: string, action: PolicyAction): void {
 }
 
 /** Wraps a handler so the scope is resolved before it runs. Team-scoped routes are built with this only. */
-export function scoped(method: string, path: string, operationId: string, action: PolicyAction, handler: ScopedHandler): RouteDefinition {
+export function scoped(method: string, path: string, operationId: string, action: PolicyAction, handler: ScopedHandler, localOnly = false): RouteDefinition {
   actionFor(operationId, action);
   return {
     method,
@@ -172,7 +173,7 @@ export function scoped(method: string, path: string, operationId: string, action
     handle: async (request, params, context) => {
       // No default action: a new route cannot exist without naming what it authorises. That is the whole
       // difference between a policy and a habit, and the route-table test enforces the naming.
-      const resolved = await resolveScope(context, request, params, action);
+      const resolved = await resolveScope(context, request, params, action, undefined, localOnly);
       if (resolved.ok === false) return resolved.response;
       return handler(resolved.scope, request, params);
     },
@@ -1768,6 +1769,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
   const setup = privateSetup(scoped, deps.privateSetup, deps.hubIdentityFetch);
   const extensions = [core, instances, hostingLifecycle(scoped), dispatches, audit, teams, bindings, sharedIdentityBinding(scoped), identityClient(scoped, customer), invitations, secrets, controller, marketplace,
     privateMarketplaceInstall(scoped, customer),
+    privateReleaseUpdates(scoped, customer),
     platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle), deps.artifacts, customer),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),

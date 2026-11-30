@@ -150,7 +150,7 @@ jobs:
             registration=hidden
             if [ "$role" = hub ]; then registration=help; fi
             KC_PKCE_USER=owner KC_USER_PASSWORD="$PLATFOLIO_INSTALL_OWNER_PASSWORD" \
-              pnpm run identity:pkce:smoke --local-owner-profile --expect-password-recovery=help \
+              pnpm run identity:pkce:smoke --local-owner-profile --expect-persistent-session --expect-password-recovery=help \
               --expect-registration="$registration" --base="$origin" --ui-origin=http://127.0.0.1:4321
             docker stop "$identity" >/dev/null
           done
@@ -167,6 +167,8 @@ jobs:
           legacy_realm="$RUNNER_TEMP/platfolio-realm.json"
           docker run --rm --entrypoint cat "$IDENTITY_IMAGE" /opt/keycloak/platfolio-private/platfolio-realm.json | jq '
             del(.clientScopeMappings.account, .users[0].clientRoles.account)
+            | .rememberMe = false | .ssoSessionIdleTimeout = 1800 | .ssoSessionMaxLifespan = 36000
+            | .ssoSessionIdleTimeoutRememberMe = 0 | .ssoSessionMaxLifespanRememberMe = 0
             | .editUsernameAllowed = false
             | .resetPasswordAllowed = true
             | .registrationAllowed = true
@@ -222,7 +224,7 @@ jobs:
             docker stop "$identity" >/dev/null
             identity="identity-upgrade-repaired-$attempt"
             start_identity "$IDENTITY_IMAGE" start-private --http-enabled=true --hostname-strict=false
-            smoke --expect-verified-email --expect-profile-attribute=upgradeFixture --expect-password-recovery=email --expect-registration=form
+            smoke --expect-verified-email --expect-profile-attribute=upgradeFixture --expect-persistent-session --expect-password-recovery=email --expect-registration=form
             origin="http://$(docker port "$identity" 8080/tcp)"
             admin_login "$origin" > admin-login.html
             css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth-[a-f0-9]{16}\.css' admin-login.html)"

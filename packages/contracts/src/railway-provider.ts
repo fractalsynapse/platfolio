@@ -145,6 +145,7 @@ interface EnvironmentNode { id: string; name: string }
 interface ProjectNode { id: string; name: string; description?: string }
 interface InstanceInfo {
   instanceId: string;
+  observedDeployment?: { id: string; digest: string };
   rawStatus?: string | undefined;
   status: ServiceStateStatus;
   image: string;
@@ -1475,7 +1476,7 @@ export class RailwayInfraProvider implements InfraProvider {
       credential,
       // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
       // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { status } activeDeployments { status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
       variables: { projectId, environmentId },
     });
     const out = new Map<string, InstanceInfo>();
@@ -1483,7 +1484,13 @@ export class RailwayInfraProvider implements InfraProvider {
       const node = edge.node;
       const serviceId = typeof node.serviceId === 'string' ? node.serviceId : '';
       if (!serviceId) continue;
-      const deployment = node.latestDeployment as { status?: string } | null;
+      const deployment = node.latestDeployment as { id?: string; status?: string; meta?: { imageDigest?: unknown } } | null;
+      const active = node.activeDeployments as Array<{ id?: string; status?: string }> | undefined;
+      const deployedDigest = deployment?.meta?.imageDigest;
+      const observedDeployment = deployment?.id && deployment.status === 'SUCCESS' &&
+        active?.some(({ id, status }) => id === deployment.id && status === 'SUCCESS') &&
+        typeof deployedDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(deployedDigest)
+        ? { id: deployment.id, digest: deployedDigest } : undefined;
       const source = node.source as { image?: string } | null;
       const domains = node.domains as {
         customDomains?: RailwayCustomDomain[];
@@ -1500,7 +1507,6 @@ export class RailwayInfraProvider implements InfraProvider {
         // whatever the last deployment's outcome was.
         status: (() => {
           const mapped = STATUS_MAP[deployment?.status ?? ''] ?? 'pending';
-          const active = node.activeDeployments as Array<{ status?: string }> | undefined;
           // Absence of the field is not evidence of absence of the process: a query that does not select
           // `activeDeployments` must not turn every healthy service into `stopped`. That is the mistake this
           // change made first -- applyPlan's other query lacked the field, so a serving control plane was
@@ -1509,6 +1515,7 @@ export class RailwayInfraProvider implements InfraProvider {
           return mapped === 'live' && !running ? 'stopped' : mapped;
         })(),
         image: source?.image ?? 'unknown',
+        ...(observedDeployment ? { observedDeployment } : {}),
         numReplicas: typeof node.numReplicas === 'number' ? node.numReplicas : 0,
         ...(() => {
           // Both domain kinds carry real state: service domains a `syncStatus` enum
@@ -1596,7 +1603,10 @@ export class RailwayInfraProvider implements InfraProvider {
         // Railway services are project-level; the instance is the thing that exists per environment, so
         // it is the identity readState reports -- using the service id here duplicated one identity across
         // two environments and the conformance suite called it a duplicate.
-        out.push({ name: service.name, environment: environment.name, externalId: info.instanceId, status: info.status, ...(info.rawStatus === undefined ? {} : { rawStatus: info.rawStatus }), image: info.image, numReplicas: info.numReplicas });
+        out.push({ name: service.name, environment: environment.name, externalId: info.instanceId, status: info.status,
+          ...(info.rawStatus === undefined ? {} : { rawStatus: info.rawStatus }),
+          ...(info.observedDeployment ? { deploymentId: info.observedDeployment.id, deployedDigest: info.observedDeployment.digest } : {}),
+          image: info.image, numReplicas: info.numReplicas });
         for (const host of info.domainHosts) {
           const state = info.domainStates[host];
           domains.push({

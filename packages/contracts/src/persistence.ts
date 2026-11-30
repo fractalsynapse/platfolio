@@ -9,6 +9,7 @@ import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
 import { HostingProviderIdSchema } from './infra.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
+import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 
 /**
  * The control plane's records (`Store`), as a capability rather than a table layout (D15: the kernel is the
@@ -582,6 +583,12 @@ export interface Store {
   getInstance(id: string): Promise<StoreResult<Instance>>;
   /** Atomically register verified staging evidence. Never adopt a pre-existing instance or another team's project. */
   recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>>;
+  getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']): Promise<MarketplaceReleasePin | undefined>;
+  getMarketplaceReleaseUpdate(instanceId: string, operationId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  findRetainedMarketplaceRelease(instanceId: string, release: MarketplacePlatformAcquisitionInput): Promise<VerifiedMarketplaceInstall | undefined>;
+  recordMarketplaceReleaseUpdate(record: MarketplaceReleaseUpdateRecord): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;
+  verifyMarketplaceReleaseUpdate(instanceId: string, operationId: string, evidence: MarketplaceReleasePin): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;
   getHostedStarter(instanceId: string): Promise<StoreResult<HostedStarter>>;
   recordHostedAppCheck(input: Pick<HostedAppCheck, 'instanceId' | 'deploymentId' | 'checkedAt'> & { passing: boolean }): Promise<void>;
   getHostedAppCheck(instanceId: string): Promise<HostedAppCheck | undefined>;

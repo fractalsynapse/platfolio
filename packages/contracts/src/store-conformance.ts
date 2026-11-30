@@ -5,6 +5,7 @@ import { RepoConnectionSchema, reasonOf, type DispatchRecord, type Store, type S
 import { checkBindingPolicy } from './binding-policy.ts';
 import { samplePlan } from './conformance.ts';
 import { marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisition } from './marketplace-release.ts';
+import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 
 /**
  * The Store conformance suite -- the same cases for the memory double and Postgres (docs/design/10 OD8).
@@ -201,6 +202,59 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       (stored.value.plan as { instanceId: string }).instanceId === winnerId && !loserPlan.ok && !overwritten.ok;
     return intact ? { status: 'pass', detail: 'receipt and immutable plan share the same scoped instance' }
       : { status: 'fail', detail: 'the receipt or plan leaked, was overwritten, or was committed only in part' };
+  });
+
+  await add('marketplace release operations serialize and replay without replacing the original install', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('release-updates') }), 'team');
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: randomUUID() }), 'owner').person;
+    const instanceId = 'inst-' + randomUUID();
+    const now = new Date().toISOString();
+    const plan = samplePlan({ instanceId, teamId: team.id, provider: 'railway', planHash });
+    const bundle = { compose: 'services: {}', inventory: 'variables: []', offer: 'maintenance' as const };
+    const descriptor = { platformId: 'example.portal', version: '1.4.0', installer: 'compose-bundle@1',
+      bundle, images: [`ghcr.io/acme/api:1.4.0@sha256:${'a'.repeat(64)}`] };
+    const original = { platformId: descriptor.platformId, version: descriptor.version, descriptorDigest: marketplacePlatformDescriptorDigest(descriptor) };
+    const receipt: MarketplacePlatformAcquisition = { id: 'original', teamId: 'hub-buyer', acquiredAt: now,
+      variant: 'hosted-application', release: { ...descriptor, ...original } };
+    const instance = mustOk(await store.recordMarketplaceInstall({
+      id: instanceId, teamId: team.id, provider: 'railway', template: original.platformId, name: 'maintained-app', state: 'pending',
+      desiredPlanHash: planHash, createdAt: now, updatedAt: now,
+    }, { receipt, plan }), 'retained OCI install');
+    const nextDescriptor = { ...descriptor, version: '1.5.0' };
+    const next = { platformId: original.platformId, version: nextDescriptor.version, descriptorDigest: marketplacePlatformDescriptorDigest(nextDescriptor) };
+    const previous: MarketplaceReleasePin = { environment: 'staging', release: original, receiptId: receipt.id,
+      planHash, projectId: 'local-project', verifiedAt: now, services: [{ name: 'api', digest: 'sha256:' + 'a'.repeat(64), deploymentId: 'original-deploy' }] };
+    const record: MarketplaceReleaseUpdateRecord = {
+      operation: { id: randomUUID(), instanceId, environment: 'staging', action: 'stage', state: 'recorded',
+        requestedBy: owner.id, requestedAt: now, release: next, receiptId: 'successor' },
+      previous, idempotencyKey: randomUUID(), requestHash: '1'.repeat(64),
+      candidate: { plan, receipt: { ...receipt, id: 'successor', release: { ...nextDescriptor, ...next } } },
+    };
+    const [first, second] = await Promise.all([
+      store.recordMarketplaceReleaseUpdate(record),
+      store.recordMarketplaceReleaseUpdate({ ...record, operation: { ...record.operation, id: randomUUID() } }),
+    ]);
+    if (!first.ok || !second.ok || first.value.operation.id !== second.value.operation.id) {
+      return { status: 'fail', detail: 'concurrent idempotent writes did not return the same operation' };
+    }
+    const other = { ...record, idempotencyKey: randomUUID(), operation: { ...record.operation, id: randomUUID() } };
+    if ((await store.recordMarketplaceReleaseUpdate(other)).ok ||
+        (await store.recordMarketplaceReleaseUpdate({ ...record, requestHash: '2'.repeat(64) })).ok ||
+        (await store.getMarketplaceReleasePin(instanceId, 'staging'))?.release.version !== original.version ||
+        await store.getMarketplaceReleasePin(instanceId, 'production') ||
+        await store.getMarketplaceReleaseUpdate('inst-other', first.value.operation.id)) {
+      return { status: 'fail', detail: 'the environment reservation, active pin, or scope did not hold' };
+    }
+    const evidence = { ...previous, release: next, receiptId: 'successor' };
+    mustOk(await store.verifyMarketplaceReleaseUpdate(instanceId, first.value.operation.id, evidence), 'verified evidence');
+    const retained = await store.findRetainedMarketplaceRelease(instanceId, next);
+    const installed = await store.getMarketplaceInstall(team.id, instance.name);
+    const active = await store.getMarketplaceReleasePin(instanceId, 'staging');
+    return active?.release.version === next.version && retained?.receipt.id === 'successor' &&
+      installed?.receipt.release.version === original.version
+      ? { status: 'pass', detail: 'operation replay is durable, verification advances only staging, and the original receipt is intact' }
+      : { status: 'fail', detail: 'the verified or retained release was lost' };
   });
 
   await add('marketplace links preserve team scope and remain revoked on connect replay', async () => {

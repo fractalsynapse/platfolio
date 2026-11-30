@@ -183,3 +183,4 @@ export {
   MarketplaceInstallInputSchema, MarketplaceInstallSchema, VerifiedMarketplaceInstallSchema,
   matchesMarketplaceRelease, type MarketplaceInstallInput, type VerifiedMarketplaceInstall,
 } from './marketplace-install.ts';
+export * from './marketplace-release-update.ts';

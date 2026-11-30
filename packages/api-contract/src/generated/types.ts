@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/dbe39eaff45440ad
+ * Input digest: sha256/12fb5c402748e14e
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -39,6 +39,8 @@ export interface ApplyResult {
     externalId: string;
     status: 'pending' | 'building' | 'deploying' | 'live' | 'stopped' | 'failed' | 'crashed' | 'sleeping' | 'awaiting-approval' | 'removed';
     rawStatus?: string;
+    deploymentId?: string;
+    deployedDigest?: string;
     image: string;
     numReplicas: number;
   }>;
@@ -538,6 +540,16 @@ export interface MarketplacePlatformRelease {
   offer?: 'free' | 'maintenance';
 }
 
+export interface MarketplacePromoteReleaseInput {
+  idempotencyKey: string;
+  expectedRelease: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  stagingOperationId: string;
+}
+
 export interface MarketplacePublisherPlatform {
   slug: string;
   title: string;
@@ -568,6 +580,125 @@ export interface MarketplaceReleasePublication {
 export interface MarketplaceReleaseSelection {
   version: string;
   revision: string;
+}
+
+export interface MarketplaceReleaseUpdate {
+  id: string;
+  instanceId: string;
+  environment: 'staging' | 'production';
+  action: 'stage' | 'promote' | 'restore';
+  state: 'recorded' | 'verified';
+  requestedBy: string;
+  requestedAt: string;
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  receiptId: string;
+  stagingOperationId?: string;
+  checkpointId?: string;
+  evidence?: {
+    environment: 'staging' | 'production';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+  };
+}
+
+export interface MarketplaceReleaseUpdateStatus {
+  operation: {
+    id: string;
+    instanceId: string;
+    environment: 'staging' | 'production';
+    action: 'stage' | 'promote' | 'restore';
+    state: 'recorded' | 'verified';
+    requestedBy: string;
+    requestedAt: string;
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    stagingOperationId?: string;
+    checkpointId?: string;
+    evidence?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+    };
+  };
+  active?: {
+    environment: 'staging' | 'production';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+  };
+}
+
+export interface MarketplaceRestoreReleaseInput {
+  idempotencyKey: string;
+  expectedRelease: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  environment: 'staging' | 'production';
+  checkpointId: string;
+}
+
+export interface MarketplaceStageReleaseInput {
+  idempotencyKey: string;
+  expectedRelease: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
 }
 
 export interface NotificationRule {
@@ -609,6 +740,8 @@ export interface StateSnapshot {
     externalId: string;
     status: 'pending' | 'building' | 'deploying' | 'live' | 'stopped' | 'failed' | 'crashed' | 'sleeping' | 'awaiting-approval' | 'removed';
     rawStatus?: string;
+    deploymentId?: string;
+    deployedDigest?: string;
     image: string;
     numReplicas: number;
   }>;
@@ -861,6 +994,11 @@ export interface ApiParameters {
   getLatestAttestation: {
     instanceId: string;
   };
+  /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
+  getMarketplaceReleaseUpdate: {
+    instanceId: string;
+    operationId: string;
+  };
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: Record<string, never>;
   /** GET /api/v1/me/notification-email */
@@ -998,6 +1136,10 @@ export interface ApiParameters {
   preparePrivateMarketplaceInstall: {
     teamId: string;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: {
+    instanceId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     instanceId: string;
@@ -1068,6 +1210,10 @@ export interface ApiParameters {
   };
   /** POST /api/v1/me/email-actions */
   requestAccountEmailAction: Record<string, never>;
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: {
+    instanceId: string;
+  };
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: {
     instanceId: string;
@@ -1093,6 +1239,10 @@ export interface ApiParameters {
   shareCapability: {
     instanceId: string;
     capability: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: {
+    instanceId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: {
@@ -1278,6 +1428,8 @@ export interface ApiRequestBodies {
   postAttestation: Attestation;
   /** POST /api/v1/teams/{teamId}/marketplace/installs */
   preparePrivateMarketplaceInstall: MarketplaceInstallInput;
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: MarketplacePromoteReleaseInput;
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     capability: string;
@@ -1350,6 +1502,8 @@ export interface ApiRequestBodies {
   requestAccountEmailAction: {
     action: 'verify-primary' | 'reset-password';
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: MarketplaceRestoreReleaseInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: MarketplaceMaintenanceInput;
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
@@ -1357,6 +1511,8 @@ export interface ApiRequestBodies {
     /** A team id, or `*` to offer it to every team. Recorded, never implied. */
     toTeamId: string;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: MarketplaceStageReleaseInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: InstallationLaunchInput;
   /** POST /api/v1/teams/{teamId}/starter-launch */
@@ -1860,6 +2016,14 @@ export interface ApiResponses {
     '401': Error;
     '404': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
+  getMarketplaceReleaseUpdate: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: {
     '200': {
@@ -2226,6 +2390,16 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     '200': CapabilityOffer;
@@ -2450,6 +2624,16 @@ export interface ApiResponses {
     '429': void;
     '503': void;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: {
     '200': {
@@ -2493,6 +2677,16 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: {
@@ -2788,6 +2982,8 @@ export const ENDPOINTS = {
   getInstanceHostingState: { method: 'get', path: '/api/v1/instances/{instanceId}/hosting' },
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: { method: 'get', path: '/api/v1/instances/{instanceId}/latest-attestation' },
+  /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
+  getMarketplaceReleaseUpdate: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}' },
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: { method: 'get', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/me/notification-email */
@@ -2868,6 +3064,8 @@ export const ENDPOINTS = {
   postAttestation: { method: 'post', path: '/api/v1/attestations' },
   /** POST /api/v1/teams/{teamId}/marketplace/installs */
   preparePrivateMarketplaceInstall: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installs' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/promote' },
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: { method: 'post', path: '/api/v1/instances/{instanceId}/capability' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
@@ -2902,6 +3100,8 @@ export const ENDPOINTS = {
   reportArtifact: { method: 'post', path: '/api/v1/instances/{instanceId}/artifacts' },
   /** POST /api/v1/me/email-actions */
   requestAccountEmailAction: { method: 'post', path: '/api/v1/me/email-actions' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/restore' },
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: { method: 'delete', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId}' },
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
@@ -2912,6 +3112,8 @@ export const ENDPOINTS = {
   setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/stage' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
   /** POST /api/v1/teams/{teamId}/starter-launch */
