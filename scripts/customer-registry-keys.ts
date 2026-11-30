@@ -2,13 +2,17 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { link, mkdir, readFile, readdir, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { artifactImages, artifactNamespace, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
-import { IssuedPrivateRegistryKeySchema, PrivateRegistryKeySchema, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { IssuedPrivateRegistryKeySchema, PrivateRegistryKeySchema, SpokeCiRegistryKeyInputSchema,
+  SpokeCiRegistryKeySchema, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 import { marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 type Key = ReturnType<typeof PrivateRegistryKeySchema.parse>;
-type StoredKey = { key?: Key; verifier: string; scope: string; namespace: string; images: ArtifactImage[] };
+type CiKey = ReturnType<typeof SpokeCiRegistryKeyInputSchema.parse>;
+type StoredKey = { key?: Key; verifier: string } & (
+  { scope: string; namespace: string; images: ArtifactImage[]; repository?: never } |
+  { key: Key; repository: string; namespace: string });
 type Release = MarketplacePlatformAcquisition;
 const deploymentId = /^deploy-[a-f0-9]{64}$/;
 
@@ -27,23 +31,27 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     }
   }
 
-  async function list(receipt: Release) {
+  async function records() {
     let files: string[];
     try { files = await readdir(root); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw error;
     }
-    const scope = marketplaceRetainedReleaseId(receipt);
-    const keys: Key[] = [];
+    const keys: StoredKey[] = [];
     for (const file of files) {
       if (!file.endsWith('.json')) continue;
       const record = await read(file.slice(0, -5));
-      if (record?.key && record.scope === scope && record.namespace.startsWith(teamNamespace + '/')) {
-        keys.push(PrivateRegistryKeySchema.parse(record.key));
-      }
+      if (record?.key) keys.push(record);
     }
-    return keys.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return keys.sort((a, b) => b.key!.createdAt.localeCompare(a.key!.createdAt));
+  }
+
+  async function list(receipt: Release) {
+    const scope = marketplaceRetainedReleaseId(receipt);
+    return (await records()).flatMap((record) =>
+      record.repository === undefined && record.scope === scope && record.namespace.startsWith(teamNamespace + '/')
+        ? [PrivateRegistryKeySchema.parse(record.key)] : []);
   }
 
   async function pullScope(receipt: Release) {
@@ -66,11 +74,43 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
   async function create(receipt: Release, label: string) {
     const access = await pullScope(receipt);
     if (!access) return;
-    const { password, ...key } = IssuedPrivateRegistryKeySchema.parse({
-      id: randomUUID(), createdAt: new Date().toISOString(), label, password: randomBytes(32).toString('base64url'),
-    });
+    const { password, ...key } = newKey(label);
     await persist(key.id, { ...access, key, verifier: digest(password) });
     return { ...key, password };
+  }
+
+  function newKey(label: string) {
+    return IssuedPrivateRegistryKeySchema.parse({
+      id: randomUUID(), createdAt: new Date().toISOString(), label, password: randomBytes(32).toString('base64url'),
+    });
+  }
+
+  function ciRepository(repository: string) {
+    return teamNamespace + '/projects/' + SpokeCiRegistryKeyInputSchema.shape.repository.parse(repository);
+  }
+
+  function ci(origin: URL) {
+    const describe = (key: Key, repository: string) => SpokeCiRegistryKeySchema.parse({
+      ...key, repository, image: origin.host + '/' + ciRepository(repository),
+    });
+    return {
+      async list() {
+        return (await records()).flatMap((record) =>
+          record.repository === undefined || record.namespace !== ciRepository(record.repository)
+            ? [] : [describe(record.key, record.repository)]);
+      },
+      async create({ repository, label }: CiKey) {
+        const { password, ...key } = newKey(label);
+        const description = describe(key, repository);
+        await persist(key.id, { key, repository, namespace: ciRepository(repository), verifier: digest(password) });
+        return { ...description, password };
+      },
+      async revoke(id: string) {
+        const record = await read(id);
+        if (record?.repository === undefined || record.namespace !== ciRepository(record.repository)) return false;
+        return remove(id);
+      },
+    };
   }
 
   async function deploymentSeed() {
@@ -100,7 +140,12 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
 
   async function revoke(receipt: Release, id: string) {
     const record = await read(id);
-    if (!record?.key || record.scope !== marketplaceRetainedReleaseId(receipt) || !record.namespace.startsWith(teamNamespace + '/')) return false;
+    if (!record?.key || record.repository !== undefined || record.scope !== marketplaceRetainedReleaseId(receipt) ||
+      !record.namespace.startsWith(teamNamespace + '/')) return false;
+    return remove(id);
+  }
+
+  async function remove(id: string) {
     try { await unlink(path(id)); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -113,10 +158,13 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     const match = /^([0-9a-f-]{36}|deploy-[a-f0-9]{64}):([a-zA-Z0-9_-]{43})$/.exec(Buffer.from(authorization.slice(6), 'base64').toString('utf8'));
     if (!match) return;
     const record = await read(match[1]!);
-    if (!record || !record.namespace.startsWith(teamNamespace + '/') || !/^[a-f0-9]{64}$/.test(record.verifier) ||
+    if (!record || !/^[a-f0-9]{64}$/.test(record.verifier) ||
         !timingSafeEqual(Buffer.from(record.verifier, 'hex'), Buffer.from(digest(match[2]!), 'hex'))) return;
+    if (record.repository !== undefined) return record.namespace === ciRepository(record.repository)
+      ? { operation: 'ci' as const, repository: record.namespace } : undefined;
+    if (!record.namespace.startsWith(teamNamespace + '/')) return;
     return { operation: 'pull' as const, namespace: record.namespace, images: record.images };
   }
 
-  return { list, create, revoke, authorize, deployment };
+  return { list, create, revoke, authorize, deployment, ci };
 }

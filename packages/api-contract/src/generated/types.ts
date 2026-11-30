@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/567911120d5ae7c0
+ * Input digest: sha256/251881115e7c8405
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -375,6 +375,15 @@ export interface IssuedPrivateRegistryKey {
   label: string;
   id: string;
   createdAt: string;
+  password: string;
+}
+
+export interface IssuedSpokeCiRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+  repository: string;
+  image: string;
   password: string;
 }
 
@@ -778,6 +787,19 @@ export interface Ready {
 /** Repository-style slug. Lowercase alphanumerics with interior hyphens -- it is a URL segment and a CLI argument (D45). */
 export type Slug = string;
 
+export interface SpokeCiRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+  repository: string;
+  image: string;
+}
+
+export interface SpokeCiRegistryKeyInput {
+  label: string;
+  repository: string;
+}
+
 export interface StarterBrandChange {
   value: string;
 }
@@ -964,6 +986,10 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/registry-keys */
   createPrivateRegistryKey: {
     instanceId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: {
+    teamId: string;
   };
   /** POST /api/v1/teams */
   createTeam: Record<string, never>;
@@ -1199,6 +1225,10 @@ export interface ApiParameters {
     environment: string;
     service: string;
   };
+  /** GET /api/v1/teams/{teamId}/registry-ci-keys */
+  listSpokeCiRegistryKeys: {
+    teamId: string;
+  };
   /** GET /api/v1/teams/{teamId}/activity */
   listTeamActivity: {
     teamId: string;
@@ -1327,6 +1357,11 @@ export interface ApiParameters {
   revokeSharedIdentityClient: {
     instanceId: string;
     environment: 'production' | 'staging';
+  };
+  /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
+  revokeSpokeCiRegistryKey: {
+    teamId: string;
+    keyId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: {
@@ -1497,6 +1532,8 @@ export interface ApiRequestBodies {
   };
   /** POST /api/v1/instances/{instanceId}/registry-keys */
   createPrivateRegistryKey: PrivateRegistryKeyInput;
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: SpokeCiRegistryKeyInput;
   /** POST /api/v1/teams */
   createTeam: {
     name: Slug;
@@ -1631,6 +1668,8 @@ export interface ApiRequestBodies {
     platform: MarketplacePlatformCreation;
     version: string;
     offer: 'free' | 'maintenance';
+    /** Publish this exact image digest from the private repository configured in GitHub Actions. */
+    spokeDigest?: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: InstallationLaunchInput;
@@ -1915,6 +1954,16 @@ export interface ApiResponses {
   /** POST /api/v1/instances/{instanceId}/registry-keys */
   createPrivateRegistryKey: {
     '201': IssuedPrivateRegistryKey;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: {
+    '201': IssuedSpokeCiRegistryKey;
     '400': Error;
     '401': Error;
     '403': Error;
@@ -2519,6 +2568,15 @@ export interface ApiResponses {
     '404': Error;
     '501': Error;
   };
+  /** GET /api/v1/teams/{teamId}/registry-ci-keys */
+  listSpokeCiRegistryKeys: {
+    '200': SpokeCiRegistryKey[];
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** GET /api/v1/teams/{teamId}/activity */
   listTeamActivity: {
     '200': AuditEntry[];
@@ -2876,6 +2934,15 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
+  revokeSpokeCiRegistryKey: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: {
     '204': void;
@@ -3177,6 +3244,8 @@ export const ENDPOINTS = {
   createNotificationRule: { method: 'post', path: '/api/v1/instances/{instanceId}/notification-rules' },
   /** POST /api/v1/instances/{instanceId}/registry-keys */
   createPrivateRegistryKey: { method: 'post', path: '/api/v1/instances/{instanceId}/registry-keys' },
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: { method: 'post', path: '/api/v1/teams/{teamId}/registry-ci-keys' },
   /** POST /api/v1/teams */
   createTeam: { method: 'post', path: '/api/v1/teams' },
   /** DELETE /api/v1/instances/{instanceId}/notification-rules/{ruleId} */
@@ -3305,6 +3374,8 @@ export const ENDPOINTS = {
   listPrivateRegistryKeys: { method: 'get', path: '/api/v1/instances/{instanceId}/registry-keys' },
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: { method: 'get', path: '/api/v1/instances/{instanceId}/secrets' },
+  /** GET /api/v1/teams/{teamId}/registry-ci-keys */
+  listSpokeCiRegistryKeys: { method: 'get', path: '/api/v1/teams/{teamId}/registry-ci-keys' },
   /** GET /api/v1/teams/{teamId}/activity */
   listTeamActivity: { method: 'get', path: '/api/v1/teams/{teamId}/activity' },
   /** GET /api/v1/teams/{teamId}/members */
@@ -3367,6 +3438,8 @@ export const ENDPOINTS = {
   revokePrivateRegistryKey: { method: 'delete', path: '/api/v1/instances/{instanceId}/registry-keys/{keyId}' },
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: { method: 'delete', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
+  /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
+  revokeSpokeCiRegistryKey: { method: 'delete', path: '/api/v1/teams/{teamId}/registry-ci-keys/{keyId}' },
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */

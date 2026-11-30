@@ -62,6 +62,7 @@ if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBacke
   throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
 }
 const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
+const ciRegistryKeys = gatewayOrigin && registryKeys?.ci(gatewayOrigin);
 
 function registryAlias(origin: URL, retained: string) {
   return origin.host + retained.slice(retained.indexOf('/'));
@@ -190,6 +191,19 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'registry-keys-list':
         if (!registryKeys) return reply(409, null);
         reply(200, await registryKeys.list(command.body));
+        return;
+      case 'registry-ci-keys-list':
+        if (!ciRegistryKeys) return reply(409, null);
+        reply(200, await ciRegistryKeys.list());
+        return;
+      case 'registry-ci-key-create':
+        if (!ciRegistryKeys) return reply(409, null);
+        reply(201, await ciRegistryKeys.create(command.body));
+        return;
+      case 'registry-ci-key-revoke':
+        if (!ciRegistryKeys) return reply(409, null);
+        if (!await ciRegistryKeys.revoke(command.body.keyId)) return reply(404, null);
+        reply(200, true);
         return;
       case 'registry-key-create': {
         const key = await registryKeys?.create(command.body.receipt, command.body.input.label);

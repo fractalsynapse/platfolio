@@ -1,6 +1,7 @@
 import {
-  IssuedPrivateRegistryKeySchema, MarketplaceCopyStatusSchema, MarketplaceInstallInputSchema,
+  IssuedPrivateRegistryKeySchema, IssuedSpokeCiRegistryKeySchema, MarketplaceCopyStatusSchema, MarketplaceInstallInputSchema,
   PrivateRegistryKeyInputSchema, PrivateRegistryKeySchema, PrivateRegistryReleaseStatusSchema,
+  SpokeCiRegistryKeyInputSchema, SpokeCiRegistryKeySchema,
   VerifiedMarketplaceInstallSchema, matchesMarketplaceRelease, newId, type Instance, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
@@ -99,10 +100,56 @@ export function privateMarketplaceInstall(scoped: typeof scopedRoute, customer: 
       return { ...send(id, method === 'POST' ? 201 : 200, key.data), headers: { 'cache-control': 'no-store' } };
     }, true);
   };
+  const ciKeys = (method: 'GET' | 'POST' | 'DELETE') => {
+    const id = method === 'GET' ? 'listSpokeCiRegistryKeys' : method === 'POST' ? 'createSpokeCiRegistryKey' : 'revokeSpokeCiRegistryKey';
+    const path = '/api/v1/teams/{teamId}/registry-ci-keys' + (method === 'DELETE' ? '/{keyId}' : '');
+    return scoped(method, path, id, 'marketplace.manage', async ({ context: { store }, teamId, personId }, request, params) => {
+      const absent = () => notFound('private CI registry key', '');
+      if (!customer || customer.teamId !== teamId) return absent();
+      const keyId = params.keyId ?? '';
+      let result;
+      if (method === 'POST') {
+        const input = SpokeCiRegistryKeyInputSchema.safeParse(request.body);
+        if (request.bodyError || !input.success) return badRequest('Enter a key name and a lowercase image repository name.');
+        result = await customer.call('registry-ci-key-create', input.data);
+      } else if (method === 'DELETE') {
+        if (!SpokeCiRegistryKeySchema.shape.id.safeParse(keyId).success) return absent();
+        result = await customer.call('registry-ci-key-revoke', { keyId });
+      } else result = await customer.call('registry-ci-keys-list');
+
+      const unavailable = (status: 409 | 503, message: string) => send(id, status, { error: 'registry-ci-keys-unavailable', message });
+      if (!result.ok) {
+        if (result.status === 404) return absent();
+        if (result.status === 400 || result.status === 409) return unavailable(409, 'Configure the spoke OCI registry and update the private worker.');
+        return unavailable(503, 'Check the private worker, then retry the registry operation.');
+      }
+      const audit = (action: 'create' | 'revoke', registryEntryId: string) => store.appendAudit({
+        actorKind: 'user', actorRef: personId, action: 'registry.ci.key.' + action,
+        target: teamId, detail: { teamId, registryEntryId },
+      });
+      if (method === 'DELETE' && result.body === true) {
+        await audit('revoke', keyId);
+        return send(id, 204, undefined);
+      }
+      if (method === 'POST') {
+        const key = IssuedSpokeCiRegistryKeySchema.safeParse(result.body);
+        if (key.success) {
+          await audit('create', key.data.id);
+          return { ...send(id, 201, key.data), headers: { 'cache-control': 'no-store' } };
+        }
+      }
+      if (method === 'GET') {
+        const keys = SpokeCiRegistryKeySchema.array().safeParse(result.body);
+        if (keys.success) return { ...send(id, 200, keys.data), headers: { 'cache-control': 'no-store' } };
+      }
+      return unavailable(503, 'The private worker returned an unexpected response. Check the worker and try again.');
+    }, true);
+  };
   return {
     id: 'private-marketplace-install',
     requires: ['store', 'identity', 'scm'],
     routes: [copy('GET'), copy('POST'), copy('GET', true), copy('POST', true), keys('GET'), keys('POST'), keys('DELETE'),
+      ciKeys('GET'), ciKeys('POST'), ciKeys('DELETE'),
       scoped('POST', '/api/v1/teams/{teamId}/marketplace/installs', operation, 'marketplace.manage',
       async ({ context, teamId, personId }, request) => {
         if (!customer || customer.teamId !== teamId) return notFound('private marketplace', '');

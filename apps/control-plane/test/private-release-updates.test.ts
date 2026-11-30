@@ -41,11 +41,23 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   let syncs = 0;
   let keyCalls = 0;
   let keysEnabled = false;
+  let ciKeyCalls = 0;
   const key = { id: randomUUID(), label: 'Workstation', createdAt: at };
+  const ciKey = { id: randomUUID(), label: 'CI', createdAt: at, repository: 'starter-web',
+    image: 'registry.example.test/platfolio/' + 'a'.repeat(64) + '/projects/starter-web' };
   const password = 'x'.repeat(43);
   const worker = customerLaunch({ teamId, siteOrigin: 'https://site.example.test', workerUrl: 'http://127.0.0.1:9091',
     workerKey: 'private-worker-key-for-test-only' }, async (_input, init) => {
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'registry-ci-keys-list' || command.action === 'registry-ci-key-create' || command.action === 'registry-ci-key-revoke') {
+      ciKeyCalls += 1;
+      if (command.action === 'registry-ci-keys-list') return Response.json([ciKey]);
+      if (command.action === 'registry-ci-key-create') {
+        assert.deepEqual(command.body, { label: ciKey.label, repository: ciKey.repository });
+        return Response.json({ ...ciKey, password });
+      }
+      return command.body.keyId === ciKey.id ? Response.json(true) : new Response(null, { status: 404 });
+    }
     if (command.action === 'registry-release-status' || command.action === 'registry-release-sync') {
       assert.deepEqual(command.body, original.receipt);
       if (command.action === 'registry-release-status') return Response.json({ state: 'available' });
@@ -131,6 +143,19 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   assert.deepEqual(await (await request(keyPath)).json(), [key]);
   assert.equal((await request(keyPath + '/' + randomUUID(), undefined, 'owner', 'DELETE')).status, 404);
   assert.equal((await request(keyPath + '/' + key.id, undefined, 'owner', 'DELETE')).status, 204);
+  const ciPath = '/api/v1/teams/' + teamId + '/registry-ci-keys';
+  const ciInput = { label: ciKey.label, repository: ciKey.repository };
+  assert.equal((await request(ciPath, undefined, 'member')).status, 403);
+  assert.equal((await request(ciPath, ciInput, 'outsider')).status, 404);
+  assert.equal((await request(ciPath, { ...ciInput, repository: 'org/other' })).status, 400);
+  assert.equal((await request(ciPath + '/' + ciKey.id, undefined, 'member', 'DELETE')).status, 403);
+  assert.equal(ciKeyCalls, 0);
+  const ciIssued = await request(ciPath, ciInput);
+  assert.equal(ciIssued.status, 201);
+  assert.equal(ciIssued.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await ciIssued.json(), { ...ciKey, password });
+  assert.deepEqual(await (await request(ciPath)).json(), [ciKey]);
+  assert.equal((await request(ciPath + '/' + ciKey.id, undefined, 'owner', 'DELETE')).status, 204);
   const audit = await request('/api/v1/audit?limit=20');
   assert.equal(audit.status, 200);
   const auditBody = await audit.text();
@@ -138,6 +163,13 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   assert.match(auditBody, /marketplace.registry.key.revoke/);
   assert.ok(auditBody.includes(key.id));
   assert.ok(!auditBody.includes(password));
+  const teamAudit = await request('/api/v1/teams/' + teamId + '/activity');
+  assert.equal(teamAudit.status, 200);
+  const teamAuditBody = await teamAudit.text();
+  assert.match(teamAuditBody, /registry.ci.key.create/);
+  assert.match(teamAuditBody, /registry.ci.key.revoke/);
+  assert.ok(teamAuditBody.includes(ciKey.id));
+  assert.ok(!teamAuditBody.includes(password));
 
   assert.equal((await request(instance + '/hosting/apply', {})).status, 200);
   const payload = { release: next.release, expectedRelease: original.release, idempotencyKey: randomUUID() };

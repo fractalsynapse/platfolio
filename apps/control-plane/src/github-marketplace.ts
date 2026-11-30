@@ -16,7 +16,8 @@ const keys = createRemoteJWKSet(new URL('/.well-known/jwks', issuer));
 const platformInput = MarketplacePlatformCreationSchema.extend({ variant: z.enum(['shared-service', 'hosted-application']) });
 const releaseInput = MarketplaceArtifactVersionSchema.extend({
   repositoryId: z.string().regex(/^\d{1,20}$/), platform: platformInput, offer: z.enum(['free', 'maintenance']),
-});
+  spokeDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(),
+}).strict();
 const repoSchema = z.object({
   id: z.number().int().positive(),
   full_name: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
@@ -44,7 +45,7 @@ type Config = NonNullable<ReturnType<typeof githubMarketplaceConfig>>;
 type Session = { token: string; expires: number; repoList?: { checked: number; repos: Awaited<ReturnType<typeof repositories>> } };
 type Intent = {
   personId: string; teamId: string; platformId: string; repositoryId: string; repo: string; ref: string;
-  commit: string; version: string; offer: 'free' | 'maintenance'; expires: number;
+  commit: string; version: string; offer: 'free' | 'maintenance'; spokeDigest?: string; expires: number;
 };
 type Consent = { verifier: string; scope: string; returnTo: string; expires: number };
 
@@ -136,6 +137,9 @@ export function githubMarketplace(scopedRoute: typeof scoped, config: Config | u
         if (request.bodyError || !input.success || input.data.version !== intent.version || input.data.bundle.offer !== intent.offer) {
           return badRequest('Use the approved version, offer, recipe, and image pins.');
         }
+        if (intent.spokeDigest && (input.data.images.length !== 1 || !input.data.images[0]?.endsWith('@' + intent.spokeDigest))) {
+          return badRequest('Publish only the exact spoke image digest selected for this release.');
+        }
         return publishArtifactBundle(operationId, store, platform, intent.teamId, intent.personId, artifacts, input.data);
       },
     };
@@ -214,7 +218,7 @@ export function githubMarketplace(scopedRoute: typeof scoped, config: Config | u
         if (request.bodyError || !input.success) return badRequest('Choose a connected repository, platform, offer and release version.');
         const session = sessions.get(teamId + ':' + personId);
         if (!session || session.expires < Date.now()) return unavailable(operation, 'Authorize the GitHub App again to publish.');
-        const { platform: listing, repositoryId, version, offer } = input.data;
+        const { platform: listing, repositoryId, version, offer, spokeDigest } = input.data;
         const requestKey = `${teamId}/${listing.slug}/${version}`;
         const conflict = (message: string) => send(operation, 409, { error: 'github-publishing-conflict', message });
         if (requesting.has(requestKey)) return conflict('A request for this version is already being submitted.');
@@ -252,16 +256,20 @@ export function githubMarketplace(scopedRoute: typeof scoped, config: Config | u
           const actionsUrl = 'https://github.com/' + repo.full_name + '/actions/workflows/' + workflow;
           const active = [...intents.values()].find((row) => row.platformId === platform.id && row.version === version && row.expires > Date.now());
           if (active) {
-            if (active.repositoryId === repositoryId && active.commit === commit && active.offer === offer) return send(operation, 202, { actionsUrl, commit });
+            if (active.repositoryId === repositoryId && active.commit === commit && active.offer === offer && active.spokeDigest === spokeDigest) {
+              return send(operation, 202, { actionsUrl, commit });
+            }
             return conflict('A different release request already uses this version.');
           }
           intentId = randomUUID();
           boundedEntry(intents, intentId, { teamId, personId, platformId: platform.id, repositoryId,
-            repo: repo.full_name, ref: 'refs/heads/' + repo.default_branch, commit, version, offer, expires: Date.now() + 45 * 60_000 });
+            repo: repo.full_name, ref: 'refs/heads/' + repo.default_branch, commit, version, offer,
+            ...(spokeDigest ? { spokeDigest } : {}), expires: Date.now() + 45 * 60_000 });
           const callbackOrigin = new URL(config.callback).origin;
           const dispatch = await github(session.token, repoPath + '/dispatches', {
             body: { event_type: 'platfolio_publish', client_payload: { intent_id: intentId, api: callbackOrigin, team_id: teamId,
-              platform_id: platform.id, version, offer, tools_commit: toolsCommit } },
+              platform_id: platform.id, version, offer, tools_commit: toolsCommit,
+              ...(spokeDigest ? { spoke_digest: spokeDigest } : {}) } },
           });
           await dispatch.body?.cancel();
           if (dispatch.status !== 204) {

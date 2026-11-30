@@ -17,6 +17,7 @@ export function GitHubMarketplace({ teamId }: { readonly teamId: string }) {
   const [title, setTitle] = React.useState('');
   const [slug, setSlug] = React.useState('');
   const [version, setVersion] = React.useState('');
+  const [spokeDigest, setSpokeDigest] = React.useState('');
   const [variant, setVariant] = React.useState<Release['platform']['variant']>('hosted-application');
   const [offer, setOffer] = React.useState<Release['offer']>('free');
   const [pending, setPending] = React.useState(false);
@@ -45,7 +46,9 @@ export function GitHubMarketplace({ teamId }: { readonly teamId: string }) {
     setMessage('');
     setActionsUrl('');
     try {
-      const result = await publish({ params, body: { repositoryId, platform: { title, slug, variant }, version, offer } });
+      const result = await publish({ params, body: {
+        repositoryId, platform: { title, slug, variant }, version, offer, ...(spokeDigest ? { spokeDigest } : {}),
+      } });
       if (!result.ok) setMessage(result.error.message);
       else {
         setMessage('GitHub accepted the request. The release appears in the marketplace after the workflow publishes it.');
@@ -65,7 +68,7 @@ export function GitHubMarketplace({ teamId }: { readonly teamId: string }) {
             <p><a href={connection.state.data.installUrl} target="_blank" rel="noreferrer">Install or manage the GitHub App</a></p>
           </>
           : <form className="ui-workspace-form" onSubmit={(event) => void submit(event)}>
-            <p>Choose a repository with the Platfolio publishing workflow. GitHub Actions builds the release from its default branch.</p>
+            <p>Choose a repository with the Platfolio publishing workflow. The workflow uses the deployment files from its default branch.</p>
             <label>Repository<select value={repositoryId} onChange={(event) => select(event.currentTarget.value)} required>
               <option value="">Choose a repository</option>
               {connection.state.data.repositories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
@@ -79,6 +82,9 @@ export function GitHubMarketplace({ teamId }: { readonly teamId: string }) {
             </select></label>
             <label>Version<input value={version} onChange={(event) => setVersion(event.currentTarget.value)}
               placeholder="1.0.0" pattern="(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)" required /></label>
+            <label>Private spoke image digest (optional)<input value={spokeDigest}
+              onChange={(event) => setSpokeDigest(event.currentTarget.value.trim())} pattern="sha256:[a-f0-9]{64}" /></label>
+            <p>Enter a digest to publish an image your CI already pushed to the spoke. Leave it blank to build from the default branch.</p>
             <label>Availability<select value={offer} onChange={(event) => setOffer(event.currentTarget.value === 'maintenance' ? 'maintenance' : 'free')}>
               <option value="free">Free</option>
               <option value="maintenance">Maintenance required</option>

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.17.0";
+var CONTRACT_VERSION = "8.18.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28099,6 +28099,16 @@ var PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: extern
 var IssuedPrivateRegistryKeySchema = PrivateRegistryKeySchema.extend({
   password: external_exports.string().regex(/^[a-zA-Z0-9_-]{43}$/)
 });
+var SpokeCiRegistryKeyInputSchema = PrivateRegistryKeyInputSchema.extend({
+  repository: external_exports.string().max(80).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/)
+});
+var SpokeCiRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  repository: SpokeCiRegistryKeyInputSchema.shape.repository,
+  image: external_exports.string().min(1).max(512)
+});
+var IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
+  password: IssuedPrivateRegistryKeySchema.shape.password
+});
 var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action", [
   command("report", empty),
   command("setup", external_exports.object({ identityPolicy: external_exports.literal(true).optional() }).strict().optional()),
@@ -28141,6 +28151,9 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     receipt: MarketplaceAcquisitionReceiptSchema,
     keyId: PrivateRegistryKeySchema.shape.id
   }).strict()),
+  command("registry-ci-keys-list", empty),
+  command("registry-ci-key-create", SpokeCiRegistryKeyInputSchema),
+  command("registry-ci-key-revoke", external_exports.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("domains-list", target),
   command("domain-attach", domain2),

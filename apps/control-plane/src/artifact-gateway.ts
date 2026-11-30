@@ -20,8 +20,9 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
   return createRegistryGateway(config, (authorization) => verifyArtifactGrant(config, authorization, now()));
 }
 
-type RegistryAccess = { namespace: string } & (
-  { operation: 'push' } | { operation: 'pull'; images: readonly ArtifactImage[] });
+type RegistryAccess = { operation: 'push'; namespace: string } |
+  { operation: 'pull'; namespace: string; images: readonly ArtifactImage[] } |
+  { operation: 'ci'; repository: string };
 
 export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'backend' | 'r2'> & { backendAuthorization?: string },
   authorize: (authorization: string | undefined) => RegistryAccess | undefined | Promise<RegistryAccess | undefined>) {
@@ -51,12 +52,14 @@ export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'b
       response.end('{}');
       return;
     }
-    const match = /^\/v2\/((?:platfolio\/[a-f0-9]{64}\/)?releases\/[a-z0-9-]+\/[0-9.]+\/[a-z0-9_-]+)\/(manifests|blobs)\/([A-Za-z0-9:_.-]+(?:\/[A-Za-z0-9-]*)?)$/.exec(url.pathname);
+    const match = /^\/v2\/((?:platfolio\/[a-f0-9]{64}\/)?releases\/[a-z0-9-]+\/[0-9.]+\/[a-z0-9_-]+|platfolio\/[a-f0-9]{64}\/projects\/[a-z0-9_-]+)\/(manifests|blobs)\/([A-Za-z0-9:_.-]+(?:\/[A-Za-z0-9-]*)?)$/.exec(url.pathname);
     if (!match) return registryError(response, 404, 'NAME_UNKNOWN');
     const repo = match[1]!;
     const kind = match[2] === 'manifests' ? 'manifests' : 'blobs';
     const reference = match[3]!;
-    if (!repo.startsWith(access.namespace + '/')) return registryError(response, 404, 'NAME_UNKNOWN');
+    if (access.operation === 'ci' ? repo !== access.repository : !repo.startsWith(access.namespace + '/')) {
+      return registryError(response, 404, 'NAME_UNKNOWN');
+    }
     const read = request.method === 'GET' || request.method === 'HEAD';
     if (access.operation === 'pull') {
       const image = access.images.find((candidate) => candidate.repo === repo);

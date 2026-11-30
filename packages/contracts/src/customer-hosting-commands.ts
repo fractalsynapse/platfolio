@@ -39,6 +39,16 @@ export const PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ i
 export const IssuedPrivateRegistryKeySchema = PrivateRegistryKeySchema.extend({
   password: z.string().regex(/^[a-zA-Z0-9_-]{43}$/),
 });
+export const SpokeCiRegistryKeyInputSchema = PrivateRegistryKeyInputSchema.extend({
+  repository: z.string().max(80).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/),
+});
+export const SpokeCiRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  repository: SpokeCiRegistryKeyInputSchema.shape.repository,
+  image: z.string().min(1).max(512),
+});
+export const IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
+  password: IssuedPrivateRegistryKeySchema.shape.password,
+});
 
 export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('report', empty),
@@ -79,6 +89,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     receipt: MarketplaceAcquisitionReceiptSchema,
     keyId: PrivateRegistryKeySchema.shape.id,
   }).strict()),
+  command('registry-ci-keys-list', empty),
+  command('registry-ci-key-create', SpokeCiRegistryKeyInputSchema),
+  command('registry-ci-key-revoke', z.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('domains-list', target),
   command('domain-attach', domain),
