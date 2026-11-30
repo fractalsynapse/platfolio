@@ -160,11 +160,19 @@ Start in [OpenAPI](../../apps/control-plane/openapi.yaml) with team-scoped regis
 release sync, and key creation, listing and revocation. An owner creates a registry key with
 pull access to selected repositories or releases within the team. The spoke displays the secret
 once, stores a verifier locally, and returns only key metadata on later reads. Docker and
-Podman use the key as the registry password. Scope short-lived registry tokens to the authorized
-repository and actions. Check access before serving manifests, child manifests, and blobs,
+Podman use the key as the registry password. The first gateway checks the key's local verifier
+and exact release scope on every read. Revocation stops new requests, including those from a
+client that already ran login. Check access before serving manifests, child manifests, and blobs,
 including when teams share storage for identical content. Use a separate, narrowly scoped
-service credential for deployments and a separate write identity for the spoke worker. A revoked
-key can no longer mint a token. Document how long an already issued token can remain valid.
+service credential for deployments and a separate write identity for the spoke worker.
+
+Expose the spoke registry on a listener dedicated to OCI traffic. The worker management
+listener stays on the spoke's private network. Keep the registry key verifier on the worker's
+persistent volume. An app owner creates and revokes keys from **Manage app** after the registry
+verifies the acquired release. Key metadata and the scoped image list are local to the spoke.
+The listener uses `PLATFOLIO_SPOKE_REGISTRY_ORIGIN` and `PLATFOLIO_SPOKE_REGISTRY_PORT`
+(default `8081`). It uses the worker's configured retained registry as its backend. Route
+the registry hostname to the OCI port, and keep the management port private.
 
 After acquisition, the worker can sync the exact manifests, image indexes, child manifests and
 blobs from the release's authorized registry source. Use the receipt's short-lived hub grant for

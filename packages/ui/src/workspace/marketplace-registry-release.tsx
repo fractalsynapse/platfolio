@@ -5,6 +5,7 @@ import { OperationState } from './operation-state.tsx';
 import { WorkspaceAction } from './workspace-action.tsx';
 import { WorkspacePanel } from './workspace-panel.tsx';
 import { MarketplaceCopy } from './marketplace-copy.tsx';
+import { PrivateRegistryKeys } from './private-registry-keys.tsx';
 
 export function MarketplaceRegistryRelease({ instanceId }: { readonly instanceId: string }) {
   const params = React.useMemo(() => ({ instanceId }), [instanceId]);
@@ -42,6 +43,7 @@ export function MarketplaceRegistryRelease({ instanceId }: { readonly instanceId
               <p><code>podman pull {retained}</code></p>
             </li>)}
           </ul>
+          <PrivateRegistryKeys key={instanceId} instanceId={instanceId} />
         </> : state.data.state === 'syncing' ? <p role="status">Syncing and verifying the release…</p> : <>
           {state.data.state === 'failed' && <p role="status">Sync couldn’t finish. Check registry access and available storage, then retry.</p>}
           <WorkspaceAction variant="secondary" disabled={pending} onClick={() => void start()}>

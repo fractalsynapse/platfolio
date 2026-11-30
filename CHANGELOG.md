@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — release-scoped pull keys for the spoke OCI gateway (#288)
+
+Owners can issue and revoke Docker and Podman credentials for a verified marketplace release.
+The spoke checks its own key verifier before serving any image content.
+
 ### Added — sync existing releases to the spoke registry (#288)
 
 Manage app shows sync progress and pinned pull commands when the spoke has a retained OCI

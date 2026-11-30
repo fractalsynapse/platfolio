@@ -194,4 +194,6 @@ export const AUDIT_DETAIL_KEYS_ALLOWLIST = [
   'hostname',
   // The private owner's boolean hub sign-in choice. Neither identity proof is recorded.
   'enabled',
+  // The public UUID of a spoke registry key entry.
+  'registryEntryId',
 ] as const;

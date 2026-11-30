@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/82852a887a1b63e5
+ * Input digest: sha256/567911120d5ae7c0
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -371,6 +371,13 @@ export interface Invitation {
   emailError?: string;
 }
 
+export interface IssuedPrivateRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+  password: string;
+}
+
 export interface MarketplaceArtifactAcquisition {
   id: string;
   teamId: string;
@@ -733,6 +740,16 @@ export interface NotificationRule {
   environment?: string;
 }
 
+export interface PrivateRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+}
+
+export interface PrivateRegistryKeyInput {
+  label: string;
+}
+
 export type PrivateRegistryReleaseStatus = {
   state: 'unconfigured' | 'available' | 'syncing' | 'failed';
 } | {
@@ -942,6 +959,10 @@ export interface ApiParameters {
   };
   /** POST /api/v1/instances/{instanceId}/notification-rules */
   createNotificationRule: {
+    instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: {
     instanceId: string;
   };
   /** POST /api/v1/teams */
@@ -1168,6 +1189,10 @@ export interface ApiParameters {
   listMyInvitations: Record<string, never>;
   /** GET /api/v1/me/notifications */
   listMyNotifications: Record<string, never>;
+  /** GET /api/v1/instances/{instanceId}/registry-keys */
+  listPrivateRegistryKeys: {
+    instanceId: string;
+  };
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: {
     instanceId: string;
@@ -1292,6 +1317,11 @@ export interface ApiParameters {
   revokeInvitation: {
     teamId: string;
     invitationId: string;
+  };
+  /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */
+  revokePrivateRegistryKey: {
+    instanceId: string;
+    keyId: string;
   };
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: {
@@ -1465,6 +1495,8 @@ export interface ApiRequestBodies {
     enabled: boolean;
     environment?: string;
   };
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: PrivateRegistryKeyInput;
   /** POST /api/v1/teams */
   createTeam: {
     name: Slug;
@@ -1879,6 +1911,16 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: {
+    '201': IssuedPrivateRegistryKey;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams */
   createTeam: {
@@ -2451,6 +2493,15 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/registry-keys */
+  listPrivateRegistryKeys: {
+    '200': PrivateRegistryKey[];
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: {
     '200': {
@@ -2806,6 +2857,15 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */
+  revokePrivateRegistryKey: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: {
     '200': IdentityClientPlacement;
@@ -3115,6 +3175,8 @@ export const ENDPOINTS = {
   createMarketplacePlatform: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms' },
   /** POST /api/v1/instances/{instanceId}/notification-rules */
   createNotificationRule: { method: 'post', path: '/api/v1/instances/{instanceId}/notification-rules' },
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: { method: 'post', path: '/api/v1/instances/{instanceId}/registry-keys' },
   /** POST /api/v1/teams */
   createTeam: { method: 'post', path: '/api/v1/teams' },
   /** DELETE /api/v1/instances/{instanceId}/notification-rules/{ruleId} */
@@ -3239,6 +3301,8 @@ export const ENDPOINTS = {
   listMyInvitations: { method: 'get', path: '/api/v1/me/invitations' },
   /** GET /api/v1/me/notifications */
   listMyNotifications: { method: 'get', path: '/api/v1/me/notifications' },
+  /** GET /api/v1/instances/{instanceId}/registry-keys */
+  listPrivateRegistryKeys: { method: 'get', path: '/api/v1/instances/{instanceId}/registry-keys' },
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: { method: 'get', path: '/api/v1/instances/{instanceId}/secrets' },
   /** GET /api/v1/teams/{teamId}/activity */
@@ -3299,6 +3363,8 @@ export const ENDPOINTS = {
   revokeCapabilityShare: { method: 'delete', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId}' },
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: { method: 'delete', path: '/api/v1/teams/{teamId}/invitations/{invitationId}' },
+  /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */
+  revokePrivateRegistryKey: { method: 'delete', path: '/api/v1/instances/{instanceId}/registry-keys/{keyId}' },
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: { method: 'delete', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */

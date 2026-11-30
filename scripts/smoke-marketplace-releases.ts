@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,13 +11,14 @@ import { promisify } from 'node:util';
 import { createIdentityFixture, defaultIdentityConfig, signToken } from '../packages/contracts/src/index.ts';
 import { MarketplaceAcquisitionReceiptSchema } from '../packages/contracts/src/marketplace-release.ts';
 import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
-import { createArtifactGateway } from '../apps/control-plane/src/artifact-gateway.ts';
+import { createArtifactGateway, createRegistryGateway } from '../apps/control-plane/src/artifact-gateway.ts';
 import { buildCapabilities } from '../apps/control-plane/src/capabilities.ts';
 import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerMarketplaceRetention, verifyCustomerCopy } from './customer-marketplace-retention.ts';
+import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { publishMarketplaceBundle } from './publish-marketplace-bundle.ts';
 
 const app = resolve(process.argv[2] ?? '../platfolio-starter-web');
@@ -220,6 +221,55 @@ try {
     return { reference: mapping.retained, image: { repo: repo!, tag: tag!, digest: digest! } };
   });
   console.log('Imported the existing saved layout with the hub offline, rejected tampering, and recovered the sync status after restart.');
+  const keys = customerRegistryKeys(temporary, target.teamId, retention.status);
+  const key = await keys.create(firstReceipt, 'Docker acceptance');
+  assert.ok(key);
+  const { password, ...metadata } = key;
+  assert.deepEqual(await keys.list(firstReceipt), [metadata]);
+  assert.deepEqual(await keys.list(secondReceipt), []);
+  const stored = await readFile(join(temporary, 'registry-keys', key.id + '.json'), 'utf8');
+  assert.ok(!stored.includes(password));
+  const outside = customerRegistryKeys(temporary, 'other-team', retention.status);
+  assert.deepEqual(await outside.list(firstReceipt), []);
+  assert.equal(await outside.revoke(firstReceipt, key.id), false);
+  assert.equal(await keys.revoke(secondReceipt, key.id), false);
+
+  const spoke = { origin: '', backend: customer.origin };
+  const reopenedKeys = customerRegistryKeys(temporary, target.teamId, restarted.status);
+  spoke.origin = await listen(createRegistryGateway(spoke, reopenedKeys.authorize));
+  const authorization = 'Basic ' + Buffer.from(`${key.id}:${password}`).toString('base64');
+  assert.equal(await outside.authorize(authorization), undefined);
+  const [own, otherRelease] = [imported, await retention.status(secondReceipt)].map((status) => {
+    assert.equal(status.state, 'ready');
+    return status.images[0]!.retained.split('/').slice(1).join('/');
+  });
+  assert.ok(own && otherRelease);
+  const manifestRoute = (ref: string) => '/v2/' + ref.replace(/:[^:@]+@/, '/manifests/');
+  const pull = async (ref: string, method = 'GET', headers: Record<string, string> = { authorization }) => {
+    const reply = await fetch(spoke.origin + manifestRoute(ref), { method, headers });
+    await reply.body?.cancel();
+    return reply.status;
+  };
+  assert.equal(await pull(own, 'GET', {}), 401);
+  assert.equal(await pull(own), 200);
+  assert.equal(await pull(otherRelease), 404);
+  assert.equal(await pull(own, 'PUT'), 404);
+
+  const dockerConfig = join(temporary, 'docker-config');
+  await mkdir(dockerConfig, { mode: 0o700 });
+  const host = new URL(spoke.origin).host;
+  await new Promise<void>((resolve, reject) => {
+    const child = execFile('docker', ['--config', dockerConfig, 'login', '--username', key.id, '--password-stdin', host],
+      (error) => error ? reject(error) : resolve());
+    child.stdin!.end(password);
+  });
+  await docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]);
+  assert.equal(await reopenedKeys.revoke(firstReceipt, key.id), true);
+  assert.deepEqual(await reopenedKeys.list(firstReceipt), []);
+  assert.equal(await pull(own), 401);
+  await assert.rejects(docker('docker', ['--config', dockerConfig, 'pull', host + '/' + own]));
+  console.log('Docker pulled through the spoke OCI gateway with the hub offline. Verified release scope, team isolation and immediate revocation.');
+
   for (const { image, reference } of retained) {
     await verifyCustomerCopy(retainRegistry, image);
     const launched = await run(reference, 8080, ['--pull=always']);

@@ -10,18 +10,20 @@ import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-id
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
-import { customerMarketplaceRetention } from './customer-marketplace-retention.ts';
+import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
+import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
 import { railwayStarterWorkerHosting } from './launch-starter-worker.ts';
 import { railwaySharedIdentityHosting } from './launch-shared-identity.ts';
 import { railwayStarterHosting } from './launch-starter-app.ts';
 import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
-import { CustomerHostingCommandSchema, type PrivateLaunchTemplate } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
 import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
 import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { createRegistryGateway } from '../apps/control-plane/src/artifact-gateway.ts';
 
 const directory = process.env.PLATFOLIO_LAUNCH_STATE_DIR;
 const workerKey = process.env.PLATFOLIO_LAUNCH_WORKER_KEY;
@@ -47,10 +49,28 @@ if (Boolean(retainedUser) !== Boolean(retainedPassword) || (!retainedRegistry &&
     (retainedRegistry?.startsWith('https:') && !retainedUser)) {
   throw new Error('Configure the customer release registry and its dedicated credentials on the private worker');
 }
-const registryRetention = retainedRegistry ? customerMarketplaceRetention(directory, team, {
+const registryBackend = retainedRegistry && {
   origin: retainedRegistry,
   ...(retainedUser ? { authorization: 'Basic ' + Buffer.from(`${retainedUser}:${retainedPassword}`).toString('base64') } : {}),
-}, marketplaceCopy.savedLayout) : undefined;
+};
+const registryRetention = registryBackend ? customerMarketplaceRetention(directory, team, registryBackend, marketplaceCopy.savedLayout) : undefined;
+const gatewayUrl = process.env.PLATFOLIO_SPOKE_REGISTRY_ORIGIN;
+const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? 8081);
+const gatewayOrigin = gatewayUrl ? customerRegistryOrigin(gatewayUrl) : undefined;
+if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBackend.origin ||
+    !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(process.env.PORT ?? 8080))) {
+  throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
+}
+const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
+
+function registryReleaseStatus(status: PrivateRegistryReleaseStatus | undefined): PrivateRegistryReleaseStatus {
+  if (status?.state === 'ready' && gatewayOrigin) return {
+    ...status, registry: gatewayOrigin.origin, images: status.images.map(({ published, retained }) => ({
+      published, retained: gatewayOrigin.host + retained.slice(retained.indexOf('/')),
+    })),
+  };
+  return status ?? { state: 'unconfigured' };
+}
 const retainMarketplaceRelease = registryRetention && ((receipt: Parameters<typeof registryRetention.retain>[0],
   grant: Awaited<ReturnType<typeof marketplace.pullGrant>>) => registryRetention.retain(receipt, () => Promise.resolve(grant)));
 const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
@@ -145,14 +165,28 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'registry-release-status':
-        reply(200, await registryRetention?.status(command.body) ?? { state: 'unconfigured' });
+        reply(200, registryReleaseStatus(await registryRetention?.status(command.body)));
         return;
       case 'registry-release-sync': {
         const { platformId, version, descriptorDigest } = command.body.release;
-        reply(200, await registryRetention?.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest })) ??
-          { state: 'unconfigured' });
+        const status = await registryRetention?.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest }));
+        reply(200, registryReleaseStatus(status));
         return;
       }
+      case 'registry-keys-list':
+        if (!registryKeys) return reply(409, null);
+        reply(200, await registryKeys.list(command.body));
+        return;
+      case 'registry-key-create': {
+        const key = await registryKeys?.create(command.body.receipt, command.body.input.label);
+        reply(key ? 201 : 409, key ?? null);
+        return;
+      }
+      case 'registry-key-revoke':
+        if (!registryKeys) return reply(409, null);
+        if (!await registryKeys.revoke(command.body.receipt, command.body.keyId)) return reply(404, null);
+        reply(200, true);
+        return;
       case 'marketplace-verify-install': {
         const { target, release } = command.body;
         if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }
@@ -304,3 +338,10 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
 
 // Railway private networking can be IPv6-only on existing environments.
 server.listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '::', () => console.log('Customer installation worker ready'));
+if (registryKeys && gatewayOrigin && registryBackend) {
+  createRegistryGateway({
+    origin: gatewayOrigin.origin,
+    backend: registryBackend.origin,
+    ...(registryBackend.authorization ? { backendAuthorization: registryBackend.authorization } : {}),
+  }, registryKeys.authorize).listen(gatewayPort, process.env.HOST ?? '::', () => console.log('Spoke OCI gateway ready'));
+}
