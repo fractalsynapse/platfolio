@@ -100,7 +100,11 @@ function fromRegistryRow(row: Record<string, unknown>): Record<string, unknown> 
     if (database !== undefined) out.database = database;
     if (output !== undefined) out.output = output;
   }
-  if (kind === 'output' && from !== undefined) out.from = from;
+  if (kind === 'output') {
+    if (from !== undefined) out.from = from;
+    if (value !== undefined) out.value = value;
+    if (def !== undefined) out.default = def;
+  }
   const descriptionText = typeof description === 'string' ? description : typeof note === 'string' ? note : undefined;
   if (descriptionText !== undefined) out.description = descriptionText;
   return out;
@@ -139,6 +143,11 @@ export function parseInventory(source: string): ParsedInventory {
     // most likely authoring mistake, and "unrecognized key" teaches nothing.
     if (isRecord(item) && item.kind === 'secret' && ('value' in item || 'default' in item)) {
       issues.push({ path: `entries[${String(index)}]`, code: 'inventory-secret-carries-value', message: 'a secret entry carries a name and metadata only; the value exists solely inside the request that writes it into the tenant execution plane (D32)' });
+      continue;
+    }
+    if (isRecord(item) && item.kind === 'output' && ('value' in item || 'default' in item)) {
+      issues.push({ path: `entries[${String(index)}]`, code: 'inventory-output-carries-value',
+        message: 'A capability output names wiring. Only the private service binding supplies its value.' });
       continue;
     }
     if (isRecord(item) && typeof item.kind !== 'string') {

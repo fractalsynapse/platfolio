@@ -25,6 +25,7 @@ export interface RegistryRow {
   secret?: boolean;
   required?: boolean;
   default?: unknown;
+  value?: unknown;
   database?: string;
   output?: string;
   from?: string;
@@ -36,7 +37,7 @@ export interface RegistryRow {
  * The `kind` field is the load-bearing one (D33): `value`/`secret` are things an operator supplies or leaves
  * defaulted, `reference`/`output` are wiring the platform resolves. Rules follow from that split rather than
  * from taste:
- *  - `secret: true` is a custody claim (D4) and must agree with `kind: secret` in both directions;
+ *  - `secret: true` marks an operator credential or an output placed by a private capability binding;
  *  - a secret cannot carry a default, because defaults are committed and credentials are not;
  *  - wiring cannot be `required`, because nothing is being asked of anyone -- and wiring that names no
  *    database, or names a capability without an output, resolves to nothing at deploy time.
@@ -51,7 +52,12 @@ export function checkRegistryObligations(rows: readonly RegistryRow[]): string[]
       continue;
     }
     if (kind === 'secret' && e.secret !== true) problems.push(`${name}: kind is secret but secret: ${String(e.secret)} -- the custody claim and the obligation disagree (D4)`);
-    if (kind !== 'secret' && e.secret === true) problems.push(`${name}: secret: true with kind "${kind}" -- a credential cannot be a default, a reference, or an output`);
+    if (kind !== 'secret' && kind !== 'output' && e.secret === true) {
+      problems.push(`${name}: declare a credential as kind: secret or as a private capability output`);
+    }
+    if (kind === 'output' && (e.default !== undefined || e.value !== undefined)) {
+      problems.push(`${name}: a capability output names wiring and cannot carry a value or default (D4)`);
+    }
     if (kind === 'secret' && e.default !== undefined) problems.push(`${name}: a secret declares a default value; defaults are for non-credentials precisely because they are committed (D4)`);
     if (kind === 'reference' && !e.database) problems.push(`${name}: kind is reference but names no database to resolve from -- this is the field a tenant is never asked to type, so a dangling reference is a deploy that fails at boot`);
     if (kind === 'output' && !(e.from ?? '').includes('#')) problems.push(`${name}: kind is output but \`from\` is not capability#output (D34)`);
