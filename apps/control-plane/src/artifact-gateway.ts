@@ -27,6 +27,13 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const url = new URL(request.url ?? '/', config.origin);
     if (url.origin !== config.origin) return registryError(response, 404, 'NAME_UNKNOWN');
+    if (request.method === 'GET' && url.pathname === '/status') {
+      const backend = await fetch(new URL('/v2/', config.backend), { redirect: 'error', signal: AbortSignal.timeout(3_000) });
+      await backend.body?.cancel();
+      response.writeHead(backend.ok ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      response.end(JSON.stringify({ status: backend.ok ? 'ok' : 'unavailable' }));
+      return;
+    }
     const access = verifyArtifactGrant(config, request.headers.authorization, now());
     if (!access) return registryError(response, 401, 'UNAUTHORIZED');
     if (url.pathname === '/v2/' && (request.method === 'GET' || request.method === 'HEAD')) {

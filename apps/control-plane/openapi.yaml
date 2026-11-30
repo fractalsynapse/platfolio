@@ -3307,6 +3307,10 @@ paths:
       operationId: publishMarketplaceArtifactBundle
       x-platfolio-role: hub
       summary: Publish an immutable deployment recipe and OCI image set
+      description: |
+        Publish an unchanged Compose document with companion hosting configuration and an exact
+        digest-pinned image for each deployed service. Existing bundled deployment recipes remain
+        supported. Repeating the same recipe and pins returns the same release identity.
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -4475,6 +4479,15 @@ components:
             compose: { type: string, minLength: 1, maxLength: 131072 }
             inventory: { type: string, minLength: 1, maxLength: 65536 }
             offer: { type: string, enum: [free, maintenance] }
+            deployment:
+              type: object
+              required: [configuration, services]
+              properties:
+                configuration: { type: string, minLength: 1, maxLength: 131072 }
+                services:
+                  type: object
+                  additionalProperties: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+              additionalProperties: false
           additionalProperties: false
         images:
           type: array
@@ -4524,6 +4537,15 @@ components:
                 compose: { type: string, minLength: 1, maxLength: 131072 }
                 inventory: { type: string, minLength: 1, maxLength: 65536 }
                 offer: { type: string, enum: [free, maintenance] }
+                deployment:
+                  type: object
+                  required: [configuration, services]
+                  properties:
+                    configuration: { type: string, minLength: 1, maxLength: 131072 }
+                    services:
+                      type: object
+                      additionalProperties: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+                  additionalProperties: false
               additionalProperties: false
           additionalProperties: false
       additionalProperties: false
@@ -4619,6 +4641,15 @@ components:
                 compose: { type: string, minLength: 1, maxLength: 131072 }
                 inventory: { type: string, minLength: 1, maxLength: 65536 }
                 offer: { type: string, enum: [free, maintenance] }
+                deployment:
+                  type: object
+                  required: [configuration, services]
+                  properties:
+                    configuration: { type: string, minLength: 1, maxLength: 131072 }
+                    services:
+                      type: object
+                      additionalProperties: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+                  additionalProperties: false
               additionalProperties: false
             offer: { type: string, enum: [free, maintenance] }
           additionalProperties: false
@@ -4650,6 +4681,15 @@ components:
             compose: { type: string, minLength: 1, maxLength: 131072 }
             inventory: { type: string, minLength: 1, maxLength: 65536 }
             offer: { type: string, enum: [free, maintenance] }
+            deployment:
+              type: object
+              required: [configuration, services]
+              properties:
+                configuration: { type: string, minLength: 1, maxLength: 131072 }
+                services:
+                  type: object
+                  additionalProperties: { type: string, pattern: '^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$', maxLength: 512 }
+              additionalProperties: false
           additionalProperties: false
         offer: { type: string, enum: [free, maintenance] }
       additionalProperties: false

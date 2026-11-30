@@ -149,6 +149,33 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     { name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
 });
 
+test('staging hosts a pinned authenticated gateway with private persistent Distribution', async () => {
+  const { hubPlan } = await import('../../../scripts/deploy-hub.ts');
+  const pin = (name: string) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${'31e2a6a5f9fe7312'.repeat(4)}`;
+  const hosts = { site: 'preview.example.com', api: 'staging-api.example.com', identity: 'staging-auth.example.com',
+    artifacts: 'staging-registry.example.com' };
+  const plan = hubPlan('staging', pin, hosts, 'owner@example.com').environments[0]!;
+  const [backend, gateway] = plan.services;
+  const api = plan.services.find(({ name }) => name === 'api')!;
+  assert.equal(backend?.name, 'artifact-backend');
+  assert.equal(backend.healthPath, '/v2/');
+  assert.deepEqual(plan.volumes?.filter(({ service }) => service === backend.name),
+    [{ name: 'marketplace-artifacts', service: backend.name, mountPath: '/var/lib/registry' }]);
+  assert.equal(gateway?.name, 'artifact-gateway');
+  assert.equal(gateway.healthPath, '/status');
+  assert.equal(`${gateway.image}@${gateway.digest}`, pin('api'));
+  assert.ok(!plan.domains.some(({ service }) => service === backend.name));
+  assert.ok(plan.domains.some(({ service, host }) => service === gateway.name && host === hosts.artifacts));
+  for (const service of [api, gateway]) {
+    assert.deepEqual(service.secrets.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_KEY'),
+      { name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
+    assert.equal(service.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_ORIGIN')?.literal, `https://${hosts.artifacts}`);
+    assert.equal(service.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_BACKEND')?.literal,
+      'http://artifact-backend-staging.railway.internal:5000');
+  }
+  assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /only on staging/);
+});
+
 test('hub apply allows only the CI event, ref, release, and source for the selected target', async () => {
   const { verifyHubApplyTarget } = await import('../../../scripts/deploy-hub.ts');
   const commit = '2'.repeat(40);

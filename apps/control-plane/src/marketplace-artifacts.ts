@@ -37,7 +37,7 @@ export function artifactNamespace(platformId: string, version: string): string {
   return namespace;
 }
 
-interface ArtifactImage {
+export interface ArtifactImage {
   repo: string;
   tag: string;
   digest: string;
@@ -86,7 +86,6 @@ export function registryAuthorization(grant: Pick<MarketplaceArtifactGrant, 'use
   return 'Basic ' + Buffer.from(`${grant.username}:${grant.password}`).toString('base64');
 }
 
-interface OciGraph { manifests: Set<string>; blobs: Set<string> }
 type OciDescriptor = { digest?: unknown; size?: unknown; urls?: unknown };
 
 function descriptor(value: OciDescriptor): { digest: string; size: number } {
@@ -97,24 +96,42 @@ function descriptor(value: OciDescriptor): { digest: string; size: number } {
   return { digest: value.digest, size: value.size };
 }
 
-export async function readArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers): Promise<OciGraph> {
-  const result: OciGraph = { manifests: new Set(), blobs: new Set() };
+export async function loadArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {
+  const entries = new Map<string, { bytes: Buffer; type: string; children: string[] }>();
   const wire = new Headers(headers);
   wire.set('accept', accept);
   const options = { headers: wire, redirect: 'error', signal: AbortSignal.timeout(25_000) } as const;
   const pending = [{ digest: image.digest, size: undefined as number | undefined }];
   const blobSizes = new Map<string, number>();
+  let manifestBytes = 0;
   while (pending.length) {
     const item = pending.pop()!;
-    if (result.manifests.has(item.digest)) continue;
-    if (result.manifests.size >= 160) throw new Error('Too many nested OCI manifests');
+    const seen = entries.get(item.digest);
+    if (seen) {
+      if (item.size !== undefined && seen.bytes.length !== item.size) throw new Error('OCI manifest sizes disagree');
+      continue;
+    }
+    if (entries.size >= 160) throw new Error('Too many nested OCI manifests');
     const response = await request(`${origin}/v2/${image.repo}/manifests/${item.digest}`, options);
-    if (!response.ok) {
+    if (!response.ok || !response.body) {
       await response.body?.cancel();
       throw new Error('A pinned OCI manifest is missing');
     }
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 4 * 1024 * 1024 || (item.size !== undefined && bytes.length !== item.size) ||
+    const chunks: Buffer[] = [];
+    const reader = response.body.getReader();
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        manifestBytes += value.byteLength;
+        if (size > 4 * 1024 * 1024 || manifestBytes > 32 * 1024 * 1024) throw new Error('The OCI manifest exceeds release graph limits');
+        chunks.push(Buffer.from(value));
+      }
+    } finally { await reader.cancel(); }
+    const bytes = Buffer.concat(chunks, size);
+    if ((item.size !== undefined && bytes.length !== item.size) ||
         'sha256:' + createHash('sha256').update(bytes).digest('hex') !== item.digest) {
       throw new Error('An OCI manifest did not match its descriptor');
     }
@@ -123,8 +140,11 @@ export async function readArtifactGraph(origin: string, image: ArtifactImage, re
       schemaVersion?: number; manifests?: OciDescriptor[]; config?: OciDescriptor; layers?: OciDescriptor[];
     };
     if (document.schemaVersion !== 2) throw new Error('Unsupported OCI manifest version');
+    let children: string[] = [];
     if (indexes.has(type) && Array.isArray(document.manifests) && document.manifests.length > 0) {
-      pending.push(...document.manifests.map(descriptor));
+      const manifests = document.manifests.map(descriptor);
+      pending.push(...manifests);
+      children = manifests.map(({ digest }) => digest);
     } else if (manifests.has(type) && document.config && Array.isArray(document.layers)) {
       for (const entry of [document.config, ...document.layers].map(descriptor)) {
         const previous = blobSizes.get(entry.digest);
@@ -135,12 +155,16 @@ export async function readArtifactGraph(origin: string, image: ArtifactImage, re
       throw new Error('Unsupported OCI image manifest');
     }
     if (pending.length > 320 || blobSizes.size > 2048) throw new Error('The OCI image exceeds release graph limits');
-    result.manifests.add(item.digest);
+    entries.set(item.digest, { bytes, type, children });
   }
   for (const [digest, size] of blobSizes) {
     const response = await request(`${origin}/v2/${image.repo}/blobs/${digest}`, { ...options, method: 'HEAD' });
     if (!response.ok || response.headers.get('content-length') !== String(size)) throw new Error('An OCI image blob is missing or incomplete');
-    result.blobs.add(digest);
   }
-  return result;
+  return { manifests: entries, blobs: blobSizes };
+}
+
+export async function readArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {
+  const graph = await loadArtifactGraph(origin, image, request, headers);
+  return { manifests: new Set(graph.manifests.keys()), blobs: new Set(graph.blobs.keys()) };
 }

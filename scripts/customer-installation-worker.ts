@@ -9,6 +9,7 @@ import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-sh
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
+import { customerMarketplaceRetention } from './customer-marketplace-retention.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
 import { railwayStarterWorkerHosting } from './launch-starter-worker.ts';
@@ -36,6 +37,17 @@ mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
 const marketplace = customerMarketplaceConnection(registryOrigin, bao);
+const retainedRegistry = process.env.PLATFOLIO_RETAINED_REGISTRY;
+const retainedUser = process.env.PLATFOLIO_RETAINED_REGISTRY_USER;
+const retainedPassword = process.env.PLATFOLIO_RETAINED_REGISTRY_PASSWORD;
+if (Boolean(retainedUser) !== Boolean(retainedPassword) || (!retainedRegistry && retainedUser) ||
+    (retainedRegistry?.startsWith('https:') && !retainedUser)) {
+  throw new Error('Configure the customer release registry and its dedicated credentials on the private worker');
+}
+const retainMarketplaceRelease = retainedRegistry ? customerMarketplaceRetention(directory, team, {
+  origin: retainedRegistry,
+  ...(retainedUser ? { authorization: 'Basic ' + Buffer.from(`${retainedUser}:${retainedPassword}`).toString('base64') } : {}),
+}) : undefined;
 const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
 const sourceHosting = railwayStarterHosting(oauth.credential);
 const launch = customerLaunchRun(team, join(directory, 'launch.json'), sourceHosting);
@@ -124,7 +136,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }
         const receipt = await marketplace.acquire(release);
         if (!receipt) { reply(409, null); return; }
-        reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release)));
+        reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release), retainMarketplaceRelease));
         return;
       }
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;

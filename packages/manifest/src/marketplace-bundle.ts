@@ -1,21 +1,50 @@
-import { parseCompose } from './compose.ts';
+import type { MarketplacePlatformDescriptor } from '@platfolio/contracts';
+import { parse as parseYaml } from 'yaml';
+import { parseCompose, parseComposeDeploymentConfiguration } from './compose.ts';
 import { parseInventory, validateInventory } from './inventory.ts';
-import { validateManifest } from './validate.ts';
+import { looksLikeCredential, validateManifest } from './validate.ts';
+
+function hasCredentialLiteral(value: unknown): boolean {
+  const variableReference = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
+  if (Array.isArray(value)) return value.some((item) => {
+    const assignment = typeof item === 'string' ? /^([\w-]+)=(.+)$/.exec(item) : null;
+    return assignment ? looksLikeCredential(assignment[1]!) && !variableReference.test(assignment[2]!) : hasCredentialLiteral(item);
+  });
+  return value !== null && typeof value === 'object' && Object.entries(value).some(([name, item]) =>
+    (looksLikeCredential(name) && ['string', 'number'].includes(typeof item) && String(item).length > 0 &&
+      !variableReference.test(String(item))) || hasCredentialLiteral(item));
+}
 
 export function marketplaceBundleManifest(
-  recipe: { compose: string; inventory: string },
+  recipe: NonNullable<MarketplacePlatformDescriptor['bundle']>,
   images: readonly string[],
   variant: 'shared-service' | 'hosted-application',
+  version?: string,
 ) {
-  const parsed = parseCompose(recipe.compose);
+  const deployment = recipe.deployment;
+  const configuration = deployment && parseComposeDeploymentConfiguration(deployment.configuration);
+  if (deployment && (hasCredentialLiteral(parseYaml(recipe.compose, { uniqueKeys: true })) || hasCredentialLiteral(configuration))) {
+    throw new Error('Remove inline credentials from the publication files. Declare secret names in the companion inventory.');
+  }
+  const parsed = parseCompose(recipe.compose, deployment ? {
+    configuration: configuration!,
+    resolveArtifact: (name) => Object.hasOwn(deployment.services, name) ? deployment.services[name] : undefined,
+  } : {});
   const inventory = parseInventory(recipe.inventory);
+  const generatedPublicDomain = parsed.manifest && Object.values(parsed.manifest.spec.services).some(({ public: visible }) => visible);
   if (!parsed.manifest || parsed.issues.length || inventory.issues.length ||
       validateInventory(inventory.entries, parsed.manifest).length ||
-      validateManifest(parsed.manifest).some(({ code }) => variant !== 'shared-service' || code !== 'kind-web-unreachable')) {
+      validateManifest(parsed.manifest).some(({ code }) => code !== 'kind-web-unreachable' ||
+        (variant !== 'shared-service' && !generatedPublicDomain))) {
     throw new Error('Supply a valid deployment recipe and environment registry without inline credentials.');
   }
   const expected = new Set(Object.values(parsed.manifest.spec.services).map(({ image, digest }) => `${image}@${digest}`));
   if (!expected.size || expected.size !== images.length || new Set(images).size !== images.length ||
       images.some((image) => !expected.has(image))) throw new Error('The recipe must use exactly the released image pins.');
+  if (deployment && (Object.keys(deployment.services).length !== Object.keys(parsed.manifest.spec.services).length ||
+      Object.entries(parsed.manifest.spec.services).some(([name, { image, digest }]) => deployment.services[name] !== `${image}@${digest}`) ||
+      (version !== undefined && parsed.manifest.metadata.version !== version))) {
+    throw new Error('Supply the exact image pin for every deployed Compose service.');
+  }
   return { manifest: parsed.manifest, inventory: inventory.entries };
 }

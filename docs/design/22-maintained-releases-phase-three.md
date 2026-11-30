@@ -85,6 +85,24 @@ The second version's digest alone grants no access. Exercise a separate buyer te
 incomplete or altered registry copy. To continue into promotion with the same buyer, renew the
 test term and acquire the second version explicitly.
 
+Run `pnpm run marketplace:releases:smoke -- /path/to/platfolio-starter-web` with the OIDC-capable
+publisher checkout. The smoke builds Starter Web twice, publishes both versions through a local
+hub, and uses separate OCI registries for delivery and retention. It starts each retained image
+after shutting down the hub and verifying the digest set through the customer registry.
+
+For retention, configure `PLATFOLIO_RETAINED_REGISTRY`, `PLATFOLIO_RETAINED_REGISTRY_USER`, and
+`PLATFOLIO_RETAINED_REGISTRY_PASSWORD` on the private installation worker in customer infrastructure.
+Use a separate OCI Distribution registry with HTTPS, basic authentication, and direct blob reads.
+The credential needs push and pull in the private worker's `platfolio/` repository prefix. The
+worker writes verified receipts and released-to-retained image references under
+`retained-marketplace-releases` on its persistent volume. A failed copy fails verification and
+can be retried with the same acquisition. Phase 3D uses these artifacts for offline restore.
+
+The staging hub's CI deployment enables OCI delivery when `PLATFOLIO_HUB_ARTIFACT_HOST` is set in
+`staging-hub`. It gives the authenticated gateway its own HTTPS hostname and keeps Distribution
+and its retained volume on the hub's private network. CI seeds the gateway's signing key once
+and references it from the hub API. Use the existing Hub DNS artifact to set up that hostname.
+
 ## 3C — Verify staging and promote the same images
 
 Stage a release on the existing instance in a separately configured staging environment. Before

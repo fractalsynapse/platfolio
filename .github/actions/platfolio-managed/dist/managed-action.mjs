@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.11.0";
+var CONTRACT_VERSION = "8.12.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27908,7 +27908,11 @@ var MarketplaceArtifactVersionSchema = external_exports.object({ version: Market
 var MarketplaceBundleSchema = external_exports.object({
   compose: external_exports.string().min(1).max(131072),
   inventory: external_exports.string().min(1).max(65536),
-  offer: external_exports.enum(["free", "maintenance"])
+  offer: external_exports.enum(["free", "maintenance"]),
+  deployment: external_exports.object({
+    configuration: external_exports.string().min(1).max(131072),
+    services: external_exports.record(external_exports.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), MarketplaceImagesSchema.element)
+  }).strict().optional()
 }).strict();
 var MarketplaceBundlePublicationSchema = MarketplaceArtifactVersionSchema.extend({
   bundle: MarketplaceBundleSchema,

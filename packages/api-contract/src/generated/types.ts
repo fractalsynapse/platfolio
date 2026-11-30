@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/12fb5c402748e14e
+ * Input digest: sha256/0822fcf2f0cb31e8
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -386,6 +386,10 @@ export interface MarketplaceArtifactAcquisition {
       compose: string;
       inventory: string;
       offer: 'free' | 'maintenance';
+      deployment?: {
+        configuration: string;
+        services: Record<string, string>;
+      };
     };
   };
 }
@@ -408,6 +412,10 @@ export interface MarketplaceBundlePublication {
     compose: string;
     inventory: string;
     offer: 'free' | 'maintenance';
+    deployment?: {
+      configuration: string;
+      services: Record<string, string>;
+    };
   };
   images: string[];
 }
@@ -478,6 +486,10 @@ export interface MarketplacePlatform {
       compose: string;
       inventory: string;
       offer: 'free' | 'maintenance';
+      deployment?: {
+        configuration: string;
+        services: Record<string, string>;
+      };
     };
     offer?: 'free' | 'maintenance';
   };
@@ -536,6 +548,10 @@ export interface MarketplacePlatformRelease {
     compose: string;
     inventory: string;
     offer: 'free' | 'maintenance';
+    deployment?: {
+      configuration: string;
+      services: Record<string, string>;
+    };
   };
   offer?: 'free' | 'maintenance';
 }
