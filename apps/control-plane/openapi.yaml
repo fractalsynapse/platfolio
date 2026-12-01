@@ -3338,77 +3338,13 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '503': *marketplace-artifact-unavailable
 
-  /api/v1/teams/{teamId}/marketplace/github:
-    parameters:
-      - { name: teamId, in: path, required: true, schema: { type: string } }
-    get:
-      operationId: getGitHubPublishing
-      x-platfolio-role: hub
-      summary: List the GitHub repositories available to the authorized publisher
-      security: [{ bearerJwt: [] }]
-      responses:
-        '200':
-          description: GitHub App installation and eligible repositories.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [installUrl, repositories]
-                properties:
-                  installUrl: { type: string, format: uri }
-                  repositories:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, name]
-                      properties:
-                        id: { type: string }
-                        name: { type: string }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '503': *marketplace-artifact-unavailable
-    post:
-      operationId: beginGitHubPublishing
-      x-platfolio-role: hub
-      summary: Authorize the GitHub App for this publishing session
-      security: [{ bearerJwt: [] }]
-      responses:
-        '200':
-          description: Redirect the owner to GitHub to approve the App.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [authorizationUrl]
-                properties:
-                  authorizationUrl: { type: string, format: uri }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '503': *marketplace-artifact-unavailable
-
-  /api/v1/marketplace/github/callback:
-    get:
-      operationId: completeGitHubPublishing
-      x-platfolio-role: hub
-      summary: Complete the GitHub App authorization and return to the publishing team
-      description: Uses the single-use OAuth state issued to the signed-in owner and the GitHub PKCE proof.
-      security: []
-      parameters:
-        - { name: code, in: query, schema: { type: string, maxLength: 512 } }
-        - { name: state, in: query, schema: { type: string, maxLength: 128 } }
-      responses:
-        '303': { description: Return to the publishing team's Connections page. }
-        '404': { $ref: '#/components/responses/NotFound' }
-
-  /api/v1/teams/{teamId}/marketplace/github/releases:
+  /api/v1/teams/{teamId}/marketplace/ci/releases:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
     post:
-      operationId: startGitHubMarketplaceRelease
+      operationId: prepareSpokeMarketplaceRelease
       x-platfolio-role: hub
-      summary: Dispatch the reviewed publishing workflow at the connected repository's current commit
+      summary: Approve a pinned release for a workflow started by the publisher
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -3417,27 +3353,39 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [repositoryId, platform, version, offer]
+              required: [repositoryId, repository, branch, commit, platform, version, offer, spokeDigest]
               properties:
-                repositoryId: { type: string, pattern: '^[0-9]{1,20}$' }
+                repositoryId: { type: string, pattern: '^[1-9][0-9]{0,19}$' }
+                repository: { type: string, pattern: '^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$', maxLength: 200 }
+                branch: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_./-]{0,127}$' }
+                commit: { type: string, pattern: '^[a-f0-9]{40}$' }
                 platform: { $ref: '#/components/schemas/MarketplacePlatformCreation' }
-                version: { type: string, pattern: '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$' }
+                version: { type: string, pattern: '^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$', maxLength: 64 }
                 offer: { type: string, enum: [free, maintenance] }
-                spokeDigest:
-                  type: string
-                  pattern: '^sha256:[a-f0-9]{64}$'
-                  description: Publish this exact image digest from the private repository configured in GitHub Actions.
+                spokeDigest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
       responses:
-        '202':
-          description: The repository accepted a publishing request, which GitHub Actions will execute.
+        '201':
+          description: Approved workflow and the release coordinates to pass to it.
           content:
             application/json:
               schema:
                 type: object
-                required: [actionsUrl, commit]
+                required: [actionsUrl, expiresAt, release]
                 properties:
                   actionsUrl: { type: string, format: uri }
-                  commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                  expiresAt: { type: string, format: date-time }
+                  release:
+                    type: object
+                    additionalProperties: false
+                    required: [intentId, teamId, platformId, version, offer, spokeDigest, toolsCommit]
+                    properties:
+                      intentId: { type: string, format: uuid }
+                      teamId: { type: string }
+                      platformId: { type: string }
+                      version: { type: string }
+                      offer: { type: string, enum: [free, maintenance] }
+                      spokeDigest: { type: string }
+                      toolsCommit: { type: string, pattern: '^[a-f0-9]{40}$' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3451,7 +3399,7 @@ paths:
     post:
       operationId: issueGitHubMarketplaceUpload
       x-platfolio-role: hub
-      summary: Issue a release-scoped upload grant to the dispatched GitHub workflow
+      summary: Issue a release-scoped upload grant to the approved publisher workflow
       security: [{ githubActionsJwt: [] }]
       requestBody: *marketplace-version-request
       responses:
@@ -3465,7 +3413,7 @@ paths:
     post:
       operationId: publishGitHubMarketplaceBundle
       x-platfolio-role: hub
-      summary: Publish immutable image digests built by the dispatched GitHub workflow
+      summary: Publish immutable image digests from the approved publisher workflow
       security: [{ githubActionsJwt: [] }]
       requestBody:
         required: true
@@ -3552,6 +3500,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/marketplace/platforms/{platformId}/purchase:
+    parameters:
+      - { name: platformId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9.-]{0,127}$' } }
+    get:
+      operationId: getMarketplacePurchaseOptions
+      summary: Read public offers and the hub's purchase page from a connected marketplace
+      security: []
+      responses:
+        '200':
+          description: The configured hub listing and current release offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [listingUrl, offers]
+                properties:
+                  listingUrl: { type: string, format: uri }
+                  offers:
+                    type: array
+                    items: { $ref: '#/components/schemas/MarketplaceOfferRevision' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '503': *marketplace-artifact-unavailable
 
   /api/v1/teams/{teamId}/marketplace/checkout:

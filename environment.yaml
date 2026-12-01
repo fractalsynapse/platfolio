@@ -665,30 +665,6 @@ variables:
     environments: [staging]
     deployedTo: github:environment-variable
     note: "Optional staging hub OCI gateway hostname. CI publishes its Railway DNS requirements."
-  - name: PLATFOLIO_MARKETPLACE_GITHUB_APP
-    kind: value
-    secret: false
-    environments: [staging]
-    deployedTo: github:environment-variable
-    note: "Slug of the GitHub App that publishes OCI releases on the staging hub."
-  - name: PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_ID
-    kind: value
-    secret: false
-    environments: [staging]
-    deployedTo: github:environment-variable
-    note: "OAuth client ID of the marketplace GitHub App."
-  - name: PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_SECRET
-    kind: secret
-    secret: true
-    environments: [staging]
-    deployedTo: github:environment-secret
-    note: "Operator-owned App OAuth client secret delivered to the hub API by staging CI."
-  - name: PLATFOLIO_MARKETPLACE_GITHUB_CALLBACK
-    kind: value
-    secret: false
-    environments: [staging]
-    deployedTo: railway:variable
-    note: "Exact HTTPS callback of the marketplace GitHub App, derived from the staging hub API origin."
   - name: PLATFOLIO_ARTIFACT_R2_ORIGIN
     kind: value
     secret: false

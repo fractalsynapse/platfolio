@@ -9,7 +9,6 @@ import { listRailwayProjects } from '../packages/contracts/src/railway-project.t
 import { HttpRailwayTransport } from '../packages/contracts/src/railway-transport.ts';
 import { resolveCheckoutCandidate } from './platform-candidate.ts';
 import { renderRailwayInstaller } from './render-railway-installer.ts';
-import { githubMarketplaceConfig, githubMarketplaceCallback } from '../apps/control-plane/src/github-marketplace.ts';
 import { artifactR2Config, type ArtifactConfig } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
 import { stripeCheckoutConfig, type StripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
@@ -44,7 +43,7 @@ function hostname(value: string) {
 export function hubPlan(target: HubTarget, resolveArtifact: (service: string) => string, hosts: {
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
-githubMarketplace?: { app: string; clientId: string }, stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode'>) {
+stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode'>) {
   const { project, environment, instance } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
@@ -54,7 +53,6 @@ githubMarketplace?: { app: string; clientId: string }, stripe?: Pick<StripeCheck
   const api = hostname(hosts.api);
   const identity = hostname(hosts.identity);
   const artifacts = hosts.artifacts && hostname(hosts.artifacts);
-  if (githubMarketplace && (!artifacts || target !== 'staging')) throw new Error('Configure staging marketplace artifacts before enabling GitHub publishing.');
   if (r2 && !artifacts) throw new Error('Configure the staging artifact hostname before selecting R2 storage.');
   if (artifacts && target !== 'staging') throw new Error('The OCI gateway is currently enabled only on staging.');
   const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
@@ -134,15 +132,6 @@ githubMarketplace?: { app: string; clientId: string }, stripe?: Pick<StripeCheck
     } : {}), PORT: String(gateway.port), HOST: '::' };
     Object.assign(manifest.spec.services.api!.env, registry);
     for (const service of [gateway, manifest.spec.services.api!]) service.secrets.push({ name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
-  }
-  if (githubMarketplace) {
-    const apiService = manifest.spec.services.api!;
-    Object.assign(apiService.env, {
-      PLATFOLIO_MARKETPLACE_GITHUB_APP: githubMarketplace.app,
-      PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_ID: githubMarketplace.clientId,
-      PLATFOLIO_MARKETPLACE_GITHUB_CALLBACK: apiOrigin + githubMarketplaceCallback,
-    });
-    apiService.secrets.push({ name: 'PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_SECRET', source: 'preserve' });
   }
   const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
   if (stripe) manifest.spec.services.api!.secrets.push(
@@ -259,10 +248,6 @@ async function main() {
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
   if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set the staging R2 bucket credentials in CI.');
-  const github = githubMarketplaceConfig({
-    ...process.env,
-    ...(process.env.PLATFOLIO_MARKETPLACE_GITHUB_APP ? { PLATFOLIO_MARKETPLACE_GITHUB_CALLBACK: 'https://' + hostname(api) + githubMarketplaceCallback } : {}),
-  }, 'https://' + hostname(site));
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hostname(site));
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
@@ -273,7 +258,7 @@ async function main() {
     // Railway must not interpolate the spoke's service references or generated secrets in the hub.
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2,
-  github && { app: github.appSlug, clientId: github.clientId }, stripe && { account: stripe.account, mode: stripe.mode });
+  stripe && { account: stripe.account, mode: stripe.mode });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -312,7 +297,6 @@ async function main() {
       : name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY' && service === 'api' ? bootstrapKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? r2AccessKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_SECRETKEY' ? r2SecretKey
-      : service === 'api' && name === 'PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_SECRET' ? github?.clientSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service !== 'identity' ? undefined

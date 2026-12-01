@@ -150,15 +150,15 @@ A full sandbox refund ended the purchased term and preserved the delivered recei
    view. After payment, direct the buyer to an enrolled spoke they can access. Limit automated
    return links to a verified installation destination. A buyer can also return to the spoke
    independently and refresh availability. Hub purchase identity grants no local role.
-2. Move initiation of the pilot's publication to the publisher's spoke or its CI. The existing
-   hub publishing flow dispatches a GitHub workflow using a publisher's GitHub authorization.
-   Move that dispatch to publisher custody and keep the hub's release-specific upload and
-   verification path. The hub can read the Compose specification and companion configuration
-   supplied for publication and collect the published images. Keep the private source and
-   repository credentials in the publisher's infrastructure. Bind publication to the approved
-   publisher, release, and workflow identity. Prove publication with the hub's repository write
-   grant removed for the pilot project. Existing descriptors, pins, and acquisition receipts
-   remain valid. [Current GitHub publishing flow](../../apps/control-plane/src/github-marketplace.ts)
+2. Give the hub team owner a release approval scoped to the publishing repository ID and name,
+   workflow path, branch, commit, release version, and private spoke image digest. The approval
+   expires after 45 minutes. The owner starts publishing from their own repository and passes
+   the approval to CI. The workflow reads the source and registry inside publisher custody,
+   proves its identity with GitHub OIDC, and sends the published image and deployment recipe
+   to the hub. Hub approval alone cannot run the workflow or read the repository. Prove
+   publication with the hub's GitHub App uninstalled from the pilot repository. Existing
+   descriptors, pins, and acquisition receipts remain valid.
+   [Publishing approval and verification](../../apps/control-plane/src/github-marketplace.ts)
 3. Use the existing OCI acquisition, digest-scoped pull and retention paths. Confirm that the
    hub receipt follows the team across authorized enrolled spokes. A different team, a
    disconnected installation, and an unacquired digest receive no access from that receipt.
