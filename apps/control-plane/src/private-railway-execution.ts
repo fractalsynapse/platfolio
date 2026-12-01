@@ -19,6 +19,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       bindingVariables?: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
       bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchProductionImages']>;
+    observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
   } {
   const operations = new Set<string>();
   const describe: InfraProvider['describe'] = () => ({
@@ -78,35 +79,35 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   function switchRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
     bindingVariables: Readonly<Record<string, string[]>> = {},
     promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> }) {
-      const artifact = target.artifact;
-      const services = plan.environments.find(({ name }) => name === previous.environment)?.services;
-      if (target.teamId !== team || target.provider !== 'railway' || plan.instanceId !== target.id ||
-          plan.teamId !== team || plan.provider !== target.provider || !artifact || !services?.length ||
-          (promotion ? previous.environment !== 'production' : previous.environment !== 'staging')) {
-        throw new Error('The release does not match the authorized instance and environment.');
-      }
-      return perform(target, async (driver, credentials) => {
-        const retained = await sources.retained(artifact);
-        if (!retained) throw new Error('Sync the release to the spoke registry.');
-        const asAlias = (service: typeof services[number]) => {
-          const published = service.image + '@' + service.digest;
-          const alias = retained.images.get(published);
-          if (!artifact.images.includes(published) || !alias?.endsWith('@' + service.digest)) {
-            throw new Error('The spoke registry did not confirm the selected image.');
-          }
-          return { ...service, image: alias.slice(0, alias.lastIndexOf('@')) };
-        };
-        const aliases = services.map(asAlias);
-        await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
-        if (promotion) {
-          const { staged, stagedBindingVariables } = promotion;
-          const staging = plan.environments.find(({ name }) => name === 'staging')?.services;
-          if (!staging || plan.planHash !== staged.planHash || artifact.receiptId !== staged.receiptId ||
-              artifact.selection.descriptorDigest !== staged.release.descriptorDigest) throw new Error('The staged evidence does not match the acquired release.');
-          return driver.switchProductionImages(target.id, previous, aliases, staged, staging.map(asAlias), bindingVariables, stagedBindingVariables);
+    const artifact = target.artifact;
+    const services = plan.environments.find(({ name }) => name === previous.environment)?.services;
+    if (target.teamId !== team || target.provider !== 'railway' || plan.instanceId !== target.id ||
+        plan.teamId !== team || plan.provider !== target.provider || !artifact || !services?.length ||
+        (promotion ? previous.environment !== 'production' : previous.environment !== 'staging')) {
+      throw new Error('The release does not match the authorized instance and environment.');
+    }
+    return perform(target, async (driver, credentials) => {
+      const retained = await sources.retained(artifact);
+      if (!retained) throw new Error('Sync the release to the spoke registry.');
+      const asAlias = (service: typeof services[number]) => {
+        const published = service.image + '@' + service.digest;
+        const alias = retained.images.get(published);
+        if (!artifact.images.includes(published) || !alias?.endsWith('@' + service.digest)) {
+          throw new Error('The spoke registry did not confirm the selected image.');
         }
-        return driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables);
-      });
+        return { ...service, image: alias.slice(0, alias.lastIndexOf('@')) };
+      };
+      const aliases = services.map(asAlias);
+      await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
+      if (promotion) {
+        const { staged, stagedBindingVariables } = promotion;
+        const staging = plan.environments.find(({ name }) => name === 'staging')?.services;
+        if (!staging || plan.planHash !== staged.planHash || artifact.receiptId !== staged.receiptId ||
+            artifact.selection.descriptorDigest !== staged.release.descriptorDigest) throw new Error('The staged evidence does not match the acquired release.');
+        return driver.switchProductionImages(target.id, previous, aliases, staged, staging.map(asAlias), bindingVariables, stagedBindingVariables);
+      }
+      return driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables);
+    });
   }
 
   return {
@@ -114,6 +115,10 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     switchStagingRelease: switchRelease,
     promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables) {
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables });
+    },
+    observeSettled(target) {
+      if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');
+      return perform(target, (driver) => driver.readState(target.id));
     },
     async configureIdentity(target, environment, callback, variables) {
       if (target.teamId !== team || !target.artifact.images.includes(target.image)) throw new Error('Invalid hosting scope');

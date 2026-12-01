@@ -113,7 +113,21 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   await assert.rejects(execution.switchStagingRelease(candidateTarget, candidatePlan, {
     ...previous, services: [{ ...previous.services[0]!, deploymentId: 'stale' }],
   }), /deployment changed/);
-  const updated = await execution.switchStagingRelease(candidateTarget, candidatePlan, previous);
+  let startSwitch: () => void = () => {};
+  let finishSwitch: () => void = () => {};
+  const switchStarted = new Promise<void>((resolve) => { startSwitch = resolve; });
+  const switchPaused = new Promise<void>((resolve) => { finishSwitch = resolve; });
+  const transport = mock.graphql.bind(mock);
+  mock.graphql = async (input) => {
+    if (input.operation === 'serviceInstanceDeploy') { startSwitch(); await switchPaused; }
+    return await transport(input) as never;
+  };
+  const applying = execution.switchStagingRelease(candidateTarget, candidatePlan, previous);
+  await Promise.race([switchStarted, applying]);
+  try { await assert.rejects(execution.observeSettled(target), /hosting operation is already in progress/); }
+  finally { finishSwitch(); }
+  const updated = await applying;
+  mock.graphql = transport;
   assert.equal(updated.services[0]?.image, candidateAlias);
   assert.equal(updated.services[0]?.deployedDigest, digest);
   assert.notEqual(updated.services[0]?.deploymentId, after.services[0]?.deploymentId);

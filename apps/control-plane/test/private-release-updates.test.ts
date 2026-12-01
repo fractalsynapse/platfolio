@@ -71,6 +71,7 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
     workerKey: 'private-worker-key-for-test-only' }, async (input, init) => {
     if (String(input).endsWith('/identity')) return Response.json({ state: placementReady ? 'placed' : 'pending' });
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'hosting-observe' && command.body.settledOnly) return Response.json(await railway.readState(command.body.id));
     if (command.action === 'hosting-staging-release') {
       switchCalls += 1;
       const { target, plan, previous, bindingVariables } = command.body;

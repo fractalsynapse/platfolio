@@ -28371,7 +28371,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict()),
-  command("hosting-observe", HostingTargetSchema),
+  command("hosting-observe", HostingTargetSchema.extend({ settledOnly: external_exports.literal(true).optional() })),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment)
 ]);

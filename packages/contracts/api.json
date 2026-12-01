@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "version": "8.20.0",
-  "bump": "MINOR 8.19.0 -> 8.20.0 (surface diff: 0 removed, 0 widened, 28 added, 0 reordered)",
-  "digest": "be84497242839213",
+  "bump": "MINOR 8.19.0 -> 8.20.0 (surface diff: 0 removed, 0 widened, 29 added, 0 reordered)",
+  "digest": "7c06b35013a1b852",
   "declarations": [
     "attestation.d.ts: action: z.ZodEnum<{",
     "attestation.d.ts: action: z.ZodEnum<{",
@@ -844,6 +844,7 @@
     "customer-hosting-commands.d.ts: services: z.ZodRecord<z.ZodString, z.ZodString>;",
     "customer-hosting-commands.d.ts: services: z.ZodRecord<z.ZodString, z.ZodString>;",
     "customer-hosting-commands.d.ts: services: z.ZodRecord<z.ZodString, z.ZodString>;",
+    "customer-hosting-commands.d.ts: settledOnly: z.ZodOptional<z.ZodLiteral<true>>;",
     "customer-hosting-commands.d.ts: sizeMB: z.ZodOptional<z.ZodNumber>;",
     "customer-hosting-commands.d.ts: sizeMB: z.ZodOptional<z.ZodNumber>;",
     "customer-hosting-commands.d.ts: sizeMB: z.ZodOptional<z.ZodNumber>;",

@@ -110,7 +110,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict()),
-  command('hosting-observe', HostingTargetSchema),
+  command('hosting-observe', HostingTargetSchema.extend({ settledOnly: z.literal(true).optional() })),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
 ]);

@@ -84,12 +84,14 @@ async function releaseBindings(store: Pick<Store, 'getBinding' | 'getInstance' |
       if (placement.placement?.state !== 'placed') return;
     }
     for (const entry of inventory) {
-      if (entry.kind !== 'output' || !entry.service || !entry.from.startsWith(declaration.capability + '#') ||
+      if (entry.kind !== 'output' || !entry.from.startsWith(declaration.capability + '#') ||
           entry.environments && !entry.environments.includes(environment)) continue;
       const output = entry.from.slice(declaration.capability.length + 1);
       if (!offer.value.outputs.some((item) => item.output === output) ||
           !binding.value.destinations.some((item) => item.output === output && item.into.includes(entry.name))) return;
-      (variables[entry.service] ??= []).push(entry.name);
+      const services = entry.service ? [entry.service] :
+        candidate.plan?.environments.find(({ name }) => name === environment)?.services.map(({ name }) => name) ?? [];
+      for (const service of services) (variables[service] ??= []).push(entry.name);
     }
   }
   return variables;
@@ -224,7 +226,7 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
           });
         }, true)),
       scoped('POST', path + '/{operationId}/cancel-promotion', 'cancelMarketplacePromotion', 'marketplace.manage',
-        async ({ teamId, personId, context: { store, infra } }, _request, params) => {
+        async ({ teamId, personId, context: { store } }, _request, params) => {
           const id = params.instanceId ?? '';
           const operationId = params.operationId ?? '';
           if (customer?.teamId !== teamId) return notFound('promotion', operationId);
@@ -238,9 +240,11 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
             if (record.operation.state !== 'recorded' || !isDeepStrictEqual(active, record.previous)) {
               return conflict('The verified production pin changed. Review the production deployment.');
             }
-            const provider = infra.forInstance(instance.value);
-            if (!provider?.describe().operations.includes('readState')) return unavailable();
-            const state = await provider.readState(id);
+            const { name, provider } = instance.value;
+            const observed = await customer.call('hosting-observe', { id, teamId, name, provider, settledOnly: true });
+            const parsed = observed.ok && StateSnapshotSchema.safeParse(observed.body);
+            if (!parsed || !parsed.success) return unavailable();
+            const state = parsed.data;
             if (state.projectExternalId !== record.previous.projectId || !record.previous.services.every(({ name, digest, deploymentId }) =>
               state.services.some((service) => service.environment === 'production' && service.name === physicalServiceName(name, 'production') &&
                 service.status === 'live' && service.deploymentId === deploymentId && service.deployedDigest === digest &&

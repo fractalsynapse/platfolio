@@ -357,7 +357,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         if (!plugin) { reply(404, null); return; }
         if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
         else if (command.action === 'hosting-observe') {
-          try { reply(200, await plugin.readState(target.id)); }
+          try { reply(200, await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id))); }
           catch (error) {
             if (!(error instanceof HostingProjectNotFound)) throw error;
             reply(204, undefined);
