@@ -26893,9 +26893,9 @@ var RailwayInfraProvider = class {
       const registryCredentials = image && this.registryCredentials?.(image);
       if (!id2 || !image || !service || !observed || !registryCredentials) throw changed();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
-      const stopped2 = ["stopped", "removed"].includes(observed.status);
-      const replay = observed.image === image && (IN_FLIGHT.has(observed.status) || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
-      if (recovery && !replay && !(stopped2 && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
+      const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
+      const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
+      if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
         throw new MarketplaceRecoveryBlocked("recovery-writers-running");
       }
       if (!recovery && !expected && observed.image !== image) throw changed();
@@ -26949,7 +26949,7 @@ var RailwayInfraProvider = class {
         });
         observed = await this.instanceStatus(project.id, environment2.id, job.id, credential) ?? observed;
       }
-      if (!verified(observed, job) && !IN_FLIGHT.has(observed.status)) {
+      if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || recovery && observed.deploymentsStopped)) {
         if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
@@ -27782,6 +27782,8 @@ var RailwayInfraProvider = class {
       out.set(serviceId, {
         instanceId: typeof node2.id === "string" ? node2.id : serviceId,
         rawStatus: typeof deployment?.status === "string" ? deployment.status : void 0,
+        // After removal, Railway clears latestDeployment even though the source image remains configured.
+        deploymentsStopped: active?.length === 0 && (deployment === null || deployment?.status === "REMOVED" || deployment?.status === "SUCCESS"),
         // `SUCCESS` is a deployment outcome, not a process state. Measured on our own deployment
         // (2026-11-12): Keycloak exited, and Railway still listed an older SUCCESS deployment as active while
         // the UI called the service "completed". Mapping SUCCESS straight to `live` means a service that has

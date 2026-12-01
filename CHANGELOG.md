@@ -15,6 +15,8 @@ Spoke owners can prepare and resume a staging restore after applying the Railway
 The spoke verifies the backup and reads the expected schema and test record digest through
 the restored app before advancing its pin. Declared schema changes require a rehearsed
 checkpoint in staging and remain gated in production.
+The restore waits for Railway to finish stopping writers and starts a fresh deployment when
+Railway clears the stopped service's deployment pointer.
 
 ### Added — promote verified marketplace images to production (#288)
 
