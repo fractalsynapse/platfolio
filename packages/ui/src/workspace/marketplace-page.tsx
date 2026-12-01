@@ -19,7 +19,7 @@ export function MarketplacePage() {
   const { state } = catalog;
   const platformId = route.kind === 'marketplace' ? route.platformId : undefined;
   const listing = state.status === 'loaded' && platformId ? state.data.find(({ id }) => id === platformId) : undefined;
-  return <>
+  return <React.Fragment>
     {platformId && <WorkspaceLink href={workspacePaths.marketplace}>Marketplace</WorkspaceLink>}
     <WorkspaceHeading title={listing?.title ?? 'Marketplace'} />
     <OperationState status={state.status} pending="Loading platforms…" retry={catalog.reload}
@@ -36,5 +36,5 @@ export function MarketplacePage() {
           </WorkspacePanel>}
       </>}
     </OperationState>
-  </>;
+  </React.Fragment>;
 }
