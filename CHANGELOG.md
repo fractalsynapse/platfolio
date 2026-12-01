@@ -11,6 +11,11 @@ Spoke owners can pair a verified staging release with a scoped Railway Postgres 
 write cutoff. Recording a checkpoint verifies the retained image and saves recovery evidence
 on the spoke. Recovery readiness requires a separate restore rehearsal.
 
+Spoke owners can prepare and resume a staging restore after applying the Railway volume swap.
+The spoke verifies the backup and reads the expected schema and test record digest through
+the restored app before advancing its pin. Declared schema changes require a rehearsed
+checkpoint in staging and remain gated in production.
+
 ### Added — promote verified marketplace images to production (#288)
 
 Spoke owners can review a verified staging release in Production Deployments and promote

@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   InfraPlanSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePromoteReleaseInputSchema, MarketplaceReleasePinSchema,
   MarketplaceRestoreReleaseInputSchema, MarketplaceStageReleaseInputSchema, StateSnapshotSchema, VerifiedMarketplaceInstallSchema,
-  matchesMarketplaceRelease, physicalServiceName, releaseSwitchBlockers, type Instance, type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord,
+  MarketplaceRecoveryPreparedSchema, MarketplaceRecoveryResultSchema, matchesMarketplaceRelease, physicalServiceName, recoveryBlockers,
+  releaseSwitchBlockers, type Instance, type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord,
   type StateSnapshot, type Store, type VerifiedMarketplaceInstall,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
@@ -17,6 +18,35 @@ const path = '/api/v1/instances/{instanceId}/release-updates';
 const conflict = (message: string) => ({ status: 409, body: { error: 'conflict', message } });
 const unavailable = () => ({ status: 503, body: { error: 'release-update-unavailable', message: 'Check the private worker, provider connection, and store, then retry.' } });
 const select = MarketplacePlatformAcquisitionInputSchema.strip();
+
+function recoveryDeclaration({ receipt: { variant, release } }: VerifiedMarketplaceInstall) {
+  if (variant !== 'starter-template' && release.bundle) {
+    return marketplaceBundleManifest(release.bundle, release.images, variant, release.version).manifest.spec.dataRecovery;
+  }
+}
+
+function recoveryBlocked(outcome: { status?: number | undefined; detail?: unknown }) {
+  const code = (outcome.detail as { code?: unknown } | undefined)?.code;
+  return outcome.status === 409 && typeof code === 'string' && Object.hasOwn(recoveryBlockers, code)
+    ? conflict(recoveryBlockers[code as keyof typeof recoveryBlockers]) : unavailable();
+}
+
+async function recoveryTransition(store: Pick<Store, 'getMarketplaceRecoveryCheckpoint'>, instanceId: string,
+  current: VerifiedMarketplaceInstall, candidate: VerifiedMarketplaceInstall, pin: MarketplaceReleasePin, allowMigration: boolean) {
+  const from = recoveryDeclaration(current);
+  const to = recoveryDeclaration(candidate);
+  if (from?.schema === to?.schema) return { allowed: true } as const;
+  if (pin.environment === 'production') return { allowed: false,
+    message: 'A production schema change requires a reviewed production recovery checkpoint.' } as const;
+  if (!allowMigration || !to || to.previousSchema !== from?.schema) return { allowed: false,
+    message: 'Use a release that declares this predecessor schema, or restore the previous schema with a checkpoint.' } as const;
+  if (!from) return { allowed: true } as const;
+  const checkpoint = pin.recovery && await store.getMarketplaceRecoveryCheckpoint(instanceId, pin.recovery.checkpointId);
+  if (!checkpoint?.data || checkpoint.data.schema !== from.schema || !matchesMarketplaceRelease(checkpoint.pin.release, pin.release) ||
+      checkpoint.backup.expiresAt && Date.parse(checkpoint.backup.expiresAt) <= Date.now()) return { allowed: false,
+    message: 'Rehearse a restore of the verified staging release before applying the schema change.' } as const;
+  return { allowed: true, recovery: { probe: to, checkpoint } } as const;
+}
 
 const mutations = {
   stage: { operation: 'stageMarketplaceRelease', schema: MarketplaceStageReleaseInputSchema.transform((input) =>
@@ -143,6 +173,7 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
           const active = await store.getMarketplaceReleasePin(id, 'staging');
           const latest = await store.latestStagingMarketplaceReleaseUpdate(id);
           const rollback = rollbackRelease(latest, active);
+          const recovery = await store.latestStagingMarketplaceRecovery(id);
           const stored = await store.getPlan(id);
           const plan = stored.ok && InfraPlanSchema.safeParse(stored.value.plan);
           const production = plan && plan.success && plan.data.environments.some(({ name }) => name === 'production')
@@ -153,6 +184,7 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
           return send('readStagingMarketplaceRelease', 200, {
             installed: select.parse(install.receipt.release), ...(active ? { active } : {}),
             ...(latest ? { operation: latest.operation } : {}), ...(rollback ? { rollback } : {}),
+            ...(recovery ? { recovery: recovery.operation } : {}),
             ...(production ? { production } : {}),
           });
         } catch { return unavailable(); }
@@ -189,21 +221,23 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
             const command = { target: { id, name, teamId, provider,
               artifact: { selection: record.operation.release, receiptId: receipt.id, images: receipt.release.images },
             }, plan, previous: record.previous };
+            const installed = await store.getMarketplaceInstall(teamId, name);
+            const storedPlan = await store.getPlan(id);
+            const originalPlan = storedPlan.ok && InfraPlanSchema.safeParse(storedPlan.value.plan);
+            const current = installed?.instance.id === id && installed.receipt.id === active.receiptId
+              ? { receipt: installed.receipt, ...(originalPlan && originalPlan.success ? { plan: originalPlan.data } : {}) }
+              : await store.findRetainedMarketplaceRelease(id, active.release);
+            if (!current || !compatibleImageRelease(current, record.candidate, active)) {
+              return conflict(`Use an image-only release with the same ${environment} configuration and no pre-deploy command.`);
+            }
+            const transition = await recoveryTransition(store, id, current, record.candidate, active, record.operation.action === 'stage');
+            if (!transition.allowed) return conflict(transition.message);
             const bindingVariables = await releaseBindings(store, customer, instance.value, record.candidate, identity.config.issuer, environment);
             if (!bindingVariables) return conflict(`A required service binding is missing or unavailable. Check the app’s Connections in ${environment}, then retry.`);
             let outcome;
             if (environment === 'production') {
               const staged = await stagingEvidence(store, id, record.operation.stagingOperationId ?? '');
               if (!staged?.operation.evidence || !isDeepStrictEqual(staged.candidate, record.candidate)) return conflict(releaseSwitchBlockers['staging-changed']);
-              const installed = await store.getMarketplaceInstall(teamId, name);
-              const storedPlan = await store.getPlan(id);
-              const originalPlan = storedPlan.ok && InfraPlanSchema.safeParse(storedPlan.value.plan);
-              const current = installed?.instance.id === id && installed.receipt.id === active.receiptId
-                ? { receipt: installed.receipt, ...(originalPlan && originalPlan.success ? { plan: originalPlan.data } : {}) }
-                : await store.findRetainedMarketplaceRelease(id, active.release);
-              if (!compatibleImageRelease(current, record.candidate, active)) {
-                return conflict('Use an image-only release with the same production configuration and no pre-deploy command.');
-              }
               const stagedBindingVariables = await releaseBindings(store, customer, instance.value, record.candidate, identity.config.issuer, 'staging');
               if (!stagedBindingVariables) return conflict('A required staging service binding is missing or unavailable. Check the app’s Connections in staging, then retry.');
               outcome = await customer.call('hosting-promote-release', { ...command, staged: staged.operation.evidence, bindingVariables, stagedBindingVariables });
@@ -215,8 +249,10 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
                 }
               }
             } else {
-              outcome = await customer.call('hosting-staging-release', { ...command, bindingVariables });
+              outcome = await customer.call('hosting-staging-release', { ...command, bindingVariables,
+                ...('recovery' in transition ? { recovery: transition.recovery } : {}) });
             }
+            if (!outcome.ok) return recoveryBlocked(outcome);
             const observed = outcome.ok && StateSnapshotSchema.safeParse(outcome.body);
             const evidence = observed && observed.success && observedPin(instance.value, record.candidate, environment, observed.data);
             if (!evidence || evidence.projectId !== record.previous.projectId) return unavailable();
@@ -225,6 +261,46 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
             return send(operation, 200, { operation: verified.value.operation, active: evidence });
           });
         }, true)),
+      scoped('POST', path + '/{operationId}/apply-restore', 'applyMarketplaceRecoveryRestore', 'marketplace.manage',
+        async ({ teamId, context: { store, identity } }, request, params) => {
+          const id = params.instanceId ?? '';
+          const operationId = params.operationId ?? '';
+          const operation = 'applyMarketplaceRecoveryRestore';
+          if (customer?.teamId !== teamId) return notFound('restore operation', operationId);
+          request.raw?.setTimeout?.(privateOperationTimeoutMs + 5_000);
+          return executeRelease(store, id, async () => {
+            const record = await store.getMarketplaceReleaseUpdate(id, operationId);
+            if (!record?.operation.checkpointId || !record.operation.restoreVolumeInstanceId || record.operation.environment !== 'staging') {
+              return notFound('restore operation', operationId);
+            }
+            const active = await store.getMarketplaceReleasePin(id, 'staging');
+            if (record.operation.state === 'verified') return send(operation, 200, { operation: record.operation, ...(active ? { active } : {}) });
+            const instance = await store.getInstance(id);
+            const checkpoint = await store.getMarketplaceRecoveryCheckpoint(id, record.operation.checkpointId);
+            const probe = recoveryDeclaration(record.candidate);
+            const { plan, receipt } = record.candidate;
+            if (!instance.ok || ['removed', 'deprovisioning'].includes(instance.value.state) || !isDeepStrictEqual(active, record.previous) ||
+                !checkpoint?.data || !probe || !plan || checkpoint.data.schema !== probe.schema ||
+                checkpoint.pin.planHash !== plan.planHash || checkpoint.pin.receiptId !== receipt.id) {
+              return conflict('Check the current staging pin and the saved recovery checkpoint.');
+            }
+            const bindingVariables = await releaseBindings(store, customer, instance.value, record.candidate, identity.config.issuer, 'staging');
+            if (!bindingVariables) return conflict('A required staging service binding is missing or unavailable.');
+            const { name, provider } = instance.value;
+            const outcome = await customer.call('hosting-recovery-apply', { target: { id, name, teamId, provider,
+              artifact: { selection: record.operation.release, receiptId: receipt.id, images: receipt.release.images } },
+            plan, checkpoint, previous: record.previous, probe, bindingVariables, sourceVolumeInstanceId: record.operation.restoreVolumeInstanceId });
+            if (!outcome.ok) return recoveryBlocked(outcome);
+            const restored = MarketplaceRecoveryResultSchema.safeParse(outcome.body);
+            if (!restored.success || restored.data.volumeInstanceId === record.operation.restoreVolumeInstanceId) return unavailable();
+            const pin = observedPin(instance.value, record.candidate, 'staging', restored.data.snapshot);
+            if (!pin || pin.projectId !== checkpoint.target.projectId) return unavailable();
+            const evidence = { ...pin, recovery: { checkpointId: checkpoint.id, volumeInstanceId: restored.data.volumeInstanceId } };
+            const verified = await store.verifyMarketplaceReleaseUpdate(id, operationId, evidence);
+            return verified.ok ? send(operation, 200, { operation: verified.value.operation, active: evidence }) :
+              conflict('The restored deployment no longer matches the checkpoint.');
+          });
+        }, true),
       scoped('POST', path + '/{operationId}/cancel-promotion', 'cancelMarketplacePromotion', 'marketplace.manage',
         async ({ teamId, personId, context: { store } }, _request, params) => {
           const id = params.instanceId ?? '';
@@ -354,12 +430,32 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
                 !candidate.plan.environments.some(({ name }) => name === environment)) {
               return conflict('Select a retained OCI release with a deployment plan for this environment.');
             }
-            if (command.action !== 'restore') {
-              const current = matchesMarketplaceRelease(original.receipt.release, previous.release)
-                ? original : await store.findRetainedMarketplaceRelease(instanceId, previous.release);
-              if (!compatibleImageRelease(current, candidate, previous)) {
-                return conflict(`Use an image-only release with the same ${environment} configuration and no pre-deploy command.`);
+            const current = matchesMarketplaceRelease(original.receipt.release, previous.release)
+              ? original : await store.findRetainedMarketplaceRelease(instanceId, previous.release);
+            if (!current || !compatibleImageRelease(current, candidate, previous)) {
+              return conflict(`Use a release with the same ${environment} hosting configuration and no pre-deploy command.`);
+            }
+            let restoreVolumeInstanceId: string | undefined;
+            if (command.action === 'restore') {
+              const checkpoint = await store.getMarketplaceRecoveryCheckpoint(instanceId, command.checkpointId);
+              const probe = recoveryDeclaration(candidate);
+              if (environment !== 'staging' || !checkpoint?.data || !probe || checkpoint.data.schema !== probe.schema ||
+                  checkpoint.pin.projectId !== previous.projectId || checkpoint.pin.planHash !== candidate.plan.planHash ||
+                  checkpoint.pin.receiptId !== candidate.receipt.id || !matchesMarketplaceRelease(checkpoint.pin.release, command.release)) {
+                return conflict('Select a staging checkpoint with verified application data for the exact retained release.');
               }
+              request.raw?.setTimeout?.(privateOperationTimeoutMs + 5_000);
+              const { name, provider } = instance.value;
+              const outcome = await customer.call('hosting-recovery-apply', { target: { id: instanceId, name, teamId, provider,
+                artifact: { selection: command.release, receiptId: candidate.receipt.id, images: candidate.receipt.release.images } },
+              plan: candidate.plan, previous, checkpoint, probe, bindingVariables: {} });
+              if (!outcome.ok) return recoveryBlocked(outcome);
+              const prepared = MarketplaceRecoveryPreparedSchema.safeParse(outcome.body);
+              if (!prepared.success) return unavailable();
+              restoreVolumeInstanceId = prepared.data.volumeInstanceId;
+            } else {
+              const transition = await recoveryTransition(store, instanceId, current, candidate, previous, command.action === 'stage');
+              if (!transition.allowed) return conflict(transition.message);
             }
             const record: MarketplaceReleaseUpdateRecord = {
               operation: {
@@ -368,6 +464,7 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
                 requestedAt: new Date().toISOString(), release: select.parse(candidate.receipt.release), receiptId: candidate.receipt.id,
                 ...(command.action === 'promote' ? { stagingOperationId: command.stagingOperationId } : {}),
                 ...(command.action === 'restore' ? { checkpointId: command.checkpointId } : {}),
+                ...(restoreVolumeInstanceId ? { restoreVolumeInstanceId } : {}),
               },
               idempotencyKey, requestHash, previous, candidate,
             };

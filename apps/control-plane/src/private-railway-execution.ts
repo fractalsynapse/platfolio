@@ -1,5 +1,6 @@
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider, physicalServiceName,
-  planIssues, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider, type MarketplaceReleasePin, type RailwayProviderOptions } from '@platfolio/contracts';
+  planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
+  type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 
@@ -11,17 +12,23 @@ type ReleaseSources = {
   retained(artifact: Artifact): Promise<RetainedSource | undefined>;
   published(artifact: Artifact): Promise<RegistryCredential>;
 };
+type StagingCommand = Extract<CustomerHostingCommand, { action: 'hosting-staging-release' }>['body'];
+type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
   sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
     configureIdentity(target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Readonly<Record<string, string>> | 'check'): Promise<void>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
-      bindingVariables?: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchStagingImages']>;
+      bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
       bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
-      retainedImages: (artifact: Artifact) => Promise<ReadonlyMap<string, string> | undefined>): ReturnType<RailwayInfraProvider['readStagingRecoveryInventory']>;
+      retainedImages: (artifact: Artifact) => Promise<ReadonlyMap<string, string> | undefined>,
+      probe?: MarketplaceRecoveryDeclaration): ReturnType<RailwayInfraProvider['readStagingRecoveryInventory']>;
+    restoreRecovery(command: RestoreCommand, verifyRetained: (artifact: Artifact) => Promise<boolean>): Promise<{
+      volumeInstanceId: string; snapshot?: Awaited<ReturnType<RailwayInfraProvider['readState']>>;
+    }>;
   } {
   const operations = new Set<string>();
   const describe: InfraProvider['describe'] = () => ({
@@ -78,9 +85,21 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     }
   }
 
+  function aliasServices(artifact: Artifact, retained: RetainedSource, services: readonly ServicePlan[]) {
+    return services.map((service) => {
+      const published = service.image + '@' + service.digest;
+      const alias = retained.images.get(published);
+      if (!artifact.images.includes(published) || !alias?.endsWith('@' + service.digest)) {
+        throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
+      }
+      return { ...service, image: alias.slice(0, alias.lastIndexOf('@')) };
+    });
+  }
+
   function switchRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
     bindingVariables: Readonly<Record<string, string[]>> = {},
-    promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> }) {
+    promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> },
+    recovery?: StagingCommand['recovery']) {
     const artifact = target.artifact;
     const services = plan.environments.find(({ name }) => name === previous.environment)?.services;
     if (target.teamId !== team || target.provider !== 'railway' || plan.instanceId !== target.id ||
@@ -91,30 +110,32 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     return perform(target, async (driver, credentials) => {
       const retained = await sources.retained(artifact);
       if (!retained) throw new Error('Sync the release to the spoke registry.');
-      const asAlias = (service: typeof services[number]) => {
-        const published = service.image + '@' + service.digest;
-        const alias = retained.images.get(published);
-        if (!artifact.images.includes(published) || !alias?.endsWith('@' + service.digest)) {
-          throw new Error('The spoke registry did not confirm the selected image.');
-        }
-        return { ...service, image: alias.slice(0, alias.lastIndexOf('@')) };
-      };
-      const aliases = services.map(asAlias);
+      const aliases = aliasServices(artifact, retained, services);
       await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
       if (promotion) {
         const { staged, stagedBindingVariables } = promotion;
         const staging = plan.environments.find(({ name }) => name === 'staging')?.services;
         if (!staging || plan.planHash !== staged.planHash || artifact.receiptId !== staged.receiptId ||
             artifact.selection.descriptorDigest !== staged.release.descriptorDigest) throw new Error('The staged evidence does not match the acquired release.');
-        return driver.switchProductionImages(target.id, previous, aliases, staged, staging.map(asAlias), bindingVariables, stagedBindingVariables);
+        return driver.switchProductionImages(target.id, previous, aliases, staged, aliasServices(artifact, retained, staging), bindingVariables, stagedBindingVariables);
       }
-      return driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables);
+      if (recovery && (!previous.recovery || previous.recovery.checkpointId !== recovery.checkpoint.id ||
+          previous.recovery.volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, recovery.checkpoint))) {
+        throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+      }
+      const snapshot = await driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables);
+      if (recovery && (await driver.readStagingRecoveryProbe(snapshot, recovery.probe)).recordDigest !== recovery.checkpoint.data?.recordDigest) {
+        throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
+      }
+      return snapshot;
     });
   }
 
   return {
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
-    switchStagingRelease: switchRelease,
+    switchStagingRelease(target, plan, previous, variables, recovery) {
+      return switchRelease(target, plan, previous, variables, undefined, recovery);
+    },
     promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables) {
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables });
     },
@@ -122,7 +143,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');
       return perform(target, (driver) => driver.readState(target.id));
     },
-    readRecoveryInventory(target, plan, pin, retainedImages) {
+    readRecoveryInventory(target, plan, pin, retainedImages, probe) {
       const artifact = target.artifact;
       const stage = plan.environments.find(({ name }) => name === 'staging');
       const database = stage?.databases[0];
@@ -149,7 +170,51 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           }
           images.set(service.name, image);
         }
-        return driver.readStagingRecoveryInventory(target.id, pin, database.name, images);
+        const inventory = await driver.readStagingRecoveryInventory(target.id, pin, database.name, images);
+        if (!probe) return inventory;
+        const snapshot = await driver.readState(target.id);
+        if (snapshot.projectExternalId !== pin.projectId || !pin.services.every(({ name, digest, deploymentId }) =>
+          snapshot.services.some((service) => service.environment === 'staging' && service.name === physicalServiceName(name, 'staging') &&
+            service.status === 'live' && service.deploymentId === deploymentId && service.deployedDigest === digest))) {
+          throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+        }
+        return { ...inventory, data: await driver.readStagingRecoveryProbe(snapshot, probe) };
+      });
+    },
+    restoreRecovery({ target, plan, previous, checkpoint, probe, bindingVariables, sourceVolumeInstanceId }, verifyRetained) {
+      const artifact = target.artifact;
+      const stage = plan.environments.find(({ name }) => name === 'staging');
+      const { pin, data } = checkpoint;
+      if (target.teamId !== team || target.provider !== 'railway' || plan.teamId !== team || plan.instanceId !== target.id ||
+          plan.provider !== 'railway' || !artifact || !stage || !data || data.schema !== probe.schema ||
+          plan.planHash !== pin.planHash || artifact.receiptId !== pin.receiptId || artifact.selection.descriptorDigest !== pin.release.descriptorDigest ||
+          previous.environment !== 'staging' || previous.projectId !== pin.projectId || checkpoint.target.projectId !== pin.projectId ||
+          !stage.services.some(({ name }) => name === probe.service) ||
+          !stage.databases.some(({ name, kind }) => name === checkpoint.target.database && kind === 'postgres')) {
+        throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+      }
+      return perform(target, async (driver, credentials) => {
+        const retained = await sources.retained(artifact);
+        if (!retained || !await verifyRetained(artifact).catch(() => false)) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
+        const aliases = aliasServices(artifact, retained, stage.services);
+        const volumeInstanceId = await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId);
+        if (!sourceVolumeInstanceId) {
+          const current = await driver.readState(target.id);
+          if (current.projectExternalId !== previous.projectId || !previous.services.every(({ name, digest, deploymentId }) =>
+            current.services.some((service) => service.environment === 'staging' && service.name === physicalServiceName(name, 'staging') &&
+              service.status === 'live' && service.deploymentId === deploymentId && service.deployedDigest === digest))) {
+            throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+          }
+          return { volumeInstanceId };
+        }
+        await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
+        const snapshot = await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables);
+        const observed = await driver.readStagingRecoveryProbe(snapshot, probe);
+        if (observed.recordDigest !== data.recordDigest ||
+            volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId)) {
+          throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
+        }
+        return { volumeInstanceId, snapshot };
       });
     },
     async configureIdentity(target, environment, callback, variables) {

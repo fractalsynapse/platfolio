@@ -1,4 +1,5 @@
 import * as React from 'react';
+import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useCommand, useOperation } from '../sdk/use-operation.ts';
 import { OperationState } from './operation-state.tsx';
@@ -15,7 +16,10 @@ export function StagingRecoveryCheckpoints({ instanceId }: { readonly instanceId
   const [pending, setPending] = React.useState(false);
   const [feedback, setFeedback] = React.useState('');
   const inventory = useOperation('readStagingRecoveryCheckpoints', { params, key: 'staging-recovery-' + instanceId, enabled: open && !pending });
+  const journal = useOperation('readStagingMarketplaceRelease', { params, key: 'staging-recovery-journal-' + instanceId, enabled: open && !pending });
   const record = useCommand('recordStagingRecoveryCheckpoint');
+  const prepare = useCommand('restoreMarketplaceRelease');
+  const restore = useCommand('applyMarketplaceRecoveryRestore');
   const clock = useClock();
   const state = inventory.state;
   const current = state.status === 'loaded' ? state.data : undefined;
@@ -25,6 +29,7 @@ export function StagingRecoveryCheckpoints({ instanceId }: { readonly instanceId
     Date.parse(createdAt) >= Math.max(Date.parse(current.pin.verifiedAt), cutoff || 0) &&
     (!expiresAt || Date.parse(expiresAt) > clock().getTime()) && !current.checkpoints.some(({ backup }) => backup.id === id));
   const backup = backups?.find(({ id }) => id === backupId);
+  const recovery = journal.state.status === 'loaded' ? journal.state.data.recovery : undefined;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -40,10 +45,41 @@ export function StagingRecoveryCheckpoints({ instanceId }: { readonly instanceId
     } finally { setPending(false); }
   }
 
+  async function prepareRestore(checkpoint: SuccessOf<'recordStagingRecoveryCheckpoint'>) {
+    if (!current || pending) return;
+    setPending(true);
+    setFeedback('');
+    try {
+      const result = await prepare({ params, body: {
+        environment: 'staging', checkpointId: checkpoint.id, expectedRelease: current.pin.release,
+        release: checkpoint.pin.release, idempotencyKey: globalThis.crypto.randomUUID(),
+      } });
+      if (!result.ok) setFeedback(result.error.message);
+    } finally { setPending(false); }
+  }
+
+  async function finishRestore(operationId: string) {
+    if (pending) return;
+    setPending(true);
+    setFeedback('');
+    try {
+      const result = await restore({ params: { instanceId, operationId } });
+      setFeedback(result.ok ? 'The restored application data and image were verified.' : result.error.message);
+    } finally { setPending(false); }
+  }
+
   if (state.status === 'failed' && state.error.status === 404) return null;
   return <WorkspacePanel title="Recovery checkpoints" observation={observation?.text} stale={observation?.mayBeStale}>
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>Staging backups</summary>
+      {open && recovery?.state === 'recorded' && <>
+        <p>Restore release {recovery.release.version} from checkpoint <code>{recovery.checkpointId}</code>.</p>
+        <p>In Railway, stop the staging app deployments. Restore the checkpoint’s backup to the staging database and apply the staged volume change.</p>
+        <WorkspaceAction variant="primary" disabled={pending} onClick={() => void finishRestore(recovery.id)}>
+          {pending ? 'Verifying recovery…' : 'Verify volume and deploy saved image'}
+        </WorkspaceAction>
+      </>}
+      {open && recovery?.state === 'verified' && <p>Recovery of release {recovery.release.version} verified.</p>}
       {open && <OperationState status={state.status} pending="Checking the staging volume and registry…"
         failed={state.status === 'failed' ? state.error.message : 'Couldn’t check staging backups.'} retry={inventory.reload}>
         {current && <>
@@ -67,8 +103,11 @@ export function StagingRecoveryCheckpoints({ instanceId }: { readonly instanceId
           {current.checkpoints.length > 0 && <ul className="ui-workspace-list">
             {current.checkpoints.map((checkpoint) => <li key={checkpoint.id}>
               <strong>Release {checkpoint.pin.release.version}</strong> · Backup {time(checkpoint.backup.createdAt)}
-              <p>Writes stopped {time(checkpoint.writeCutoff)}. Restore rehearsal required.</p>
+              <p>Writes stopped {time(checkpoint.writeCutoff)}.</p>
               <small>Checkpoint <code>{checkpoint.id}</code></small>
+              <p>Railway backup <code>{checkpoint.backup.id}</code></p>
+              {checkpoint.data && recovery?.state !== 'recorded' && <WorkspaceAction disabled={pending}
+                onClick={() => void prepareRestore(checkpoint)}>Prepare restore of {checkpoint.pin.release.version}</WorkspaceAction>}
             </li>)}
           </ul>}
         </>}

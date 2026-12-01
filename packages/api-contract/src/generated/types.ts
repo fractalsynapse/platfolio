@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/8e24231dd1512970
+ * Input digest: sha256/902d9d86bd816ad1
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -615,6 +615,10 @@ export interface MarketplaceRecoveryCheckpoint {
       digest: string;
       deploymentId: string;
     }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
   };
   target: {
     projectId: string;
@@ -633,6 +637,10 @@ export interface MarketplaceRecoveryCheckpoint {
   writeCutoff: string;
   recordedAt: string;
   recordedBy: string;
+  data?: {
+    schema: string;
+    recordDigest: string;
+  };
 }
 
 export interface MarketplaceRecoveryInput {
@@ -653,6 +661,10 @@ export interface MarketplaceRecoveryInput {
       digest: string;
       deploymentId: string;
     }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
   };
   writeCutoff: string;
 }
@@ -672,6 +684,10 @@ export interface MarketplaceRecoveryStatus {
     createdAt: string;
     expiresAt?: string;
   }>;
+  data?: {
+    schema: string;
+    recordDigest: string;
+  };
   pin: {
     environment: 'staging';
     release: {
@@ -688,6 +704,10 @@ export interface MarketplaceRecoveryStatus {
       digest: string;
       deploymentId: string;
     }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
   };
   checkpoints: Array<{
     id: string;
@@ -707,6 +727,10 @@ export interface MarketplaceRecoveryStatus {
         digest: string;
         deploymentId: string;
       }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
     };
     target: {
       projectId: string;
@@ -725,6 +749,10 @@ export interface MarketplaceRecoveryStatus {
     writeCutoff: string;
     recordedAt: string;
     recordedBy: string;
+    data?: {
+      schema: string;
+      recordDigest: string;
+    };
   }>;
 }
 
@@ -769,6 +797,7 @@ export interface MarketplaceReleaseUpdate {
   receiptId: string;
   stagingOperationId?: string;
   checkpointId?: string;
+  restoreVolumeInstanceId?: string;
   evidence?: {
     environment: 'staging' | 'production';
     release: {
@@ -785,6 +814,10 @@ export interface MarketplaceReleaseUpdate {
       digest: string;
       deploymentId: string;
     }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
   };
 }
 
@@ -806,6 +839,7 @@ export interface MarketplaceReleaseUpdateStatus {
     receiptId: string;
     stagingOperationId?: string;
     checkpointId?: string;
+    restoreVolumeInstanceId?: string;
     evidence?: {
       environment: 'staging' | 'production';
       release: {
@@ -822,6 +856,10 @@ export interface MarketplaceReleaseUpdateStatus {
         digest: string;
         deploymentId: string;
       }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
     };
   };
   active?: {
@@ -840,6 +878,10 @@ export interface MarketplaceReleaseUpdateStatus {
       digest: string;
       deploymentId: string;
     }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
   };
 }
 
@@ -955,6 +997,10 @@ export interface StagingMarketplaceRelease {
       digest: string;
       deploymentId: string;
     }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
   };
   operation?: {
     id: string;
@@ -973,6 +1019,7 @@ export interface StagingMarketplaceRelease {
     receiptId: string;
     stagingOperationId?: string;
     checkpointId?: string;
+    restoreVolumeInstanceId?: string;
     evidence?: {
       environment: 'staging' | 'production';
       release: {
@@ -989,12 +1036,56 @@ export interface StagingMarketplaceRelease {
         digest: string;
         deploymentId: string;
       }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
     };
   };
   rollback?: {
     platformId: string;
     version: string;
     descriptorDigest: string;
+  };
+  recovery?: {
+    id: string;
+    instanceId: string;
+    environment: 'staging' | 'production';
+    action: 'stage' | 'promote' | 'restore';
+    state: 'recorded' | 'verified';
+    cancelledAt?: string;
+    requestedBy: string;
+    requestedAt: string;
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    stagingOperationId?: string;
+    checkpointId?: string;
+    restoreVolumeInstanceId?: string;
+    evidence?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
+    };
   };
   production?: {
     active?: {
@@ -1013,6 +1104,10 @@ export interface StagingMarketplaceRelease {
         digest: string;
         deploymentId: string;
       }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
     };
     operation?: {
       id: string;
@@ -1031,6 +1126,7 @@ export interface StagingMarketplaceRelease {
       receiptId: string;
       stagingOperationId?: string;
       checkpointId?: string;
+      restoreVolumeInstanceId?: string;
       evidence?: {
         environment: 'staging' | 'production';
         release: {
@@ -1047,6 +1143,10 @@ export interface StagingMarketplaceRelease {
           digest: string;
           deploymentId: string;
         }>;
+        recovery?: {
+          checkpointId: string;
+          volumeInstanceId: string;
+        };
       };
     };
   };
@@ -1150,6 +1250,11 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/hosting/apply */
   applyInstanceHostingPlan: {
     instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore */
+  applyMarketplaceRecoveryRestore: {
+    instanceId: string;
+    operationId: string;
   };
   /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
   applyProductionMarketplaceRelease: {
@@ -2056,6 +2161,15 @@ export interface ApiResponses {
   applyInstanceHostingPlan: {
     '200': ApplyResult;
     '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore */
+  applyMarketplaceRecoveryRestore: {
+    '200': MarketplaceReleaseUpdateStatus;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -3555,6 +3669,8 @@ export const ENDPOINTS = {
   acquireMarketplacePlatformRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/acquisitions' },
   /** POST /api/v1/instances/{instanceId}/hosting/apply */
   applyInstanceHostingPlan: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/apply' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore */
+  applyMarketplaceRecoveryRestore: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore' },
   /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
   applyProductionMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production' },
   /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */

@@ -374,6 +374,18 @@ export class MemoryStore implements Store {
       b.recordedAt.localeCompare(a.recordedAt) || b.id.localeCompare(a.id)).slice(0, 20).map(copy);
   }
 
+  async getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined> {
+    const found = [...(this.marketplaceRecoveryCheckpoints.get(instanceId)?.values() ?? [])].find(({ id }) => id === checkpointId);
+    return found && copy(found);
+  }
+
+  async latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const found = [...this.marketplaceReleaseUpdates.values()].filter(({ operation }) => operation.instanceId === instanceId &&
+      operation.environment === 'staging' && operation.checkpointId && operation.restoreVolumeInstanceId)
+      .sort((a, b) => b.operation.requestedAt.localeCompare(a.operation.requestedAt) || b.operation.id.localeCompare(a.operation.id))[0];
+    return found && copy(found);
+  }
+
   async recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>> {
     if (this.closed) return this.refuse('recordMarketplaceRecoveryCheckpoint');
     const parsed = MarketplaceRecoveryCheckpointSchema.parse(checkpoint);

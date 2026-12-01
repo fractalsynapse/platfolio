@@ -510,6 +510,21 @@ export class PostgresStore implements Store {
     return rows.map(({ checkpoint }) => MarketplaceRecoveryCheckpointSchema.parse(checkpoint));
   }
 
+  async getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined> {
+    if (!z.uuid().safeParse(checkpointId).success) return;
+    const { rows } = await this.pool.query<{ checkpoint: unknown }>(
+      `SELECT checkpoint FROM ${this.q('marketplace_recovery_checkpoints')} WHERE instance_id = $1 AND id = $2`, [instanceId, checkpointId]);
+    return rows[0] && MarketplaceRecoveryCheckpointSchema.parse(rows[0].checkpoint);
+  }
+
+  async latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const { rows } = await this.pool.query<{ record: unknown }>(
+      `SELECT record FROM ${this.q('marketplace_release_updates')} WHERE instance_id = $1 AND environment = 'staging'
+       AND record -> 'operation' ? 'restoreVolumeInstanceId'
+       ORDER BY record -> 'operation' ->> 'requestedAt' DESC, id DESC LIMIT 1`, [instanceId]);
+    return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record);
+  }
+
   async recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>> {
     const parsed = MarketplaceRecoveryCheckpointSchema.parse(checkpoint);
     const { rows } = await this.pool.query<{ checkpoint: unknown }>(

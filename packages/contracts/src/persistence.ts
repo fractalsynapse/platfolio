@@ -587,9 +587,11 @@ export interface Store {
   recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>>;
   getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']): Promise<MarketplaceReleasePin | undefined>;
   listMarketplaceRecoveryCheckpoints(instanceId: string): Promise<MarketplaceRecoveryCheckpoint[]>;
+  getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined>;
   recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>>;
   getMarketplaceReleaseUpdate(instanceId: string, operationId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined>;
   cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;

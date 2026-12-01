@@ -148,6 +148,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listMarketplaceRecoveryCheckpoints(...args: Parameters<Store['listMarketplaceRecoveryCheckpoints']>) {
     return this.inner.listMarketplaceRecoveryCheckpoints(...args);
   }
+  getMarketplaceRecoveryCheckpoint(...args: Parameters<Store['getMarketplaceRecoveryCheckpoint']>) {
+    return this.inner.getMarketplaceRecoveryCheckpoint(...args);
+  }
+  latestStagingMarketplaceRecovery(...args: Parameters<Store['latestStagingMarketplaceRecovery']>) {
+    return this.inner.latestStagingMarketplaceRecovery(...args);
+  }
   recordMarketplaceRecoveryCheckpoint(...args: Parameters<Store['recordMarketplaceRecoveryCheckpoint']>) {
     return this.inner.recordMarketplaceRecoveryCheckpoint(...args);
   }

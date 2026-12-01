@@ -337,9 +337,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         else if (command.body.data === 'keep' || !project) reply(200, await launch.remove(command.body.data));
         else reply(400, null);
         return;
-      case 'hosting-staging-release':
-        reply(200, await hosting.switchStagingRelease(command.body.target, command.body.plan, command.body.previous, command.body.bindingVariables));
+      case 'hosting-staging-release': {
+        const { target, plan, previous, bindingVariables, recovery } = command.body;
+        try { reply(200, await hosting.switchStagingRelease(target, plan, previous, bindingVariables, recovery)); }
+        catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
         return;
+      }
       case 'hosting-promote-release': {
         const { target, plan, previous, staged, bindingVariables, stagedBindingVariables } = command.body;
         try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables)); }
@@ -350,12 +356,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'hosting-recovery-inventory': {
-        const { target, plan, pin, verifyImages } = command.body;
+        const { target, plan, pin, verifyImages, probe } = command.body;
         try {
           const inventory = await hosting.readRecoveryInventory(target, plan, pin, async (artifact) => {
+            if (!gatewayOrigin) return;
             const local = await (verifyImages ? registryRetention?.recoveryCopy(artifact) : registryRetention?.deploymentCopy(artifact));
-            return local && new Map(local.images.map(({ published, retained }) => [published, retained]));
-          });
+            return local && new Map(local.images.map(({ published, retained }) => [published, registryAlias(gatewayOrigin, retained)]));
+          }, probe);
           reply(200, inventory);
         } catch (error) {
           if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
@@ -363,6 +370,14 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         }
         return;
       }
+      case 'hosting-recovery-apply':
+        try {
+          reply(200, await hosting.restoreRecovery(command.body, async (artifact) => Boolean(await registryRetention?.recoveryCopy(artifact))));
+        } catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
       case 'hosting-apply':
       case 'hosting-observe':
       case 'hosting-remove':

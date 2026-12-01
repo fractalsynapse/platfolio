@@ -173,6 +173,7 @@ test('recovery inventory stays on the verified staging deployment and its single
     mountPath: '/var/lib/postgresql/data', isPendingDeletion: false };
   const dispatch = mock.graphql.bind(mock);
   let listCalls = 0;
+  let copyAvailable = true;
   mock.graphql = async (input) => {
     if (input.operation === 'environment.recoveryVolumes') {
       assert.deepEqual(input.variables, { projectId: snapshot.projectExternalId, environmentId });
@@ -180,13 +181,15 @@ test('recovery inventory stays on the verified staging deployment and its single
     }
     if (input.operation === 'volumeInstanceBackupList') {
       listCalls += 1;
-      assert.deepEqual(input.variables, { volumeInstanceId: 'mount-staging' });
-      return { volumeInstanceBackupList: [backup] } as never;
+      if (input.variables?.volumeInstanceId === 'mount-staging') return { volumeInstanceBackupList: [backup] } as never;
+      assert.deepEqual(input.variables, { volumeInstanceId: 'mount-restored' });
+      return { volumeInstanceBackupList: copyAvailable ? [{ ...backup, id: 'copied-backup' }] : [] } as never;
     }
     return await dispatch(input) as never;
   };
   const retained = async () => new Map([[published, alias]]);
-  assert.deepEqual(await hosting.readRecoveryInventory(target, plan, pin, retained), {
+  const recovery = await hosting.readRecoveryInventory(target, plan, pin, retained);
+  assert.deepEqual(recovery, {
     target: { projectId: snapshot.projectExternalId, environmentId, database: 'app-db', databaseServiceId,
       volumeId: attachment.volumeId, volumeInstanceId: attachment.id, mountPath: attachment.mountPath },
     backups: [backup],
@@ -197,6 +200,28 @@ test('recovery inventory stays on the verified staging deployment and its single
   attachment.serviceId = 'foreign-database';
   await assert.rejects(hosting.readRecoveryInventory(target, plan, pin, retained), /one attached Postgres volume/);
   assert.equal(listCalls, 1);
+  attachment.serviceId = databaseServiceId;
+  const checkpoint = { id: '3ea90571-0c89-4705-ac68-80d5af997ced', pin: { ...pin, environment: 'staging' as const },
+    target: recovery.target, backup, writeCutoff: snapshot.capturedAt, recordedAt: snapshot.capturedAt, recordedBy: 'owner' };
+  const driver = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
+    project: { instanceId: target.id, name: target.name }, registryCredentials: () => ({ username: 'local', password: 'test-only' }) });
+  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  attachment.id = 'mount-restored';
+  attachment.volumeId = 'volume-restored';
+  copyAvailable = false;
+  await assert.rejects(driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), /matching replacement volume/);
+  copyAvailable = true;
+  assert.equal(await driver.verifyStagingRestoreVolume(target.id, checkpoint, 'mount-staging'), 'mount-restored');
+  const candidate = [{ ...service, image: alias.split('@')[0]! }];
+  await assert.rejects(driver.switchRecoveredStagingImages(target.id, pin, candidate, {}), /Stop the staging app/);
+  const app = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === observed.deploymentId)!;
+  app.status = 'REMOVED';
+  const restored = await driver.switchRecoveredStagingImages(target.id, pin, candidate, {});
+  const restoredApp = restored.services.find(({ name }) => name === observed.name);
+  assert.notEqual(restoredApp?.deploymentId, observed.deploymentId);
+  const deploys = mock.deploys;
+  await driver.switchRecoveredStagingImages(target.id, pin, candidate, {});
+  assert.equal(mock.deploys, deploys, 'resuming verification cannot deploy again');
 });
 
 test('production promotion rechecks live staging and production, and reconciles a lost deploy response', async () => {

@@ -46,5 +46,10 @@ export function marketplaceBundleManifest(
       (version !== undefined && parsed.manifest.metadata.version !== version))) {
     throw new Error('Supply the exact image pin for every deployed Compose service.');
   }
+  const recovery = parsed.manifest.spec.dataRecovery;
+  const probe = recovery && parsed.manifest.spec.services[recovery.service];
+  if (recovery && (!probe?.public || recovery.previousSchema === recovery.schema)) {
+    throw new Error('Declare a public recovery probe service and a distinct predecessor schema.');
+  }
   return { manifest: parsed.manifest, inventory: inventory.entries };
 }

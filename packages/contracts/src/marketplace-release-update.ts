@@ -26,6 +26,7 @@ export const MarketplaceReleasePinSchema = z.object({
     digest: ServicePlanSchema.shape.digest,
     deploymentId: z.string().min(1),
   }).strict()).min(1),
+  recovery: z.object({ checkpointId: z.uuid(), volumeInstanceId: z.string().min(1).max(128) }).strict().optional(),
 }).strict();
 export type MarketplaceReleasePin = z.infer<typeof MarketplaceReleasePinSchema>;
 
@@ -42,6 +43,7 @@ export const MarketplaceReleaseUpdateSchema = z.object({
   receiptId: z.string().min(1),
   stagingOperationId: z.uuid().optional(),
   checkpointId: z.uuid().optional(),
+  restoreVolumeInstanceId: z.string().min(1).max(128).optional(),
   evidence: MarketplaceReleasePinSchema.optional(),
 }).strict();
 
@@ -55,6 +57,7 @@ export const StagingMarketplaceReleaseSchema = z.object({
   active: MarketplaceReleasePinSchema.optional(),
   operation: MarketplaceReleaseUpdateSchema.optional(),
   rollback: selection.optional(),
+  recovery: MarketplaceReleaseUpdateSchema.optional(),
   production: z.object({
     active: MarketplaceReleasePinSchema.optional(),
     operation: MarketplaceReleaseUpdateSchema.optional(),
@@ -111,6 +114,7 @@ export function releaseEvidenceMatches(record: MarketplaceReleaseUpdateRecord, e
   const { operation, candidate, previous } = record;
   const services = candidate.plan?.environments.find(({ name }) => name === operation.environment)?.services;
   return evidence.environment === operation.environment && evidence.projectId === previous.projectId &&
+    operation.checkpointId === evidence.recovery?.checkpointId &&
     evidence.receiptId === operation.receiptId && candidate.plan?.planHash === evidence.planHash &&
     matchesMarketplaceRelease(evidence.release, operation.release) &&
     services !== undefined && services.length === evidence.services.length &&

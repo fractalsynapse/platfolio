@@ -5,6 +5,7 @@ import {
   recoveryBlockers,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
+import { marketplaceBundleManifest } from '@platfolio/manifest';
 import type { scoped as scopedRoute } from './capabilities.ts';
 import { privateOperationTimeoutMs, type customerLaunch } from './customer-launch.ts';
 import { badRequest, notFound, send } from './respond.ts';
@@ -52,6 +53,8 @@ export function privateRecoveryCheckpoints(scoped: typeof scopedRoute, customer:
               !plan.success || plan.data.planHash !== pin.planHash || plan.data.instanceId !== id || plan.data.teamId !== teamId) {
             return conflict('The staging release does not have a matching local receipt and plan.');
           }
+          const probe = receipt.variant === 'starter-template' ? undefined :
+            marketplaceBundleManifest(receipt.release.bundle, receipt.release.images, receipt.variant, receipt.release.version).manifest.spec.dataRecovery;
           const checkpoints = await store.listMarketplaceRecoveryCheckpoints(id);
           if (input?.success) {
             const replay = checkpoints.find(({ backup }) => backup.id === input.data.backupId);
@@ -66,7 +69,7 @@ export function privateRecoveryCheckpoints(scoped: typeof scopedRoute, customer:
 
           const worker = await launch.call('hosting-recovery-inventory', { target: { id, name, teamId, provider,
             artifact: { selection: pin.release, receiptId: receipt.id, images: receipt.release.images } },
-          pin, plan: plan.data, verifyImages: method === 'POST' });
+          pin, plan: plan.data, verifyImages: method === 'POST', ...(probe ? { probe } : {}) });
           if (!worker.ok) {
             const code = (worker.detail as { code?: unknown } | undefined)?.code;
             if (worker.status === 409 && typeof code === 'string' && Object.hasOwn(recoveryBlockers, code)) {
@@ -76,8 +79,9 @@ export function privateRecoveryCheckpoints(scoped: typeof scopedRoute, customer:
           }
           const inventory = MarketplaceRecoveryInventorySchema.safeParse(worker.body);
           if (!inventory.success || inventory.data.target.projectId !== pin.projectId) return unavailable();
-          const { target, backups } = inventory.data;
-          if (!input?.success) return send(operation, 200, { target, backups, pin, checkpoints });
+          const { target, backups, data } = inventory.data;
+          if (!input?.success) return send(operation, 200, { target, backups, pin, checkpoints, ...(data ? { data } : {}) });
+          if (probe && data?.schema !== probe.schema) return conflict(recoveryBlockers['recovery-data-mismatch']);
           const now = new Date();
           const backup = backups.find(({ id }) => id === input.data.backupId);
           if (!backup || Date.parse(backup.createdAt) < Date.parse(input.data.writeCutoff) || Date.parse(backup.createdAt) > now.getTime() ||
@@ -88,6 +92,7 @@ export function privateRecoveryCheckpoints(scoped: typeof scopedRoute, customer:
           const saved = await store.recordMarketplaceRecoveryCheckpoint(id, {
             id: randomUUID(), target, pin: { ...pin, environment: pin.environment }, backup,
             writeCutoff: input.data.writeCutoff, recordedAt: now.toISOString(), recordedBy: personId,
+            ...(data ? { data } : {}),
           });
           return saved.ok ? send(operation, 200, saved.value) : saved.code === 'conflict' ? conflict(saved.reason) : unavailable();
         };

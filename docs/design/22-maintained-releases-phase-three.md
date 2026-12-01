@@ -330,9 +330,18 @@ the checkpoint. Store the backup and volume identifiers, timing, and release evi
 spoke. This checkpoint records the backup; recovery readiness requires a successful restore rehearsal.
 
 Railway volume backups restore within the same project and environment. Railway stages a
-replacement volume and retains the previous volume unmounted. Measure that transition and the
-application's data read-back on the authorized rehearsal before automating the restore. See
+replacement volume and retains the previous volume unmounted. Keep the volume swap in Railway's
+review flow. Stop the staging app deployments before swapping the database volume. The spoke
+prepares a scoped recovery operation, then reads back the replacement
+volume, cold-deploys the locally retained image and verifies the application data before updating
+the active release. Replaying verification uses the recorded deployment and recovery evidence. See
 [Railway Backups](https://docs.railway.com/volumes/backups).
+
+The immutable release companion can declare a schema and a GET verification path for one app
+service. The app returns the schema and a digest of its recovery probe. The spoke records that
+evidence with the backup and requires a matching read after recovery. The first version of this
+workflow supports a single staging Postgres volume. Production promotion stays gated for declared
+schema changes until production recovery checkpoint review and rehearsal are available.
 
 Before applying a stateful upgrade, require a customer-owned checkpoint that pairs the previous
 release, its verified registry copy, and the matching application data backup. Record the scope
