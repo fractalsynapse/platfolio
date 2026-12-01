@@ -25,6 +25,7 @@ import { githubMarketplace, type githubMarketplaceConfig } from './github-market
 import { platformCatalog } from './platform-catalog.ts';
 import { privateMarketplaceInstall } from './private-marketplace-install.ts';
 import { privateReleaseUpdates } from './private-release-updates.ts';
+import { privateRecoveryCheckpoints } from './private-recovery-checkpoints.ts';
 import { sharedIdentityBinding } from './shared-identity-binding.ts';
 import { identityClient, hasIdentityClient } from './identity-client.ts';
 import { hubSignIn } from './hub-sign-in.ts';
@@ -1788,6 +1789,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
   const extensions = [core, instances, hostingLifecycle(scoped), dispatches, audit, teams, bindings, sharedIdentityBinding(scoped), identityClient(scoped, customer), invitations, secrets, controller, marketplace,
     privateMarketplaceInstall(scoped, customer),
     privateReleaseUpdates(scoped, customer),
+    privateRecoveryCheckpoints(scoped, customer),
     githubMarketplace(scoped, deps.githubMarketplace, deps.artifacts, deps.build.commit),
     platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle), deps.artifacts, customer),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,

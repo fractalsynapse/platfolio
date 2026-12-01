@@ -82,7 +82,8 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
     'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
     'CapabilityShare', 'DeleteResult', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey', 'IssuedSpokeCiRegistryKey',
     'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',
-    'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform', 'MarketplaceRelease', 'MarketplaceReleasePublication',
+    'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform',
+    'MarketplaceRecoveryCheckpoint', 'MarketplaceRecoveryInput', 'MarketplaceRecoveryStatus', 'MarketplaceRelease', 'MarketplaceReleasePublication',
     'MarketplaceReleaseSelection', 'MarketplaceReleaseUpdate', 'MarketplaceReleaseUpdateStatus', 'MarketplaceRestoreReleaseInput',
     'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot',
   ], 'the generated set is the matched set plus the composed response -- stated, so an addition is a decision');

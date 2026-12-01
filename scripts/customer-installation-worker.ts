@@ -21,6 +21,7 @@ import type { MarketplaceReleaseSelection } from '../packages/contracts/src/mark
 import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
 import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-release-update.ts';
+import { MarketplaceRecoveryBlocked } from '../packages/contracts/src/marketplace-recovery.ts';
 import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
 import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
@@ -344,6 +345,20 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables)); }
         catch (error) {
           if (!(error instanceof ReleaseSwitchBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
+      }
+      case 'hosting-recovery-inventory': {
+        const { target, plan, pin, verifyImages } = command.body;
+        try {
+          const inventory = await hosting.readRecoveryInventory(target, plan, pin, async (artifact) => {
+            const local = await (verifyImages ? registryRetention?.recoveryCopy(artifact) : registryRetention?.deploymentCopy(artifact));
+            return local && new Map(local.images.map(({ published, retained }) => [published, retained]));
+          });
+          reply(200, inventory);
+        } catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
           reply(409, { code: error.code });
         }
         return;

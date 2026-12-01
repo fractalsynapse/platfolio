@@ -59,6 +59,9 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   let switchCalls = 0;
   let promotionCalls = 0;
   let placementReady = false;
+  let retainedRecoveryImageMissing = false;
+  let recoveryCalls = 0;
+  const recoveryBackup = { id: 'backup-staging', createdAt: new Date().toISOString() };
   let promotionDrift = true;
   let startPromotion: (() => void) | undefined;
   let finishPromotion: Promise<void> | undefined;
@@ -71,6 +74,19 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
     workerKey: 'private-worker-key-for-test-only' }, async (input, init) => {
     if (String(input).endsWith('/identity')) return Response.json({ state: placementReady ? 'placed' : 'pending' });
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'hosting-recovery-inventory') {
+      recoveryCalls += 1;
+      const { target, pin, verifyImages } = command.body;
+      assert.equal(target.id, instanceId);
+      assert.equal(target.artifact?.receiptId, next.receipt.id);
+      assert.equal(pin.environment, 'staging');
+      if (verifyImages && retainedRecoveryImageMissing) return Response.json({ code: 'recovery-image-unavailable' }, { status: 409 });
+      return Response.json({
+        target: { projectId: pin.projectId, environmentId: 'staging-env', database: 'app-db', databaseServiceId: 'pg-staging',
+          volumeId: 'volume-staging', volumeInstanceId: 'mount-staging', mountPath: '/var/lib/postgresql/data' },
+        backups: [recoveryBackup],
+      });
+    }
     if (command.action === 'hosting-observe' && command.body.settledOnly) return Response.json(await railway.readState(command.body.id));
     if (command.action === 'hosting-staging-release') {
       switchCalls += 1;
@@ -286,6 +302,36 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   assert.equal(result.active?.services[0]?.deploymentId, 'switch-2');
   assert.deepEqual(await (await request(applyPath, {})).json(), result);
   assert.equal(switchCalls, 2);
+  const recovery = instance + '/recovery-checkpoints/staging';
+  assert.equal((await request(recovery, undefined, 'member')).status, 403);
+  assert.equal((await request(recovery, undefined, 'outsider')).status, 404);
+  assert.equal(recoveryCalls, 0);
+  const recoveryRead = await request(recovery);
+  assert.equal(recoveryRead.status, 200, await recoveryRead.clone().text());
+  const inventory = await recoveryRead.json() as SuccessOf<'readStagingRecoveryCheckpoints'>;
+  assert.equal(inventory.pin.release.version, next.release.version);
+  assert.deepEqual(inventory.checkpoints, []);
+  recoveryBackup.createdAt = new Date().toISOString();
+  const recoveryInput = { backupId: recoveryBackup.id, expectedPin: inventory.pin, writeCutoff: inventory.pin.verifiedAt };
+  assert.equal((await request(recovery, { ...recoveryInput, secret: 'unexpected' })).status, 400);
+  assert.equal((await request(recovery, { ...recoveryInput, expectedPin: { ...inventory.pin, release: original.release } })).status, 409);
+  assert.equal(recoveryCalls, 1);
+  assert.equal((await request(recovery, { ...recoveryInput, backupId: 'backup-production' })).status, 409);
+  retainedRecoveryImageMissing = true;
+  const missingImage = await request(recovery, recoveryInput);
+  assert.equal(missingImage.status, 409);
+  assert.match(await missingImage.text(), /retained image/);
+  assert.deepEqual(await app.store.listMarketplaceRecoveryCheckpoints(instanceId), []);
+  retainedRecoveryImageMissing = false;
+  const checkpoint = await request(recovery, recoveryInput);
+  assert.equal(checkpoint.status, 200, await checkpoint.clone().text());
+  const recoveryRecord = await checkpoint.json() as SuccessOf<'recordStagingRecoveryCheckpoint'>;
+  assert.equal(recoveryRecord.pin.planHash, next.plan.planHash);
+  assert.equal(recoveryRecord.backup.id, recoveryBackup.id);
+  assert.deepEqual(await (await request(recovery, recoveryInput)).json(), recoveryRecord);
+  assert.equal(recoveryCalls, 4);
+  const recovered = await request(recovery);
+  assert.deepEqual((await recovered.json() as SuccessOf<'readStagingRecoveryCheckpoints'>).checkpoints, [recoveryRecord]);
   const overview = await request(path, undefined, 'member');
   assert.equal(overview.status, 200);
   assert.deepEqual((await overview.json() as SuccessOf<'readStagingMarketplaceRelease'>).rollback, original.release);

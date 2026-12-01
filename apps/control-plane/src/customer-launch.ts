@@ -57,14 +57,17 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       const command = CustomerHostingCommandSchema.safeParse({ action, ...(body === undefined ? {} : { body }) });
       if (!command.success) return { ok: false as const, status: 400 };
       try {
+        const recovery = command.data.action === 'hosting-recovery-inventory';
+        const verifyRecoveryImages = command.data.action === 'hosting-recovery-inventory' && command.data.body.verifyImages;
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-staging-release' || action === 'hosting-promote-release' ? privateOperationTimeoutMs
-            : ['initialize', 'unlock', 'callback', 'hosting-remove', 'marketplace-verify-install'].includes(action) ? 120_000 : 15000),
+            : verifyRecoveryImages ? privateOperationTimeoutMs
+            : recovery || ['initialize', 'unlock', 'callback', 'hosting-remove', 'marketplace-verify-install'].includes(action) ? 120_000 : 15000),
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),
         });
         if (!response.ok) {
-          const detail: unknown = action === 'hosting-promote-release' && response.status === 409 ? await response.json() : undefined;
+          const detail: unknown = (action === 'hosting-promote-release' || recovery) && response.status === 409 ? await response.json() : undefined;
           return { ok: false as const, status: response.status, detail };
         }
         const body = action === 'hosting-observe' && response.status === 204 ? undefined : await response.json() as unknown;

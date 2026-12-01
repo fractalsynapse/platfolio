@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — staging recovery checkpoints for OCI apps (#288)
+
+Spoke owners can pair a verified staging release with a scoped Railway Postgres backup and
+write cutoff. Recording a checkpoint verifies the retained image and saves recovery evidence
+on the spoke. Recovery readiness requires a separate restore rehearsal.
+
 ### Added — promote verified marketplace images to production (#288)
 
 Spoke owners can review a verified staging release in Production Deployments and promote

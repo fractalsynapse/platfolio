@@ -322,6 +322,18 @@ concurrent request cannot advance the release twice.
 
 ## 3D — Rehearse stateful recovery and an offline restore
 
+Start with the staging spoke and the installed Starter Web OCI rehearsal. Resolve its single
+Postgres volume from the verified release plan and Railway's live service placement. The owner
+records when writes paused and selects a Railway backup created after that cutoff. Verify the
+active deployment and reread every retained image layer from the spoke registry before saving
+the checkpoint. Store the backup and volume identifiers, timing, and release evidence on the
+spoke. This checkpoint records the backup; recovery readiness requires a successful restore rehearsal.
+
+Railway volume backups restore within the same project and environment. Railway stages a
+replacement volume and retains the previous volume unmounted. Measure that transition and the
+application's data read-back on the authorized rehearsal before automating the restore. See
+[Railway Backups](https://docs.railway.com/volumes/backups).
+
 Before applying a stateful upgrade, require a customer-owned checkpoint that pairs the previous
 release, its verified registry copy, and the matching application data backup. Record the scope
 of the backup, the data or schema compatibility declared by the release, the restoration target,

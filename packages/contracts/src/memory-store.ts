@@ -1,4 +1,6 @@
 import type { HubSignInTrust } from './persistence.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
   type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
@@ -65,6 +67,7 @@ export class MemoryStore implements Store {
   private readonly instances = new Map<string, Instance>();
   private readonly marketplaceReceipts = new Map<string, MarketplacePlatformAcquisition>();
   private readonly marketplaceReleasePins = new Map<string, MarketplaceReleasePin>();
+  private readonly marketplaceRecoveryCheckpoints = new Map<string, Map<string, MarketplaceRecoveryCheckpoint>>();
   private readonly marketplaceReleaseUpdates = new Map<string, MarketplaceReleaseUpdateRecord>();
   private readonly marketplaceReleaseExecutions = new Set<string>();
   private readonly repos = new Map<string, RepoConnection>();
@@ -363,6 +366,28 @@ export class MemoryStore implements Store {
   async getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']) {
     const pin = this.marketplaceReleasePins.get(`${instanceId}/${environment}`);
     return pin && copy(pin);
+  }
+
+  async listMarketplaceRecoveryCheckpoints(instanceId: string): Promise<MarketplaceRecoveryCheckpoint[]> {
+    const checkpoints = this.marketplaceRecoveryCheckpoints.get(instanceId);
+    return [...(checkpoints?.values() ?? [])].sort((a, b) =>
+      b.recordedAt.localeCompare(a.recordedAt) || b.id.localeCompare(a.id)).slice(0, 20).map(copy);
+  }
+
+  async recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>> {
+    if (this.closed) return this.refuse('recordMarketplaceRecoveryCheckpoint');
+    const parsed = MarketplaceRecoveryCheckpointSchema.parse(checkpoint);
+    const checkpoints = this.marketplaceRecoveryCheckpoints.get(instanceId) ?? new Map<string, MarketplaceRecoveryCheckpoint>();
+    const existing = checkpoints.get(parsed.backup.id);
+    if (existing) return sameRecoverySelection(existing, parsed) ? ok(copy(existing)) :
+      err({ code: 'conflict', reason: 'This backup already has a different checkpoint.' });
+    if (!isDeepStrictEqual(this.marketplaceReleasePins.get(`${instanceId}/staging`), parsed.pin) ||
+        this.instances.get(instanceId)?.state !== 'live') {
+      return err({ code: 'conflict', reason: 'The verified staging pin changed. Refresh recovery checkpoints.' });
+    }
+    checkpoints.set(parsed.backup.id, parsed);
+    this.marketplaceRecoveryCheckpoints.set(instanceId, checkpoints);
+    return ok(copy(parsed));
   }
 
   async getMarketplaceReleaseUpdate(instanceId: string, operationId: string) {

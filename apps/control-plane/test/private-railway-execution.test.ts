@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RailwayInfraProvider, ReleaseSwitchBlocked, samplePlan, type HostingTarget, type MarketplaceReleasePin,
+import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type MarketplaceReleasePin,
   type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
@@ -138,6 +138,65 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   assert.equal(restored.services[0]?.deployedDigest, web.digest);
   assert.notEqual(restored.services[0]?.deploymentId, updated.services[0]?.deploymentId);
   assert.equal(hubPulls, initialHubPulls);
+});
+
+test('recovery inventory stays on the verified staging deployment and its single attached database volume', async () => {
+  const mock = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
+  const plan = samplePlan({ provider: 'railway', planHash: 'd'.repeat(64) });
+  const staging = plan.environments.find(({ name }) => name === 'staging')!;
+  plan.environments = [staging];
+  const service = staging.services[0]!;
+  service.references = [{ variable: 'DATABASE_URL', database: 'app-db' }];
+  const published = service.image + '@' + service.digest;
+  const alias = 'spoke.example.test/releases/rehearsal:verified@' + service.digest;
+  const selection = { platformId: 'fixture.portal', version: '1.4.0', descriptorDigest: '0'.repeat(64) };
+  const target = { id: plan.instanceId, name: 'checkpoint', teamId: plan.teamId, provider: plan.provider,
+    artifact: { selection, receiptId: 'receipt-app', images: [published] } };
+  const grant = async () => ({ token: 'test-only', workspaceId: 'ws-1' });
+  const sources = {
+    retained: async () => ({ images: new Map([[published, alias]]), credential: async () => ({ username: 'registry', password: 'test-only' }) }),
+    published: async () => assert.fail('recovery must use the spoke registry'),
+  };
+  const hosting = privateRailwayExecution(target.teamId, grant, sources, mock);
+  const plugin = hosting.bindInstance!(target)!;
+  const applied = await plugin.applyPlan(plan);
+  assert.equal(applied.verified, true, JSON.stringify(applied.failures));
+  const snapshot = await plugin.readState(target.id);
+  const observed = snapshot.services.find(({ name }) => name === physicalServiceName(service.name, 'staging'))!;
+  const pin: MarketplaceReleasePin = { environment: 'staging', projectId: snapshot.projectExternalId,
+    planHash: plan.planHash, receiptId: target.artifact.receiptId, verifiedAt: snapshot.capturedAt, release: selection,
+    services: [{ name: service.name, digest: service.digest, deploymentId: observed.deploymentId! }] };
+  const environmentId = [...mock.environments.values()].find(({ name }) => name === 'staging')!.id;
+  const databaseServiceId = [...mock.services.values()].find(({ name }) => name === physicalServiceName('app-db', 'staging'))!.id;
+  const backup = { id: 'backup-staging', createdAt: snapshot.capturedAt };
+  const attachment = { id: 'mount-staging', serviceId: databaseServiceId, volumeId: 'volume-staging',
+    mountPath: '/var/lib/postgresql/data', isPendingDeletion: false };
+  const dispatch = mock.graphql.bind(mock);
+  let listCalls = 0;
+  mock.graphql = async (input) => {
+    if (input.operation === 'environment.recoveryVolumes') {
+      assert.deepEqual(input.variables, { projectId: snapshot.projectExternalId, environmentId });
+      return { environment: { volumeInstances: { edges: [{ node: attachment }], pageInfo: { hasNextPage: false } } } } as never;
+    }
+    if (input.operation === 'volumeInstanceBackupList') {
+      listCalls += 1;
+      assert.deepEqual(input.variables, { volumeInstanceId: 'mount-staging' });
+      return { volumeInstanceBackupList: [backup] } as never;
+    }
+    return await dispatch(input) as never;
+  };
+  const retained = async () => new Map([[published, alias]]);
+  assert.deepEqual(await hosting.readRecoveryInventory(target, plan, pin, retained), {
+    target: { projectId: snapshot.projectExternalId, environmentId, database: 'app-db', databaseServiceId,
+      volumeId: attachment.volumeId, volumeInstanceId: attachment.id, mountPath: attachment.mountPath },
+    backups: [backup],
+  });
+  await assert.rejects(hosting.readRecoveryInventory(target, plan, pin, async () => undefined), /verify the exact retained image/);
+  await assert.rejects(hosting.readRecoveryInventory(target, plan, { ...pin, services: [{ ...pin.services[0]!, deploymentId: 'stale' }] }, retained),
+    /no longer matches the verified release/);
+  attachment.serviceId = 'foreign-database';
+  await assert.rejects(hosting.readRecoveryInventory(target, plan, pin, retained), /one attached Postgres volume/);
+  assert.equal(listCalls, 1);
 });
 
 test('production promotion rechecks live staging and production, and reconciles a lost deploy response', async () => {

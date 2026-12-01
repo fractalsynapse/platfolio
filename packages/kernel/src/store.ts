@@ -145,6 +145,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   putPlan(instanceId: string, plan: unknown, planHash: string) { return this.inner.putPlan(instanceId, plan, planHash); }
   getPlan(instanceId: string) { return this.inner.getPlan(instanceId); }
   getMarketplaceReleasePin(...args: Parameters<Store['getMarketplaceReleasePin']>) { return this.inner.getMarketplaceReleasePin(...args); }
+  listMarketplaceRecoveryCheckpoints(...args: Parameters<Store['listMarketplaceRecoveryCheckpoints']>) {
+    return this.inner.listMarketplaceRecoveryCheckpoints(...args);
+  }
+  recordMarketplaceRecoveryCheckpoint(...args: Parameters<Store['recordMarketplaceRecoveryCheckpoint']>) {
+    return this.inner.recordMarketplaceRecoveryCheckpoint(...args);
+  }
   getMarketplaceReleaseUpdate(...args: Parameters<Store['getMarketplaceReleaseUpdate']>) { return this.inner.getMarketplaceReleaseUpdate(...args); }
   latestStagingMarketplaceReleaseUpdate(...args: Parameters<Store['latestStagingMarketplaceReleaseUpdate']>) {
     return this.inner.latestStagingMarketplaceReleaseUpdate(...args);

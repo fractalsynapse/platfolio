@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.20.0";
+var CONTRACT_VERSION = "8.21.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26339,6 +26339,59 @@ var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
   candidate: VerifiedMarketplaceInstallSchema
 }).strict();
 
+// packages/contracts/src/marketplace-recovery.ts
+var providerId = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+var stagingPin = MarketplaceReleasePinSchema.extend({ environment: external_exports.literal("staging") });
+var dateTime = external_exports.iso.datetime({ offset: true });
+var MarketplaceRecoveryBackupSchema = external_exports.object({
+  id: providerId,
+  createdAt: dateTime,
+  expiresAt: dateTime.optional()
+}).strict();
+var MarketplaceRecoveryTargetSchema = external_exports.object({
+  projectId: providerId,
+  environmentId: providerId,
+  database: external_exports.string().min(1).max(64),
+  databaseServiceId: providerId,
+  volumeId: providerId,
+  volumeInstanceId: providerId,
+  mountPath: external_exports.string().regex(/^\//).max(512)
+}).strict();
+var MarketplaceRecoveryInventorySchema = external_exports.object({
+  target: MarketplaceRecoveryTargetSchema,
+  backups: external_exports.array(MarketplaceRecoveryBackupSchema).max(50)
+}).strict();
+var MarketplaceRecoveryInputSchema = external_exports.object({
+  backupId: providerId,
+  expectedPin: stagingPin,
+  writeCutoff: dateTime
+}).strict();
+var MarketplaceRecoveryCheckpointSchema = external_exports.object({
+  id: external_exports.uuid(),
+  pin: stagingPin,
+  target: MarketplaceRecoveryTargetSchema,
+  backup: MarketplaceRecoveryBackupSchema,
+  writeCutoff: dateTime,
+  recordedAt: dateTime,
+  recordedBy: external_exports.string().min(1).max(128)
+}).strict();
+var MarketplaceRecoveryStatusSchema = MarketplaceRecoveryInventorySchema.extend({
+  pin: stagingPin,
+  checkpoints: external_exports.array(MarketplaceRecoveryCheckpointSchema).max(20)
+});
+var recoveryBlockers = {
+  "recovery-placement-changed": "Staging no longer matches the verified release. Check the running deployment before selecting a backup.",
+  "recovery-storage-unsupported": "This checkpoint needs one attached Postgres volume and no other declared storage. Check the staging database and volume.",
+  "recovery-image-unavailable": "The spoke registry could not verify the exact retained image. Check its manifests and layers before recording a checkpoint."
+};
+var MarketplaceRecoveryBlocked = class extends Error {
+  code;
+  constructor(code) {
+    super(recoveryBlockers[code]);
+    this.code = code;
+  }
+};
+
 // packages/contracts/src/railway-provider.ts
 var MARKER = "platfolio:plan=";
 function physicalServiceName(logical, environment2) {
@@ -26660,6 +26713,60 @@ var RailwayInfraProvider = class {
   /** Replace existing staging image sources without changing database, configuration, or other environments. */
   async switchStagingImages(instanceId, previous, candidate) {
     return this.switchBoundStagingImages(instanceId, previous, candidate, {});
+  }
+  async readStagingRecoveryInventory(instanceId, pin, database, images) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (pin.environment !== "staging" || !project || project.id !== pin.projectId || !this.ownsBoundProject(project)) {
+      throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    }
+    const workspace = await this.credentials.workspace();
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name }) => name === "staging");
+    if (!environment2) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const services = await this.listServices(project.id, workspace);
+    const placed = await this.environmentInstances(project.id, environment2.id, credential);
+    const observe = (name) => {
+      const service = services.find((entry) => entry.name === physicalServiceName(name, environment2.name) && placed.has(entry.id));
+      return service && placed.get(service.id);
+    };
+    if (!pin.services.every(({ name, digest, deploymentId }) => {
+      const service = observe(name);
+      return service?.status === "live" && service.image === images.get(name) && service.observedDeployment?.digest === digest && service.observedDeployment.id === deploymentId;
+    })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const databaseService = services.find(({ id: id2, name }) => name === physicalServiceName(database, environment2.name) && placed.get(id2)?.status === "live");
+    if (!databaseService) throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
+    const inventory = await this.transport.graphql({
+      operation: "environment.recoveryVolumes",
+      credential,
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { id serviceId volumeId mountPath isPendingDeletion } } pageInfo { hasNextPage } } } }",
+      variables: { projectId: project.id, environmentId: environment2.id }
+    });
+    const attachments = inventory.environment?.volumeInstances;
+    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error("Railway did not return the full staging volume inventory");
+    const volumes = attachments.edges.map(({ node: node2 }) => node2).filter(({ serviceId }) => serviceId !== null);
+    const [volume] = volumes;
+    if (!volume || volumes.length !== 1 || volume.serviceId !== databaseService.id || volume.isPendingDeletion) {
+      throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
+    }
+    const data = await this.transport.graphql({
+      operation: "volumeInstanceBackupList",
+      credential,
+      query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }",
+      variables: { volumeInstanceId: volume.id }
+    });
+    const backups = data.volumeInstanceBackupList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ id: id2, createdAt, expiresAt }) => ({ id: id2, createdAt, ...expiresAt ? { expiresAt } : {} }));
+    return MarketplaceRecoveryInventorySchema.parse({
+      target: {
+        projectId: project.id,
+        environmentId: environment2.id,
+        database,
+        databaseServiceId: databaseService.id,
+        volumeId: volume.volumeId,
+        volumeInstanceId: volume.id,
+        mountPath: volume.mountPath
+      },
+      backups
+    });
   }
   async switchBoundStagingImages(instanceId, previous, candidate, bindingVariables) {
     if (previous.environment !== "staging") throw new Error("The verified staging project no longer matches.");
@@ -28372,6 +28479,12 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict()),
   command("hosting-observe", HostingTargetSchema.extend({ settledOnly: external_exports.literal(true).optional() })),
+  command("hosting-recovery-inventory", external_exports.object({
+    target: HostingTargetSchema,
+    pin: MarketplaceRecoveryInputSchema.shape.expectedPin,
+    plan: InfraPlanSchema,
+    verifyImages: external_exports.boolean()
+  }).strict()),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment)
 ]);

@@ -14,6 +14,7 @@ import { configureRailwayService, createRailwayServiceDomain, deployRailwayServi
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { ReleaseSwitchBlocked, type MarketplaceReleasePin } from './marketplace-release-update.ts';
+import { MarketplaceRecoveryBlocked, MarketplaceRecoveryInventorySchema } from './marketplace-recovery.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -536,6 +537,63 @@ export class RailwayInfraProvider implements InfraProvider {
   /** Replace existing staging image sources without changing database, configuration, or other environments. */
   async switchStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[]): Promise<StateSnapshot> {
     return this.switchBoundStagingImages(instanceId, previous, candidate, {});
+  }
+
+  async readStagingRecoveryInventory(instanceId: string, pin: MarketplaceReleasePin, database: string,
+    images: ReadonlyMap<string, string>) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (pin.environment !== 'staging' || !project || project.id !== pin.projectId || !this.ownsBoundProject(project)) {
+      throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    }
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === 'staging');
+    if (!environment) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const services = await this.listServices(project.id, workspace);
+    const placed = await this.environmentInstances(project.id, environment.id, credential);
+    const observe = (name: string) => {
+      const service = services.find((entry) => entry.name === physicalServiceName(name, environment.name) && placed.has(entry.id));
+      return service && placed.get(service.id);
+    };
+    if (!pin.services.every(({ name, digest, deploymentId }) => {
+      const service = observe(name);
+      return service?.status === 'live' && service.image === images.get(name) &&
+        service.observedDeployment?.digest === digest && service.observedDeployment.id === deploymentId;
+    })) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const databaseService = services.find(({ id, name }) =>
+      name === physicalServiceName(database, environment.name) && placed.get(id)?.status === 'live');
+    if (!databaseService) throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+
+    type Volume = { id: string; serviceId: string | null; volumeId: string; mountPath: string; isPendingDeletion: boolean };
+    const inventory = await this.transport.graphql<{ environment: { volumeInstances: {
+      edges: { node: Volume }[]; pageInfo: { hasNextPage: boolean };
+    } } | null }>({
+      operation: 'environment.recoveryVolumes',
+      credential,
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { id serviceId volumeId mountPath isPendingDeletion } } pageInfo { hasNextPage } } } }',
+      variables: { projectId: project.id, environmentId: environment.id },
+    });
+    const attachments = inventory.environment?.volumeInstances;
+    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error('Railway did not return the full staging volume inventory');
+    const volumes = attachments.edges.map(({ node }) => node).filter(({ serviceId }) => serviceId !== null);
+    const [volume] = volumes;
+    if (!volume || volumes.length !== 1 || volume.serviceId !== databaseService.id || volume.isPendingDeletion) {
+      throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+    }
+    const data = await this.transport.graphql<{ volumeInstanceBackupList: Array<{ id: string; createdAt: string; expiresAt: string | null }> }>({
+      operation: 'volumeInstanceBackupList',
+      credential,
+      query: 'query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }',
+      variables: { volumeInstanceId: volume.id },
+    });
+    const backups = data.volumeInstanceBackupList
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 50).map(({ id, createdAt, expiresAt }) => ({ id, createdAt, ...(expiresAt ? { expiresAt } : {}) }));
+    return MarketplaceRecoveryInventorySchema.parse({
+      target: { projectId: project.id, environmentId: environment.id, database, databaseServiceId: databaseService.id,
+        volumeId: volume.volumeId, volumeInstanceId: volume.id, mountPath: volume.mountPath },
+      backups,
+    });
   }
 
   async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],

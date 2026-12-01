@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, RailwayInfraProvider, physicalServiceName,
+import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider, physicalServiceName,
   planIssues, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider, type MarketplaceReleasePin, type RailwayProviderOptions } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
@@ -20,6 +20,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
       bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
+    readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
+      retainedImages: (artifact: Artifact) => Promise<ReadonlyMap<string, string> | undefined>): ReturnType<RailwayInfraProvider['readStagingRecoveryInventory']>;
   } {
   const operations = new Set<string>();
   const describe: InfraProvider['describe'] = () => ({
@@ -119,6 +121,36 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     observeSettled(target) {
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');
       return perform(target, (driver) => driver.readState(target.id));
+    },
+    readRecoveryInventory(target, plan, pin, retainedImages) {
+      const artifact = target.artifact;
+      const stage = plan.environments.find(({ name }) => name === 'staging');
+      const database = stage?.databases[0];
+      if (target.teamId !== team || target.provider !== 'railway' || target.id !== plan.instanceId ||
+          plan.teamId !== team || plan.provider !== target.provider || pin.environment !== 'staging' ||
+          plan.planHash !== pin.planHash || !artifact || artifact.receiptId !== pin.receiptId ||
+          artifact.selection.descriptorDigest !== pin.release.descriptorDigest || !stage ||
+          stage.services.length !== pin.services.length) {
+        throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+      }
+      if (!database || stage.databases.length !== 1 || database.kind !== 'postgres' || stage.buckets.length || stage.volumes?.length ||
+          !stage.services.some(({ references }) => references?.some((reference) => reference.database === database.name))) {
+        throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+      }
+      return perform(target, async (driver) => {
+        const retained = await retainedImages(artifact).catch(() => undefined);
+        const images = new Map<string, string>();
+        for (const service of stage.services) {
+          const published = service.image + '@' + service.digest;
+          const image = retained?.get(published);
+          if (!artifact.images.includes(published) || !image?.endsWith('@' + service.digest) ||
+              !pin.services.some(({ name, digest }) => name === service.name && digest === service.digest)) {
+            throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
+          }
+          images.set(service.name, image);
+        }
+        return driver.readStagingRecoveryInventory(target.id, pin, database.name, images);
+      });
     },
     async configureIdentity(target, environment, callback, variables) {
       if (target.teamId !== team || !target.artifact.images.includes(target.image)) throw new Error('Invalid hosting scope');
