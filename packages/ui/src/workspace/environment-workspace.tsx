@@ -16,6 +16,7 @@ import { environmentTabs, workspacePaths, type EnvironmentTab, type WorkspaceRou
 import { WorkspaceLink } from './workspace-link.tsx';
 import { WorkspacePanel } from './workspace-panel.tsx';
 import { StagingMarketplaceRelease } from './staging-marketplace-release.tsx';
+import { ProductionMarketplaceRelease } from './production-marketplace-release.tsx';
 
 import { SectionNav } from './section-nav.tsx';
 import { OperationState } from './operation-state.tsx';
@@ -69,6 +70,7 @@ export function EnvironmentWorkspace({ instanceId, canManage, isStarterWeb, isSt
       {route.tab === 'deployments' && <MainContext>
         <Stack>
           {route.environment === 'staging' && <StagingMarketplaceRelease instanceId={instanceId} canManage={canManage} />}
+          {route.environment === 'production' && <ProductionMarketplaceRelease instanceId={instanceId} canManage={canManage} />}
           <EnvironmentDeployments deployments={state.data.deployments} observation={observation?.text}
             stale={observation?.mayBeStale} />
         </Stack>

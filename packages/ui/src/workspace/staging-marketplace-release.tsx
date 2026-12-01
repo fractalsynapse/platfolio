@@ -25,7 +25,7 @@ export function StagingMarketplaceRelease({ instanceId, canManage }: { readonly 
   const clock = useClock();
   const active = current?.active?.release ?? current?.installed;
   const operation = current?.operation;
-  const queued = operation?.state === 'recorded';
+  const queued = operation?.state === 'recorded' && !operation.cancelledAt;
   const rollbackTarget = current?.rollback;
   const options = releases.state.status === 'loaded' ? releases.state.data.filter((release) =>
     release.version !== active?.version && release.installer === 'compose-bundle@1') : [];

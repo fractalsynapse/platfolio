@@ -26,6 +26,25 @@ const url = process.env.PLATFOLIO_DB_URL ?? '';
 const dbUrl: string = url;
 const summarize = (report: StoreReport): string => report.results.filter((r) => r.status !== 'pass').map((r) => `  - ${r.name}: ${r.status} -- ${r.detail}`).join('\n') || '  (none)';
 
+test('Postgres serializes provider execution across control-plane processes', { skip: !url }, async (t) => {
+  const schema = `release_lock_${Date.now().toString(36)}`;
+  const first = new PostgresStore({ connectionString: dbUrl, schema, pool: { maxConnections: 1 } });
+  const second = new PostgresStore({ connectionString: dbUrl, schema, pool: { maxConnections: 1 } });
+  t.after(() => Promise.all([first.close(), second.close()]));
+  let ready: () => void = () => {};
+  let finish: () => void = () => {};
+  const started = new Promise<void>((resolve) => { ready = resolve; });
+  const wait = new Promise<void>((resolve) => { finish = resolve; });
+  const running = first.withMarketplaceReleaseExecution('same-install', async () => { ready(); await wait; return 'finished'; });
+  await started;
+  try {
+    assert.equal(await second.withMarketplaceReleaseExecution('same-install', async () => assert.fail('shared lock bypassed')), undefined);
+    assert.equal(await second.withMarketplaceReleaseExecution('other-install', async () => 'independent'), 'independent');
+  } finally { finish(); }
+  assert.equal(await running, 'finished');
+  assert.equal(await second.withMarketplaceReleaseExecution('same-install', async () => 'reconciled'), 'reconciled');
+});
+
 test('the release-update migration preserves a pre-Phase 3 OCI receipt and applied plan', { skip: !url }, async (t) => {
   const schema = `release_updates_${Date.now().toString(36)}`;
   const before030 = await mkdtemp(join(tmpdir(), 'platfolio-before-release-updates-'));
@@ -59,7 +78,7 @@ test('the release-update migration preserves a pre-Phase 3 OCI receipt and appli
   const before = await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]);
   const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
-  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30]);
+  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31]);
   assert.deepEqual(await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]), before);
   assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'migration cannot invent provider evidence');

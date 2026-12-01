@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/a7601b58f7dbd11d
+ * Input digest: sha256/d30c382ec819f339
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -627,6 +627,7 @@ export interface MarketplaceReleaseUpdate {
   environment: 'staging' | 'production';
   action: 'stage' | 'promote' | 'restore';
   state: 'recorded' | 'verified';
+  cancelledAt?: string;
   requestedBy: string;
   requestedAt: string;
   release: {
@@ -663,6 +664,7 @@ export interface MarketplaceReleaseUpdateStatus {
     environment: 'staging' | 'production';
     action: 'stage' | 'promote' | 'restore';
     state: 'recorded' | 'verified';
+    cancelledAt?: string;
     requestedBy: string;
     requestedAt: string;
     release: {
@@ -829,6 +831,7 @@ export interface StagingMarketplaceRelease {
     environment: 'staging' | 'production';
     action: 'stage' | 'promote' | 'restore';
     state: 'recorded' | 'verified';
+    cancelledAt?: string;
     requestedBy: string;
     requestedAt: string;
     release: {
@@ -861,6 +864,60 @@ export interface StagingMarketplaceRelease {
     platformId: string;
     version: string;
     descriptorDigest: string;
+  };
+  production?: {
+    active?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+    };
+    operation?: {
+      id: string;
+      instanceId: string;
+      environment: 'staging' | 'production';
+      action: 'stage' | 'promote' | 'restore';
+      state: 'recorded' | 'verified';
+      cancelledAt?: string;
+      requestedBy: string;
+      requestedAt: string;
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      stagingOperationId?: string;
+      checkpointId?: string;
+      evidence?: {
+        environment: 'staging' | 'production';
+        release: {
+          platformId: string;
+          version: string;
+          descriptorDigest: string;
+        };
+        receiptId: string;
+        planHash: string;
+        projectId: string;
+        verifiedAt: string;
+        services: Array<{
+          name: string;
+          digest: string;
+          deploymentId: string;
+        }>;
+      };
+    };
   };
 }
 
@@ -963,6 +1020,11 @@ export interface ApiParameters {
   applyInstanceHostingPlan: {
     instanceId: string;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
+  applyProductionMarketplaceRelease: {
+    instanceId: string;
+    operationId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
   applyStagingMarketplaceRelease: {
     instanceId: string;
@@ -994,6 +1056,11 @@ export interface ApiParameters {
   /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
   bindSharedIdentity: {
     instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion */
+  cancelMarketplacePromotion: {
+    instanceId: string;
+    operationId: string;
   };
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: {
@@ -1854,6 +1921,15 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
+  applyProductionMarketplaceRelease: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
   applyStagingMarketplaceRelease: {
     '200': MarketplaceReleaseUpdateStatus;
@@ -1921,6 +1997,15 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion */
+  cancelMarketplacePromotion: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: {
@@ -3310,6 +3395,8 @@ export const ENDPOINTS = {
   acquireMarketplacePlatformRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/acquisitions' },
   /** POST /api/v1/instances/{instanceId}/hosting/apply */
   applyInstanceHostingPlan: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/apply' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
+  applyProductionMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production' },
   /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
   applyStagingMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
@@ -3324,6 +3411,8 @@ export const ENDPOINTS = {
   bindCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/{capability}' },
   /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
   bindSharedIdentity: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/identity/intent' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion */
+  cancelMarketplacePromotion: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion' },
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/claim' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/claim */

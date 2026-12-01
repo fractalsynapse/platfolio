@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — promote verified marketplace images to production (#288)
+
+Spoke owners can review a verified staging release in Production Deployments and promote
+those exact images. Platfolio rechecks the provider, production pin, and required configuration
+before deploying, and verifies the running images before recording the new production pin.
+
 ### Added — image-only marketplace upgrades and rollback in staging (#288)
 
 Spoke owners can stage a verified release, apply it to the existing staging services, and

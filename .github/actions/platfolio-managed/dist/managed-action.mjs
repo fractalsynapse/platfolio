@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.19.0";
+var CONTRACT_VERSION = "8.20.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25909,6 +25909,436 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
   return ids.sort();
 }
 
+// packages/contracts/src/marketplace-release.ts
+var MarketplaceReleaseSelectionSchema = external_exports.object({
+  version: external_exports.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
+  revision: external_exports.string().regex(/^[a-f0-9]{40}$/)
+}).strict();
+var MarketplaceReleasePublicationSchema = MarketplaceReleaseSelectionSchema.extend({
+  template: external_exports.enum(["starter-web", "starter-worker", "shared-identity"]),
+  installer: external_exports.string().max(64).regex(/^[a-z0-9-]+@[0-9]+$/),
+  image: external_exports.string().max(192).regex(/^keycloak\/keycloak:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$/).optional()
+});
+var MarketplaceReleaseSchema = MarketplaceReleasePublicationSchema.extend({
+  repo: external_exports.string(),
+  priceMinor: external_exports.literal(0),
+  installable: external_exports.boolean()
+});
+var MarketplacePlatformVariantSchema = external_exports.enum(["starter-template", "shared-service", "hosted-application"]);
+var MarketplacePlatformIdSchema = external_exports.string().min(1).max(128);
+var MarketplaceDescriptorDigestSchema = external_exports.string().regex(/^[a-f0-9]{64}$/);
+var MarketplacePlatformSourceSchema = external_exports.object({
+  repo: external_exports.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
+  revision: MarketplaceReleaseSelectionSchema.shape.revision
+}).strict();
+var MarketplaceImagesSchema = external_exports.array(external_exports.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
+var MarketplaceArtifactVersionSchema = external_exports.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
+var MarketplaceBundleSchema = external_exports.object({
+  compose: external_exports.string().min(1).max(131072),
+  inventory: external_exports.string().min(1).max(65536),
+  offer: external_exports.enum(["free", "maintenance"]),
+  deployment: external_exports.object({
+    configuration: external_exports.string().min(1).max(131072),
+    services: external_exports.record(external_exports.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), MarketplaceImagesSchema.element)
+  }).strict().optional()
+}).strict();
+var MarketplaceBundlePublicationSchema = MarketplaceArtifactVersionSchema.extend({
+  bundle: MarketplaceBundleSchema,
+  images: MarketplaceImagesSchema.min(1).max(24)
+});
+var MarketplaceMaintenanceInputSchema = external_exports.object({
+  buyerTeamId: external_exports.string().min(1).max(128),
+  through: external_exports.iso.datetime()
+}).strict();
+var MarketplaceArtifactGrantSchema = external_exports.object({
+  registry: external_exports.string().min(1),
+  namespace: external_exports.string().min(1),
+  username: external_exports.literal("platfolio"),
+  password: external_exports.string().min(1),
+  expiresAt: external_exports.iso.datetime()
+}).strict();
+var MarketplacePlatformCreationSchema = external_exports.object({
+  slug: external_exports.string().max(80).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
+  title: external_exports.string().trim().min(1).max(120),
+  variant: MarketplacePlatformVariantSchema
+}).strict();
+var MarketplacePublisherPlatformSchema = MarketplacePlatformCreationSchema.extend({
+  id: MarketplacePlatformIdSchema,
+  publisherTeamId: external_exports.string().min(1)
+});
+var MarketplacePlatformPublicationSchema = external_exports.object({
+  version: MarketplaceReleaseSelectionSchema.shape.version,
+  source: MarketplacePlatformSourceSchema,
+  images: MarketplaceImagesSchema
+}).strict();
+var MarketplacePlatformReleaseSchema = external_exports.object({
+  platformId: MarketplacePlatformIdSchema,
+  version: MarketplaceReleaseSelectionSchema.shape.version,
+  source: MarketplacePlatformSourceSchema.optional(),
+  images: MarketplaceImagesSchema,
+  installer: MarketplaceReleasePublicationSchema.shape.installer,
+  descriptorDigest: MarketplaceDescriptorDigestSchema,
+  bundle: MarketplaceBundleSchema.optional(),
+  offer: MarketplaceBundleSchema.shape.offer.optional()
+}).strict();
+var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit({ descriptorDigest: true, offer: true }).refine(
+  ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
+  "Use one pinned source or one release bundle"
+);
+var MarketplacePlatformSchema = external_exports.object({
+  id: MarketplacePlatformIdSchema,
+  title: external_exports.string().min(1),
+  variant: MarketplacePlatformVariantSchema,
+  publisherTeamId: external_exports.string().min(1).optional(),
+  slug: MarketplacePlatformCreationSchema.shape.slug.optional(),
+  latestRelease: MarketplacePlatformReleaseSchema
+}).strict();
+var MarketplacePlatformAliasSchema = MarketplacePlatformSchema.pick({ id: true, variant: true }).extend({
+  legacyTemplate: MarketplaceReleasePublicationSchema.shape.template
+});
+var MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
+  platformId: true,
+  version: true,
+  descriptorDigest: true
+});
+var acquisition = external_exports.object({
+  id: external_exports.string().min(1),
+  teamId: external_exports.string().min(1),
+  acquiredAt: external_exports.iso.datetime(),
+  variant: MarketplacePlatformVariantSchema
+}).strict();
+var acquiredRelease = MarketplacePlatformReleaseSchema.omit({ offer: true });
+var MarketplacePlatformAcquisitionSchema = acquisition.extend({
+  release: acquiredRelease.omit({ bundle: true }).required({ source: true })
+});
+var MarketplaceArtifactAcquisitionSchema = acquisition.extend({
+  release: acquiredRelease.omit({ source: true }).required({ bundle: true })
+});
+var MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
+
+// packages/contracts/src/persistence.ts
+var SecretNameSchema = external_exports.object({
+  name: external_exports.string().min(1).max(120).regex(/^[A-Z][A-Z0-9_]*$/, "secret names are upper snake case, as GitHub requires"),
+  source: external_exports.enum(["preserve", "tenant-set", "generated"]).default("preserve"),
+  set: external_exports.boolean().default(false)
+}).strict();
+var SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,39}[a-z0-9])?$/;
+var SLUG_MESSAGE = "names are slugs: lowercase letters, digits and interior hyphens, 1-40 characters";
+var TeamSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  name: external_exports.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  createdAt: external_exports.string().min(1)
+}).strict();
+var InstanceStateSchema = external_exports.enum(["pending", "provisioning", "live", "degraded", "paused", "failed", "deprovisioning", "removed"]);
+var InstanceSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  teamId: external_exports.string().min(1),
+  /**
+   * Addressed `team/name`, like a repository (D45). Slug rules rather than free text: a name that needs
+   * quoting, escaping, or a disambiguating id is a name that will be broken somewhere downstream -- a URL, a
+   * CLI argument, a shell. Uniqueness per team is enforced by a database constraint and by the schema check
+   * below, so the in-memory double cannot be the only one enforcing it.
+   */
+  name: external_exports.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  /**
+   * The template this instance was created from. This column used to be called `platform` while storing a
+   * template identifier, which is the vocabulary collision D45 removes: three different things were called
+   * "platform", and one of them was a public API field.
+   */
+  template: external_exports.string().min(1),
+  /** Where the template came from, pinned by commit -- a tag is not a trust anchor (D30 law 3). */
+  templateRef: external_exports.object({
+    repo: external_exports.string().min(3).max(200),
+    commitSha: external_exports.string().regex(/^[0-9a-f]{40}$/, "record the full commit, not a movable tag")
+  }).strict().optional(),
+  state: InstanceStateSchema,
+  /** The provider is a swappable capability (D1); the instance records which one it is on. */
+  provider: HostingProviderIdSchema.default("railway"),
+  desiredPlanHash: external_exports.string().optional(),
+  lastAppliedPlanHash: external_exports.string().optional(),
+  createdAt: external_exports.string().min(1),
+  updatedAt: external_exports.string().min(1)
+}).strict();
+var HostedStarterSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  projectId: external_exports.uuid(),
+  deploymentId: external_exports.uuid(),
+  state: external_exports.enum(["live", "paused", "removed"]),
+  origin: external_exports.url({ protocol: /^https$/ }).max(240).optional(),
+  observedAt: external_exports.iso.datetime()
+}).strict();
+var NotificationRuleSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  instanceId: external_exports.string().min(1),
+  event: external_exports.enum(["deployment-failed", "app-outage", "secret-updated"]),
+  enabled: external_exports.boolean(),
+  createdAt: external_exports.iso.datetime(),
+  environment: external_exports.string().min(1).max(60).optional()
+}).strict();
+var MarketplaceInstallationSchema = external_exports.object({
+  installationId: external_exports.uuid(),
+  state: external_exports.enum(["pending", "connected", "linked", "disconnected"])
+}).strict();
+var RepoConnectionSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  repo: external_exports.string().min(3).max(200),
+  defaultBranch: external_exports.string().min(1).max(100),
+  actionRef: external_exports.string().regex(/^[0-9a-f]{40}$/, "the managed action is pinned by full commit SHA"),
+  installedAt: external_exports.string().min(1)
+}).strict();
+var ProviderConnectionSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  tier: external_exports.enum(["managed", "self-custody"]),
+  workspaceHint: external_exports.string().max(120).optional(),
+  projectExternalId: external_exports.string().max(120).optional(),
+  secrets: external_exports.array(SecretNameSchema).default([]),
+  connectedAt: external_exports.string().min(1)
+}).strict();
+var ArtifactRecordSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  /** The compose service name the image belongs to, e.g. `web`. */
+  service: external_exports.string().min(1).max(60),
+  /** Repository without the tag or digest, e.g. `ghcr.io/acme/widget`. */
+  image: external_exports.string().min(3),
+  digest: external_exports.string().regex(/^sha256:[0-9a-f]{64}$/),
+  /** Commit the artifact was built from -- the identity a plan can be re-derived against. */
+  sourceRef: external_exports.string().regex(/^[0-9a-f]{40}$/).optional(),
+  version: external_exports.string().min(1).optional(),
+  reportedAt: external_exports.string().min(1),
+  /** Who reported it. A verified runner identity is #159; today the actor is a person or a dispatch. */
+  reportedBy: external_exports.string().min(1)
+}).strict();
+var DispatchRecordSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  instanceId: external_exports.string().min(1),
+  nonce: external_exports.string().min(16).max(64),
+  planHash: external_exports.string().min(16),
+  action: external_exports.enum(["apply", "destroy"]),
+  environment: external_exports.string().min(1).max(60),
+  issuedAt: external_exports.string().min(1),
+  expiresAt: external_exports.string().min(1),
+  /** Single use. `null` until a runner fetches it; a second fetch is a replay, not a retry. */
+  consumedAt: external_exports.string().nullable().default(null),
+  plan: external_exports.unknown()
+}).strict();
+var AttestationRecordSchema = AttestationSchema.extend({
+  receivedAt: external_exports.string().min(1),
+  /**
+   * The *verified* identity of whoever posted, recorded as claims rather than a token. When #159 lands this
+   * becomes meaningful; today a shared secret authenticates, so `actorSubject` is written as 'shared-secret'
+   * rather than implying a repository binding we did not check.
+   */
+  actorKind: external_exports.enum(["runner", "operator", "shared-secret"]).default("shared-secret"),
+  actorRef: external_exports.string().max(200).optional()
+}).strict();
+var AuditEntrySchema = external_exports.object({
+  id: external_exports.string().min(1),
+  at: external_exports.string().min(1),
+  actorKind: external_exports.enum(["user", "runner", "controller", "system"]),
+  actorRef: external_exports.string().max(200),
+  action: external_exports.string().min(1).max(120),
+  target: external_exports.string().min(1).max(200),
+  /** Structured, bounded, and never a credential: reason codes and ids, not payloads. */
+  detail: external_exports.record(external_exports.string(), external_exports.union([external_exports.string().max(300), external_exports.number(), external_exports.boolean()])).default({})
+}).strict();
+var TeamRoleSchema = external_exports.enum(["owner", "member"]);
+var TeamMemberSchema = external_exports.object({
+  teamId: external_exports.string().min(1),
+  /**
+   * The person, not the proof. A member with two IdPs is one member; removing a proof (someone leaves SSO)
+   * must not silently revoke their team access while another proof still stands.
+   */
+  personId: external_exports.string().min(1),
+  role: TeamRoleSchema,
+  addedAt: external_exports.string().min(1)
+}).strict();
+var CapabilityOfferSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  teamId: external_exports.string().min(1),
+  capability: external_exports.string().min(1).max(60),
+  outputs: external_exports.array(external_exports.object({
+    output: external_exports.string().min(1).max(80),
+    kind: external_exports.enum(["url", "value", "secret"]),
+    state: external_exports.enum(["not-issued", "issued-and-placed", "placement-unknown", "re-issue-required"]).default("not-issued")
+  }).strict()).default([]),
+  publishedAt: external_exports.string().min(1)
+}).strict();
+var CapabilityShareSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  capability: external_exports.string().min(1).max(60),
+  /** A team identifier, or `*` for "any team" -- the wildcard is recorded, never implied. */
+  toTeamId: external_exports.string().min(1).max(120),
+  sharedAt: external_exports.string().min(1),
+  sharedBy: external_exports.string().min(1).max(200)
+}).strict();
+var BindingRecordSchema = external_exports.object({
+  consumerInstanceId: external_exports.string().min(1),
+  capability: external_exports.string().min(1).max(60),
+  providerInstanceId: external_exports.string().min(1),
+  destinations: external_exports.array(external_exports.object({
+    output: external_exports.string().min(1).max(80),
+    /** Environment entry name(s) the value is written to, as declared in the consumer's inventory. */
+    into: external_exports.array(external_exports.string().min(1).max(120)).min(1)
+  }).strict()).default([]),
+  /** `stale` means the share was revoked: the app keeps running, the intent is withdrawn (D42). */
+  state: external_exports.enum(["bound", "stale"]).default("bound"),
+  boundAt: external_exports.string().min(1),
+  boundBy: external_exports.string().min(1).max(200)
+}).strict();
+var PersonSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  kind: external_exports.enum(["human", "service"]).default("human"),
+  /** Display hint only -- never an authorization input, and never trusted from a client. */
+  label: external_exports.string().max(120).optional(),
+  createdAt: external_exports.string().min(1)
+}).strict();
+var IdentitySchema = external_exports.object({
+  issuer: external_exports.string().min(1),
+  subject: external_exports.string().min(1),
+  personId: external_exports.string().min(1),
+  verifiedAt: external_exports.string().min(1)
+}).strict();
+var InstanceEnvironmentStateSchema = external_exports.object({
+  instanceId: external_exports.string().min(1),
+  environment: external_exports.string().min(1).max(60),
+  state: InstanceStateSchema,
+  appliedPlanHash: external_exports.string().optional(),
+  attestationId: external_exports.string().optional(),
+  updatedAt: external_exports.string().min(1)
+}).strict();
+var InvitationSchema = external_exports.object({
+  id: external_exports.string().min(1),
+  teamId: external_exports.string().min(1),
+  /** Included when an invitee looks up an invitation before they can read the team. */
+  teamName: external_exports.string().min(1).optional(),
+  /** The address as the inviter typed it, matched only against an IdP assertion later. Lower-cased on write. */
+  email: external_exports.string().min(3).max(320),
+  role: TeamRoleSchema,
+  state: external_exports.enum(["pending", "accepted", "revoked", "expired"]).default("pending"),
+  /** The person who sent it, so an audit question has a subject to name. */
+  invitedBy: external_exports.string().min(1),
+  createdAt: external_exports.string().min(1),
+  expiresAt: external_exports.string().min(1),
+  acceptedBy: external_exports.string().optional(),
+  acceptedAt: external_exports.string().optional(),
+  revokedAt: external_exports.string().optional(),
+  /** The transport's receipt, so "we never got it" is a lookup rather than a log grep (D46). */
+  emailReceipt: external_exports.string().max(200).optional(),
+  emailError: external_exports.string().max(300).optional()
+}).strict();
+
+// packages/contracts/src/marketplace-install.ts
+var MarketplaceInstallInputSchema = external_exports.object({
+  name: InstanceSchema.shape.name,
+  release: MarketplacePlatformAcquisitionInputSchema,
+  sourceRepository: MarketplacePlatformPublicationSchema.shape.source.shape.repo.optional()
+}).strict();
+var MarketplaceInstallSchema = external_exports.object({
+  instance: InstanceSchema,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id,
+  release: MarketplacePlatformAcquisitionInputSchema,
+  variant: MarketplacePlatformVariantSchema
+}).strict();
+var VerifiedMarketplaceInstallSchema = external_exports.object({
+  receipt: MarketplaceAcquisitionReceiptSchema,
+  plan: InfraPlanSchema.optional()
+}).strict();
+var MarketplaceInstallRecordSchema = external_exports.object({
+  instance: InstanceSchema,
+  verified: VerifiedMarketplaceInstallSchema
+}).strict().refine(({ instance, verified: { receipt, plan } }) => {
+  const { source, bundle } = receipt.release;
+  if (instance.state !== "pending" || instance.template !== receipt.release.platformId || Boolean(source) === Boolean(bundle) || instance.templateRef?.commitSha !== source?.revision) return false;
+  if (receipt.variant === "starter-template") return Boolean(source) && !plan && instance.desiredPlanHash === void 0;
+  return plan !== void 0 && instance.templateRef?.repo === source?.repo && plan.instanceId === instance.id && plan.teamId === instance.teamId && plan.provider === instance.provider && instance.desiredPlanHash === plan.planHash;
+}, { message: "The verified release and plan must belong to the new instance" });
+
+// packages/contracts/src/installation-provider.ts
+var installationEnvironment = external_exports.enum(["staging", "production"]);
+var InstallationLaunchInputSchema = external_exports.object({
+  workspaceId: external_exports.string().min(1).max(128),
+  name: external_exports.string().regex(/^[a-z][a-z0-9-]{1,62}$/),
+  environments: external_exports.array(installationEnvironment).min(1).max(2).refine((values) => new Set(values).size === values.length).meta({ uniqueItems: true }),
+  // The provider supports variable interpolation in template values.
+  ownerEmail: external_exports.string().max(254).regex(/^[^\s${}"\\@]+@[^\s${}"\\@]+\.[^\s${}"\\@]+$/).meta({ format: "email" }),
+  verifier: external_exports.string().regex(/^[A-Za-z0-9+/]{86}==$/),
+  salt: external_exports.string().regex(/^[A-Za-z0-9+/]{22}==$/)
+}).strict();
+
+// packages/contracts/src/marketplace-release-update.ts
+var selection = MarketplacePlatformAcquisitionInputSchema;
+var environment = InstallationLaunchInputSchema.shape.environments.element;
+var request = external_exports.object({ idempotencyKey: external_exports.uuid(), expectedRelease: selection }).strict();
+var MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
+var MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: external_exports.uuid() });
+var MarketplaceRestoreReleaseInputSchema = request.extend({
+  release: selection,
+  environment,
+  checkpointId: external_exports.uuid()
+});
+var MarketplaceReleasePinSchema = external_exports.object({
+  environment,
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  projectId: external_exports.string().min(1),
+  verifiedAt: external_exports.iso.datetime(),
+  services: external_exports.array(external_exports.object({
+    name: ServicePlanSchema.shape.name,
+    digest: ServicePlanSchema.shape.digest,
+    deploymentId: external_exports.string().min(1)
+  }).strict()).min(1)
+}).strict();
+var MarketplaceReleaseUpdateSchema = external_exports.object({
+  id: external_exports.uuid(),
+  instanceId: external_exports.string().min(1),
+  environment,
+  action: external_exports.enum(["stage", "promote", "restore"]),
+  state: external_exports.enum(["recorded", "verified"]),
+  cancelledAt: external_exports.iso.datetime().optional(),
+  requestedBy: external_exports.string().min(1),
+  requestedAt: external_exports.iso.datetime(),
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  stagingOperationId: external_exports.uuid().optional(),
+  checkpointId: external_exports.uuid().optional(),
+  evidence: MarketplaceReleasePinSchema.optional()
+}).strict();
+var MarketplaceReleaseUpdateStatusSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  active: MarketplaceReleasePinSchema.optional()
+}).strict();
+var StagingMarketplaceReleaseSchema = external_exports.object({
+  installed: selection,
+  active: MarketplaceReleasePinSchema.optional(),
+  operation: MarketplaceReleaseUpdateSchema.optional(),
+  rollback: selection.optional(),
+  production: external_exports.object({
+    active: MarketplaceReleasePinSchema.optional(),
+    operation: MarketplaceReleaseUpdateSchema.optional()
+  }).strict().optional()
+}).strict();
+var releaseSwitchBlockers = {
+  "staging-changed": "Staging no longer runs the verified deployment. Verify the release in staging again before promotion.",
+  "production-changed": "The production deployment changed since its last verified pin. Review the running deployment before retrying.",
+  "production-configuration": "A production service is missing required configuration. Open Configuration to check its variables, then retry.",
+  "production-unhealthy": "The new production deployment did not pass its health check. Check the app before retrying verification. The last verified pin is still shown."
+};
+var ReleaseSwitchBlocked = class extends Error {
+  code;
+  constructor(code) {
+    super(releaseSwitchBlockers[code]);
+    this.code = code;
+  }
+};
+var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  idempotencyKey: external_exports.uuid(),
+  requestHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  previous: MarketplaceReleasePinSchema,
+  candidate: VerifiedMarketplaceInstallSchema
+}).strict();
+
 // packages/contracts/src/railway-provider.ts
 var MARKER = "platfolio:plan=";
 function physicalServiceName(logical, environment2) {
@@ -25953,6 +26383,7 @@ var RailwayInfraProvider = class {
   workspaceId;
   project;
   registryCredentials;
+  releaseHealthFetch;
   deployBudget;
   deployTimeoutMs;
   pollIntervalMs;
@@ -25963,6 +26394,7 @@ var RailwayInfraProvider = class {
   /** Deploys consumed so far; the caller reports this against the tenant's daily ceiling. */
   deploymentsUsed = 0;
   constructor(options) {
+    this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -26227,11 +26659,43 @@ var RailwayInfraProvider = class {
   }
   /** Replace existing staging image sources without changing database, configuration, or other environments. */
   async switchStagingImages(instanceId, previous, candidate) {
+    return this.switchBoundStagingImages(instanceId, previous, candidate, {});
+  }
+  async switchBoundStagingImages(instanceId, previous, candidate, bindingVariables) {
+    if (previous.environment !== "staging") throw new Error("The verified staging project no longer matches.");
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+  }
+  async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name, digest }) => staged.services.some((service) => service.name === name && service.digest === digest))) {
+      throw new ReleaseSwitchBlocked("staging-changed");
+    }
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+  }
+  async releaseHealthy(service, healthPath) {
+    const host = service.domainHosts.find((domain3) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain3));
+    if (!host) return true;
+    const origin = "https://" + host;
+    const url3 = new URL(healthPath, origin);
+    if (url3.origin !== origin || url3.username || url3.password) return false;
+    try {
+      const response = await this.releaseHealthFetch(url3, { redirect: "error", signal: AbortSignal.timeout(8e3) });
+      await response.body?.cancel();
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging) {
+    const environmentName = previous.environment;
+    const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
-    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.environment !== "staging" || previous.services.length !== candidate.length) throw new Error("The verified staging project no longer matches.");
+    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
+      throw staging ? changed() : new Error("The verified staging project no longer matches.");
+    }
     const workspace = await this.credentials.workspace();
-    const environment2 = (await this.environments(project.id, workspace)).find(({ name }) => name === "staging");
-    if (!environment2) throw new Error("The existing staging environment was not found.");
+    const environments = await this.environments(project.id, workspace);
+    const environment2 = environments.find(({ name }) => name === environmentName);
+    if (!environment2) throw changed();
     const credential = await this.credentials.forEnvironment(project.id, environment2.name);
     const placed = await this.environmentInstances(project.id, environment2.id, credential);
     const services = await this.listServices(project.id, workspace);
@@ -26241,38 +26705,72 @@ var RailwayInfraProvider = class {
       const image = service && service.image + "@" + service.digest;
       const observed = id2 && placed.get(id2);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id2 || !image || !service || !observed || !registryCredentials) throw new Error("Check the staging service and retained image.");
-      const expected = observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest;
-      if (!expected && observed.image !== image) throw new Error("The staging deployment changed since the last verified pin.");
-      const required2 = [...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable)];
-      return { id: id2, image, digest: service.digest, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
+      if (!id2 || !image || !service || !observed || !registryCredentials) throw changed();
+      const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
+      if (!expected && observed.image !== image) throw changed();
+      const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
+      const required2 = [
+        ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name }) => name),
+        ...service.secrets.map(({ name }) => name),
+        ...(service.references ?? []).map(({ variable }) => variable),
+        ...bound
+      ];
+      return { id: id2, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
-      if (job.required.some((name) => !configured.includes(name))) throw new Error("The staging service is missing required configuration.");
+      if (job.required.some((name) => !configured.includes(name))) {
+        throw staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
+      }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && seen.observedDeployment.id !== job.oldDeployment;
+    if (staging) {
+      const stagedEnvironment = environments.find(({ name }) => name === "staging");
+      if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
+      const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
+      const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
+      for (const { name, digest, deploymentId } of staging.pin.services) {
+        const id2 = services.find((service) => service.name === physicalServiceName(name, "staging"))?.id;
+        const observed = id2 && observations.get(id2);
+        const definition = staging.services.find((service) => service.name === name);
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest || !await this.releaseHealthy(observed, definition.healthPath)) {
+          throw new ReleaseSwitchBlocked("staging-changed");
+        }
+        if (Object.hasOwn(staging.bindingVariables, name)) {
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id2, true);
+          if (staging.bindingVariables[name].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
+        }
+      }
+    }
     for (const job of jobs) {
-      if (verified(job.observed, job)) continue;
+      if (verified(job.observed, job)) {
+        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked("production-unhealthy");
+        continue;
+      }
       const placement = { environmentId: environment2.id, serviceId: job.id };
+      let observed = job.observed;
       if (job.observed.image !== job.image) {
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image },
           registryCredentials: job.registryCredentials
         });
+        observed = await this.instanceStatus(project.id, environment2.id, job.id, credential) ?? observed;
       }
-      if (job.observed.image !== job.image || !IN_FLIGHT.has(job.observed.status)) {
-        if (this.deploymentsUsed >= this.deployBudget) throw new Error("The staging deployment budget is exhausted.");
+      if (!verified(observed, job) && !IN_FLIGHT.has(observed.status)) {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
       }
       for (; ; ) {
         const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
-        if (verified(seen, job)) break;
+        if (seen && verified(seen, job)) {
+          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked("production-unhealthy");
+          break;
+        }
         if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
-          throw new Error("Railway did not verify the staged image deployment.");
+          throw new Error("Railway did not verify the image deployment.");
         }
         await this.sleep(this.pollIntervalMs);
       }
@@ -27730,362 +28228,6 @@ var IdentityConfigSchema = external_exports.object({
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
 
-// packages/contracts/src/persistence.ts
-var SecretNameSchema = external_exports.object({
-  name: external_exports.string().min(1).max(120).regex(/^[A-Z][A-Z0-9_]*$/, "secret names are upper snake case, as GitHub requires"),
-  source: external_exports.enum(["preserve", "tenant-set", "generated"]).default("preserve"),
-  set: external_exports.boolean().default(false)
-}).strict();
-var SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,39}[a-z0-9])?$/;
-var SLUG_MESSAGE = "names are slugs: lowercase letters, digits and interior hyphens, 1-40 characters";
-var TeamSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  name: external_exports.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
-  createdAt: external_exports.string().min(1)
-}).strict();
-var InstanceStateSchema = external_exports.enum(["pending", "provisioning", "live", "degraded", "paused", "failed", "deprovisioning", "removed"]);
-var InstanceSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  teamId: external_exports.string().min(1),
-  /**
-   * Addressed `team/name`, like a repository (D45). Slug rules rather than free text: a name that needs
-   * quoting, escaping, or a disambiguating id is a name that will be broken somewhere downstream -- a URL, a
-   * CLI argument, a shell. Uniqueness per team is enforced by a database constraint and by the schema check
-   * below, so the in-memory double cannot be the only one enforcing it.
-   */
-  name: external_exports.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
-  /**
-   * The template this instance was created from. This column used to be called `platform` while storing a
-   * template identifier, which is the vocabulary collision D45 removes: three different things were called
-   * "platform", and one of them was a public API field.
-   */
-  template: external_exports.string().min(1),
-  /** Where the template came from, pinned by commit -- a tag is not a trust anchor (D30 law 3). */
-  templateRef: external_exports.object({
-    repo: external_exports.string().min(3).max(200),
-    commitSha: external_exports.string().regex(/^[0-9a-f]{40}$/, "record the full commit, not a movable tag")
-  }).strict().optional(),
-  state: InstanceStateSchema,
-  /** The provider is a swappable capability (D1); the instance records which one it is on. */
-  provider: HostingProviderIdSchema.default("railway"),
-  desiredPlanHash: external_exports.string().optional(),
-  lastAppliedPlanHash: external_exports.string().optional(),
-  createdAt: external_exports.string().min(1),
-  updatedAt: external_exports.string().min(1)
-}).strict();
-var HostedStarterSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  projectId: external_exports.uuid(),
-  deploymentId: external_exports.uuid(),
-  state: external_exports.enum(["live", "paused", "removed"]),
-  origin: external_exports.url({ protocol: /^https$/ }).max(240).optional(),
-  observedAt: external_exports.iso.datetime()
-}).strict();
-var NotificationRuleSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  instanceId: external_exports.string().min(1),
-  event: external_exports.enum(["deployment-failed", "app-outage", "secret-updated"]),
-  enabled: external_exports.boolean(),
-  createdAt: external_exports.iso.datetime(),
-  environment: external_exports.string().min(1).max(60).optional()
-}).strict();
-var MarketplaceInstallationSchema = external_exports.object({
-  installationId: external_exports.uuid(),
-  state: external_exports.enum(["pending", "connected", "linked", "disconnected"])
-}).strict();
-var RepoConnectionSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  repo: external_exports.string().min(3).max(200),
-  defaultBranch: external_exports.string().min(1).max(100),
-  actionRef: external_exports.string().regex(/^[0-9a-f]{40}$/, "the managed action is pinned by full commit SHA"),
-  installedAt: external_exports.string().min(1)
-}).strict();
-var ProviderConnectionSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  tier: external_exports.enum(["managed", "self-custody"]),
-  workspaceHint: external_exports.string().max(120).optional(),
-  projectExternalId: external_exports.string().max(120).optional(),
-  secrets: external_exports.array(SecretNameSchema).default([]),
-  connectedAt: external_exports.string().min(1)
-}).strict();
-var ArtifactRecordSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  /** The compose service name the image belongs to, e.g. `web`. */
-  service: external_exports.string().min(1).max(60),
-  /** Repository without the tag or digest, e.g. `ghcr.io/acme/widget`. */
-  image: external_exports.string().min(3),
-  digest: external_exports.string().regex(/^sha256:[0-9a-f]{64}$/),
-  /** Commit the artifact was built from -- the identity a plan can be re-derived against. */
-  sourceRef: external_exports.string().regex(/^[0-9a-f]{40}$/).optional(),
-  version: external_exports.string().min(1).optional(),
-  reportedAt: external_exports.string().min(1),
-  /** Who reported it. A verified runner identity is #159; today the actor is a person or a dispatch. */
-  reportedBy: external_exports.string().min(1)
-}).strict();
-var DispatchRecordSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  instanceId: external_exports.string().min(1),
-  nonce: external_exports.string().min(16).max(64),
-  planHash: external_exports.string().min(16),
-  action: external_exports.enum(["apply", "destroy"]),
-  environment: external_exports.string().min(1).max(60),
-  issuedAt: external_exports.string().min(1),
-  expiresAt: external_exports.string().min(1),
-  /** Single use. `null` until a runner fetches it; a second fetch is a replay, not a retry. */
-  consumedAt: external_exports.string().nullable().default(null),
-  plan: external_exports.unknown()
-}).strict();
-var AttestationRecordSchema = AttestationSchema.extend({
-  receivedAt: external_exports.string().min(1),
-  /**
-   * The *verified* identity of whoever posted, recorded as claims rather than a token. When #159 lands this
-   * becomes meaningful; today a shared secret authenticates, so `actorSubject` is written as 'shared-secret'
-   * rather than implying a repository binding we did not check.
-   */
-  actorKind: external_exports.enum(["runner", "operator", "shared-secret"]).default("shared-secret"),
-  actorRef: external_exports.string().max(200).optional()
-}).strict();
-var AuditEntrySchema = external_exports.object({
-  id: external_exports.string().min(1),
-  at: external_exports.string().min(1),
-  actorKind: external_exports.enum(["user", "runner", "controller", "system"]),
-  actorRef: external_exports.string().max(200),
-  action: external_exports.string().min(1).max(120),
-  target: external_exports.string().min(1).max(200),
-  /** Structured, bounded, and never a credential: reason codes and ids, not payloads. */
-  detail: external_exports.record(external_exports.string(), external_exports.union([external_exports.string().max(300), external_exports.number(), external_exports.boolean()])).default({})
-}).strict();
-var TeamRoleSchema = external_exports.enum(["owner", "member"]);
-var TeamMemberSchema = external_exports.object({
-  teamId: external_exports.string().min(1),
-  /**
-   * The person, not the proof. A member with two IdPs is one member; removing a proof (someone leaves SSO)
-   * must not silently revoke their team access while another proof still stands.
-   */
-  personId: external_exports.string().min(1),
-  role: TeamRoleSchema,
-  addedAt: external_exports.string().min(1)
-}).strict();
-var CapabilityOfferSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  teamId: external_exports.string().min(1),
-  capability: external_exports.string().min(1).max(60),
-  outputs: external_exports.array(external_exports.object({
-    output: external_exports.string().min(1).max(80),
-    kind: external_exports.enum(["url", "value", "secret"]),
-    state: external_exports.enum(["not-issued", "issued-and-placed", "placement-unknown", "re-issue-required"]).default("not-issued")
-  }).strict()).default([]),
-  publishedAt: external_exports.string().min(1)
-}).strict();
-var CapabilityShareSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  capability: external_exports.string().min(1).max(60),
-  /** A team identifier, or `*` for "any team" -- the wildcard is recorded, never implied. */
-  toTeamId: external_exports.string().min(1).max(120),
-  sharedAt: external_exports.string().min(1),
-  sharedBy: external_exports.string().min(1).max(200)
-}).strict();
-var BindingRecordSchema = external_exports.object({
-  consumerInstanceId: external_exports.string().min(1),
-  capability: external_exports.string().min(1).max(60),
-  providerInstanceId: external_exports.string().min(1),
-  destinations: external_exports.array(external_exports.object({
-    output: external_exports.string().min(1).max(80),
-    /** Environment entry name(s) the value is written to, as declared in the consumer's inventory. */
-    into: external_exports.array(external_exports.string().min(1).max(120)).min(1)
-  }).strict()).default([]),
-  /** `stale` means the share was revoked: the app keeps running, the intent is withdrawn (D42). */
-  state: external_exports.enum(["bound", "stale"]).default("bound"),
-  boundAt: external_exports.string().min(1),
-  boundBy: external_exports.string().min(1).max(200)
-}).strict();
-var PersonSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  kind: external_exports.enum(["human", "service"]).default("human"),
-  /** Display hint only -- never an authorization input, and never trusted from a client. */
-  label: external_exports.string().max(120).optional(),
-  createdAt: external_exports.string().min(1)
-}).strict();
-var IdentitySchema = external_exports.object({
-  issuer: external_exports.string().min(1),
-  subject: external_exports.string().min(1),
-  personId: external_exports.string().min(1),
-  verifiedAt: external_exports.string().min(1)
-}).strict();
-var InstanceEnvironmentStateSchema = external_exports.object({
-  instanceId: external_exports.string().min(1),
-  environment: external_exports.string().min(1).max(60),
-  state: InstanceStateSchema,
-  appliedPlanHash: external_exports.string().optional(),
-  attestationId: external_exports.string().optional(),
-  updatedAt: external_exports.string().min(1)
-}).strict();
-var InvitationSchema = external_exports.object({
-  id: external_exports.string().min(1),
-  teamId: external_exports.string().min(1),
-  /** Included when an invitee looks up an invitation before they can read the team. */
-  teamName: external_exports.string().min(1).optional(),
-  /** The address as the inviter typed it, matched only against an IdP assertion later. Lower-cased on write. */
-  email: external_exports.string().min(3).max(320),
-  role: TeamRoleSchema,
-  state: external_exports.enum(["pending", "accepted", "revoked", "expired"]).default("pending"),
-  /** The person who sent it, so an audit question has a subject to name. */
-  invitedBy: external_exports.string().min(1),
-  createdAt: external_exports.string().min(1),
-  expiresAt: external_exports.string().min(1),
-  acceptedBy: external_exports.string().optional(),
-  acceptedAt: external_exports.string().optional(),
-  revokedAt: external_exports.string().optional(),
-  /** The transport's receipt, so "we never got it" is a lookup rather than a log grep (D46). */
-  emailReceipt: external_exports.string().max(200).optional(),
-  emailError: external_exports.string().max(300).optional()
-}).strict();
-
-// packages/contracts/src/marketplace-release.ts
-var MarketplaceReleaseSelectionSchema = external_exports.object({
-  version: external_exports.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
-  revision: external_exports.string().regex(/^[a-f0-9]{40}$/)
-}).strict();
-var MarketplaceReleasePublicationSchema = MarketplaceReleaseSelectionSchema.extend({
-  template: external_exports.enum(["starter-web", "starter-worker", "shared-identity"]),
-  installer: external_exports.string().max(64).regex(/^[a-z0-9-]+@[0-9]+$/),
-  image: external_exports.string().max(192).regex(/^keycloak\/keycloak:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$/).optional()
-});
-var MarketplaceReleaseSchema = MarketplaceReleasePublicationSchema.extend({
-  repo: external_exports.string(),
-  priceMinor: external_exports.literal(0),
-  installable: external_exports.boolean()
-});
-var MarketplacePlatformVariantSchema = external_exports.enum(["starter-template", "shared-service", "hosted-application"]);
-var MarketplacePlatformIdSchema = external_exports.string().min(1).max(128);
-var MarketplaceDescriptorDigestSchema = external_exports.string().regex(/^[a-f0-9]{64}$/);
-var MarketplacePlatformSourceSchema = external_exports.object({
-  repo: external_exports.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
-  revision: MarketplaceReleaseSelectionSchema.shape.revision
-}).strict();
-var MarketplaceImagesSchema = external_exports.array(external_exports.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
-var MarketplaceArtifactVersionSchema = external_exports.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
-var MarketplaceBundleSchema = external_exports.object({
-  compose: external_exports.string().min(1).max(131072),
-  inventory: external_exports.string().min(1).max(65536),
-  offer: external_exports.enum(["free", "maintenance"]),
-  deployment: external_exports.object({
-    configuration: external_exports.string().min(1).max(131072),
-    services: external_exports.record(external_exports.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), MarketplaceImagesSchema.element)
-  }).strict().optional()
-}).strict();
-var MarketplaceBundlePublicationSchema = MarketplaceArtifactVersionSchema.extend({
-  bundle: MarketplaceBundleSchema,
-  images: MarketplaceImagesSchema.min(1).max(24)
-});
-var MarketplaceMaintenanceInputSchema = external_exports.object({
-  buyerTeamId: external_exports.string().min(1).max(128),
-  through: external_exports.iso.datetime()
-}).strict();
-var MarketplaceArtifactGrantSchema = external_exports.object({
-  registry: external_exports.string().min(1),
-  namespace: external_exports.string().min(1),
-  username: external_exports.literal("platfolio"),
-  password: external_exports.string().min(1),
-  expiresAt: external_exports.iso.datetime()
-}).strict();
-var MarketplacePlatformCreationSchema = external_exports.object({
-  slug: external_exports.string().max(80).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
-  title: external_exports.string().trim().min(1).max(120),
-  variant: MarketplacePlatformVariantSchema
-}).strict();
-var MarketplacePublisherPlatformSchema = MarketplacePlatformCreationSchema.extend({
-  id: MarketplacePlatformIdSchema,
-  publisherTeamId: external_exports.string().min(1)
-});
-var MarketplacePlatformPublicationSchema = external_exports.object({
-  version: MarketplaceReleaseSelectionSchema.shape.version,
-  source: MarketplacePlatformSourceSchema,
-  images: MarketplaceImagesSchema
-}).strict();
-var MarketplacePlatformReleaseSchema = external_exports.object({
-  platformId: MarketplacePlatformIdSchema,
-  version: MarketplaceReleaseSelectionSchema.shape.version,
-  source: MarketplacePlatformSourceSchema.optional(),
-  images: MarketplaceImagesSchema,
-  installer: MarketplaceReleasePublicationSchema.shape.installer,
-  descriptorDigest: MarketplaceDescriptorDigestSchema,
-  bundle: MarketplaceBundleSchema.optional(),
-  offer: MarketplaceBundleSchema.shape.offer.optional()
-}).strict();
-var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit({ descriptorDigest: true, offer: true }).refine(
-  ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
-  "Use one pinned source or one release bundle"
-);
-var MarketplacePlatformSchema = external_exports.object({
-  id: MarketplacePlatformIdSchema,
-  title: external_exports.string().min(1),
-  variant: MarketplacePlatformVariantSchema,
-  publisherTeamId: external_exports.string().min(1).optional(),
-  slug: MarketplacePlatformCreationSchema.shape.slug.optional(),
-  latestRelease: MarketplacePlatformReleaseSchema
-}).strict();
-var MarketplacePlatformAliasSchema = MarketplacePlatformSchema.pick({ id: true, variant: true }).extend({
-  legacyTemplate: MarketplaceReleasePublicationSchema.shape.template
-});
-var MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
-  platformId: true,
-  version: true,
-  descriptorDigest: true
-});
-var acquisition = external_exports.object({
-  id: external_exports.string().min(1),
-  teamId: external_exports.string().min(1),
-  acquiredAt: external_exports.iso.datetime(),
-  variant: MarketplacePlatformVariantSchema
-}).strict();
-var acquiredRelease = MarketplacePlatformReleaseSchema.omit({ offer: true });
-var MarketplacePlatformAcquisitionSchema = acquisition.extend({
-  release: acquiredRelease.omit({ bundle: true }).required({ source: true })
-});
-var MarketplaceArtifactAcquisitionSchema = acquisition.extend({
-  release: acquiredRelease.omit({ source: true }).required({ bundle: true })
-});
-var MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
-
-// packages/contracts/src/marketplace-install.ts
-var MarketplaceInstallInputSchema = external_exports.object({
-  name: InstanceSchema.shape.name,
-  release: MarketplacePlatformAcquisitionInputSchema,
-  sourceRepository: MarketplacePlatformPublicationSchema.shape.source.shape.repo.optional()
-}).strict();
-var MarketplaceInstallSchema = external_exports.object({
-  instance: InstanceSchema,
-  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id,
-  release: MarketplacePlatformAcquisitionInputSchema,
-  variant: MarketplacePlatformVariantSchema
-}).strict();
-var VerifiedMarketplaceInstallSchema = external_exports.object({
-  receipt: MarketplaceAcquisitionReceiptSchema,
-  plan: InfraPlanSchema.optional()
-}).strict();
-var MarketplaceInstallRecordSchema = external_exports.object({
-  instance: InstanceSchema,
-  verified: VerifiedMarketplaceInstallSchema
-}).strict().refine(({ instance, verified: { receipt, plan } }) => {
-  const { source, bundle } = receipt.release;
-  if (instance.state !== "pending" || instance.template !== receipt.release.platformId || Boolean(source) === Boolean(bundle) || instance.templateRef?.commitSha !== source?.revision) return false;
-  if (receipt.variant === "starter-template") return Boolean(source) && !plan && instance.desiredPlanHash === void 0;
-  return plan !== void 0 && instance.templateRef?.repo === source?.repo && plan.instanceId === instance.id && plan.teamId === instance.teamId && plan.provider === instance.provider && instance.desiredPlanHash === plan.planHash;
-}, { message: "The verified release and plan must belong to the new instance" });
-
-// packages/contracts/src/installation-provider.ts
-var installationEnvironment = external_exports.enum(["staging", "production"]);
-var InstallationLaunchInputSchema = external_exports.object({
-  workspaceId: external_exports.string().min(1).max(128),
-  name: external_exports.string().regex(/^[a-z][a-z0-9-]{1,62}$/),
-  environments: external_exports.array(installationEnvironment).min(1).max(2).refine((values) => new Set(values).size === values.length).meta({ uniqueItems: true }),
-  // The provider supports variable interpolation in template values.
-  ownerEmail: external_exports.string().max(254).regex(/^[^\s${}"\\@]+@[^\s${}"\\@]+\.[^\s${}"\\@]+$/).meta({ format: "email" }),
-  verifier: external_exports.string().regex(/^[A-Za-z0-9+/]{86}==$/),
-  salt: external_exports.string().regex(/^[A-Za-z0-9+/]{22}==$/)
-}).strict();
-
 // packages/contracts/src/installation-journal.ts
 var installationEnvironment2 = InstallationLaunchInputSchema.shape.environments.element;
 var safeId = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_/-]+$/);
@@ -28121,62 +28263,6 @@ var InstallationJournalSchema = external_exports.object({
   removedAt: external_exports.iso.datetime().optional(),
   version: external_exports.number().int().min(0),
   leaseUntil: external_exports.iso.datetime()
-}).strict();
-
-// packages/contracts/src/marketplace-release-update.ts
-var selection = MarketplacePlatformAcquisitionInputSchema;
-var environment = InstallationLaunchInputSchema.shape.environments.element;
-var request = external_exports.object({ idempotencyKey: external_exports.uuid(), expectedRelease: selection }).strict();
-var MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
-var MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: external_exports.uuid() });
-var MarketplaceRestoreReleaseInputSchema = request.extend({
-  release: selection,
-  environment,
-  checkpointId: external_exports.uuid()
-});
-var MarketplaceReleasePinSchema = external_exports.object({
-  environment,
-  release: selection,
-  receiptId: external_exports.string().min(1),
-  planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
-  projectId: external_exports.string().min(1),
-  verifiedAt: external_exports.iso.datetime(),
-  services: external_exports.array(external_exports.object({
-    name: ServicePlanSchema.shape.name,
-    digest: ServicePlanSchema.shape.digest,
-    deploymentId: external_exports.string().min(1)
-  }).strict()).min(1)
-}).strict();
-var MarketplaceReleaseUpdateSchema = external_exports.object({
-  id: external_exports.uuid(),
-  instanceId: external_exports.string().min(1),
-  environment,
-  action: external_exports.enum(["stage", "promote", "restore"]),
-  state: external_exports.enum(["recorded", "verified"]),
-  requestedBy: external_exports.string().min(1),
-  requestedAt: external_exports.iso.datetime(),
-  release: selection,
-  receiptId: external_exports.string().min(1),
-  stagingOperationId: external_exports.uuid().optional(),
-  checkpointId: external_exports.uuid().optional(),
-  evidence: MarketplaceReleasePinSchema.optional()
-}).strict();
-var MarketplaceReleaseUpdateStatusSchema = external_exports.object({
-  operation: MarketplaceReleaseUpdateSchema,
-  active: MarketplaceReleasePinSchema.optional()
-}).strict();
-var StagingMarketplaceReleaseSchema = external_exports.object({
-  installed: selection,
-  active: MarketplaceReleasePinSchema.optional(),
-  operation: MarketplaceReleaseUpdateSchema.optional(),
-  rollback: selection.optional()
-}).strict();
-var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
-  operation: MarketplaceReleaseUpdateSchema,
-  idempotencyKey: external_exports.uuid(),
-  requestHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
-  previous: MarketplaceReleasePinSchema,
-  candidate: VerifiedMarketplaceInstallSchema
 }).strict();
 
 // packages/contracts/src/customer-hosting-commands.ts
@@ -28274,7 +28360,16 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("hosting-staging-release", external_exports.object({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,
-    previous: MarketplaceReleasePinSchema
+    previous: MarketplaceReleasePinSchema,
+    bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))).optional()
+  }).strict()),
+  command("hosting-promote-release", external_exports.object({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: MarketplaceReleasePinSchema,
+    staged: MarketplaceReleasePinSchema,
+    bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
+    stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict()),
   command("hosting-observe", HostingTargetSchema),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),

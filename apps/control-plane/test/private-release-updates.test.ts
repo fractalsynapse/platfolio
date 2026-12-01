@@ -25,7 +25,21 @@ function fixture(version: string, hex: string) {
   }
   const service = plan.environments[0]!.services[0]!;
   const descriptor = { platformId, version, installer: 'compose-bundle@1', images: [service.image + '@' + service.digest],
-    bundle: { compose: 'services: {}', inventory: 'variables: []', offer: 'maintenance' as const } };
+    bundle: {
+      compose: `name: portal
+services:
+  api:
+    image: ${service.image}@${service.digest}
+    expose: ["3000"]
+    x-platfolio: { public: true }
+x-platfolio:
+  metadata: { name: portal, version: ${version}, title: Portal, summary: Test platform, kind: web }
+  environments: { production: { enabled: true }, staging: { enabled: true, branch: staging }, preview: { enabled: false } }
+  capabilities: [{ capability: identity, as: [OIDC_ISSUER], required: true }]
+`,
+      inventory: "variables:\n- {name: OIDC_ISSUER, kind: output, service: api, from: 'identity#issuer'}\n",
+      offer: 'maintenance' as const,
+    } };
   const release = { platformId, version, descriptorDigest: marketplacePlatformDescriptorDigest(descriptor) };
   const receipt: MarketplacePlatformAcquisition = {
     id: 'receipt-' + version, teamId: 'hub-buyer', acquiredAt: at, variant: 'hosted-application', release: { ...descriptor, ...release },
@@ -33,7 +47,7 @@ function fixture(version: string, hex: string) {
   return { plan, receipt, release };
 }
 
-test('private release requests adopt observed pins, preserve legacy redeploy, and enforce instance scope', async (t) => {
+test('private release requests adopt observed pins, preserve legacy redeploy, and enforce instance scope', { timeout: 15_000 }, async (t) => {
   const identity = createIdentityFixture();
   const original = fixture('1.4.0', 'a');
   const next = fixture('1.5.0', 'b');
@@ -43,20 +57,27 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   let keysEnabled = false;
   let ciKeyCalls = 0;
   let switchCalls = 0;
+  let promotionCalls = 0;
+  let placementReady = false;
+  let promotionDrift = true;
+  let startPromotion: (() => void) | undefined;
+  let finishPromotion: Promise<void> | undefined;
   let unhealthy = true;
   const key = { id: randomUUID(), label: 'Workstation', createdAt: at };
   const ciKey = { id: randomUUID(), label: 'CI', createdAt: at, repository: 'starter-web',
     image: 'registry.example.test/platfolio/' + 'a'.repeat(64) + '/projects/starter-web' };
   const password = 'x'.repeat(43);
   const worker = customerLaunch({ teamId, siteOrigin: 'https://site.example.test', workerUrl: 'http://127.0.0.1:9091',
-    workerKey: 'private-worker-key-for-test-only' }, async (_input, init) => {
+    workerKey: 'private-worker-key-for-test-only' }, async (input, init) => {
+    if (String(input).endsWith('/identity')) return Response.json({ state: placementReady ? 'placed' : 'pending' });
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
     if (command.action === 'hosting-staging-release') {
       switchCalls += 1;
-      const { target, plan, previous } = command.body;
+      const { target, plan, previous, bindingVariables } = command.body;
       assert.equal(target.id, instanceId);
       assert.equal(target.teamId, teamId);
       assert.equal(previous.environment, 'staging');
+      assert.deepEqual(bindingVariables, { api: ['OIDC_ISSUER'] });
       const snapshot = await readState(instanceId);
       const staging = plan.environments.find(({ name }) => name === 'staging')!;
       assert.equal(target.artifact?.receiptId, plan.planHash === next.plan.planHash ? next.receipt.id : original.receipt.id);
@@ -67,6 +88,24 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
           name: physicalServiceName(image.name, 'staging'), image: image.image + '@' + image.digest,
           deployedDigest: image.digest, deploymentId: 'switch-' + switchCalls };
       }) });
+    }
+    if (command.action === 'hosting-promote-release') {
+      promotionCalls += 1;
+      const { plan, previous, staged, bindingVariables, stagedBindingVariables } = command.body;
+      assert.deepEqual(bindingVariables, { api: ['OIDC_ISSUER'] });
+      assert.deepEqual(stagedBindingVariables, bindingVariables);
+      assert.equal(previous.environment, 'production');
+      assert.equal(staged.environment, 'staging');
+      assert.equal(staged.planHash, plan.planHash);
+      if (promotionDrift) return Response.json({ code: 'staging-changed' }, { status: 409 });
+      startPromotion?.();
+      await finishPromotion;
+      const snapshot = await readState(instanceId);
+      const service = plan.environments.find(({ name }) => name === 'production')!.services[0]!;
+      return Response.json({ ...snapshot, services: snapshot.services.map((observed) =>
+        observed.environment === 'production' ? { ...observed, status: 'live',
+          name: physicalServiceName(service.name, 'production'), image: service.image + '@' + service.digest,
+          deployedDigest: service.digest, deploymentId: 'switch-production' } : observed) });
     }
     if (command.action === 'registry-ci-keys-list' || command.action === 'registry-ci-key-create' || command.action === 'registry-ci-key-revoke') {
       ciKeyCalls += 1;
@@ -225,6 +264,17 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const applyPath = path + '/' + recorded.id + '/apply';
   assert.equal((await request(applyPath, {}, 'member')).status, 403);
   assert.equal((await request(applyPath, {}, 'outsider')).status, 404);
+  assert.equal((await request(applyPath, {})).status, 409);
+  const provider = await app.store.createInstance({ teamId, name: 'identity', template: 'identity', state: 'live' });
+  assert.ok(provider.ok);
+  const providerInstanceId = provider.value.id;
+  assert.ok((await app.store.ensureCapabilityOffer({ instanceId: providerInstanceId, teamId, capability: 'identity',
+    outputs: [{ output: 'issuer', kind: 'url', state: 'issued-and-placed' }] })).ok);
+  assert.ok((await app.store.ensureCapabilityBinding({ consumerInstanceId: instanceId, capability: 'identity', providerInstanceId,
+    destinations: [{ output: 'issuer', into: ['OIDC_ISSUER'] }], boundBy: 'owner', boundAt: at })).ok);
+  assert.ok(await app.store.reserveIdentityClient({ teamId, consumerInstanceId: instanceId, providerInstanceId,
+    environment: 'staging', providerEnvironment: 'staging', boundAt: at, clientType: 'public' }));
+  placementReady = true;
   assert.equal((await request(applyPath, {})).status, 503);
   assert.deepEqual((await app.store.getMarketplaceReleasePin(instanceId, 'staging'))?.release, original.release);
   unhealthy = false;
@@ -240,6 +290,51 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   assert.deepEqual((await overview.json() as SuccessOf<'readStagingMarketplaceRelease'>).rollback, original.release);
   const promotion = await request(path + '/promote', promote);
   assert.equal(promotion.status, 202, await promotion.clone().text());
+  const cancelledCandidate = await promotion.json() as SuccessOf<'promoteMarketplaceRelease'>;
+  const cancelled = await request(path + '/' + cancelledCandidate.id + '/cancel-promotion', {});
+  assert.equal(cancelled.status, 200, await cancelled.clone().text());
+  assert.ok((await cancelled.json() as SuccessOf<'cancelMarketplacePromotion'>).operation.cancelledAt);
+  assert.equal((await request(path + '/' + cancelledCandidate.id + '/apply-production', {})).status, 409);
+  assert.equal((await request(path + '/promote', { ...promote, expectedRelease: next.release, idempotencyKey: randomUUID() })).status, 409);
+  const production = await request(path + '/promote', { ...promote, idempotencyKey: randomUUID() });
+  assert.equal(production.status, 202, await production.clone().text());
+  const operation = await production.json() as SuccessOf<'promoteMarketplaceRelease'>;
+  const applyProduction = path + '/' + operation.id + '/apply-production';
+  assert.equal((await request(applyProduction, {}, 'member')).status, 403);
+  assert.equal((await request(applyProduction, {}, 'outsider')).status, 404);
+  assert.equal((await request(path + '/' + recorded.id + '/apply-production', {})).status, 404);
+  const missing = await request(applyProduction, {});
+  assert.equal(missing.status, 409, await missing.clone().text());
+  assert.match(await missing.text(), /required service binding/);
+  assert.equal(promotionCalls, 0);
+  assert.ok(await app.store.reserveIdentityClient({ teamId, consumerInstanceId: instanceId, providerInstanceId,
+    environment: 'production', providerEnvironment: 'production', boundAt: at, clientType: 'public' }));
+  placementReady = false;
+  assert.equal((await request(applyProduction, {})).status, 409, 'unplaced identity must block deployment');
+  assert.equal(promotionCalls, 0);
+  placementReady = true;
+  const stale = await request(applyProduction, {});
+  assert.equal(stale.status, 409);
+  assert.match(await stale.text(), /Staging no longer runs/);
+  assert.deepEqual((await app.store.getMarketplaceReleasePin(instanceId, 'production'))?.release, original.release);
+  promotionDrift = false;
+  const started = new Promise<void>((resolve) => { startPromotion = resolve; });
+  let complete: () => void = () => {};
+  finishPromotion = new Promise<void>((resolve) => { complete = resolve; });
+  const running = request(applyProduction, {});
+  await started;
+  try {
+    assert.equal((await request(applyProduction, {})).status, 409);
+    assert.equal((await request(path + '/' + operation.id + '/cancel-promotion', {})).status, 409);
+  } finally { complete(); }
+  const promoted = await running;
+  assert.equal(promoted.status, 200, await promoted.clone().text());
+  const deployed = await promoted.json() as SuccessOf<'applyProductionMarketplaceRelease'>;
+  assert.equal(deployed.operation.state, 'verified');
+  assert.equal(deployed.active?.services[0]?.digest, result.active?.services[0]?.digest);
+  assert.equal(deployed.active?.services[0]?.deploymentId, 'switch-production');
+  assert.deepEqual(await (await request(applyProduction, {})).json(), deployed);
+  assert.equal(promotionCalls, 2);
   const opening = await request(path + '/rollback', { release: original.release, expectedRelease: next.release, idempotencyKey: randomUUID() });
   assert.equal(opening.status, 202, await opening.clone().text());
   const rollback = await opening.json() as SuccessOf<'rollbackStagingMarketplaceRelease'>;
@@ -248,6 +343,7 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const rolledBack = await request(path + '/' + rollback.id + '/apply', {});
   assert.equal(rolledBack.status, 200, await rolledBack.clone().text());
   assert.deepEqual((await rolledBack.json() as SuccessOf<'applyStagingMarketplaceRelease'>).active?.release, original.release);
+  assert.deepEqual((await app.store.getMarketplaceReleasePin(instanceId, 'production'))?.release, next.release);
   const restore = await request(path + '/restore', {
     release: next.release, expectedRelease: original.release, environment: 'staging', checkpointId: randomUUID(), idempotencyKey: randomUUID(),
   });

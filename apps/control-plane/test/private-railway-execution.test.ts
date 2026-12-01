@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { samplePlan, type HostingTarget, type MarketplaceReleasePin } from '@platfolio/contracts';
+import { RailwayInfraProvider, ReleaseSwitchBlocked, samplePlan, type HostingTarget, type MarketplaceReleasePin,
+  type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 
@@ -123,4 +124,88 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   assert.equal(restored.services[0]?.deployedDigest, web.digest);
   assert.notEqual(restored.services[0]?.deploymentId, updated.services[0]?.deploymentId);
   assert.equal(hubPulls, initialHubPulls);
+});
+
+test('production promotion rechecks live staging and production, and reconciles a lost deploy response', async () => {
+  const mock = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
+  const plan = samplePlan({ provider: 'railway', planHash: '1'.repeat(64) });
+  const registryCredential = { username: 'registry-user', password: 'test-only-password' };
+  let stagedHealthy = true;
+  let productionHealthy = true;
+  const driver = new RailwayInfraProvider({
+    transport: mock, credentials: mock, workspaceId: 'ws-1',
+    project: { instanceId: plan.instanceId, name: 'promotion-test' },
+    registryCredentials: () => registryCredential,
+    releaseHealthFetch: async (input, init) => {
+      assert.equal(init?.redirect, 'error');
+      assert.ok(String(input).endsWith('/healthz'));
+      const healthy = String(input).includes('staging') ? stagedHealthy : productionHealthy;
+      return new Response(null, { status: healthy ? 204 : 503 });
+    },
+  });
+  for (const env of plan.environments) {
+    env.databases = [];
+    env.buckets = [];
+    env.domains = [];
+    env.services[0]!.secrets = [];
+  }
+  const applied = await driver.applyPlan(plan);
+  assert.equal(applied.verified, true, JSON.stringify(applied.failures));
+  const stable = await driver.readState(plan.instanceId);
+  const version = (digest: string) => ({ platformId: 'fixture.portal', version: digest === 'a' ? '1.4.0' : '1.5.0',
+    descriptorDigest: 'sha256:' + digest.repeat(64) });
+  function pin(snapshot: StateSnapshot, environment: MarketplaceReleasePin['environment'], release: string): MarketplaceReleasePin {
+    const observed = snapshot.services.find((service) => service.environment === environment)!;
+    return { environment, release: version(release), receiptId: 'receipt-' + release,
+      planHash: plan.planHash, projectId: snapshot.projectExternalId, verifiedAt: snapshot.capturedAt,
+      services: [{ name: 'api', digest: observed.deployedDigest!, deploymentId: observed.deploymentId! }] };
+  }
+  const previousProduction = pin(stable, 'production', 'a');
+  const candidate = { ...plan.environments[0]!.services[0]!, image: 'spoke.example.test/releases/portal:1.5.0',
+    digest: 'sha256:' + 'b'.repeat(64) };
+  const updated = await driver.switchStagingImages(plan.instanceId, pin(stable, 'staging', 'a'), [candidate]);
+  const staged = pin(updated, 'staging', 'b');
+  const prod = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === previousProduction.services[0]!.deploymentId)!;
+  const stage = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === staged.services[0]!.deploymentId)!;
+  stage.domains.push('staging-test.up.railway.app');
+  prod.domains.push('production-test.up.railway.app');
+  const promote = () => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
+    { api: ['BINDING_ENDPOINT'] });
+  const blocker = (code: ReleaseSwitchBlocked['code']) => (error: unknown) => error instanceof ReleaseSwitchBlocked && error.code === code;
+  const deploys = mock.deploys;
+  await assert.rejects(promote, blocker('production-configuration'));
+  prod.variables.add('BINDING_ENDPOINT');
+  const prodDeployment = prod.deploymentId!;
+  prod.deploymentId = 'new-unexpected-production-deployment';
+  await assert.rejects(promote, blocker('production-changed'));
+  prod.deploymentId = prodDeployment;
+  stage.status = 'FAILED';
+  await assert.rejects(promote, blocker('staging-changed'));
+  stage.status = 'SUCCESS';
+  stagedHealthy = false;
+  await assert.rejects(promote, blocker('staging-changed'));
+  stagedHealthy = true;
+  assert.equal(mock.deploys, deploys);
+  assert.equal(prod.image, stable.services.find(({ environment }) => environment === 'production')?.image);
+
+  const dispatch = mock.graphql.bind(mock);
+  let loseResponse = true;
+  mock.graphql = async (input) => {
+    const result = await dispatch(input);
+    if (input.operation === 'serviceInstanceDeploy' && loseResponse) {
+      loseResponse = false;
+      throw new Error('The network lost the accepted deploy response');
+    }
+    return result as never;
+  };
+  await assert.rejects(promote, /lost the accepted deploy response/);
+  assert.equal(mock.deploys, deploys + 1);
+  productionHealthy = false;
+  await assert.rejects(promote, blocker('production-unhealthy'));
+  productionHealthy = true;
+  const promoted = await promote();
+  assert.equal(mock.deploys, deploys + 1);
+  assert.equal(pin(promoted, 'production', 'b').services[0]?.digest, staged.services[0]?.digest);
+  assert.equal(pin(promoted, 'staging', 'b').services[0]?.deploymentId, staged.services[0]?.deploymentId);
+  assert.ok(prod.variables.has('BINDING_ENDPOINT'));
 });

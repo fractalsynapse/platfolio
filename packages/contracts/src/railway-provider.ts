@@ -13,7 +13,7 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
-import type { MarketplaceReleasePin } from './marketplace-release-update.ts';
+import { ReleaseSwitchBlocked, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -124,6 +124,7 @@ export interface RailwayProviderOptions {
   project?: { instanceId: string; name: string };
   /** Ephemeral credentials from the private worker, scoped to an exact fully qualified image pin. */
   registryCredentials?: (image: string) => { username: string; password: string } | undefined;
+  releaseHealthFetch?: typeof fetch;
   /** Configure services, database references and volumes before the first service deployment. */
   deployAfterResources?: boolean;
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
@@ -174,6 +175,7 @@ export class RailwayInfraProvider implements InfraProvider {
   private readonly workspaceId: string;
   private readonly project: RailwayProviderOptions['project'];
   private readonly registryCredentials: RailwayProviderOptions['registryCredentials'];
+  private readonly releaseHealthFetch: typeof fetch;
   private readonly deployBudget: number;
   private readonly deployTimeoutMs: number;
   private readonly pollIntervalMs: number;
@@ -186,6 +188,7 @@ export class RailwayInfraProvider implements InfraProvider {
   deploymentsUsed = 0;
 
   constructor(options: RailwayProviderOptions) {
+    this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -532,12 +535,55 @@ export class RailwayInfraProvider implements InfraProvider {
 
   /** Replace existing staging image sources without changing database, configuration, or other environments. */
   async switchStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[]): Promise<StateSnapshot> {
+    return this.switchBoundStagingImages(instanceId, previous, candidate, {});
+  }
+
+  async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    if (previous.environment !== 'staging') throw new Error('The verified staging project no longer matches.');
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+  }
+
+  async switchProductionImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    staged: MarketplaceReleasePin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>,
+    stagedBindingVariables: Readonly<Record<string, string[]>> = {}): Promise<StateSnapshot> {
+    if (previous.environment !== 'production' || staged.environment !== 'staging' || staged.projectId !== previous.projectId ||
+        staged.services.length !== candidate.length || stagingServices.length !== candidate.length ||
+        !candidate.every(({ name, digest }) => staged.services.some((service) => service.name === name && service.digest === digest))) {
+      throw new ReleaseSwitchBlocked('staging-changed');
+    }
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+  }
+
+  private async releaseHealthy(service: InstanceInfo, healthPath: string): Promise<boolean> {
+    // Only probe provider-generated public domains. Custom domains and redirect destinations are owner-controlled.
+    const host = service.domainHosts.find((domain) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain));
+    if (!host) return true; // Private services rely on Railway's deployment health gate.
+    const origin = 'https://' + host;
+    const url = new URL(healthPath, origin);
+    if (url.origin !== origin || url.username || url.password) return false;
+    try {
+      const response = await this.releaseHealthFetch(url, { redirect: 'error', signal: AbortSignal.timeout(8_000) });
+      await response.body?.cancel();
+      return response.ok;
+    } catch { return false; }
+  }
+
+  private async switchReleaseImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>,
+    staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> }): Promise<StateSnapshot> {
+    const environmentName = previous.environment;
+    const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
+      : new Error('The staging deployment changed since the last verified pin.');
     const project = await this.findProject(this.projectName({ instanceId }));
-    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.environment !== 'staging' ||
-        previous.services.length !== candidate.length) throw new Error('The verified staging project no longer matches.');
+    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) ||
+        previous.services.length !== candidate.length) {
+      throw staging ? changed() : new Error('The verified staging project no longer matches.');
+    }
     const workspace = await this.credentials.workspace();
-    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === 'staging');
-    if (!environment) throw new Error('The existing staging environment was not found.');
+    const environments = await this.environments(project.id, workspace);
+    const environment = environments.find(({ name }) => name === environmentName);
+    if (!environment) throw changed();
     const credential = await this.credentials.forEnvironment(project.id, environment.name);
     const placed = await this.environmentInstances(project.id, environment.id, credential);
     const services = await this.listServices(project.id, workspace);
@@ -547,39 +593,73 @@ export class RailwayInfraProvider implements InfraProvider {
       const image = service && service.image + '@' + service.digest;
       const observed = id && placed.get(id);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id || !image || !service || !observed || !registryCredentials) throw new Error('Check the staging service and retained image.');
-      const expected = observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest;
-      if (!expected && observed.image !== image) throw new Error('The staging deployment changed since the last verified pin.');
-      const required = [...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable)];
-      return { id, image, digest: service.digest, observed, oldDeployment: old.deploymentId, registryCredentials, required };
+      if (!id || !image || !service || !observed || !registryCredentials) throw changed();
+      const expected = observed.status === 'live' && observed.observedDeployment?.id === old.deploymentId &&
+        observed.observedDeployment.digest === old.digest && observed.image.endsWith('@' + old.digest);
+      // An interrupted worker request may already have configured or deployed this exact image.
+      if (!expected && observed.image !== image) throw changed();
+      const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
+      const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
+        ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];
+      return { id, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment.id, job.id, true);
-      if (job.required.some((name) => !configured.includes(name))) throw new Error('The staging service is missing required configuration.');
+      if (job.required.some((name) => !configured.includes(name))) {
+        throw staging ? new ReleaseSwitchBlocked('production-configuration') : new Error('The staging service is missing required configuration.');
+      }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen: InstanceInfo | null | undefined, job: typeof jobs[number]) =>
       seen?.image === job.image && seen.status === 'live' && seen.observedDeployment?.digest === job.digest &&
       seen.observedDeployment.id !== job.oldDeployment;
+    if (staging) {
+      const stagedEnvironment = environments.find(({ name }) => name === 'staging');
+      if (!stagedEnvironment) throw new ReleaseSwitchBlocked('staging-changed');
+      const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
+      const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
+      for (const { name, digest, deploymentId } of staging.pin.services) {
+        const id = services.find((service) => service.name === physicalServiceName(name, 'staging'))?.id;
+        const observed = id && observations.get(id);
+        const definition = staging.services.find((service) => service.name === name);
+        if (!observed || !definition || observed.image !== definition.image + '@' + digest || observed.status !== 'live' ||
+            observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest ||
+            !await this.releaseHealthy(observed, definition.healthPath)) {
+          throw new ReleaseSwitchBlocked('staging-changed');
+        }
+        if (Object.hasOwn(staging.bindingVariables, name)) {
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id, true);
+          if (staging.bindingVariables[name]!.some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked('staging-changed');
+        }
+      }
+    }
     for (const job of jobs) {
-      if (verified(job.observed, job)) continue;
+      if (verified(job.observed, job)) {
+        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+        continue;
+      }
       const placement = { environmentId: environment.id, serviceId: job.id };
+      let observed = job.observed;
       if (job.observed.image !== job.image) {
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image }, registryCredentials: job.registryCredentials,
         });
+        observed = await this.instanceStatus(project.id, environment.id, job.id, credential) ?? observed;
       }
-      if (job.observed.image !== job.image || !IN_FLIGHT.has(job.observed.status)) {
-        if (this.deploymentsUsed >= this.deployBudget) throw new Error('The staging deployment budget is exhausted.');
+      if (!verified(observed, job) && !IN_FLIGHT.has(observed.status)) {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error('The deployment budget is exhausted.');
         this.deploymentsUsed += 1;
         await deployRailwayService({ transport: this.transport, credential }, placement);
       }
       for (;;) {
         const seen = await this.instanceStatus(project.id, environment.id, job.id, credential);
-        if (verified(seen, job)) break;
+        if (seen && verified(seen, job)) {
+          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+          break;
+        }
         if (Date.now() >= deadline || seen && seen.status !== 'live' && !IN_FLIGHT.has(seen.status)) {
-          throw new Error('Railway did not verify the staged image deployment.');
+          throw new Error('Railway did not verify the image deployment.');
         }
         await this.sleep(this.pollIntervalMs);
       }

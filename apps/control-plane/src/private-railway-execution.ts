@@ -15,7 +15,10 @@ type ReleaseSources = {
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
   sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
     configureIdentity(target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Readonly<Record<string, string>> | 'check'): Promise<void>;
-    switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): ReturnType<RailwayInfraProvider['switchStagingImages']>;
+    switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
+      bindingVariables?: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchStagingImages']>;
+    promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
+      bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchProductionImages']>;
   } {
   const operations = new Set<string>();
   const describe: InfraProvider['describe'] = () => ({
@@ -72,29 +75,45 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     }
   }
 
-  return {
-    describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
-    switchStagingRelease(target, plan, previous) {
+  function switchRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
+    bindingVariables: Readonly<Record<string, string[]>> = {},
+    promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> }) {
       const artifact = target.artifact;
-      const services = plan.environments.find(({ name }) => name === 'staging')?.services;
+      const services = plan.environments.find(({ name }) => name === previous.environment)?.services;
       if (target.teamId !== team || target.provider !== 'railway' || plan.instanceId !== target.id ||
-          plan.teamId !== team || plan.provider !== target.provider || !artifact || !services?.length) {
-        throw new Error('The release does not match the authorized staging instance.');
+          plan.teamId !== team || plan.provider !== target.provider || !artifact || !services?.length ||
+          (promotion ? previous.environment !== 'production' : previous.environment !== 'staging')) {
+        throw new Error('The release does not match the authorized instance and environment.');
       }
       return perform(target, async (driver, credentials) => {
         const retained = await sources.retained(artifact);
         if (!retained) throw new Error('Sync the release to the spoke registry.');
-        const aliases = services.map((service) => {
+        const asAlias = (service: typeof services[number]) => {
           const published = service.image + '@' + service.digest;
           const alias = retained.images.get(published);
           if (!artifact.images.includes(published) || !alias?.endsWith('@' + service.digest)) {
             throw new Error('The spoke registry did not confirm the selected image.');
           }
           return { ...service, image: alias.slice(0, alias.lastIndexOf('@')) };
-        });
+        };
+        const aliases = services.map(asAlias);
         await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
-        return driver.switchStagingImages(target.id, previous, aliases);
+        if (promotion) {
+          const { staged, stagedBindingVariables } = promotion;
+          const staging = plan.environments.find(({ name }) => name === 'staging')?.services;
+          if (!staging || plan.planHash !== staged.planHash || artifact.receiptId !== staged.receiptId ||
+              artifact.selection.descriptorDigest !== staged.release.descriptorDigest) throw new Error('The staged evidence does not match the acquired release.');
+          return driver.switchProductionImages(target.id, previous, aliases, staged, staging.map(asAlias), bindingVariables, stagedBindingVariables);
+        }
+        return driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables);
       });
+  }
+
+  return {
+    describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
+    switchStagingRelease: switchRelease,
+    promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables) {
+      return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables });
     },
     async configureIdentity(target, environment, callback, variables) {
       if (target.teamId !== team || !target.artifact.images.includes(target.image)) throw new Error('Invalid hosting scope');
