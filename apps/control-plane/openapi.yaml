@@ -3507,6 +3507,7 @@ paths:
       - { name: platformId, in: path, required: true, schema: { type: string, pattern: '^[a-z0-9][a-z0-9.-]{0,127}$' } }
     get:
       operationId: getMarketplacePurchaseOptions
+      x-platfolio-role: shared
       summary: Read public offers and the hub's purchase page from a connected marketplace
       security: []
       responses:

@@ -253,8 +253,9 @@ jobs:
           set -e
           node -e "require('http').createServer((q,s)=>{s.writeHead(200,{'content-type':'application/json'});s.end('{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"ci-smoke\",\"alg\":\"RS256\",\"use\":\"sig\",\"n\":\"AKd-pem3OaiXvBmXb-mPAmgLBFLmAWhVNxXfkRDBMUWXQ7oJrbnVjhFHwOTb-wsBAwEAAQ\",\"e\":\"AQAB\"}]}')}).listen(9911)" &
           JWKS_PID=$!
+          trap 'docker rm -f cp-smoke >/dev/null 2>&1 || true; kill "$JWKS_PID" 2>/dev/null || true' EXIT
           sleep 1
-          docker run -d --rm --name cp-smoke -p 8080:8080 \
+          docker run -d --name cp-smoke -p 8080:8080 \
             -e PLATFOLIO_IDENTITY_ISSUER=http://host.docker.internal:9911/realms/platfolio \
             -e PLATFOLIO_IDENTITY_AUDIENCE=platfolio-api \
             -e PLATFOLIO_IDENTITY_JWKS_URI=http://host.docker.internal:9911/realms/platfolio/protocol/openid-connect/certs \
@@ -274,8 +275,6 @@ jobs:
           echo "  unauthenticated GET /api/v1/instances -> $code"
           [ "$code" = "401" ] || { echo "expected 401 from the auth guard, got $code -- routes are not registered or the guard is not applied"; docker logs cp-smoke; exit 1; }
           echo "container healthy"
-          docker stop cp-smoke
-          kill $JWKS_PID 2>/dev/null || true
 
       - name: Smoke test the private installation worker
         run: |

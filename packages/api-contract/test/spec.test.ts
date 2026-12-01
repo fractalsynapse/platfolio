@@ -23,6 +23,10 @@ test('the shipped spec is internally true', () => {
   // demand an edit every time one is added deliberately.
   assert.ok(ops.length >= 21, `expected at least the current surface, got ${String(ops.length)} operations`);
   assert.equal(new Set(ops.map((o) => o.operationId)).size, ops.length, 'operationIds are unique');
+  for (const { method, path, operationId } of ops) {
+    const role = spec.paths[path][method.toLowerCase()]['x-platfolio-role'];
+    assert.ok(role === 'hub' || role === 'private' || role === 'shared', operationId + ' must declare an installation role');
+  }
   // The public half declares itself explicitly rather than by omission -- that is what the security check is for.
   const publicOps = ops.filter((o) => Array.isArray(o.security) && o.security.length === 0).map((o) => o.operationId).sort();
   assert.deepEqual(publicOps, [
