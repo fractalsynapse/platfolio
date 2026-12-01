@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
 import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
+import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -103,6 +104,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-staging-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
+    recovery: z.object({ probe: MarketplaceRecoveryDeclarationSchema, checkpoint: MarketplaceRecoveryCheckpointSchema }).strict().optional(),
   }).strict()),
   command('hosting-promote-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
@@ -111,6 +113,19 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict()),
   command('hosting-observe', HostingTargetSchema.extend({ settledOnly: z.literal(true).optional() })),
+  command('hosting-recovery-inventory', z.object({
+    target: HostingTargetSchema,
+    pin: MarketplaceRecoveryInputSchema.shape.expectedPin,
+    plan: InfraPlanSchema,
+    verifyImages: z.boolean(),
+    probe: MarketplaceRecoveryDeclarationSchema.optional(),
+  }).strict()),
+  command('hosting-recovery-apply', z.object({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
+    checkpoint: MarketplaceRecoveryCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
+    bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
+    sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
+  }).strict()),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
 ]);

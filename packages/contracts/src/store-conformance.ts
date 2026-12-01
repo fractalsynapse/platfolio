@@ -248,6 +248,25 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     }
     const evidence = { ...previous, release: next, receiptId: 'successor' };
     mustOk(await store.verifyMarketplaceReleaseUpdate(instanceId, first.value.operation.id, evidence), 'verified evidence');
+    mustOk(await store.updateInstanceState(instanceId, 'live'), 'running instance');
+    const checkpoint = {
+      id: randomUUID(), pin: { ...evidence, environment: 'staging' as const },
+      target: { projectId: previous.projectId, environmentId: 'staging-env', database: 'app-db', databaseServiceId: 'pg-staging',
+        volumeId: 'volume-staging', volumeInstanceId: 'mount-staging', mountPath: '/var/lib/postgresql/data' },
+      backup: { id: 'backup-1', createdAt: now }, writeCutoff: now, recordedAt: now, recordedBy: owner.id,
+    };
+    const staleCheckpoint = { ...checkpoint, pin: { ...checkpoint.pin, release: original } };
+    if ((await store.recordMarketplaceRecoveryCheckpoint(instanceId, staleCheckpoint)).ok ||
+        (await store.recordMarketplaceRecoveryCheckpoint('inst-other', checkpoint)).ok) {
+      return { status: 'fail', detail: 'a stale or foreign staging pin accepted a recovery checkpoint' };
+    }
+    const savedCheckpoint = mustOk(await store.recordMarketplaceRecoveryCheckpoint(instanceId, checkpoint), 'record checkpoint');
+    const replayedCheckpoint = mustOk(await store.recordMarketplaceRecoveryCheckpoint(instanceId, { ...checkpoint, id: randomUUID() }), 'replay checkpoint');
+    if (savedCheckpoint.id !== replayedCheckpoint.id || (await store.listMarketplaceRecoveryCheckpoints(instanceId)).length !== 1 ||
+        (await store.listMarketplaceRecoveryCheckpoints('inst-other')).length !== 0 ||
+        (await store.recordMarketplaceRecoveryCheckpoint(instanceId, { ...checkpoint, target: { ...checkpoint.target, volumeId: 'other-volume' } })).ok) {
+      return { status: 'fail', detail: 'the checkpoint was duplicated, escaped its instance, or accepted a changed backup placement' };
+    }
     const initialProduction = { ...previous, environment: 'production' as const };
     const production: MarketplaceReleaseUpdateRecord = {
       ...record,

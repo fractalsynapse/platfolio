@@ -1,4 +1,5 @@
 import type { HubSignInTrust, Identity } from './persistence.ts';
+import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAliasSchema, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, MarketplaceReleasePublicationSchema,
   type MarketplacePlatformAcquisitionInput, type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplaceReleasePublication,
@@ -500,6 +501,48 @@ export class PostgresStore implements Store {
 
   async getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']) {
     return this.readMarketplaceReleasePin(this.pool, instanceId, environment);
+  }
+
+  async listMarketplaceRecoveryCheckpoints(instanceId: string): Promise<MarketplaceRecoveryCheckpoint[]> {
+    const { rows } = await this.pool.query<{ checkpoint: unknown }>(
+      `SELECT checkpoint FROM ${this.q('marketplace_recovery_checkpoints')}
+       WHERE instance_id = $1 ORDER BY recorded_at DESC, id DESC LIMIT 20`, [instanceId]);
+    return rows.map(({ checkpoint }) => MarketplaceRecoveryCheckpointSchema.parse(checkpoint));
+  }
+
+  async getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined> {
+    if (!z.uuid().safeParse(checkpointId).success) return;
+    const { rows } = await this.pool.query<{ checkpoint: unknown }>(
+      `SELECT checkpoint FROM ${this.q('marketplace_recovery_checkpoints')} WHERE instance_id = $1 AND id = $2`, [instanceId, checkpointId]);
+    return rows[0] && MarketplaceRecoveryCheckpointSchema.parse(rows[0].checkpoint);
+  }
+
+  async latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const { rows } = await this.pool.query<{ record: unknown }>(
+      `SELECT record FROM ${this.q('marketplace_release_updates')} WHERE instance_id = $1 AND environment = 'staging'
+       AND record -> 'operation' ? 'restoreVolumeInstanceId'
+       ORDER BY record -> 'operation' ->> 'requestedAt' DESC, id DESC LIMIT 1`, [instanceId]);
+    return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record);
+  }
+
+  async recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>> {
+    const parsed = MarketplaceRecoveryCheckpointSchema.parse(checkpoint);
+    const { rows } = await this.pool.query<{ checkpoint: unknown }>(
+      `INSERT INTO ${this.q('marketplace_recovery_checkpoints')} (id, instance_id, backup_id, recorded_at, checkpoint)
+       SELECT $2::uuid, instance.id, $3, $4::timestamptz, $5::jsonb
+       FROM ${this.q('instances')} instance JOIN ${this.q('marketplace_release_pins')} pin ON pin.instance_id = instance.id
+       WHERE instance.id = $1 AND instance.state = 'live' AND pin.environment = 'staging' AND pin.evidence = $6::jsonb
+       ON CONFLICT (instance_id, backup_id) DO NOTHING RETURNING checkpoint`,
+      [instanceId, parsed.id, parsed.backup.id, parsed.recordedAt, JSON.stringify(parsed), JSON.stringify(parsed.pin)]);
+    if (rows[0]) return ok(MarketplaceRecoveryCheckpointSchema.parse(rows[0].checkpoint));
+    const saved = await this.pool.query<{ checkpoint: unknown }>(
+      `SELECT checkpoint FROM ${this.q('marketplace_recovery_checkpoints')} WHERE instance_id = $1 AND backup_id = $2`,
+      [instanceId, parsed.backup.id]);
+    if (saved.rows[0]) {
+      const existing = MarketplaceRecoveryCheckpointSchema.parse(saved.rows[0].checkpoint);
+      return sameRecoverySelection(existing, parsed) ? ok(existing) : err({ code: 'conflict', reason: 'This backup already has a different checkpoint.' });
+    }
+    return err({ code: 'conflict', reason: 'The verified staging pin changed. Refresh recovery checkpoints.' });
   }
 
   private async readMarketplaceReleasePin(client: Pool | PoolClient, instanceId: string, environment: MarketplaceReleasePin['environment']) {

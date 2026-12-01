@@ -14,6 +14,8 @@ import { configureRailwayService, createRailwayServiceDomain, deployRailwayServi
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { ReleaseSwitchBlocked, type MarketplaceReleasePin } from './marketplace-release-update.ts';
+import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
+  type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -538,10 +540,132 @@ export class RailwayInfraProvider implements InfraProvider {
     return this.switchBoundStagingImages(instanceId, previous, candidate, {});
   }
 
+  private async recoveryPlacement(instanceId: string, projectId: string, database: string) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== projectId || !this.ownsBoundProject(project)) {
+      throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    }
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === 'staging');
+    if (!environment) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const services = await this.listServices(project.id, workspace);
+    const placed = await this.environmentInstances(project.id, environment.id, credential);
+    const stages = new Map(services.flatMap(({ id, name }) => {
+      const instance = placed.get(id);
+      return instance ? [[name, instance] as const] : [];
+    }));
+    const databaseService = services.find(({ id, name }) =>
+      name === physicalServiceName(database, environment.name) && placed.get(id)?.status === 'live');
+    if (!databaseService) throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+
+    type Volume = { id: string; serviceId: string | null; volumeId: string; mountPath: string; isPendingDeletion: boolean };
+    const inventory = await this.transport.graphql<{ environment: { volumeInstances: {
+      edges: { node: Volume }[]; pageInfo: { hasNextPage: boolean };
+    } } | null }>({
+      operation: 'environment.recoveryVolumes',
+      credential,
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { id serviceId volumeId mountPath isPendingDeletion } } pageInfo { hasNextPage } } } }',
+      variables: { projectId: project.id, environmentId: environment.id },
+    });
+    const attachments = inventory.environment?.volumeInstances;
+    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error('Railway did not return the full staging volume inventory');
+    const volumes = attachments.edges.map(({ node }) => node).filter(({ serviceId }) => serviceId !== null);
+    const [volume] = volumes;
+    if (!volume || volumes.length !== 1 || volume.serviceId !== databaseService.id || volume.isPendingDeletion) {
+      throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+    }
+    return { credential, stages, target: {
+      projectId: project.id, environmentId: environment.id, database, databaseServiceId: databaseService.id,
+      volumeId: volume.volumeId, volumeInstanceId: volume.id, mountPath: volume.mountPath,
+    } };
+  }
+
+  private async recoveryBackups(volumeInstanceId: string, credential: RailwayCredential) {
+    const data = await this.transport.graphql<{ volumeInstanceBackupList: Array<{ id: string; createdAt: string; expiresAt: string | null }> }>({
+      operation: 'volumeInstanceBackupList',
+      credential,
+      query: 'query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }',
+      variables: { volumeInstanceId },
+    });
+    return data.volumeInstanceBackupList
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 50).map(({ id, createdAt, expiresAt }) => ({ id, createdAt, ...(expiresAt ? { expiresAt } : {}) }));
+  }
+
+  async readStagingRecoveryInventory(instanceId: string, pin: MarketplaceReleasePin, database: string,
+    images: ReadonlyMap<string, string>) {
+    if (pin.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const { stages, target, credential } = await this.recoveryPlacement(instanceId, pin.projectId, database);
+    if (!pin.services.every(({ name, digest, deploymentId }) => {
+      const service = stages.get(physicalServiceName(name, 'staging'));
+      return service?.status === 'live' && service.image === images.get(name) &&
+        service.observedDeployment?.digest === digest && service.observedDeployment.id === deploymentId;
+    })) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    return MarketplaceRecoveryInventorySchema.parse({ target, backups: await this.recoveryBackups(target.volumeInstanceId, credential) });
+  }
+
+  async verifyStagingRestoreVolume(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint, sourceVolumeInstanceId?: string) {
+    const before = checkpoint.target;
+    const { target, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database);
+    if (before.environmentId !== target.environmentId || before.databaseServiceId !== target.databaseServiceId ||
+        before.mountPath !== target.mountPath || sourceVolumeInstanceId === target.volumeInstanceId) {
+      throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    }
+    const now = Date.now();
+    const matches = (backup: { id: string; createdAt: string; expiresAt?: string }) =>
+      Date.parse(backup.createdAt) === Date.parse(checkpoint.backup.createdAt) &&
+      (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
+    const original = await this.recoveryBackups(before.volumeInstanceId, credential);
+    const restored = target.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target.volumeInstanceId, credential);
+    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup)) ||
+        restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    return target.volumeInstanceId;
+  }
+
+  async readStagingRecoveryProbe(snapshot: StateSnapshot, input: MarketplaceRecoveryDeclaration) {
+    const probe = MarketplaceRecoveryDeclarationSchema.parse(input);
+    const name = physicalServiceName(probe.service, 'staging');
+    const host = snapshot.domains.find((domain) => domain.targetService === name &&
+      domain.certificateStatus === 'issued' && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain.host))?.host;
+    if (!host || !snapshot.services.some((service) => service.name === name && service.environment === 'staging' && service.status === 'live')) {
+      throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
+    }
+    try {
+      const url = new URL('https://' + host + probe.path);
+      const response = await this.releaseHealthFetch(url, {
+        headers: { 'cache-control': 'no-cache' }, redirect: 'error', signal: AbortSignal.timeout(8_000),
+      });
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('The recovery response is missing');
+      const bytes = new Uint8Array(1024);
+      let offset = 0;
+      try {
+        if (!response.ok) throw new Error('The recovery probe returned an error');
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (offset + value.byteLength > bytes.length) throw new Error('The recovery response is too large');
+          bytes.set(value, offset);
+          offset += value.byteLength;
+        }
+      } finally { await reader.cancel(); }
+      const observed = MarketplaceRecoveryProbeSchema.parse(JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset))));
+      if (observed.schema !== probe.schema) throw new Error('The recovery schema changed');
+      return observed;
+    } catch { throw new MarketplaceRecoveryBlocked('recovery-data-mismatch'); }
+  }
+
   async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new Error('The verified staging project no longer matches.');
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+  }
+
+  async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, true);
   }
 
   async switchProductionImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
@@ -571,7 +695,8 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async switchReleaseImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
-    staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> }): Promise<StateSnapshot> {
+    staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
+    recovery = false): Promise<StateSnapshot> {
     const environmentName = previous.environment;
     const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
       : new Error('The staging deployment changed since the last verified pin.');
@@ -596,8 +721,14 @@ export class RailwayInfraProvider implements InfraProvider {
       if (!id || !image || !service || !observed || !registryCredentials) throw changed();
       const expected = observed.status === 'live' && observed.observedDeployment?.id === old.deploymentId &&
         observed.observedDeployment.digest === old.digest && observed.image.endsWith('@' + old.digest);
+      const stopped = ['stopped', 'removed'].includes(observed.status);
+      const replay = observed.image === image && (IN_FLIGHT.has(observed.status) ||
+        observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
       // An interrupted worker request may already have configured or deployed this exact image.
-      if (!expected && observed.image !== image) throw changed();
+      if (recovery && !replay && !(stopped && (observed.image.endsWith('@' + old.digest) || observed.image === image))) {
+        throw new MarketplaceRecoveryBlocked('recovery-writers-running');
+      }
+      if (!recovery && !expected && observed.image !== image) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];

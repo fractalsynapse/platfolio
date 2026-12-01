@@ -10,6 +10,7 @@ import { AttestationSchema, type Attestation } from './attestation.ts';
 import { HostingProviderIdSchema } from './infra.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
 import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
+import type { MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 
 /**
  * The control plane's records (`Store`), as a capability rather than a table layout (D15: the kernel is the
@@ -585,8 +586,12 @@ export interface Store {
   /** Atomically register verified staging evidence. Never adopt a pre-existing instance or another team's project. */
   recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>>;
   getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']): Promise<MarketplaceReleasePin | undefined>;
+  listMarketplaceRecoveryCheckpoints(instanceId: string): Promise<MarketplaceRecoveryCheckpoint[]>;
+  getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined>;
+  recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>>;
   getMarketplaceReleaseUpdate(instanceId: string, operationId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined>;
   cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;

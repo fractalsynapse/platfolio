@@ -322,6 +322,27 @@ concurrent request cannot advance the release twice.
 
 ## 3D — Rehearse stateful recovery and an offline restore
 
+Start with the staging spoke and the installed Starter Web OCI rehearsal. Resolve its single
+Postgres volume from the verified release plan and Railway's live service placement. The owner
+records when writes paused and selects a Railway backup created after that cutoff. Verify the
+active deployment and reread every retained image layer from the spoke registry before saving
+the checkpoint. Store the backup and volume identifiers, timing, and release evidence on the
+spoke. This checkpoint records the backup; recovery readiness requires a successful restore rehearsal.
+
+Railway volume backups restore within the same project and environment. Railway stages a
+replacement volume and retains the previous volume unmounted. Keep the volume swap in Railway's
+review flow. Stop the staging app deployments before swapping the database volume. The spoke
+prepares a scoped recovery operation, then reads back the replacement
+volume, cold-deploys the locally retained image and verifies the application data before updating
+the active release. Replaying verification uses the recorded deployment and recovery evidence. See
+[Railway Backups](https://docs.railway.com/volumes/backups).
+
+The immutable release companion can declare a schema and a GET verification path for one app
+service. The app returns the schema and a digest of its recovery probe. The spoke records that
+evidence with the backup and requires a matching read after recovery. The first version of this
+workflow supports a single staging Postgres volume. Production promotion stays gated for declared
+schema changes until production recovery checkpoint review and rehearsal are available.
+
 Before applying a stateful upgrade, require a customer-owned checkpoint that pairs the previous
 release, its verified registry copy, and the matching application data backup. Record the scope
 of the backup, the data or schema compatibility declared by the release, the restoration target,

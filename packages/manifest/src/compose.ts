@@ -345,6 +345,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     },
     spec: {
       requires: { platfolio: typeof requires.platfolio === 'string' ? requires.platfolio : '>=0.1.0 <1', ...(typeof requires.migrationWindow === 'string' ? { migrationWindow: requires.migrationWindow } : {}) },
+      ...(xp.dataRecovery !== undefined ? { dataRecovery: xp.dataRecovery } : {}),
       // D34 had to be authorable here or the capability model was unreachable in the format it was
       // designed for: `provides` and `capabilities` were only reaching the manifest through hand-written
       // YAML, which is precisely the path D29 retired.

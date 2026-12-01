@@ -15,7 +15,7 @@ const teamId = 'release-test-team';
 const instanceId = 'inst-release-fixture';
 const platformId = 'fixture.portal';
 
-function fixture(version: string, hex: string) {
+function fixture(version: string, hex: string, recovery?: string) {
   const plan = samplePlan({ instanceId, teamId, provider: 'railway', planHash: hex.repeat(64) });
   for (const environment of plan.environments) {
     for (const service of environment.services) {
@@ -36,6 +36,7 @@ x-platfolio:
   metadata: { name: portal, version: ${version}, title: Portal, summary: Test platform, kind: web }
   environments: { production: { enabled: true }, staging: { enabled: true, branch: staging }, preview: { enabled: false } }
   capabilities: [{ capability: identity, as: [OIDC_ISSUER], required: true }]
+${recovery ? '  dataRecovery: ' + recovery : ''}
 `,
       inventory: "variables:\n- {name: OIDC_ISSUER, kind: output, service: api, from: 'identity#issuer'}\n",
       offer: 'maintenance' as const,
@@ -51,6 +52,12 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const identity = createIdentityFixture();
   const original = fixture('1.4.0', 'a');
   const next = fixture('1.5.0', 'b');
+  const baseline = fixture('1.6.0', 'c', '{ schema: fixture-one, service: api, path: /probe }');
+  const successor = fixture('1.7.0', 'd', '{ schema: fixture-two, previousSchema: fixture-one, service: api, path: /probe }');
+  const probeData = { schema: 'fixture-one', recordDigest: 'e'.repeat(64) };
+  let restoredVolume: string | undefined;
+  let offline = false;
+  let restoreCalls = 0;
   let acquisitions = 0;
   let syncs = 0;
   let keyCalls = 0;
@@ -59,6 +66,9 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   let switchCalls = 0;
   let promotionCalls = 0;
   let placementReady = false;
+  let retainedRecoveryImageMissing = false;
+  let recoveryCalls = 0;
+  const recoveryBackup = { id: 'backup-staging', createdAt: new Date().toISOString() };
   let promotionDrift = true;
   let startPromotion: (() => void) | undefined;
   let finishPromotion: Promise<void> | undefined;
@@ -71,17 +81,51 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
     workerKey: 'private-worker-key-for-test-only' }, async (input, init) => {
     if (String(input).endsWith('/identity')) return Response.json({ state: placementReady ? 'placed' : 'pending' });
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'hosting-recovery-inventory') {
+      recoveryCalls += 1;
+      const { target, pin, verifyImages, probe } = command.body;
+      assert.equal(target.id, instanceId);
+      assert.equal(target.artifact?.receiptId, probe ? baseline.receipt.id : next.receipt.id);
+      assert.equal(pin.environment, 'staging');
+      if (verifyImages && retainedRecoveryImageMissing) return Response.json({ code: 'recovery-image-unavailable' }, { status: 409 });
+      return Response.json({
+        target: { projectId: pin.projectId, environmentId: 'staging-env', database: 'app-db', databaseServiceId: 'pg-staging',
+          volumeId: 'volume-staging', volumeInstanceId: 'mount-staging', mountPath: '/var/lib/postgresql/data' },
+        backups: [recoveryBackup],
+        ...(probe ? { data: probeData } : {}),
+      });
+    }
+    if (command.action === 'hosting-recovery-apply') {
+      restoreCalls += 1;
+      const { target, plan, checkpoint, sourceVolumeInstanceId } = command.body;
+      assert.equal(target.artifact?.receiptId, baseline.receipt.id);
+      assert.deepEqual(checkpoint.data, probeData);
+      if (!sourceVolumeInstanceId) return Response.json({ volumeInstanceId: restoredVolume ?? 'mount-staging' });
+      if (!restoredVolume || restoredVolume === sourceVolumeInstanceId) {
+        return Response.json({ code: 'recovery-backup-unavailable' }, { status: 409 });
+      }
+      const snapshot = await readState(instanceId);
+      const image = plan.environments.find(({ name }) => name === 'staging')!.services[0]!;
+      return Response.json({ volumeInstanceId: restoredVolume, snapshot: { ...snapshot, services: snapshot.services.map((service) =>
+        service.environment === 'staging' ? { ...service, status: 'live', name: physicalServiceName(image.name, 'staging'),
+          deployedDigest: image.digest, deploymentId: restoredVolume } : service) } });
+    }
     if (command.action === 'hosting-observe' && command.body.settledOnly) return Response.json(await railway.readState(command.body.id));
     if (command.action === 'hosting-staging-release') {
       switchCalls += 1;
-      const { target, plan, previous, bindingVariables } = command.body;
+      const { target, plan, previous, bindingVariables, recovery } = command.body;
       assert.equal(target.id, instanceId);
       assert.equal(target.teamId, teamId);
       assert.equal(previous.environment, 'staging');
       assert.deepEqual(bindingVariables, { api: ['OIDC_ISSUER'] });
       const snapshot = await readState(instanceId);
       const staging = plan.environments.find(({ name }) => name === 'staging')!;
-      assert.equal(target.artifact?.receiptId, plan.planHash === next.plan.planHash ? next.receipt.id : original.receipt.id);
+      assert.equal(target.artifact?.receiptId, [original, next, baseline, successor].find(({ plan: matched }) =>
+        matched.planHash === plan.planHash)?.receipt.id);
+      if (plan.planHash === successor.plan.planHash) {
+        assert.equal(recovery?.probe.schema, 'fixture-two');
+        assert.deepEqual(recovery?.checkpoint.data, probeData);
+      }
       return Response.json({ ...snapshot, services: snapshot.services.map((service) => {
         if (service.environment !== 'staging') return service;
         const image = staging.services[0]!;
@@ -135,10 +179,12 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
       return command.body.keyId === key.id ? Response.json(true) : new Response(null, { status: 404 });
     }
     if (command.action !== 'marketplace-verify-install') return new Response(null, { status: 404 });
+    if (offline) return new Response(null, { status: 503 });
     acquisitions += 1;
-    assert.deepEqual(command.body.release, next.release);
+    const selected = [next, baseline, successor].find(({ release }) => release.version === command.body.release.version)!;
+    assert.deepEqual(command.body.release, selected.release);
     assert.equal(command.body.target.id, instanceId);
-    return Response.json({ receipt: next.receipt, plan: next.plan });
+    return Response.json({ receipt: selected.receipt, plan: selected.plan });
   });
   const railway = new FakeInfraProvider({ name: 'railway' });
   const app = await createKernel({
@@ -286,6 +332,36 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   assert.equal(result.active?.services[0]?.deploymentId, 'switch-2');
   assert.deepEqual(await (await request(applyPath, {})).json(), result);
   assert.equal(switchCalls, 2);
+  const recovery = instance + '/recovery-checkpoints/staging';
+  assert.equal((await request(recovery, undefined, 'member')).status, 403);
+  assert.equal((await request(recovery, undefined, 'outsider')).status, 404);
+  assert.equal(recoveryCalls, 0);
+  const recoveryRead = await request(recovery);
+  assert.equal(recoveryRead.status, 200, await recoveryRead.clone().text());
+  const inventory = await recoveryRead.json() as SuccessOf<'readStagingRecoveryCheckpoints'>;
+  assert.equal(inventory.pin.release.version, next.release.version);
+  assert.deepEqual(inventory.checkpoints, []);
+  recoveryBackup.createdAt = new Date().toISOString();
+  const recoveryInput = { backupId: recoveryBackup.id, expectedPin: inventory.pin, writeCutoff: inventory.pin.verifiedAt };
+  assert.equal((await request(recovery, { ...recoveryInput, secret: 'unexpected' })).status, 400);
+  assert.equal((await request(recovery, { ...recoveryInput, expectedPin: { ...inventory.pin, release: original.release } })).status, 409);
+  assert.equal(recoveryCalls, 1);
+  assert.equal((await request(recovery, { ...recoveryInput, backupId: 'backup-production' })).status, 409);
+  retainedRecoveryImageMissing = true;
+  const missingImage = await request(recovery, recoveryInput);
+  assert.equal(missingImage.status, 409);
+  assert.match(await missingImage.text(), /retained image/);
+  assert.deepEqual(await app.store.listMarketplaceRecoveryCheckpoints(instanceId), []);
+  retainedRecoveryImageMissing = false;
+  const checkpoint = await request(recovery, recoveryInput);
+  assert.equal(checkpoint.status, 200, await checkpoint.clone().text());
+  const recoveryRecord = await checkpoint.json() as SuccessOf<'recordStagingRecoveryCheckpoint'>;
+  assert.equal(recoveryRecord.pin.planHash, next.plan.planHash);
+  assert.equal(recoveryRecord.backup.id, recoveryBackup.id);
+  assert.deepEqual(await (await request(recovery, recoveryInput)).json(), recoveryRecord);
+  assert.equal(recoveryCalls, 4);
+  const recovered = await request(recovery);
+  assert.deepEqual((await recovered.json() as SuccessOf<'readStagingRecoveryCheckpoints'>).checkpoints, [recoveryRecord]);
   const overview = await request(path, undefined, 'member');
   assert.equal(overview.status, 200);
   assert.deepEqual((await overview.json() as SuccessOf<'readStagingMarketplaceRelease'>).rollback, original.release);
@@ -348,10 +424,61 @@ test('private release requests adopt observed pins, preserve legacy redeploy, an
   const restore = await request(path + '/restore', {
     release: next.release, expectedRelease: original.release, environment: 'staging', checkpointId: randomUUID(), idempotencyKey: randomUUID(),
   });
-  assert.equal(restore.status, 202, await restore.clone().text());
+  assert.equal(restore.status, 409, await restore.clone().text());
 
   assert.equal((await request(instance + '/redeploy', { environment: 'staging' })).status, 202);
   const pinned = await app.store.getMarketplaceInstall(teamId, 'portal');
   assert.deepEqual(pinned?.receipt, original.receipt);
   assert.ok((await readState(instanceId)).services.every(({ image }) => image === original.receipt.release.images[0]));
+
+  async function stage(release: typeof original.release, expectedRelease: typeof original.release) {
+    return request(path + '/stage', { release, expectedRelease, idempotencyKey: randomUUID() });
+  }
+  const seeded = await stage(baseline.release, original.release);
+  assert.equal(seeded.status, 202, await seeded.clone().text());
+  const seededId = (await seeded.json() as SuccessOf<'stageMarketplaceRelease'>).id;
+  const seededApply = await request(path + '/' + seededId + '/apply', {});
+  assert.equal(seededApply.status, 200, await seededApply.clone().text());
+  const gated = await stage(successor.release, baseline.release);
+  assert.equal(gated.status, 409);
+  assert.match(await gated.text(), /Rehearse a restore/);
+  recoveryBackup.id = 'backup-schema-one';
+  recoveryBackup.createdAt = new Date().toISOString();
+  const baselineInventory = await (await request(recovery)).json() as SuccessOf<'readStagingRecoveryCheckpoints'>;
+  const capture = await request(recovery, { backupId: recoveryBackup.id, expectedPin: baselineInventory.pin, writeCutoff: baselineInventory.pin.verifiedAt });
+  assert.equal(capture.status, 200, await capture.clone().text());
+  const baselineCheckpoint = await capture.json() as SuccessOf<'recordStagingRecoveryCheckpoint'>;
+  assert.deepEqual(baselineCheckpoint.data, probeData);
+  const prepare = (expectedRelease: typeof original.release) => request(path + '/restore', {
+    release: baseline.release, expectedRelease, environment: 'staging', checkpointId: baselineCheckpoint.id, idempotencyKey: randomUUID(),
+  });
+  const rehearsing = await prepare(baseline.release);
+  assert.equal(rehearsing.status, 202, await rehearsing.clone().text());
+  const rehearsalPath = path + '/' + (await rehearsing.json() as SuccessOf<'restoreMarketplaceRelease'>).id + '/apply-restore';
+  assert.equal((await request(rehearsalPath, {}, 'member')).status, 403);
+  assert.equal((await request(rehearsalPath, {})).status, 409);
+  restoredVolume = 'restore-first-volume';
+  const rehearsed = await request(rehearsalPath, {});
+  assert.equal(rehearsed.status, 200, await rehearsed.clone().text());
+  const rehearsedEvidence = await rehearsed.json() as SuccessOf<'applyMarketplaceRecoveryRestore'>;
+  assert.equal(rehearsedEvidence.active?.recovery?.volumeInstanceId, restoredVolume);
+  const migrated = await stage(successor.release, baseline.release);
+  assert.equal(migrated.status, 202, await migrated.clone().text());
+  const migratedId = (await migrated.json() as SuccessOf<'stageMarketplaceRelease'>).id;
+  const migration = await request(path + '/' + migratedId + '/apply', {});
+  assert.equal(migration.status, 200, await migration.clone().text());
+  assert.equal((await request(path + '/promote', { expectedRelease: next.release, stagingOperationId: migratedId, idempotencyKey: randomUUID() })).status, 409);
+  assert.equal((await request(path + '/rollback', { release: baseline.release, expectedRelease: successor.release, idempotencyKey: randomUUID() })).status, 409);
+  offline = true;
+  const recovering = await prepare(successor.release);
+  assert.equal(recovering.status, 202, await recovering.clone().text());
+  const recoveryPath = path + '/' + (await recovering.json() as SuccessOf<'restoreMarketplaceRelease'>).id + '/apply-restore';
+  restoredVolume = 'restore-offline-volume';
+  const offlineResult = await request(recoveryPath, {});
+  assert.equal(offlineResult.status, 200, await offlineResult.clone().text());
+  const evidenceOffline = await offlineResult.json() as SuccessOf<'applyMarketplaceRecoveryRestore'>;
+  assert.deepEqual(evidenceOffline.active?.release, baseline.release);
+  const lastRestoreCalls = restoreCalls;
+  assert.deepEqual(await (await request(recoveryPath, {})).json(), evidenceOffline);
+  assert.equal(restoreCalls, lastRestoreCalls);
 });

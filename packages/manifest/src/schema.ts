@@ -1,4 +1,4 @@
-import { CapabilitySchema, RequiredCapabilitySchema } from '@platfolio/contracts';
+import { CapabilitySchema, MarketplaceRecoveryDeclarationSchema, RequiredCapabilitySchema } from '@platfolio/contracts';
 import { DEFAULT_STAGING_PREFIX } from './environments.ts';
 import { z } from 'zod';
 
@@ -122,6 +122,7 @@ export const ManifestSchema = z.object({
   }).strict(),
   spec: z.object({
     requires: z.object({ platfolio: SemverRange, migrationWindow: z.string().optional() }).strict(),
+    dataRecovery: MarketplaceRecoveryDeclarationSchema.optional(),
     /**
      * Capabilities this platform needs from elsewhere in the team (D34). Named by capability, never by
      * instance, so a team can swap its identity provider without editing every consumer. Where the resolved

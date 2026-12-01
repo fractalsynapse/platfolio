@@ -70,6 +70,8 @@ export const workspacePages = {
     ...environmentReads, 'redeployHostedStarter', 'readStagingMarketplaceRelease', 'listMarketplacePlatformReleases',
     'stageMarketplaceRelease', 'applyStagingMarketplaceRelease', 'rollbackStagingMarketplaceRelease',
     'promoteMarketplaceRelease', 'applyProductionMarketplaceRelease', 'cancelMarketplacePromotion',
+    'readStagingRecoveryCheckpoints', 'recordStagingRecoveryCheckpoint',
+    'restoreMarketplaceRelease', 'applyMarketplaceRecoveryRestore',
   ]),
   'workspace.environment-configuration': page('workspace.environment-configuration', 'Configuration', TeamWorkspace,
     [...environmentReads, 'getHostedStarterBrand', 'updateHostedStarterBrand', 'listSecretPresence']),

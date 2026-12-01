@@ -188,3 +188,4 @@ export {
   matchesMarketplaceRelease, type MarketplaceInstallInput, type VerifiedMarketplaceInstall,
 } from './marketplace-install.ts';
 export * from './marketplace-release-update.ts';
+export * from './marketplace-recovery.ts';

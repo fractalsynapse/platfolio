@@ -221,5 +221,15 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     return { receipt, images: copy.images };
   }
 
-  return { retain, status, start, deploymentCopy };
+  async function recoveryCopy(artifact: NonNullable<HostingTarget['artifact']>) {
+    const retainedCopy = await deploymentCopy(artifact);
+    if (retainedCopy) {
+      for (const { copy } of copies(retainedCopy.receipt, releaseOrigin(retainedCopy.receipt))) {
+        await verifyCustomerCopy(registry, copy);
+      }
+    }
+    return retainedCopy;
+  }
+
+  return { retain, status, start, deploymentCopy, recoveryCopy };
 }
