@@ -11,6 +11,7 @@ import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGrap
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 import type { customerLaunch } from './customer-launch.ts';
+import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
 
 type Platform = SuccessOf<'listMarketplacePlatforms'>[number];
 type Release = SuccessOf<'listMarketplacePlatformReleases'>[number];
@@ -114,7 +115,7 @@ export async function publishArtifactBundle(operation: string, store: Pick<Store
 }
 
 export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped, registryRoute: RegistryRoute,
-  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string): ExtensionDescriptor {
+  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string, siteOrigin?: string): ExtensionDescriptor {
   const publishing = '/api/v1/teams/{teamId}/marketplace/platforms';
   function acquire(operation: 'acquireMarketplacePlatformRelease' | 'acquireMarketplaceArtifactRelease') {
     return registryRoute(operation === 'acquireMarketplacePlatformRelease' ? '/acquisitions' : '/bundle-acquisitions', operation,
@@ -151,6 +152,23 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
     id: 'platform-catalog',
     requires: ['store', 'identity'],
     routes: [{
+      method: 'GET', path: '/api/v1/marketplace/platforms/{platformId}/purchase', operationId: 'getMarketplacePurchaseOptions',
+      async handle(_request, { platformId }, { store }) {
+        if (!platformId || !/^[a-z0-9][a-z0-9.-]{0,127}$/.test(platformId)) return notFound('marketplace listing', '');
+        if (!enabled) {
+          if (!customer) return notFound('marketplace listing', '');
+          const result = await customer.call('marketplace-purchase-options', { platformId });
+          if (!result.ok) return result.status === 404 ? notFound('marketplace listing', '') : unavailable();
+          return { ...send('getMarketplacePurchaseOptions', 200, result.body), headers: { 'cache-control': 'no-store' } };
+        }
+        if (!siteOrigin) return notFound('marketplace listing', '');
+        try {
+          const listingUrl = new URL(workspacePaths.marketplacePlatform(platformId), siteOrigin).href;
+          const offers = await store.listMarketplaceOffers(platformId);
+          return { ...send('getMarketplacePurchaseOptions', 200, { listingUrl, offers }), headers: { 'cache-control': 'no-store' } };
+        } catch { return unavailable(); }
+      },
+    }, {
       method: 'GET', path: '/api/v1/marketplace/projects/{projectId}/offers', operationId: 'listMarketplaceOffers',
       async handle(_request, { projectId }, { store }) {
         if (!enabled) return notFound('marketplace', '');

@@ -48,15 +48,19 @@ export function MarketplaceOrderPage() {
         <p role="status">{paymentLabels[state.data.payment]}</p>
         {state.data.fulfillment.state === 'fulfilled' && <>
           {state.data.fulfillment.receipt && <p>Release receipt <code>{state.data.fulfillment.receipt.id}</code></p>}
-          <p>{state.data.quote.offer.kind === 'release' ? 'Maintenance through' : 'Access through'}{' '}
-            <time dateTime={state.data.fulfillment.through}>{new Date(state.data.fulfillment.through).toLocaleDateString()}</time></p>
+          {state.data.payment === 'refunded' ? <p>The refund ended the coverage from this order.</p>
+            : <p>{new Date(state.data.fulfillment.through) <= clock() ? 'Coverage ended on'
+              : state.data.quote.offer.kind === 'release' ? 'Maintenance through' : 'Access through'}{' '}
+              <time dateTime={state.data.fulfillment.through}>{new Date(state.data.fulfillment.through).toLocaleString()}</time></p>}
         </>}
         {state.data.payment === 'paid' && state.data.fulfillment.state === 'pending' && <p>Payment is confirmed. Access is still being prepared.</p>}
         <p className="ui-workspace-meta">{ageLabel(state.freshness, clock().toISOString()).text}</p>
         <WorkspaceAction variant="secondary" disabled={updating} onClick={() => void refreshPayment()}>
           {updating ? 'Checking payment…' : 'Check payment'}
         </WorkspaceAction>
-        <WorkspaceLink href={workspacePaths.marketplace}>Back to Marketplace</WorkspaceLink>
+        {state.data.quote.offer.kind === 'release'
+          ? <WorkspaceLink href={workspacePaths.marketplacePlatform(state.data.quote.offer.release.platformId)}>View release offers</WorkspaceLink>
+          : <WorkspaceLink href={workspacePaths.marketplace}>Back to Marketplace</WorkspaceLink>}
       </>}
     </OperationState>
     {problem && <p role="status">{problem}</p>}

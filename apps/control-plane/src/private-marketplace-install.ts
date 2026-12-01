@@ -174,6 +174,10 @@ export function privateMarketplaceInstall(scoped: typeof scopedRoute, customer: 
           if (existing) return existing;
           const target = { id: newId('inst'), teamId, name, provider: 'railway' } as const;
           const response = await customer.call('marketplace-verify-install', { target, release });
+          if (!response.ok && response.status === 409 && response.detail &&
+              typeof response.detail === 'object' && 'error' in response.detail && response.detail.error === 'maintenance-required') {
+            return send(operation, 409, { error: 'maintenance-required', message: 'Buy or renew maintenance on the hub to install this release.' });
+          }
           if (!response.ok) return response.status === 409
             ? conflict('Connect the marketplace and select an available release with its exact published digest.')
             : unavailable();

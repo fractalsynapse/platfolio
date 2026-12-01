@@ -77,6 +77,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-public-catalog', empty),
   command('marketplace-platforms', empty),
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-verify-install', z.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command('marketplace-copy-status', MarketplaceAcquisitionReceiptSchema),
   command('marketplace-copy-start', MarketplaceAcquisitionReceiptSchema),

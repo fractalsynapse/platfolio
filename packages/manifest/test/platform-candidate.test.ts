@@ -116,7 +116,7 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     const release = target === 'production' ? '1.2.3' : undefined;
     const mode = target === 'production' ? 'live' : 'sandbox';
     const stripe = target === 'preview' ? undefined : { mode, account: 'acct_' + target } as const;
-    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release, undefined, undefined, stripe);
+    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release, undefined, stripe);
     assert.equal(plan.instanceId, instanceId);
     assert.equal(plan.manifestRef.template, project);
     assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
@@ -151,7 +151,7 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   assert.throws(() => hubPlan('preview', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}), /Preview does not provision/);
   assert.throws(() => hubPlan('staging', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
-    'owner@example.com', undefined, undefined, undefined, undefined, undefined, { account: 'acct_fixture', mode: 'live' }), /staging sandbox/);
+    'owner@example.com', undefined, undefined, undefined, undefined, { account: 'acct_fixture', mode: 'live' }), /staging sandbox/);
   const launcherPlan = hubPlan('production', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}, undefined, '1.2.3');
   const launcherApi = launcherPlan.environments[0]!.services.find(({ name }) => name === 'api')!;
@@ -184,15 +184,13 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
       'http://artifact-backend-staging.railway.internal:5000');
   }
   const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-releases' };
-  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
-    { app: 'fixture-github-app', clientId: 'fixture-client' }).environments[0]!;
+  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2).environments[0]!;
   const storage = r2Plan.services.find(({ name }) => name === 'artifact-backend')!;
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE')?.literal, 's3');
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE_S3_REGIONENDPOINT')?.literal, r2.origin);
   assert.deepEqual(storage.secrets.map(({ name }) => name), ['REGISTRY_STORAGE_S3_ACCESSKEY', 'REGISTRY_STORAGE_S3_SECRETKEY']);
   assert.ok(!r2Plan.volumes?.some(({ service }) => service === storage.name));
   const r2Api = r2Plan.services.find(({ name }) => name === 'api')!;
-  assert.ok(r2Api.secrets.some(({ name }) => name === 'PLATFOLIO_MARKETPLACE_GITHUB_CLIENT_SECRET'));
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
   assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /only on staging/);
 });

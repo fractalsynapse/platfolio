@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — publish OCI releases from spoke CI (#288)
+
+Hub team owners approve a single release from a reviewed GitHub workflow and spoke registry
+digest. The publisher starts the workflow and CI uploads the approved image and Compose recipe.
+The hub verifies GitHub's signed job identity without holding repository credentials. Private
+installers can select an older release and follow a paid listing's offer back to the hub.
+
 ### Added — Marketplace offers and order status (#288)
 
 Buyers can review a release or service offer, select a team, and open Stripe Checkout from

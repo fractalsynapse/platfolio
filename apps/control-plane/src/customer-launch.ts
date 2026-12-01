@@ -68,7 +68,8 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         });
         if (!response.ok) {
           const releaseRequest = action === 'hosting-promote-release' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
-          const detail: unknown = (releaseRequest || recovery) && response.status === 409 ? await response.json() : undefined;
+          const detail: unknown = (releaseRequest || recovery || action === 'marketplace-verify-install') && response.status === 409
+            ? await response.json().catch(() => undefined) : undefined;
           return { ok: false as const, status: response.status, detail };
         }
         const body = action === 'hosting-observe' && response.status === 204 ? undefined : await response.json() as unknown;

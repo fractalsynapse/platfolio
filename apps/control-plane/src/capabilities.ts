@@ -21,7 +21,7 @@ import type { StarterLaunch } from './starter-launch.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized } from './respond.ts';
 import { installationLaunch } from './installation-launch.ts';
 import { hostingLifecycle } from './hosting-lifecycle.ts';
-import { githubMarketplace, type githubMarketplaceConfig } from './github-marketplace.ts';
+import { githubMarketplace } from './github-marketplace.ts';
 import { platformCatalog } from './platform-catalog.ts';
 import { marketplaceCheckout } from './marketplace-checkout.ts';
 import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
@@ -56,7 +56,6 @@ export interface CapabilityDeps {
   marketplaceEnabled?: boolean;
   marketplaceCheckout?: MarketplaceCheckoutProvider;
   artifacts?: ArtifactConfig;
-  githubMarketplace?: NonNullable<ReturnType<typeof githubMarketplaceConfig>>;
   marketplacePublisherTeam?: string;
   installation?: Parameters<typeof installationLaunch>[1];
   invitationOrigin?: string;
@@ -1793,9 +1792,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     privateMarketplaceInstall(scoped, customer),
     privateReleaseUpdates(scoped, customer),
     privateRecoveryCheckpoints(scoped, customer),
-    githubMarketplace(scoped, deps.githubMarketplace, deps.artifacts, deps.build.commit),
+    githubMarketplace(scoped, deps.marketplaceEnabled ? deps.artifacts : undefined, deps.build.commit),
     platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle),
-      deps.artifacts, customer, deps.marketplacePublisherTeam),
+      deps.artifacts, customer, deps.marketplacePublisherTeam, deps.invitationOrigin),
     marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),

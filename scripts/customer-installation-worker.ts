@@ -168,8 +168,9 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-catalog': reply(200, await marketplace.catalog()); return;
       case 'marketplace-public-catalog': reply(200, await marketplace.publicCatalog()); return;
       case 'marketplace-platforms':
-      case 'marketplace-platform-releases': {
-        const result = await marketplace.platformCatalog(command.body?.platformId);
+      case 'marketplace-platform-releases':
+      case 'marketplace-purchase-options': {
+        const result = await marketplace.platformCatalog(command.body?.platformId, command.action === 'marketplace-purchase-options');
         reply(result.status, result.ok ? await result.json() : null);
         return;
       }
@@ -220,8 +221,9 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-verify-install': {
         const { target, release } = command.body;
         if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }
-        const receipt = await marketplace.acquire(release);
-        if (!receipt) { reply(409, null); return; }
+        let maintenanceRequired = false;
+        const receipt = await marketplace.acquire(release, () => { maintenanceRequired = true; });
+        if (!receipt) { reply(409, maintenanceRequired ? { error: 'maintenance-required' } : null); return; }
         reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release), retainMarketplaceRelease));
         return;
       }
