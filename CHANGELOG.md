@@ -5,6 +5,30 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Marketplace offers and order status (#288)
+
+Buyers can review a release or service offer, select a team, and open Stripe Checkout from
+the hub Marketplace. Order status shows the release receipt and maintenance end date.
+Publishing team owners can set the price and maintenance term of a gated release.
+
+### Added — Stripe Checkout and durable payment reconciliation
+
+Hub buyers return from Stripe Checkout to authenticated order status. The hub verifies signed
+deliveries, saves each event once, and retries payment read-back from Postgres. A full refund
+ends its purchased coverage and keeps the exact release receipt already delivered.
+
+### Added — marketplace checkout and fulfillment
+
+The hub can save a buyer team's quote, resume its checkout, and reconcile payment through a
+checkout adapter. Fulfillment records the exact release and maintenance term or a project service
+entitlement. Existing acquisition receipts remain eligible after the purchased term ends.
+
+### Added — marketplace release and service offers
+
+Hub team owners can publish versioned offers for a gated OCI release or project development
+participation. Buyers can discover current terms by project. Existing receipts and release pins
+continue to govern access to acquired releases.
+
 ### Added — staging recovery checkpoints for OCI apps (#288)
 
 Spoke owners can pair a verified staging release with a scoped Railway Postgres backup and

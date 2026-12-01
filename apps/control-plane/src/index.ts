@@ -15,6 +15,7 @@ import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifa
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
+import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
 export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
@@ -24,6 +25,7 @@ export interface BootConfig {
   audience: string;
   role?: InstallationRole;
   marketplaceEnabled?: boolean;
+  stripeCheckout?: StripeCheckoutConfig;
   artifacts?: ArtifactConfig;
   githubMarketplace?: NonNullable<ReturnType<typeof githubMarketplaceConfig>>;
   marketplacePublisherTeam?: string;
@@ -76,6 +78,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     throw new Error('The hub cannot use a private deployment worker');
   }
   const marketplaceEnabled = role ? role === 'hub' : env.PLATFOLIO_MARKETPLACE_ENABLED === 'true';
+  const stripe = stripeCheckoutConfig(env, allowedOrigins[0]);
+  if (stripe && !marketplaceEnabled) throw new Error('Stripe Checkout is available only on the marketplace hub.');
   const launcher = customerLaunchConfig(env, allowedOrigins);
   const templateCode = env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
   const templateDigest = env.PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA;
@@ -132,6 +136,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     audience: env.PLATFOLIO_IDENTITY_AUDIENCE as string,
     ...(role ? { role } : {}),
     marketplaceEnabled,
+    ...(stripe ? { stripeCheckout: stripe } : {}),
     ...(artifacts ? { artifacts } : {}),
     ...(githubMarketplace ? { githubMarketplace } : {}),
     ...(env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM ? { marketplacePublisherTeam: env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM } : {}),
@@ -267,6 +272,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     throw new Error('Private installations cannot provide hub launch or artifact services');
   }
   const storeUrl = process.env.PLATFOLIO_DB_URL;
+  if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service
   // was never installed and boot died with `required capability "store" is not present`: true, and useless,
@@ -355,6 +361,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
       ...capabilitiesForRole({
         build: config.build,
         marketplaceEnabled,
+        ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.githubMarketplace ? { githubMarketplace: config.githubMarketplace } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.22.0";
+var CONTRACT_VERSION = "8.23.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28420,6 +28420,77 @@ var IdentityConfigSchema = external_exports.object({
   clockSkewSeconds: external_exports.number().int().min(0).max(120).default(30),
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
+
+// packages/contracts/src/marketplace-offer.ts
+var terms = {
+  title: external_exports.string().min(1).max(160),
+  price: external_exports.object({ amountMinor: external_exports.number().int().min(1).max(99999999), currency: external_exports.string().regex(/^[A-Z]{3}$/) }).strict(),
+  available: external_exports.boolean()
+};
+var MarketplaceOfferInputSchema = external_exports.discriminatedUnion("kind", [
+  external_exports.object({
+    ...terms,
+    kind: external_exports.literal("release"),
+    release: MarketplacePlatformAcquisitionInputSchema,
+    maintenanceDays: external_exports.number().int().min(1).max(3650)
+  }).strict(),
+  external_exports.object({
+    ...terms,
+    kind: external_exports.literal("service"),
+    projectId: MarketplacePlatformAcquisitionInputSchema.shape.platformId,
+    service: external_exports.literal("development-participation"),
+    monthlyPriorityCredits: external_exports.number().int().min(1).max(2147483647)
+  }).strict()
+]);
+var MarketplaceOfferRevisionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  sellerTeamId: external_exports.string().min(1),
+  revision: external_exports.number().int().min(1).max(2147483647),
+  offer: MarketplaceOfferInputSchema
+}).strict();
+
+// packages/contracts/src/marketplace-order.ts
+var MarketplaceCheckoutInputSchema = external_exports.object({
+  requestId: external_exports.uuid(),
+  offerId: MarketplaceOfferRevisionSchema.shape.id,
+  revision: MarketplaceOfferRevisionSchema.shape.revision,
+  purpose: external_exports.enum(["purchase", "renew-maintenance"])
+}).strict();
+var ReceiptSchema = MarketplacePlatformAcquisitionSchema.pick({ id: true, teamId: true, acquiredAt: true }).strict();
+var FulfillmentSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.literal("pending") }).strict(),
+  external_exports.object({ state: external_exports.literal("withheld") }).strict(),
+  external_exports.object({ state: external_exports.literal("fulfilled"), through: external_exports.iso.datetime(), receipt: ReceiptSchema.optional() }).strict()
+]);
+var MarketplaceOrderSchema = external_exports.object({
+  id: external_exports.uuid(),
+  buyerTeamId: external_exports.string().min(1),
+  quote: MarketplaceOfferRevisionSchema,
+  purpose: MarketplaceCheckoutInputSchema.shape.purpose,
+  createdAt: external_exports.iso.datetime(),
+  payment: external_exports.enum(["awaiting-payment", "failed", "expired", "paid", "refund-pending", "partially-refunded", "refunded"]),
+  paidAt: external_exports.iso.datetime().optional(),
+  fulfillment: FulfillmentSchema
+}).strict();
+var MarketplaceCheckoutSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.literal("order"), order: MarketplaceOrderSchema, checkoutUrl: external_exports.string().url().optional() }).strict(),
+  external_exports.object({ state: external_exports.literal("acquired"), receipt: ReceiptSchema }).strict(),
+  external_exports.object({ state: external_exports.literal("covered"), release: MarketplacePlatformAcquisitionInputSchema }).strict(),
+  external_exports.object({ state: external_exports.literal("entitled"), through: external_exports.iso.datetime() }).strict()
+]);
+var marketplacePaymentRef = external_exports.string().min(1).max(240);
+var coordinates = { orderId: external_exports.uuid(), sessionRef: marketplacePaymentRef };
+var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("status", [
+  external_exports.object({ ...coordinates, status: external_exports.enum(["awaiting-payment", "failed", "expired"]) }).strict(),
+  external_exports.object({
+    ...coordinates,
+    status: external_exports.enum(["paid", "refund-pending", "partially-refunded", "refunded"]),
+    paymentRef: marketplacePaymentRef,
+    paidAt: external_exports.iso.datetime(),
+    amountMinor: external_exports.number().int().positive(),
+    currency: external_exports.string().regex(/^[A-Z]{3}$/)
+  }).strict()
+]);
 
 // packages/contracts/src/installation-journal.ts
 var installationEnvironment2 = InstallationLaunchInputSchema.shape.environments.element;

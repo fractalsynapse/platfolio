@@ -1,5 +1,11 @@
 import type { HubSignInTrust } from './persistence.ts';
 import { isDeepStrictEqual } from 'node:util';
+import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferTarget, type MarketplaceOfferRevision } from './marketplace-offer.ts';
+import { applyMarketplacePayment, marketplaceCheckoutAccess, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
+  marketplaceOrderProject, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckoutInput,
+  type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentEvent, type MarketplacePaymentObservation,
+  type MarketplacePaymentWork } from './marketplace-order.ts';
+import { randomUUID } from 'node:crypto';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
@@ -224,7 +230,7 @@ export class MemoryStore implements Store {
     return !this.closed && platform?.publisherTeamId === teamId ? copy(platform) : undefined;
   }
 
-  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor) {
+  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor): Promise<"not-found" | "conflict" | "created" | "existing"> {
     const descriptor = MarketplacePlatformDescriptorSchema.parse(input);
     if (this.closed || this.marketplacePlatforms.get(descriptor.platformId)?.publisherTeamId !== teamId) return 'not-found';
     const releases = this.platformReleases.get(descriptor.platformId) ?? new Map<string, MarketplacePlatformDescriptor>();
@@ -241,7 +247,183 @@ export class MemoryStore implements Store {
       [...this.platformReleases.get(platform.id)?.values() ?? []].map((descriptor) => copy({ platform, descriptor })));
   }
 
+  async getMarketplacePublisherRelease(teamId: string, platformId: string, version: string) {
+    if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== teamId) return undefined;
+    return copy(this.platformReleases.get(platformId)?.get(version));
+  }
+
+  private readonly marketplaceOffers = new Map<string, MarketplaceOfferRevision[]>();
+
+  async saveMarketplaceOfferRevision(input: MarketplaceOfferRevision, actorRef: string) {
+    const revision = MarketplaceOfferRevisionSchema.parse({ ...input, id: input.id.toLowerCase() });
+    const revisions = this.marketplaceOffers.get(revision.id) ?? [];
+    const current = revisions.at(-1);
+    if (this.closed || !this.teams.has(revision.sellerTeamId) ||
+        (current ? current.sellerTeamId !== revision.sellerTeamId : revision.revision !== 1)) {
+      return err({ code: 'not-found', what: 'offer', id: revision.id });
+    }
+    const previous = revisions[revision.revision - 1];
+    if (previous && isDeepStrictEqual(previous, revision)) return ok(copy(previous));
+    if (revision.revision !== revisions.length + 1 ||
+        (current && !isDeepStrictEqual(marketplaceOfferTarget(current.offer), marketplaceOfferTarget(revision.offer)))) {
+      return err({ code: 'conflict', reason: 'Publish the next revision without changing the target or editing a published revision.' });
+    }
+    const audit = this.recordAudit(marketplaceOfferRevisionAudit(actorRef, revision));
+    if (!audit.ok) return audit;
+    revisions.push(revision);
+    this.marketplaceOffers.set(revision.id, revisions);
+    return ok(copy(revision));
+  }
+
+  async listMarketplaceOffers(projectId: string) {
+    if (this.closed) return [];
+    return [...this.marketplaceOffers.values()].flatMap((revisions) => {
+      const current = revisions.at(-1)!;
+      const { offer } = current;
+      const targetProject = offer.kind === 'release' ? offer.release.platformId : offer.projectId;
+      return offer.available && targetProject === projectId ? [copy(current)] : [];
+    }).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
   private readonly marketplaceMaintenance = new Map<string, string>();
+  private readonly marketplaceOrders = new Map<string, MarketplaceOrderRecord>();
+  private readonly marketplaceCheckoutRequests = new Map<string, { input: MarketplaceCheckoutInput; orderId: string }>();
+  private readonly marketplacePaymentEvents = new Map<string, { work: MarketplacePaymentWork; availableAt: number; complete: boolean }>();
+
+  async beginMarketplaceCheckout(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string) {
+    const input = MarketplaceCheckoutInputSchema.parse({ ...raw, requestId: raw.requestId.toLowerCase(), offerId: raw.offerId.toLowerCase() });
+    if (this.closed || !this.teams.has(teamId)) return err({ code: 'not-found', what: 'team', id: teamId });
+    const key = JSON.stringify([teamId, input.requestId]);
+    const replay = this.marketplaceCheckoutRequests.get(key);
+    if (replay) return isDeepStrictEqual(replay.input, input)
+      ? ok({ state: 'order' as const, order: copy(this.marketplaceOrders.get(replay.orderId)!.order) })
+      : err({ code: 'conflict', reason: 'Use a new request ID when changing your checkout selection.' });
+    const quote = this.marketplaceOffers.get(input.offerId)?.at(-1);
+    if (!quote) return err({ code: 'not-found', what: 'offer', id: input.offerId });
+    const project = marketplaceOrderProject(quote);
+    const { offer } = quote;
+    const scope = this.ordersFor(teamId, offer.kind, project);
+    let order = scope.find(marketplaceOrderOpen);
+    if (order && (order.quote.id !== quote.id || order.purpose !== input.purpose)) {
+      return err({ code: 'conflict', reason: 'Finish the existing checkout for this project before starting another.' });
+    }
+    if (!order) {
+      if (!offer.available || input.revision !== quote.revision) return err({ code: 'conflict', reason: 'Refresh the offer to see the current terms.' });
+      const saved = offer.kind === 'release' ? this.marketplaceAcquisitions.get(JSON.stringify([teamId, project, offer.release.version])) : undefined;
+      if (offer.kind === 'release' && saved && saved.descriptorDigest !== offer.release.descriptorDigest) {
+        return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
+      }
+      const receipt = saved && { id: saved.id, teamId: saved.teamId, acquiredAt: saved.acquiredAt };
+      const now = this.clock();
+      const through = this.marketplaceBenefitThrough(teamId, offer.kind, project, now);
+      const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through);
+      if (!access.ok) return access;
+      if (access.value) return ok(copy(access.value));
+      order = { id: randomUUID(), buyerTeamId: teamId, quote: copy(quote), purpose: input.purpose, createdAt: now,
+        payment: 'awaiting-payment', fulfillment: { state: 'pending' } };
+      const audit = this.recordAudit(marketplaceOrderAudit(order, 'created', actorRef));
+      if (!audit.ok) return audit;
+      this.marketplaceOrders.set(order.id, { order, ...(providerScope ? { providerScope } : {}) });
+    }
+    this.marketplaceCheckoutRequests.set(key, { input, orderId: order.id });
+    return ok({ state: 'order' as const, order: copy(order) });
+  }
+
+  private ordersFor(teamId: string, kind: 'release' | 'service', projectId: string) {
+    return [...this.marketplaceOrders.values()].map(({ order }) => order).filter(({ buyerTeamId, quote }) =>
+      buyerTeamId === teamId && quote.offer.kind === kind && marketplaceOrderProject(quote) === projectId);
+  }
+
+  private marketplaceBenefitThrough(teamId: string, kind: 'release' | 'service', projectId: string, now: string) {
+    const dates = this.ordersFor(teamId, kind, projectId).flatMap(({ fulfillment, payment }) =>
+      fulfillment.state === 'fulfilled' && payment !== 'refunded' ? [fulfillment.through] : []);
+    const granted = kind === 'release' && this.marketplaceMaintenance.get(JSON.stringify([projectId, teamId]));
+    if (granted) dates.push(granted);
+    const newest = dates.map((date) => Date.parse(date)).sort((a, b) => b - a)[0];
+    return newest !== undefined && newest > Date.parse(now) ? new Date(newest).toISOString() : undefined;
+  }
+
+  private marketplaceOrderFor(teamId: string, orderId: string) {
+    const record = this.marketplaceOrders.get(orderId.toLowerCase());
+    return !this.closed && record?.order.buyerTeamId === teamId ? record : undefined;
+  }
+
+  async getMarketplaceOrder(teamId: string, orderId: string) {
+    return copy(this.marketplaceOrderFor(teamId, orderId));
+  }
+
+  async enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent) {
+    const key = JSON.stringify([event.scope, event.eventId]);
+    if (!this.marketplacePaymentEvents.has(key)) this.marketplacePaymentEvents.set(key, {
+      work: { ...event, attempts: 0 }, availableAt: Date.parse(this.clock()), complete: false,
+    });
+  }
+
+  async claimMarketplacePaymentEvent(scope: string) {
+    const now = Date.parse(this.clock());
+    const item = [...this.marketplacePaymentEvents.values()].find(({ work, complete, availableAt }) =>
+      work.scope === scope && !complete && availableAt <= now);
+    if (!item) return;
+    item.work.attempts++;
+    item.availableAt = now + 120_000;
+    return copy(item.work);
+  }
+
+  async finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean) {
+    const item = this.marketplacePaymentEvents.get(JSON.stringify([work.scope, work.eventId]));
+    if (!item || item.complete || item.work.attempts !== work.attempts) return;
+    item.complete = success;
+    item.availableAt = Date.parse(this.clock()) + Math.min(300, 2 * work.attempts) * 1000;
+  }
+
+  async recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string) {
+    const record = this.marketplaceOrderFor(teamId, orderId);
+    if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+    if (!marketplacePaymentRef.safeParse(sessionRef).success || (record.sessionRef && record.sessionRef !== sessionRef) ||
+        [...this.marketplaceOrders.values()].some((other) => other !== record && other.sessionRef === sessionRef)) {
+      return err({ code: 'conflict', reason: 'The processor session differs from this order.' });
+    }
+    record.sessionRef = sessionRef;
+    return ok(copy(record));
+  }
+
+  async recordMarketplacePayment(teamId: string, orderId: string, raw: MarketplacePaymentObservation) {
+    const record = this.marketplaceOrderFor(teamId, orderId);
+    if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+    const result = applyMarketplacePayment(record, MarketplacePaymentObservationSchema.parse(raw));
+    if (!result.ok) return result;
+    if (result.value.paymentRef && [...this.marketplaceOrders.values()].some((other) => other !== record && other.paymentRef === result.value.paymentRef)) {
+      return err({ code: 'conflict', reason: 'The processor payment is already associated with another order.' });
+    }
+    if (!isDeepStrictEqual(result.value, record)) {
+      const audit = this.recordAudit(marketplaceOrderAudit(result.value.order, 'payment'));
+      if (!audit.ok) return audit;
+      this.marketplaceOrders.set(record.order.id, result.value);
+    }
+    return ok(copy(result.value));
+  }
+
+  async fulfillMarketplaceOrder(teamId: string, orderId: string) {
+    const record = this.marketplaceOrderFor(teamId, orderId);
+    if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+    const { order } = record;
+    const through = marketplaceOrderTerm(order);
+    if (!through) return ok(copy(order));
+    const { offer } = order.quote;
+    let receipt: MarketplacePlatformAcquisitionRecord | undefined;
+    if (offer.kind === 'release') {
+      const { platformId, version, descriptorDigest } = offer.release;
+      const key = JSON.stringify([teamId, platformId, version]);
+      const saved = this.marketplaceAcquisitions.get(key);
+      if (saved && saved.descriptorDigest !== descriptorDigest) return err({ code: 'conflict', reason: 'The existing receipt has a different release digest.' });
+      receipt = saved ? { id: saved.id, teamId, acquiredAt: saved.acquiredAt } : { id: newId('acquisition'), teamId, acquiredAt: this.clock() };
+      this.marketplaceAcquisitions.set(key, { ...receipt, descriptorDigest });
+    }
+    const fulfilled: MarketplaceOrder = { ...order, fulfillment: { state: 'fulfilled', through, ...(receipt ? { receipt } : {}) } };
+    this.recordAudit(marketplaceOrderAudit(fulfilled, 'fulfilled'));
+    record.order = fulfilled;
+    return ok(copy(fulfilled));
+  }
 
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== publisherTeamId || !this.teams.has(buyerTeamId)) return false;
@@ -261,8 +443,7 @@ export class MemoryStore implements Store {
     const key = JSON.stringify([link.teamId, release.platformId, release.version]);
     const saved = this.marketplaceAcquisitions.get(key);
     if (saved && saved.descriptorDigest !== release.descriptorDigest) return;
-    const through = this.marketplaceMaintenance.get(JSON.stringify([release.platformId, link.teamId]));
-    if (!saved && requiresMaintenance && (!through || Date.parse(through) <= Date.parse(this.clock()))) return;
+    if (!saved && requiresMaintenance && !this.marketplaceBenefitThrough(link.teamId, 'release', release.platformId, this.clock())) return;
     const record = saved ?? { id: newId('acquisition'), teamId: link.teamId, acquiredAt: this.clock(), descriptorDigest: release.descriptorDigest };
     this.marketplaceAcquisitions.set(key, record);
     const { id, teamId, acquiredAt } = record;
@@ -273,7 +454,7 @@ export class MemoryStore implements Store {
     return [...this.marketplaceReleases.values()].map((release) => ({ ...release }));
   }
 
-  async publishMarketplaceRelease(release: MarketplaceReleasePublication) {
+  async publishMarketplaceRelease(release: MarketplaceReleasePublication): Promise<"conflict" | "created" | "existing"> {
     const key = `${release.template}:${release.version}`;
     const existing = this.marketplaceReleases.get(key);
     if (existing) return existing.revision === release.revision && existing.installer === release.installer &&
@@ -427,6 +608,10 @@ export class MemoryStore implements Store {
     this.marketplaceReleaseExecutions.add(instanceId);
     try { return await execute(); }
     finally { this.marketplaceReleaseExecutions.delete(instanceId); }
+  }
+
+  withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceReleaseExecution('payment:' + orderId, execute);
   }
 
   async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
@@ -1065,6 +1250,10 @@ export class MemoryStore implements Store {
   }
 
   async appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }) {
+    return this.recordAudit(entry);
+  }
+
+  private recordAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }) {
     if (this.closed) return this.refuse('appendAudit');
     const admitted = admit(AuditEntrySchema, { ...entry, id: newId('aud'), at: entry.at ?? this.clock() }, 'audit entry');
     // Refusal, never a throw: the controller is recording what it did, and failing to record must not abort it.

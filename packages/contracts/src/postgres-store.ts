@@ -1,4 +1,11 @@
 import type { HubSignInTrust, Identity } from './persistence.ts';
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { applyMarketplacePayment, marketplaceCheckoutAccess, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderProject,
+  MarketplaceOrderSchema, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckout,
+  type MarketplaceCheckoutInput, type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentEvent,
+  type MarketplacePaymentObservation, type MarketplacePaymentWork } from './marketplace-order.ts';
+import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferTarget, type MarketplaceOfferRevision } from './marketplace-offer.ts';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAliasSchema, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, MarketplaceReleasePublicationSchema,
@@ -273,7 +280,7 @@ export class PostgresStore implements Store {
     return result.rows[0] ? MarketplacePublisherPlatformSchema.parse(result.rows[0]) : undefined;
   }
 
-  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor) {
+  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor): Promise<"not-found" | "conflict" | "created" | "existing"> {
     const descriptor = MarketplacePlatformDescriptorSchema.parse(input);
     const args = [descriptor.platformId, descriptor.version, descriptor, teamId];
     const platforms = this.q('marketplace_platforms');
@@ -306,6 +313,240 @@ export class PostgresStore implements Store {
     }));
   }
 
+  async getMarketplacePublisherRelease(teamId: string, platformId: string, version: string) {
+    const result = await this.pool.query(
+      `SELECT release.descriptor FROM ${this.q('marketplace_platform_releases')} AS release
+       JOIN ${this.q('marketplace_platforms')} AS platform ON platform.id = release.platform_id
+       WHERE platform.publisher_team_id = $1 AND release.platform_id = $2 AND release.version = $3`,
+      [teamId, platformId, version]);
+    return result.rows[0] ? MarketplacePlatformDescriptorSchema.parse(result.rows[0].descriptor) : undefined;
+  }
+
+  async saveMarketplaceOfferRevision(input: MarketplaceOfferRevision, actorRef: string) {
+    const revision = MarketplaceOfferRevisionSchema.parse({ ...input, id: input.id.toLowerCase() });
+    const { id, sellerTeamId, offer } = revision;
+    const target = marketplaceOfferTarget(offer);
+    const { title, price, available } = offer;
+    const terms = { title, price, available, ...(offer.kind === 'release'
+      ? { maintenanceDays: offer.maintenanceDays }
+      : { monthlyPriorityCredits: offer.monthlyPriorityCredits }) };
+    const offers = this.q('marketplace_offers');
+    const revisions = this.q('marketplace_offer_revisions');
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      if (revision.revision === 1) {
+        await client.query(`INSERT INTO ${offers} (id, seller_team_id, target)
+          SELECT $1, id, $3 FROM ${this.q('teams')} WHERE id = $2 ON CONFLICT (id) DO NOTHING`, [id, sellerTeamId, target]);
+      }
+      const anchor = await client.query(`SELECT target = $3::jsonb AS matches FROM ${offers}
+        WHERE id = $1 AND seller_team_id = $2 FOR UPDATE`, [id, sellerTeamId, target]);
+      if (!anchor.rows[0]) return err({ code: 'not-found', what: 'offer', id });
+
+      const previous = await client.query(`SELECT terms = $3::jsonb AS matches FROM ${revisions}
+        WHERE offer_id = $1 AND revision = $2`, [id, revision.revision, terms]);
+      if (anchor.rows[0].matches && previous.rows[0]?.matches) return ok(revision);
+      const latest = await client.query(`SELECT revision FROM ${revisions} WHERE offer_id = $1 ORDER BY revision DESC LIMIT 1`, [id]);
+      if (!anchor.rows[0].matches || revision.revision !== (latest.rows[0]?.revision ?? 0) + 1) {
+        return err({ code: 'conflict', reason: 'Publish the next revision without changing the target or editing a published revision.' });
+      }
+      await client.query(`INSERT INTO ${revisions} (offer_id, revision, terms) VALUES ($1, $2, $3)`, [id, revision.revision, terms]);
+      const audit = await this.appendAuditRecord(client, marketplaceOfferRevisionAudit(actorRef, revision));
+      if (!audit.ok) return audit;
+      await client.query('COMMIT');
+      committed = true;
+      return ok(revision);
+    } finally {
+      let discard = false;
+      try { if (!committed) await client.query('ROLLBACK'); } catch { discard = true; }
+      client.release(discard);
+    }
+  }
+
+  async listMarketplaceOffers(projectId: string) {
+    const result = await this.pool.query(`SELECT anchor.id, anchor.seller_team_id AS "sellerTeamId", latest.revision, anchor.target || latest.terms AS offer
+      FROM ${this.q('marketplace_offers')} AS anchor
+      CROSS JOIN LATERAL (
+        SELECT revision, terms FROM ${this.q('marketplace_offer_revisions')}
+        WHERE offer_id = anchor.id ORDER BY revision DESC LIMIT 1
+      ) AS latest
+      WHERE anchor.project_id = $1 AND latest.terms -> 'available' = 'true'::jsonb ORDER BY anchor.id`, [projectId]);
+    return result.rows.map((row) => MarketplaceOfferRevisionSchema.parse(row));
+  }
+
+  private async withMarketplaceBuyer<T>(teamId: string, execute: (client: PoolClient) => Promise<StoreResult<T>>): Promise<StoreResult<T>> {
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      const buyer = await client.query(`SELECT id FROM ${this.q('teams')} WHERE id = $1 FOR NO KEY UPDATE`, [teamId]);
+      if (!buyer.rowCount) return err({ code: 'not-found', what: 'team', id: teamId });
+      const result = await execute(client);
+      if (result.ok) {
+        await client.query('COMMIT');
+        committed = true;
+      }
+      return result;
+    } finally {
+      let discard = false;
+      try { if (!committed) await client.query('ROLLBACK'); } catch { discard = true; }
+      client.release(discard);
+    }
+  }
+
+  async beginMarketplaceCheckout(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string) {
+    const input = MarketplaceCheckoutInputSchema.parse({ ...raw, requestId: raw.requestId.toLowerCase(), offerId: raw.offerId.toLowerCase() });
+    return this.withMarketplaceBuyer<MarketplaceCheckout>(teamId, async (client) => {
+      const orders = this.q('marketplace_orders');
+      const requests = this.q('marketplace_checkout_requests');
+      const prior = (await client.query(`SELECT request, record FROM ${requests} AS attempt JOIN ${orders} AS saved
+        ON (saved.buyer_team_id, saved.id) = (attempt.buyer_team_id, attempt.order_id)
+        WHERE attempt.buyer_team_id = $1 AND attempt.request_id = $2`, [teamId, input.requestId])).rows[0];
+      if (prior) return isDeepStrictEqual(prior.request, input) ? ok({ state: 'order', order: MarketplaceOrderSchema.parse(prior.record) })
+        : err({ code: 'conflict', reason: 'Use a new request ID when changing your checkout selection.' });
+
+      // The same anchor lock serializes a seller's price revision with a buyer accepting the quote.
+      const anchor = (await client.query(`SELECT seller_team_id AS "sellerTeamId", target FROM ${this.q('marketplace_offers')}
+        WHERE id = $1 FOR SHARE`, [input.offerId])).rows[0];
+      if (!anchor) return err({ code: 'not-found', what: 'offer', id: input.offerId });
+      const latest = (await client.query(`SELECT revision, terms FROM ${this.q('marketplace_offer_revisions')}
+        WHERE offer_id = $1 ORDER BY revision DESC LIMIT 1`, [input.offerId])).rows[0];
+      const quote = MarketplaceOfferRevisionSchema.parse({ id: input.offerId, sellerTeamId: anchor.sellerTeamId,
+        revision: latest.revision, offer: { ...anchor.target, ...latest.terms } });
+      const project = marketplaceOrderProject(quote);
+      const { offer } = quote;
+      const open = (await client.query(`SELECT record FROM ${orders}
+        WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3 AND open_attempt`, [teamId, offer.kind, project])).rows[0];
+      let order = open && MarketplaceOrderSchema.parse(open.record);
+      if (order && (order.quote.id !== quote.id || order.purpose !== input.purpose)) {
+        return err({ code: 'conflict', reason: 'Finish the existing checkout for this project before starting another.' });
+      }
+      if (!order) {
+        if (!offer.available || input.revision !== quote.revision) return err({ code: 'conflict', reason: 'Refresh the offer to see the current terms.' });
+        const receiptRow = offer.kind === 'release' && (await client.query(`SELECT id, descriptor_digest, acquired_at
+          FROM ${this.q('marketplace_platform_acquisitions')} WHERE team_id = $1 AND platform_id = $2 AND version = $3`,
+        [teamId, project, offer.release.version])).rows[0];
+        if (receiptRow && offer.kind === 'release' && receiptRow.descriptor_digest !== offer.release.descriptorDigest) {
+          return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
+        }
+        const receipt = receiptRow ? { id: String(receiptRow.id), teamId, acquiredAt: iso(receiptRow.acquired_at) } : undefined;
+        const through = (await client.query(`SELECT max(cover.through) AS through FROM (
+          SELECT through FROM ${this.q('marketplace_purchased_benefits')} WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3
+          UNION ALL SELECT eligible_through FROM ${this.q('marketplace_maintenance')}
+          WHERE buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
+        ) AS cover WHERE cover.through > now()`, [teamId, offer.kind, project])).rows[0]?.through;
+        const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through ? iso(through) : undefined);
+        if (!access.ok) return access;
+        if (access.value) return ok(access.value);
+        order = { id: randomUUID(), buyerTeamId: teamId, quote, purpose: input.purpose, createdAt: new Date().toISOString(),
+          payment: 'awaiting-payment', fulfillment: { state: 'pending' } };
+        await client.query(`INSERT INTO ${orders} (record, provider_scope) VALUES ($1, $2)`, [order, providerScope ?? null]);
+        const audit = await this.appendAuditRecord(client, marketplaceOrderAudit(order, 'created', actorRef));
+        if (!audit.ok) return audit;
+      }
+      await client.query(`INSERT INTO ${requests} (buyer_team_id, request_id, request, order_id) VALUES ($1, $2, $3, $4)`,
+        [teamId, input.requestId, input, order.id]);
+      return ok({ state: 'order', order });
+    });
+  }
+
+  private async readMarketplaceOrder(client: Pool | PoolClient, teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined> {
+    if (!z.uuid().safeParse(orderId).success) return;
+    const row = (await client.query(`SELECT record, session_ref, payment_ref, provider_scope FROM ${this.q('marketplace_orders')}
+      WHERE buyer_team_id = $1 AND id = $2`, [teamId, orderId])).rows[0];
+    return row && { order: MarketplaceOrderSchema.parse(row.record), ...(row.session_ref ? { sessionRef: String(row.session_ref) } : {}),
+      ...(row.payment_ref ? { paymentRef: String(row.payment_ref) } : {}), ...(row.provider_scope ? { providerScope: String(row.provider_scope) } : {}) };
+  }
+
+  getMarketplaceOrder(teamId: string, orderId: string) { return this.readMarketplaceOrder(this.pool, teamId, orderId); }
+
+  async enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent) {
+    await this.pool.query(`INSERT INTO ${this.q('marketplace_payment_events')} (scope, event_id, resource, reference)
+      VALUES ($1, $2, $3, $4) ON CONFLICT (scope, event_id) DO NOTHING`, [event.scope, event.eventId, event.resource, event.reference]);
+  }
+
+  async claimMarketplacePaymentEvent(scope: string) {
+    const events = this.q('marketplace_payment_events');
+    const result = await this.pool.query<MarketplacePaymentWork>(`WITH next AS (
+      SELECT event_id FROM ${events} WHERE scope = $1 AND available_at <= now() AND completed_at IS NULL
+      ORDER BY available_at, event_id FOR UPDATE SKIP LOCKED LIMIT 1
+    ) UPDATE ${events} AS work SET attempts = attempts + 1, available_at = now() + interval '2 minutes'
+      FROM next WHERE work.scope = $1 AND work.event_id = next.event_id
+      RETURNING work.scope, work.event_id AS "eventId", work.resource, work.reference, work.attempts`, [scope]);
+    return result.rows[0];
+  }
+
+  async finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean) {
+    await this.pool.query(`UPDATE ${this.q('marketplace_payment_events')} SET
+      completed_at = CASE WHEN $4 THEN now() ELSE NULL END,
+      available_at = now() + LEAST(300, 2 * attempts) * interval '1 second',
+      last_error = CASE WHEN $4 THEN NULL ELSE 'reconciliation-retry' END
+      WHERE scope = $1 AND event_id = $2 AND attempts = $3 AND completed_at IS NULL`, [work.scope, work.eventId, work.attempts, success]);
+  }
+
+  async recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string) {
+    try {
+      return await this.withMarketplaceBuyer(teamId, async (client) => {
+        const record = await this.readMarketplaceOrder(client, teamId, orderId);
+        if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+        if (!marketplacePaymentRef.safeParse(sessionRef).success || (record.sessionRef && record.sessionRef !== sessionRef)) {
+          return err({ code: 'conflict', reason: 'The processor session differs from this order.' });
+        }
+        if (!record.sessionRef) await client.query(`UPDATE ${this.q('marketplace_orders')} SET session_ref = $3
+          WHERE buyer_team_id = $1 AND id = $2`, [teamId, orderId, sessionRef]);
+        return ok({ ...record, sessionRef });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== '23505') throw error;
+      return err({ code: 'conflict', reason: 'The processor session is already associated with another order.' });
+    }
+  }
+
+  async recordMarketplacePayment(teamId: string, orderId: string, raw: MarketplacePaymentObservation) {
+    try {
+      return await this.withMarketplaceBuyer(teamId, async (client) => {
+        const record = await this.readMarketplaceOrder(client, teamId, orderId);
+        if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+        const result = applyMarketplacePayment(record, MarketplacePaymentObservationSchema.parse(raw));
+        if (!result.ok || isDeepStrictEqual(result.value, record)) return result;
+        await client.query(`UPDATE ${this.q('marketplace_orders')} SET record = $3, payment_ref = $4 WHERE buyer_team_id = $1 AND id = $2`,
+          [teamId, orderId, result.value.order, result.value.paymentRef ?? null]);
+        const audit = await this.appendAuditRecord(client, marketplaceOrderAudit(result.value.order, 'payment'));
+        return audit.ok ? result : audit;
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== '23505') throw error;
+      return err({ code: 'conflict', reason: 'The processor payment is already associated with another order.' });
+    }
+  }
+
+  async fulfillMarketplaceOrder(teamId: string, orderId: string) {
+    return this.withMarketplaceBuyer(teamId, async (client) => {
+      const record = await this.readMarketplaceOrder(client, teamId, orderId);
+      if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+      const { order } = record;
+      const through = marketplaceOrderTerm(order);
+      if (!through) return ok(order);
+      const { offer } = order.quote;
+      let receipt;
+      if (offer.kind === 'release') {
+        const { platformId, version, descriptorDigest } = offer.release;
+        const saved = (await client.query(`INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt
+          (team_id, platform_id, version, descriptor_digest, id) VALUES ($1, $2, $3, $4, $5)
+          ON CONFLICT (team_id, platform_id, version) DO UPDATE SET descriptor_digest = receipt.descriptor_digest
+          WHERE receipt.descriptor_digest = EXCLUDED.descriptor_digest RETURNING id, acquired_at`,
+        [teamId, platformId, version, descriptorDigest, newId('acquisition')])).rows[0];
+        if (!saved) return err({ code: 'conflict', reason: 'The existing receipt has a different release digest.' });
+        receipt = { id: String(saved.id), teamId, acquiredAt: iso(saved.acquired_at) };
+      }
+      const fulfilled: MarketplaceOrder = { ...order, fulfillment: { state: 'fulfilled', through, ...(receipt ? { receipt } : {}) } };
+      await client.query(`UPDATE ${this.q('marketplace_orders')} SET record = $3 WHERE buyer_team_id = $1 AND id = $2`, [teamId, orderId, fulfilled]);
+      const audit = await this.appendAuditRecord(client, marketplaceOrderAudit(fulfilled, 'fulfilled'));
+      return audit.ok ? ok(fulfilled) : audit;
+    });
+  }
+
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
     const result = await this.pool.query(
       `INSERT INTO ${this.q('marketplace_maintenance')} (platform_id, buyer_team_id, eligible_through)
@@ -336,6 +577,9 @@ export class PostgresStore implements Store {
            SELECT 1 FROM ${this.q('marketplace_maintenance')} AS term
            WHERE term.platform_id = $4 AND term.buyer_team_id = link.team_id AND term.eligible_through > now()
          ) OR EXISTS (
+           SELECT 1 FROM ${this.q('marketplace_purchased_benefits')} AS benefit
+           WHERE benefit.project_id = $4 AND benefit.buyer_team_id = link.team_id AND benefit.kind = 'release' AND benefit.through > now()
+         ) OR EXISTS (
            SELECT 1 FROM ${this.q('marketplace_platform_acquisitions')} AS prior
            WHERE prior.platform_id = $4 AND prior.team_id = link.team_id AND prior.version = $5 AND prior.descriptor_digest = $6
          ))
@@ -358,7 +602,7 @@ export class PostgresStore implements Store {
     }));
   }
 
-  async publishMarketplaceRelease(release: MarketplaceReleasePublication) {
+  async publishMarketplaceRelease(release: MarketplaceReleasePublication): Promise<"conflict" | "created" | "existing"> {
     const { template, version, revision, installer, image } = release;
     const result = await this.pool.query(
       `INSERT INTO ${this.q('marketplace_releases')} (template, version, revision, installer, image)
@@ -578,14 +822,22 @@ export class PostgresStore implements Store {
     return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record);
   }
 
-  async withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
+  withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceExecution('marketplace-release/' + instanceId, execute);
+  }
+
+  withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceExecution('marketplace-payment/' + orderId, execute);
+  }
+
+  private async withMarketplaceExecution<T>(key: string, execute: () => Promise<T>): Promise<T | undefined> {
     const client = await this.releaseExecutionPool.connect();
     let discard = false;
     try {
       await client.query('BEGIN');
       const lock = await client.query<{ acquired: boolean }>(
         'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired',
-        [this.schema + '/marketplace-release/' + instanceId]);
+        [this.schema + '/' + key]);
       return lock.rows[0]?.acquired ? await execute() : undefined;
     } finally {
       try { await client.query('ROLLBACK'); }

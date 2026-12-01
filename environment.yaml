@@ -517,6 +517,30 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset."
+  - name: PLATFOLIO_STRIPE_MODE
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: github:environment-variable
+    note: "Optional hub Checkout mode. Use sandbox locally and on staging, and live only in the production hub."
+  - name: PLATFOLIO_STRIPE_ACCOUNT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: github:environment-variable
+    note: "Stripe account owning the configured environment's Checkout sessions."
+  - name: PLATFOLIO_STRIPE_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: github:environment-secret
+    note: "Hub API credential for Checkout, payment and refund read-back in this environment."
+  - name: PLATFOLIO_STRIPE_WEBHOOK_SECRET
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: github:environment-secret
+    note: "Signing secret for this hub endpoint, or the Stripe CLI listener secret during local development."
   - name: PLATFOLIO_REGISTRY_ORIGIN
     kind: value
     secret: false

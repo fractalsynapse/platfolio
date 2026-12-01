@@ -43,6 +43,7 @@
     "identity:smoke": "tsx scripts/smoke-identity.ts",
     "identity:pkce:smoke": "tsx scripts/smoke-browser-auth.ts",
     "marketplace:releases:smoke": "tsx scripts/smoke-marketplace-releases.ts",
+    "stripe:listen": "tsx scripts/stripe-listen.ts",
     "db:migrate": "tsx scripts/migrate-db.ts",
     "db:seed-dev": "tsx scripts/seed-dev-data.ts",
     "lifecycle:smoke": "tsx scripts/smoke-lifecycle.ts",

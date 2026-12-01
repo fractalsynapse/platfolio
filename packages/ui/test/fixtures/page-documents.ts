@@ -158,6 +158,8 @@ export const workspaceFixtureRoutes = (() => {
     'workspace.environment-configuration': workspacePaths.environment(team, app, environment, 'configuration'),
     'workspace.environment-domains': workspacePaths.environment(team, app, environment, 'domains'),
     'workspace.unavailable': '/dashboard/unavailable',
+    'workspace.order': workspacePaths.marketplaceOrder('team-fixture', '01f7639b-8350-4288-b58a-3cf7b9ee11b2'),
+    'workspace.marketplace': workspacePaths.marketplace,
   } satisfies Record<WorkspacePageId, string>;
 })();
 

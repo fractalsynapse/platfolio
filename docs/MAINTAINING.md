@@ -469,6 +469,47 @@ Two places ask where the control plane lives, and neither has a default any more
 the endpoint cannot return as source. Synthetic sentinels and the provider's `.up.railway.app` suffix logic are
 allowed on purpose: the rule is about naming a deployment, not about the platform's vocabulary.
 
+## Stripe Checkout on a local hub
+
+Install the [Stripe CLI](https://docs.stripe.com/cli/install) and select a sandbox. Export
+`PLATFOLIO_STRIPE_MODE=sandbox`, `PLATFOLIO_INSTALLATION_ROLE=hub`, and the sandbox
+`PLATFOLIO_STRIPE_ACCOUNT`. Load `PLATFOLIO_STRIPE_KEY` from your sandbox secret store in
+the same shell. Keep the key out of shell history. Use a dedicated sandbox for Stripe work.
+
+```sh
+export PLATFOLIO_STRIPE_WEBHOOK_SECRET="$(pnpm --silent run stripe:listen --print-secret)"
+docker compose -f compose.yaml -f compose.dev.yaml up -d api site
+pnpm run stripe:listen
+```
+
+The listener forwards Stripe's signed requests to the local hub on port 8082. Pass
+`--port <port>` if the host publishes the API on another port. Keep the listener running
+while completing Checkout with a [Stripe test card](https://docs.stripe.com/testing#cards).
+For a release pilot, create an explicitly gated release offer and call the team-owner
+checkout operation with a fresh request ID. Retry with the same request ID after a lost
+response. The order status page reads the saved order after Stripe returns.
+[Checkout operations](../apps/control-plane/openapi.yaml)
+
+On the staging hub, configure `PLATFOLIO_STRIPE_MODE=sandbox` and an isolated Stripe
+sandbox in the `staging-hub` CI environment. Use the staging API's HTTPS
+`/api/v1/marketplace/payment-webhook` as a Stripe event destination. Set
+`PLATFOLIO_STRIPE_ACCOUNT` as a variable, and set the Stripe key and destination signing
+secret as environment secrets using the names in the [registry](../environment.yaml).
+Subscribe to Checkout completion, asynchronous success and failure, expiry, charge refunds,
+and refund creation, updates, and failures as listed by the [listener adapter](../apps/control-plane/src/stripe-checkout.ts).
+The destination's signing secret is different from the local CLI listener secret.
+
+For the production release, repeat the configuration with the live account and its
+own HTTPS destination in `production-hub`, then explicitly select `live`. Preview leaves
+Checkout disabled. When rotating existing credentials, update the hub API's preserved
+variables in Railway as well as the corresponding CI environment secrets.
+
+Signed deliveries are acknowledged after their event IDs are saved. The hub retries failed
+read-back and fulfillment from Postgres. A purchasing team owner can also click **Check
+payment** on the authenticated order status page. If a lost response lasts beyond Stripe's
+idempotency window and Checkout cannot be recovered, investigate the provider record before
+restarting the purchase. See [Stripe idempotent requests](https://docs.stripe.com/api/idempotent_requests).
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

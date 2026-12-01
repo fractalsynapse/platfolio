@@ -8,6 +8,8 @@ import { ConnectionsPage } from './connections-page.tsx';
 import { CreateTeamPage } from './create-team-page.tsx';
 import { InvitationsPage } from './invitations-page.tsx';
 import { NotificationsPage } from './notifications-page.tsx';
+import { MarketplaceOrderPage } from './marketplace-order-page.tsx';
+import { MarketplacePage } from './marketplace-page.tsx';
 import { StarterSetupPage } from './starter-setup-page.tsx';
 import { TeamMembershipPage } from './team-membership-page.tsx';
 import { TeamWorkspace } from './team-workspace.tsx';
@@ -33,6 +35,9 @@ function page<const Id extends string>(id: Id, title: string, render: () => Reac
 
 export const workspacePages = {
   'workspace.home': page('workspace.home', 'Your teams', WorkspaceHomePage, instanceReads),
+  'workspace.order': page('workspace.order', 'Order status', MarketplaceOrderPage, ['getMarketplaceOrder', 'reconcileMarketplaceOrder'], true),
+  'workspace.marketplace': page('workspace.marketplace', 'Marketplace', MarketplacePage,
+    ['listMarketplacePlatforms', 'listMarketplacePlatformReleases', 'listMarketplaceOffers', 'putMarketplaceOfferRevision', 'beginMarketplaceCheckout']),
   'workspace.create-team': page('workspace.create-team', 'Create a team', CreateTeamPage, ['createTeam']),
   'workspace.invitations': page('workspace.invitations', 'Invitations', InvitationsPage, ['acceptInvitation']),
   'workspace.notifications': page('workspace.notifications', 'Notifications', NotificationsPage,

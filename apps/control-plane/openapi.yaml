@@ -3503,6 +3503,140 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': *marketplace-artifact-unavailable
 
+  /api/v1/marketplace/projects/{projectId}/offers:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 128 } }
+    get:
+      operationId: listMarketplaceOffers
+      x-platfolio-role: hub
+      summary: List available offers for a marketplace project
+      description: Returns the latest revision of each available offer. Discovery does not grant release access or service benefits.
+      security: []
+      responses:
+        '200':
+          description: Available offers, or an empty list when there are none.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MarketplaceOfferRevision' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: revision, in: path, required: true, schema: { type: integer, minimum: 1, maximum: 2147483647 } }
+    put:
+      operationId: putMarketplaceOfferRevision
+      x-platfolio-role: hub
+      summary: Publish an immutable offer revision as a seller-team owner
+      description: >-
+        Start at revision 1 and publish subsequent revisions in sequence. Replaying an identical revision is safe.
+        Release offers require an exact published maintenance release. A service offer targets a project and
+        can exist independently of a published release. Set available to false on a new revision to retire an offer.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceOfferInput' }
+      responses:
+        '200':
+          description: The recorded revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceOfferRevision' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/teams/{teamId}/marketplace/checkout:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: beginMarketplaceCheckout
+      x-platfolio-role: hub
+      summary: Review existing access or start or resume checkout for the buyer team
+      description: The hub resolves the offer and price. Retry with the same request ID to resume the same order. A replacement requires a new request ID after terminal expiry or failure.
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MarketplaceCheckoutInput' }
+      responses:
+        '200':
+          description: The team's existing access or order, with a checkout URL while payment is open.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceCheckout' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Checkout is disabled or temporarily unavailable. Retry with the same request ID., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/v1/teams/{teamId}/marketplace/orders/{orderId}:
+    parameters: &marketplace-order-params
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMarketplaceOrder
+      x-platfolio-role: hub
+      summary: Read the buyer team's immutable quote, payment status, and fulfillment status
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200': &marketplace-order-response
+          description: The buyer team's order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MarketplaceOrder' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile:
+    parameters: *marketplace-order-params
+    post:
+      operationId: reconcileMarketplaceOrder
+      x-platfolio-role: hub
+      summary: Refresh payment with the processor and retry fulfillment of this order
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200': *marketplace-order-response
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
+  /api/v1/marketplace/payment-webhook:
+    post:
+      operationId: receiveMarketplacePaymentEvent
+      x-platfolio-role: hub
+      summary: Reconcile an existing order after a verified processor notification
+      description: The adapter verifies the original signed bytes. The hub durably queues eligible notifications for processor read-back and deduplicates deliveries by account, mode, and event ID.
+      security: [{ marketplacePaymentSignature: [] }]
+      requestBody:
+        description: The processor's original JSON bytes. The configured adapter owns the payload format and verifies the signature before decoding it.
+        required: true
+        content:
+          application/json: {}
+      responses:
+        '204': { description: 'The notification was durably accepted, previously received, or outside the supported event types.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': *marketplace-artifact-unavailable
+
   /api/v1/teams/{teamId}/marketplace/installations:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
@@ -4538,6 +4672,11 @@ paths:
 
 components:
   securitySchemes:
+    marketplacePaymentSignature:
+      type: apiKey
+      in: header
+      name: Stripe-Signature
+      description: Processor signature verified by the configured checkout adapter against the raw request bytes.
     githubActionsJwt:
       type: http
       scheme: bearer
@@ -4611,6 +4750,381 @@ components:
           example: 'Bearer realm="platfolio", error="invalid_token"'
 
   schemas:
+    MarketplaceCheckoutInput:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceCheckoutInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [requestId, offerId, revision, purpose]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        offerId:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        revision: { type: integer, minimum: 1, maximum: 2147483647 }
+        purpose: { type: string, enum: [purchase, renew-maintenance] }
+      additionalProperties: false
+    MarketplaceCheckout:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceCheckoutSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      oneOf:
+          - type: object
+            required: [state, order]
+            properties:
+              state: { type: string, const: order }
+              order:
+                type: object
+                required: [id, buyerTeamId, quote, purpose, createdAt, payment, fulfillment]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+                  buyerTeamId: { type: string, minLength: 1 }
+                  quote:
+                    type: object
+                    required: [id, sellerTeamId, revision, offer]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                        pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+                      sellerTeamId: { type: string, minLength: 1 }
+                      revision: { type: integer, minimum: 1, maximum: 2147483647 }
+                      offer:
+                        oneOf:
+                            - type: object
+                              required: [title, price, available, kind, release, maintenanceDays]
+                              properties:
+                                title: { type: string, minLength: 1, maxLength: 160 }
+                                price:
+                                  type: object
+                                  required: [amountMinor, currency]
+                                  properties:
+                                    amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                                    currency: { type: string, pattern: '^[A-Z]{3}$' }
+                                  additionalProperties: false
+                                available: { type: boolean }
+                                kind: { type: string, const: release }
+                                release:
+                                  type: object
+                                  required: [platformId, version, descriptorDigest]
+                                  properties:
+                                    platformId: { type: string, minLength: 1, maxLength: 128 }
+                                    version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+                                    descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+                                  additionalProperties: false
+                                maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+                              additionalProperties: false
+                            - type: object
+                              required: [title, price, available, kind, projectId, service, monthlyPriorityCredits]
+                              properties:
+                                title: { type: string, minLength: 1, maxLength: 160 }
+                                price:
+                                  type: object
+                                  required: [amountMinor, currency]
+                                  properties:
+                                    amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                                    currency: { type: string, pattern: '^[A-Z]{3}$' }
+                                  additionalProperties: false
+                                available: { type: boolean }
+                                kind: { type: string, const: service }
+                                projectId: { type: string, minLength: 1, maxLength: 128 }
+                                service: { type: string, const: development-participation }
+                                monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+                              additionalProperties: false
+                    additionalProperties: false
+                  purpose: { type: string, enum: [purchase, renew-maintenance] }
+                  createdAt:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  payment:
+                    type: string
+                    enum: [awaiting-payment, failed, expired, paid, refund-pending, partially-refunded, refunded]
+                  paidAt:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  fulfillment:
+                    oneOf:
+                        - type: object
+                          required: [state]
+                          properties:
+                            state: { type: string, const: pending }
+                          additionalProperties: false
+                        - type: object
+                          required: [state]
+                          properties:
+                            state: { type: string, const: withheld }
+                          additionalProperties: false
+                        - type: object
+                          required: [state, through]
+                          properties:
+                            state: { type: string, const: fulfilled }
+                            through:
+                              type: string
+                              format: date-time
+                              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                            receipt:
+                              type: object
+                              required: [id, teamId, acquiredAt]
+                              properties:
+                                id: { type: string, minLength: 1 }
+                                teamId: { type: string, minLength: 1 }
+                                acquiredAt:
+                                  type: string
+                                  format: date-time
+                                  pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                              additionalProperties: false
+                          additionalProperties: false
+                additionalProperties: false
+              checkoutUrl: { type: string, format: uri }
+            additionalProperties: false
+          - type: object
+            required: [state, receipt]
+            properties:
+              state: { type: string, const: acquired }
+              receipt:
+                type: object
+                required: [id, teamId, acquiredAt]
+                properties:
+                  id: { type: string, minLength: 1 }
+                  teamId: { type: string, minLength: 1 }
+                  acquiredAt:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                additionalProperties: false
+            additionalProperties: false
+          - type: object
+            required: [state, release]
+            properties:
+              state: { type: string, const: covered }
+              release:
+                type: object
+                required: [platformId, version, descriptorDigest]
+                properties:
+                  platformId: { type: string, minLength: 1, maxLength: 128 }
+                  version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+                  descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+                additionalProperties: false
+            additionalProperties: false
+          - type: object
+            required: [state, through]
+            properties:
+              state: { type: string, const: entitled }
+              through:
+                type: string
+                format: date-time
+                pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            additionalProperties: false
+    MarketplaceOrder:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceOrderSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, buyerTeamId, quote, purpose, createdAt, payment, fulfillment]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        buyerTeamId: { type: string, minLength: 1 }
+        quote:
+          type: object
+          required: [id, sellerTeamId, revision, offer]
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+            sellerTeamId: { type: string, minLength: 1 }
+            revision: { type: integer, minimum: 1, maximum: 2147483647 }
+            offer:
+              oneOf:
+                  - type: object
+                    required: [title, price, available, kind, release, maintenanceDays]
+                    properties:
+                      title: { type: string, minLength: 1, maxLength: 160 }
+                      price:
+                        type: object
+                        required: [amountMinor, currency]
+                        properties:
+                          amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                          currency: { type: string, pattern: '^[A-Z]{3}$' }
+                        additionalProperties: false
+                      available: { type: boolean }
+                      kind: { type: string, const: release }
+                      release:
+                        type: object
+                        required: [platformId, version, descriptorDigest]
+                        properties:
+                          platformId: { type: string, minLength: 1, maxLength: 128 }
+                          version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+                          descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+                        additionalProperties: false
+                      maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+                    additionalProperties: false
+                  - type: object
+                    required: [title, price, available, kind, projectId, service, monthlyPriorityCredits]
+                    properties:
+                      title: { type: string, minLength: 1, maxLength: 160 }
+                      price:
+                        type: object
+                        required: [amountMinor, currency]
+                        properties:
+                          amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                          currency: { type: string, pattern: '^[A-Z]{3}$' }
+                        additionalProperties: false
+                      available: { type: boolean }
+                      kind: { type: string, const: service }
+                      projectId: { type: string, minLength: 1, maxLength: 128 }
+                      service: { type: string, const: development-participation }
+                      monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+                    additionalProperties: false
+          additionalProperties: false
+        purpose: { type: string, enum: [purchase, renew-maintenance] }
+        createdAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        payment:
+          type: string
+          enum: [awaiting-payment, failed, expired, paid, refund-pending, partially-refunded, refunded]
+        paidAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        fulfillment:
+          oneOf:
+              - type: object
+                required: [state]
+                properties:
+                  state: { type: string, const: pending }
+                additionalProperties: false
+              - type: object
+                required: [state]
+                properties:
+                  state: { type: string, const: withheld }
+                additionalProperties: false
+              - type: object
+                required: [state, through]
+                properties:
+                  state: { type: string, const: fulfilled }
+                  through:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  receipt:
+                    type: object
+                    required: [id, teamId, acquiredAt]
+                    properties:
+                      id: { type: string, minLength: 1 }
+                      teamId: { type: string, minLength: 1 }
+                      acquiredAt:
+                        type: string
+                        format: date-time
+                        pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                    additionalProperties: false
+                additionalProperties: false
+      additionalProperties: false
+    MarketplaceOfferInput:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceOfferInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      oneOf:
+          - type: object
+            required: [title, price, available, kind, release, maintenanceDays]
+            properties:
+              title: { type: string, minLength: 1, maxLength: 160 }
+              price:
+                type: object
+                required: [amountMinor, currency]
+                properties:
+                  amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                  currency: { type: string, pattern: '^[A-Z]{3}$' }
+                additionalProperties: false
+              available: { type: boolean }
+              kind: { type: string, const: release }
+              release:
+                type: object
+                required: [platformId, version, descriptorDigest]
+                properties:
+                  platformId: { type: string, minLength: 1, maxLength: 128 }
+                  version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+                  descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+                additionalProperties: false
+              maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+            additionalProperties: false
+          - type: object
+            required: [title, price, available, kind, projectId, service, monthlyPriorityCredits]
+            properties:
+              title: { type: string, minLength: 1, maxLength: 160 }
+              price:
+                type: object
+                required: [amountMinor, currency]
+                properties:
+                  amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                  currency: { type: string, pattern: '^[A-Z]{3}$' }
+                additionalProperties: false
+              available: { type: boolean }
+              kind: { type: string, const: service }
+              projectId: { type: string, minLength: 1, maxLength: 128 }
+              service: { type: string, const: development-participation }
+              monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+            additionalProperties: false
+    MarketplaceOfferRevision:
+      # GENERATED by scripts/gen-api-spec.ts from MarketplaceOfferRevisionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, sellerTeamId, revision, offer]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        sellerTeamId: { type: string, minLength: 1 }
+        revision: { type: integer, minimum: 1, maximum: 2147483647 }
+        offer:
+          oneOf:
+              - type: object
+                required: [title, price, available, kind, release, maintenanceDays]
+                properties:
+                  title: { type: string, minLength: 1, maxLength: 160 }
+                  price:
+                    type: object
+                    required: [amountMinor, currency]
+                    properties:
+                      amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                      currency: { type: string, pattern: '^[A-Z]{3}$' }
+                    additionalProperties: false
+                  available: { type: boolean }
+                  kind: { type: string, const: release }
+                  release:
+                    type: object
+                    required: [platformId, version, descriptorDigest]
+                    properties:
+                      platformId: { type: string, minLength: 1, maxLength: 128 }
+                      version: { type: string, pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', maxLength: 64 }
+                      descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+                    additionalProperties: false
+                  maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+                additionalProperties: false
+              - type: object
+                required: [title, price, available, kind, projectId, service, monthlyPriorityCredits]
+                properties:
+                  title: { type: string, minLength: 1, maxLength: 160 }
+                  price:
+                    type: object
+                    required: [amountMinor, currency]
+                    properties:
+                      amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                      currency: { type: string, pattern: '^[A-Z]{3}$' }
+                    additionalProperties: false
+                  available: { type: boolean }
+                  kind: { type: string, const: service }
+                  projectId: { type: string, minLength: 1, maxLength: 128 }
+                  service: { type: string, const: development-participation }
+                  monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+                additionalProperties: false
+      additionalProperties: false
     AccountEmails:
       type: object
       additionalProperties: false

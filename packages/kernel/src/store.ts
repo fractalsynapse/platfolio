@@ -79,6 +79,18 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }
   acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
   hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
+  getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }
+  saveMarketplaceOfferRevision(...args: Parameters<Store['saveMarketplaceOfferRevision']>) { return this.inner.saveMarketplaceOfferRevision(...args); }
+  listMarketplaceOffers(...args: Parameters<Store['listMarketplaceOffers']>) { return this.inner.listMarketplaceOffers(...args); }
+  beginMarketplaceCheckout(...args: Parameters<Store['beginMarketplaceCheckout']>) { return this.inner.beginMarketplaceCheckout(...args); }
+  getMarketplaceOrder(...args: Parameters<Store['getMarketplaceOrder']>) { return this.inner.getMarketplaceOrder(...args); }
+  recordMarketplaceCheckoutSession(...args: Parameters<Store['recordMarketplaceCheckoutSession']>) { return this.inner.recordMarketplaceCheckoutSession(...args); }
+  recordMarketplacePayment(...args: Parameters<Store['recordMarketplacePayment']>) { return this.inner.recordMarketplacePayment(...args); }
+  fulfillMarketplaceOrder(...args: Parameters<Store['fulfillMarketplaceOrder']>) { return this.inner.fulfillMarketplaceOrder(...args); }
+  enqueueMarketplacePaymentEvent(...args: Parameters<Store['enqueueMarketplacePaymentEvent']>) { return this.inner.enqueueMarketplacePaymentEvent(...args); }
+  claimMarketplacePaymentEvent(...args: Parameters<Store['claimMarketplacePaymentEvent']>) { return this.inner.claimMarketplacePaymentEvent(...args); }
+  finishMarketplacePaymentEvent(...args: Parameters<Store['finishMarketplacePaymentEvent']>) { return this.inner.finishMarketplacePaymentEvent(...args); }
+  withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>) { return this.inner.withMarketplacePaymentExecution(orderId, execute); }
   setMarketplaceMaintenance(...args: Parameters<Store['setMarketplaceMaintenance']>) { return this.inner.setMarketplaceMaintenance(...args); }
   listMarketplaceReleases() { return this.inner.listMarketplaceReleases(); }
   publishMarketplaceRelease(...args: Parameters<Store['publishMarketplaceRelease']>) { return this.inner.publishMarketplaceRelease(...args); }

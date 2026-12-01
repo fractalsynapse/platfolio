@@ -26,6 +26,7 @@ export function WorkspaceHeader({ teams, team, invitationCount, displayName, ava
       <WorkspaceMenu kind="navigation" label="Platfolio navigation" trigger={<span className="ui-workspace-nav-icon" aria-hidden="true" />}>
         <a className="ui-workspace-item ui-hit-primary" href="/">Home</a>
         <a className="ui-workspace-item ui-hit-primary" href={templatePaths.catalog}>Templates</a>
+        {hub && <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.marketplace}>Marketplace</WorkspaceLink>}
         {active && <div className="ui-workspace-menu-section">
           {teamSectionLinks(active, undefined, true, hub).map(({ href, label }) =>
             <WorkspaceLink key={href} className="ui-workspace-item ui-hit-primary" href={href}>{label}</WorkspaceLink>)}

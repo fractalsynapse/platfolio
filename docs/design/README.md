@@ -33,6 +33,7 @@ the check before implementing and 01 as the record of what was decided.
 | [20](20-platform-catalog-phase-one.md) | Platform catalog implementation plan | API contract, mixed-version rollout, and acceptance for catalog migration and the three install journeys |
 | [21](21-shared-services-phase-two.md) | Shared services implementation plan | Shared Identity binding, customer-side credential placement, Railway verification, and optional hub sign-in |
 | [22](22-maintained-releases-phase-three.md) | Maintained releases implementation plan | Exact acquisitions, per-environment promotion, customer-owned artifact retention, and offline stateful restore |
+| [23](23-checkout-and-seller-settlement-phase-four.md) | Commerce and development participation implementation plan | Paid releases, service subscriptions, capacity-ranked contributors, spoke support and GitHub review, hub proposals and voting, and seller settlement |
 
 Evidence base, not restated here:
 

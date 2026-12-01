@@ -1,0 +1,234 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+import type { MarketplaceCheckoutProvider, MarketplaceOrder, MarketplacePaymentTarget } from '@platfolio/contracts';
+import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
+
+export const stripeEvents = [
+  'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
+  'checkout.session.expired', 'charge.refunded', 'refund.created', 'refund.updated', 'refund.failed',
+] as const;
+const supported = new Set<string>(stripeEvents);
+const apiVersion = '2025-09-30.clover';
+const restartWindowMs = 23 * 60 * 60_000;
+
+export interface StripeCheckoutConfig {
+  account: string;
+  mode: 'sandbox' | 'live';
+  apiKey: string;
+  webhookSecret: string;
+  siteOrigin: string;
+}
+
+export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string): StripeCheckoutConfig | undefined {
+  const mode = env.PLATFOLIO_STRIPE_MODE;
+  const account = env.PLATFOLIO_STRIPE_ACCOUNT;
+  const apiKey = env.PLATFOLIO_STRIPE_KEY;
+  const webhookSecret = env.PLATFOLIO_STRIPE_WEBHOOK_SECRET;
+  if (mode === 'off' || (!mode && !account && !apiKey && !webhookSecret)) return;
+  if ((mode !== 'sandbox' && mode !== 'live') || !account || !/^acct_[A-Za-z0-9]+$/.test(account) ||
+      !apiKey || !new RegExp(`^(sk|rk|rkcs)_${mode === 'live' ? 'live' : 'test'}_[A-Za-z0-9]+$`).test(apiKey) ||
+      !webhookSecret || !/^whsec_[A-Za-z0-9]+$/.test(webhookSecret) || !siteOrigin) {
+    throw new Error('Stripe requires a mode-matched key, account, webhook signing secret, and browser origin.');
+  }
+  const origin = new URL(siteOrigin);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  if (origin.origin !== siteOrigin || (origin.protocol !== 'https:' && !(mode === 'sandbox' && loopback && origin.protocol === 'http:')) ||
+      (mode === 'live' && loopback)) throw new Error('Use an HTTPS hub browser origin, or loopback HTTP for a Stripe sandbox.');
+  return { account, mode, apiKey, webhookSecret, siteOrigin };
+}
+
+const reference = {
+  session: /^cs_(test|live)_[A-Za-z0-9]+$/,
+  payment: /^pi_[A-Za-z0-9]+$/,
+};
+const metadata = z.object({ platfolio_order: z.uuid(), platfolio_buyer: z.string().min(1), platfolio_offer: z.uuid(),
+  platfolio_revision: z.string(), platfolio_scope: z.string() });
+const sessionSchema = z.object({
+  id: z.string().regex(reference.session), object: z.literal('checkout.session'), livemode: z.boolean(),
+  url: z.url().nullish(), client_reference_id: z.string().nullish(), metadata: z.record(z.string(), z.string()).nullish(),
+  mode: z.string(), status: z.enum(['open', 'complete', 'expired']),
+  payment_status: z.enum(['paid', 'unpaid', 'no_payment_required']),
+  amount_subtotal: z.number().nullish(), amount_total: z.number().nullish(), currency: z.string().nullish(),
+  total_details: z.object({ amount_discount: z.number(), amount_tax: z.number(), amount_shipping: z.number().nullish() }).nullish(),
+  payment_intent: z.union([z.string(), z.object({ id: z.string().regex(reference.payment), livemode: z.boolean(), status: z.string(),
+    amount_received: z.number(), currency: z.string(), capture_method: z.string(),
+    latest_charge: z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]+$/), livemode: z.boolean(), paid: z.boolean(), captured: z.boolean(),
+      status: z.string(), amount_captured: z.number(), currency: z.string(), created: z.number().int().positive(),
+      payment_intent: z.string() }).nullish(),
+  })]).nullish(),
+  line_items: z.object({ has_more: z.boolean(), data: z.array(z.object({ quantity: z.number(), amount_total: z.number(),
+    currency: z.string(), price: z.object({ unit_amount: z.number(), currency: z.string(), type: z.literal('one_time') }) })) }).optional(),
+});
+type StripeSession = z.infer<typeof sessionSchema>;
+const sessionList = z.object({ data: z.array(z.unknown()), has_more: z.boolean() });
+const eventSchema = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9]+$/), object: z.literal('event'), type: z.string(), livemode: z.boolean(),
+  account: z.string().optional(), data: z.object({ object: z.object({ id: z.string(), payment_intent: z.string().nullish() }) }) });
+
+export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now): MarketplaceCheckoutProvider {
+  const live = config.mode === 'live';
+  const scope = `stripe:${config.mode}:${config.account}`;
+  const prefix = live ? 'cs_live_' : 'cs_test_';
+  let accountCheck: Promise<void> | undefined;
+
+  async function call(path: string, body?: URLSearchParams, idempotency?: string): Promise<unknown> {
+    const response = await fetchImpl('https://api.stripe.com/v1/' + path, {
+      method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(12_000),
+      headers: { authorization: 'Bearer ' + config.apiKey, 'stripe-version': apiVersion,
+        ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+        ...(idempotency ? { 'idempotency-key': idempotency } : {}) },
+      ...(body ? { body } : {}),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Stripe API request failed with HTTP ${response.status}`);
+    }
+    return response.json();
+  }
+
+  async function verifyAccount() {
+    accountCheck ??= call('account').then((raw) => {
+      if (z.object({ id: z.string() }).parse(raw).id !== config.account) throw new Error('Stripe key belongs to a different account.');
+    }).catch((error: unknown) => { accountCheck = undefined; throw error; });
+    await accountCheck;
+  }
+
+  function target(session: StripeSession): MarketplacePaymentTarget | undefined {
+    const parsed = metadata.safeParse(session.metadata);
+    const meta = parsed.success ? parsed.data : undefined;
+    if (!meta || meta.platfolio_scope !== scope || session.client_reference_id !== meta.platfolio_order ||
+        session.livemode !== live || !session.id.startsWith(prefix)) return;
+    return { buyerTeamId: meta.platfolio_buyer, orderId: meta.platfolio_order, sessionRef: session.id };
+  }
+
+  function requireQuote(session: StripeSession, order: MarketplaceOrder) {
+    const match = target(session);
+    const { price } = order.quote.offer;
+    if (!match || session.mode !== 'payment' || match.orderId !== order.id || match.buyerTeamId !== order.buyerTeamId ||
+        session.metadata?.platfolio_offer !== order.quote.id || session.metadata?.platfolio_revision !== String(order.quote.revision) ||
+        session.currency !== price.currency.toLowerCase() || session.amount_subtotal !== price.amountMinor ||
+        session.amount_total !== price.amountMinor || session.total_details?.amount_discount !== 0 ||
+        session.total_details?.amount_tax !== 0 || (session.total_details.amount_shipping ?? 0) !== 0) {
+      throw new Error('Stripe session differs from the saved order.');
+    }
+  }
+
+  async function retrieve(ref: string, expand = false) {
+    if (!reference.session.test(ref) || !ref.startsWith(prefix)) throw new Error('Stripe session mode differs from the hub.');
+    const query = new URLSearchParams();
+    if (expand) { query.append('expand[]', 'line_items'); query.append('expand[]', 'payment_intent.latest_charge'); }
+    const session = sessionSchema.parse(await call('checkout/sessions/' + ref + (expand ? '?' + query : '')));
+    if (session.id !== ref) throw new Error('Stripe returned a different session.');
+    return session;
+  }
+
+  async function recoverExpiredKey(order: MarketplaceOrder) {
+    const query = new URLSearchParams({ limit: '100', 'created[gte]': String(Math.floor(Date.parse(order.createdAt) / 1000) - 60) });
+    for (let page = 0; page < 5; page++) {
+      const listing = sessionList.parse(await call('checkout/sessions?' + query));
+      for (const item of listing.data) {
+        const parsed = sessionSchema.safeParse(item);
+        if (parsed.success && target(parsed.data)?.orderId === order.id) return parsed.data;
+      }
+      if (!listing.has_more) break;
+      const last = z.object({ id: z.string().regex(reference.session) }).parse(listing.data.at(-1));
+      query.set('starting_after', last.id);
+    }
+    throw new Error('Stripe checkout is outside its idempotency window and could not be recovered.');
+  }
+
+  return {
+    scope,
+    async start(order, existingSessionRef) {
+      await verifyAccount();
+      let session: StripeSession;
+      if (existingSessionRef) session = await retrieve(existingSessionRef);
+      else if (clock() - Date.parse(order.createdAt) >= restartWindowMs) session = await recoverExpiredKey(order);
+      else {
+        const { price, title } = order.quote.offer;
+        const back = new URL(workspacePaths.marketplaceOrder(order.buyerTeamId, order.id), config.siteOrigin);
+        const data = new URLSearchParams({
+          mode: 'payment', ui_mode: 'hosted', client_reference_id: order.id,
+          success_url: back.href, cancel_url: back.href,
+          'payment_method_types[0]': 'card', 'payment_intent_data[capture_method]': 'automatic',
+          'adaptive_pricing[enabled]': 'false', 'automatic_tax[enabled]': 'false',
+          'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': price.currency.toLowerCase(),
+          'line_items[0][price_data][unit_amount]': String(price.amountMinor), 'line_items[0][price_data][product_data][name]': title,
+          'metadata[platfolio_order]': order.id, 'metadata[platfolio_buyer]': order.buyerTeamId,
+          'metadata[platfolio_offer]': order.quote.id, 'metadata[platfolio_revision]': String(order.quote.revision), 'metadata[platfolio_scope]': scope,
+        });
+        session = sessionSchema.parse(await call('checkout/sessions', data, 'platfolio-checkout-' + order.id));
+      }
+      requireQuote(session, order);
+      const url = session.url ? new URL(session.url) : undefined;
+      if (url && (url.origin !== 'https://checkout.stripe.com' || url.username || url.password)) throw new Error('Unexpected Stripe checkout URL.');
+      return { sessionRef: session.id, ...(session.status === 'open' && url ? { url: url.href } : {}) };
+    },
+    async verifyEvent(bytes, signature) {
+      const parts = signature.split(',').map((part) => part.trim().split('='));
+      const timestamps = parts.filter(([key]) => key === 't');
+      const timestamp = timestamps[0]?.[1];
+      if (timestamps.length !== 1 || !timestamp || !/^\d{1,12}$/.test(timestamp) ||
+          Math.abs(clock() / 1000 - Number(timestamp)) > 300) return;
+      const expected = createHmac('sha256', config.webhookSecret).update(timestamp + '.').update(bytes).digest();
+      if (!parts.some(([key, value]) => key === 'v1' && value && /^[a-f0-9]{64}$/.test(value) &&
+          timingSafeEqual(expected, Buffer.from(value, 'hex')))) return;
+      const raw: unknown = JSON.parse(Buffer.from(bytes).toString('utf8'));
+      const envelope = z.object({ type: z.string(), livemode: z.boolean(), account: z.string().optional() }).safeParse(raw);
+      if (!envelope.success || envelope.data.livemode !== live || (envelope.data.account && envelope.data.account !== config.account)) return;
+      if (!supported.has(envelope.data.type)) return null;
+      const event = eventSchema.safeParse(raw);
+      if (!event.success) return;
+      const object = event.data.data.object;
+      const resource = event.data.type.startsWith('checkout.session.') ? 'session' : 'payment';
+      const ref = resource === 'session' ? object.id : object.payment_intent;
+      if (!ref || !reference[resource].test(ref) || (resource === 'session' && !ref.startsWith(prefix))) return null;
+      return { scope, eventId: event.data.id, resource, reference: ref };
+    },
+    async resolveEvent(event) {
+      await verifyAccount();
+      if (event.scope !== scope || !reference[event.resource].test(event.reference)) throw new Error('Stripe event scope changed.');
+      if (event.resource === 'session') return target(await retrieve(event.reference));
+      const listing = sessionList.parse(await call('checkout/sessions?' + new URLSearchParams({ payment_intent: event.reference, limit: '2' })));
+      const matches = listing.data.flatMap((raw) => {
+        const session = sessionSchema.safeParse(raw);
+        const resolved = session.success && session.data.payment_intent === event.reference && target(session.data);
+        return resolved ? [resolved] : [];
+      });
+      if (listing.has_more || matches.length > 1) throw new Error('Stripe payment maps to more than one checkout.');
+      return matches[0];
+    },
+    async read(sessionRef, order) {
+      await verifyAccount();
+      const session = await retrieve(sessionRef, true);
+      requireQuote(session, order);
+      const { price } = order.quote.offer;
+      const line = session.line_items?.data[0];
+      const currency = price.currency.toLowerCase();
+      if (!line || session.line_items?.has_more || session.line_items?.data.length !== 1 || line.quantity !== 1 ||
+          line.amount_total !== price.amountMinor || line.price.unit_amount !== price.amountMinor ||
+          line.price.currency !== currency || line.currency !== currency) throw new Error('Stripe line item differs from the order.');
+      const coordinates = { orderId: order.id, sessionRef };
+      const payment = session.payment_intent;
+      if (session.status === 'expired' && session.payment_status === 'unpaid') return { ...coordinates, status: 'expired' };
+      if (session.payment_status !== 'paid' || session.status !== 'complete') {
+        const failed = session.status === 'complete' && payment && typeof payment === 'object' &&
+          ['canceled', 'requires_payment_method'].includes(payment.status);
+        return { ...coordinates, status: failed ? 'failed' : 'awaiting-payment' };
+      }
+      const charge = payment && typeof payment === 'object' && payment.latest_charge;
+      if (!payment || typeof payment !== 'object' || payment.livemode !== live || payment.status !== 'succeeded' ||
+          payment.amount_received !== price.amountMinor || payment.currency !== currency || payment.capture_method !== 'automatic' ||
+          !charge || charge.livemode !== live || !charge.paid || !charge.captured || charge.status !== 'succeeded' ||
+          charge.currency !== currency || charge.amount_captured !== price.amountMinor || charge.payment_intent !== payment.id) {
+        throw new Error('Stripe payment has not confirmed the expected captured amount.');
+      }
+      const refunds = z.object({ has_more: z.boolean(), data: z.array(z.object({ amount: z.number(), status: z.string(),
+        charge: z.literal(charge.id), currency: z.literal(currency) })) }).parse(await call('refunds?' + new URLSearchParams({ charge: charge.id, limit: '100' })));
+      if (refunds.has_more) throw new Error('Stripe refund read-back was incomplete.');
+      const refunded = refunds.data.filter(({ status }) => status === 'succeeded').reduce((sum, { amount }) => sum + amount, 0);
+      const pending = refunds.data.some(({ status }) => status === 'pending' || status === 'requires_action');
+      return { ...coordinates, status: refunded >= price.amountMinor ? 'refunded' : pending ? 'refund-pending' : refunded > 0 ? 'partially-refunded' : 'paid',
+        paymentRef: payment.id, amountMinor: price.amountMinor, currency: price.currency, paidAt: new Date(charge.created * 1000).toISOString() };
+    },
+  };
+}

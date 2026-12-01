@@ -114,7 +114,9 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   ] as const) {
     const hosts = { site: `${target}.example.com`, api: `api-${target}.example.com`, identity: `auth-${target}.example.com` };
     const release = target === 'production' ? '1.2.3' : undefined;
-    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release);
+    const mode = target === 'production' ? 'live' : 'sandbox';
+    const stripe = target === 'preview' ? undefined : { mode, account: 'acct_' + target } as const;
+    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release, undefined, undefined, stripe);
     assert.equal(plan.instanceId, instanceId);
     assert.equal(plan.manifestRef.template, project);
     assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
@@ -132,6 +134,12 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     const api = placement.services.find(({ name }) => name === 'api');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_ACCOUNT')?.literal, stripe?.account);
+    for (const service of placement.services) {
+      const paymentSecrets = service.secrets.filter(({ name }) => name.startsWith('PLATFOLIO_STRIPE_')).map(({ name }) => name).sort();
+      assert.deepEqual(paymentSecrets, stripe && service.name === 'api' ? ['PLATFOLIO_STRIPE_KEY', 'PLATFOLIO_STRIPE_WEBHOOK_SECRET'] : []);
+    }
     for (const service of placement.services.filter(({ name }) => name !== 'openbao')) {
       assert.equal(`${service.image}@${service.digest}`, resolve(service.name));
     }
@@ -142,6 +150,8 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   }
   assert.throws(() => hubPlan('preview', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}), /Preview does not provision/);
+  assert.throws(() => hubPlan('staging', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
+    'owner@example.com', undefined, undefined, undefined, undefined, undefined, { account: 'acct_fixture', mode: 'live' }), /staging sandbox/);
   const launcherPlan = hubPlan('production', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}, undefined, '1.2.3');
   const launcherApi = launcherPlan.environments[0]!.services.find(({ name }) => name === 'api')!;

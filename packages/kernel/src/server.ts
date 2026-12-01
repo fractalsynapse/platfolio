@@ -36,6 +36,8 @@ export interface RouteDefinition {
   /** Colon parameters in the spec's own notation: `/api/v1/instances/{instanceId}`. */
   path: string;
   operationId: string;
+  /** Deliver bounded bytes to routes that authenticate a message before decoding it. */
+  rawBody?: boolean;
   /**
    * The context arrives per request rather than being captured at registration. That is not ceremony: a route
    * table built before the other capabilities are live either holds a half-initialised object or a mutable
@@ -56,6 +58,7 @@ export interface Request {
    * waiting for one curious caller. `raw` stays available for the rare handler that needs the stream.
    */
   body: unknown;
+  rawBody?: Uint8Array;
   /** Why a body was rejected, so a handler can answer 400 with the reason instead of guessing. */
   bodyError?: string;
   raw: IncomingMessage;
@@ -164,7 +167,7 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
     const listener: RequestListener = (req, res) => {
       void (async () => {
         const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-        const readBody = async (): Promise<{ body: unknown; bodyError?: string }> => {
+        const readBody = async (): Promise<Pick<Request, 'body' | 'bodyError' | 'rawBody'>> => {
           if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'DELETE') return { body: undefined };
           const chunks: Buffer[] = [];
           let size = 0;
@@ -177,17 +180,19 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
             chunks.push(chunk as Buffer);
           }
           if (chunks.length === 0) return { body: undefined };
-          const text = Buffer.concat(chunks).toString('utf8');
+          const bytes = Buffer.concat(chunks);
+          if (this.routes.some((route) => route.rawBody && route.method === req.method && matchPath(route.path, url.pathname) !== null)) {
+            return { body: undefined, rawBody: bytes };
+          }
           try {
-            return { body: JSON.parse(text) as unknown };
+            return { body: JSON.parse(bytes.toString('utf8')) as unknown };
           } catch {
             return { body: undefined, bodyError: 'request body is not valid JSON' };
           }
         };
-        const { body, bodyError } = await readBody();
         const response = await this.dispatch({
           method: req.method ?? 'GET', path: url.pathname, url: req.url ?? '/', query: url.searchParams,
-          headers: req.headers, body, ...(bodyError === undefined ? {} : { bodyError }), raw: req,
+          headers: req.headers, ...await readBody(), raw: req,
         });
         // 204 means no body, so sending `null` would be a lie the client has to special-case. The spec
         // declares which operations answer 204; the transport respects it.
