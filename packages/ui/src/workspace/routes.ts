@@ -27,6 +27,9 @@ export const workspacePaths = {
   invitations: '/dashboard/invitations',
   notifications: '/dashboard/notifications',
   launch: '/dashboard/launch',
+  marketplace: '/dashboard/marketplace',
+  marketplacePlatform: (platformId: string) => `/dashboard/marketplace/${platformId}`,
+  marketplaceOrder: (teamId: string, orderId: string) => `/dashboard/orders/${teamId}/${orderId}`,
   team: (team: string) => `/dashboard/teams/${team}`,
   teamActivity: (team: string) => `/dashboard/teams/${team}/activity`,
   teamMembers: (team: string) => `/dashboard/teams/${team}/members`,
@@ -68,7 +71,9 @@ export function teamSectionLinks(team: { name: string; role: string }, current?:
 
 export type WorkspaceRoute =
   | { kind: 'home' | 'create-team' | 'invitations' | 'notifications' | 'launch' | 'unavailable' }
+  | { kind: 'marketplace'; platformId?: string }
   | { kind: 'account'; tab: keyof typeof accountTabs }
+  | { kind: 'order'; teamId: string; orderId: string }
   | { kind: 'team'; team: string }
   | { kind: 'team-activity'; team: string }
   | { kind: 'team-members'; team: string }
@@ -124,9 +129,16 @@ const hubRailwayReturn = pathPattern(workspacePaths.teamConnections(oneSegment) 
 const instancePatterns = routePatterns(instanceRoutes, [oneSegment, oneSegment]);
 const environmentSuffixes = Object.keys(environmentTabs).filter((tab) => tab !== 'overview').join('|');
 const environmentPattern = pathPattern(`${workspacePaths.environment(oneSegment, oneSegment, oneSegment)}(?:/(${environmentSuffixes}))?`);
+const marketplaceOrder = pathPattern(workspacePaths.marketplaceOrder('([a-z0-9-]{1,128})', '([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})'));
+const marketplacePlatform = pathPattern(workspacePaths.marketplacePlatform('([a-z0-9][a-z0-9.-]{0,127})'));
 
 export function matchWorkspaceRoute(path: string): WorkspaceRoute {
   const pathname = path.replace(/\/$/, '');
+  if (pathname === workspacePaths.marketplace) return { kind: 'marketplace' };
+  const platformId = marketplacePlatform.exec(pathname)?.[1];
+  if (platformId) return { kind: 'marketplace', platformId };
+  const [, buyerTeamId, orderId] = marketplaceOrder.exec(pathname) ?? [];
+  if (buyerTeamId && orderId) return { kind: 'order', teamId: buyerTeamId, orderId };
   for (const kind of Object.keys(staticRoutes) as (keyof typeof staticRoutes)[]) {
     if (pathname === staticRoutes[kind]) return { kind };
   }

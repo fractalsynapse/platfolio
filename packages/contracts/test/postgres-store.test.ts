@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { Pool } from 'pg';
 import { marketplacePlatformDescriptorDigest } from '../src/marketplace-release.ts';
+import type { MarketplaceReleasePin } from '../src/marketplace-release-update.ts';
 import { PostgresStore } from '../src/postgres-store.ts';
 import { applyMigrations, dropSchema } from '../src/migrations.ts';
 import { runStoreConformance, type StoreReport } from '../src/store-conformance.ts';
@@ -78,10 +81,129 @@ test('the release-update migration preserves a pre-Phase 3 OCI receipt and appli
   const before = await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]);
   const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
-  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32]);
+  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32, 33, 34, 35]);
   assert.deepEqual(await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]), before);
   assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'migration cannot invent provider evidence');
+});
+
+test('the commerce migrations preserve existing free and maintenance acquisitions and a verified private release pin', { skip: !url }, async (t) => {
+  const schema = `offers_${Date.now().toString(36)}`;
+  const earlier = await mkdtemp(join(tmpdir(), 'platfolio-before-offers-'));
+  const dir = resolve(import.meta.dirname, '../../../db/migrations');
+  const store = new PostgresStore({ connectionString: dbUrl, schema });
+  const legacy = new Pool({ connectionString: dbUrl });
+  t.after(async () => {
+    await legacy.end();
+    await store.close();
+    await dropSchema(dbUrl, schema);
+    await rm(earlier, { recursive: true, force: true });
+  });
+  const files = (await readdir(dir)).filter((file) => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) < 33);
+  await Promise.all(files.map((file) => copyFile(join(dir, file), join(earlier, file))));
+  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: earlier })).at.at(-1), 32);
+
+  const seller = await store.createTeam({ name: 'offers-seller' });
+  const buyer = await store.createTeam({ name: 'offers-buyer' });
+  const owner = await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: 'owner' });
+  assert.ok(seller.ok && buyer.ok && owner.ok);
+  const platform = await store.createMarketplacePlatform(seller.value.id, { slug: 'portal', title: 'Portal', variant: 'hosted-application' });
+  assert.ok(platform.ok);
+  const platformId = platform.value.id;
+  const sellerId = seller.value.id;
+  const buyerId = buyer.value.id;
+  const installationId = randomUUID();
+  const registryDigest = '2'.repeat(64);
+  const now = new Date().toISOString();
+  assert.ok(await store.issueMarketplaceEnrollment(buyer.value.id, installationId, '1'.repeat(64), '2099-01-01T00:00:00Z'));
+  assert.ok(await store.redeemMarketplaceEnrollment(installationId, '1'.repeat(64), registryDigest, now));
+  assert.ok(await store.setMarketplaceMaintenance(seller.value.id, platform.value.id, buyer.value.id, '2099-01-01T00:00:00Z'));
+  async function publish(offer: 'free' | 'maintenance', version: string, imageDigest: string) {
+    const descriptor = { platformId, version, installer: 'compose-bundle@1',
+      images: [`registry.example.test/portal@sha256:${imageDigest}`], bundle: { compose: 'services: {}', inventory: 'variables: []', offer } };
+    assert.equal(await store.publishMarketplacePlatformRelease(sellerId, descriptor), 'created');
+    const release = { platformId, version, descriptorDigest: marketplacePlatformDescriptorDigest(descriptor) };
+    const requiresMaintenance = offer === 'maintenance';
+    // Seed the existing receipt schema before the new hub's acquisition path can see purchased benefits.
+    const acquired = { id: randomUUID(), teamId: buyerId, acquiredAt: now };
+    await legacy.query(`INSERT INTO "${schema}".marketplace_platform_acquisitions
+      (team_id, platform_id, version, descriptor_digest, id, acquired_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [acquired.teamId, platformId, version, release.descriptorDigest, acquired.id, now]);
+    return { release, acquired, requiresMaintenance, receipt: { ...acquired, variant: 'hosted-application' as const, release: { ...descriptor, ...release } } };
+  }
+  const free = await publish('free', '0.1.0', 'a'.repeat(64));
+  const maintained = await publish('maintenance', '0.1.1', 'b'.repeat(64));
+  assert.ok(await store.setMarketplaceMaintenance(seller.value.id, platform.value.id, buyer.value.id, '2000-01-01T00:00:00Z'));
+  const instanceId = 'inst-offer-upgrade';
+  const plan = samplePlan({ instanceId, teamId: buyer.value.id, provider: 'railway', planHash: 'e'.repeat(64) });
+  assert.ok((await store.recordMarketplaceInstall({ id: instanceId, teamId: buyer.value.id, name: 'portal', template: platform.value.id,
+    provider: plan.provider, state: 'pending', desiredPlanHash: plan.planHash, createdAt: now, updatedAt: now }, { receipt: free.receipt, plan })).ok);
+  const stagingPin: MarketplaceReleasePin = { environment: 'staging', release: free.release, receiptId: free.receipt.id,
+    planHash: plan.planHash, projectId: 'local-project', verifiedAt: now,
+    services: [{ name: 'api', digest: 'sha256:' + 'a'.repeat(64), deploymentId: 'original-deploy' }] };
+  const operationId = randomUUID();
+  const digest = 'sha256:' + 'b'.repeat(64);
+  const nextPlan = { ...plan, planHash: 'f'.repeat(64), environments: plan.environments.map((environment) =>
+    ({ ...environment, services: environment.services.map((service) => ({ ...service, digest })) })) };
+  assert.ok((await store.recordMarketplaceReleaseUpdate({ previous: stagingPin, idempotencyKey: randomUUID(), requestHash: '1'.repeat(64),
+    candidate: { plan: nextPlan, receipt: maintained.receipt }, operation: { id: operationId, instanceId, environment: 'staging', action: 'stage',
+      state: 'recorded', requestedBy: owner.value.person.id, requestedAt: now, release: maintained.release, receiptId: maintained.receipt.id } })).ok);
+  const activePin = { ...stagingPin, release: maintained.release, receiptId: maintained.receipt.id, planHash: nextPlan.planHash,
+    services: [{ name: 'api', digest, deploymentId: 'active-deploy' }] };
+  assert.ok((await store.verifyMarketplaceReleaseUpdate(instanceId, operationId, activePin)).ok);
+  const original = await store.getMarketplaceInstall(buyer.value.id, 'portal');
+  const releasePin = await store.getMarketplaceReleasePin(instanceId, 'staging');
+  const published = await store.getMarketplacePublisherRelease(sellerId, platformId, maintained.release.version);
+  assert.deepEqual(original?.receipt, free.receipt);
+  assert.deepEqual(releasePin, activePin);
+  assert.ok(published);
+  assert.equal(marketplacePlatformDescriptorDigest(published), maintained.release.descriptorDigest);
+
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [33, 34, 35]);
+  assert.deepEqual(await store.listMarketplaceOffers(platform.value.id), []);
+  const newOffer = { id: randomUUID(), sellerTeamId: seller.value.id, revision: 1,
+    offer: { kind: 'release', release: maintained.release, title: 'Portal maintenance', maintenanceDays: 30, available: true,
+      price: { amountMinor: 1000, currency: 'USD' } } } as const;
+  assert.ok((await store.saveMarketplaceOfferRevision(newOffer, owner.value.person.id)).ok);
+  assert.deepEqual(await store.listMarketplaceOffers(platform.value.id), [newOffer]);
+  assert.deepEqual(await store.getMarketplaceInstall(buyer.value.id, 'portal'), original);
+  assert.deepEqual(await store.getMarketplaceReleasePin(instanceId, 'staging'), releasePin);
+  assert.deepEqual(await store.getMarketplacePublisherRelease(sellerId, platformId, maintained.release.version), published);
+  assert.equal(await store.getMarketplacePublisherRelease(buyer.value.id, platformId, maintained.release.version), undefined);
+  const newer = { ...published, version: '0.1.2' };
+  assert.equal(await store.publishMarketplacePlatformRelease(sellerId, newer), 'created');
+  const newerRelease = { platformId, version: newer.version, descriptorDigest: marketplacePlatformDescriptorDigest(newer) };
+  assert.equal(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, newerRelease, true), undefined);
+  const checkout = { requestId: randomUUID(), offerId: newOffer.id, revision: 1, purpose: 'purchase' as const };
+  assert.deepEqual(await store.beginMarketplaceCheckout(buyerId, checkout, owner.value.person.id),
+    { ok: true, value: { state: 'acquired', receipt: maintained.acquired } });
+  const renewal = { ...checkout, requestId: randomUUID(), purpose: 'renew-maintenance' as const };
+  const started = await store.beginMarketplaceCheckout(buyerId, renewal, owner.value.person.id);
+  assert.ok(started.ok && started.value.state === 'order');
+  const orderId = started.value.order.id;
+  const secondProcess = new PostgresStore({ connectionString: dbUrl, schema });
+  try {
+    assert.deepEqual(await secondProcess.beginMarketplaceCheckout(buyerId, renewal, owner.value.person.id), started);
+    const sessionRef = 'session-' + orderId;
+    assert.ok((await secondProcess.recordMarketplaceCheckoutSession(buyerId, orderId, sessionRef)).ok);
+    assert.ok((await secondProcess.recordMarketplacePayment(buyerId, orderId, { orderId, sessionRef, status: 'paid', paidAt: now,
+      paymentRef: 'payment-' + orderId, amountMinor: 1000, currency: 'USD' })).ok);
+    const fulfilled = await secondProcess.fulfillMarketplaceOrder(buyerId, orderId);
+    assert.ok(fulfilled.ok && fulfilled.value.fulfillment.state === 'fulfilled');
+    assert.deepEqual(fulfilled.value.fulfillment.receipt, maintained.acquired);
+  } finally {
+    await secondProcess.close();
+  }
+  assert.deepEqual(await store.getMarketplaceInstall(buyerId, 'portal'), original);
+  assert.deepEqual(await store.getMarketplaceReleasePin(instanceId, 'staging'), releasePin);
+  for (const { release, acquired, requiresMaintenance } of [free, maintained]) {
+    assert.ok(await store.hasMarketplaceAcquisition(installationId, registryDigest, release));
+    assert.deepEqual(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, release, requiresMaintenance), acquired);
+  }
+  const wrongDigest = { ...maintained.release, descriptorDigest: 'c'.repeat(64) };
+  assert.equal(await store.hasMarketplaceAcquisition(installationId, registryDigest, wrongDigest), false);
+  assert.equal(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, wrongDigest, true), undefined);
+  assert.ok(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, newerRelease, true));
 });
 
 test('the Postgres Store satisfies the same conformance suite as the double', { skip: url ? false : 'PLATFOLIO_DB_URL is not set -- run docker compose up -d postgres && pnpm run db:migrate' }, async () => {

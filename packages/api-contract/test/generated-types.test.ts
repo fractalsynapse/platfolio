@@ -270,17 +270,19 @@ test('a nested refusal names the pointer it came from', () => {
 test('the operation maps carry only what the document declares', () => {
   const output = generate();
   const bodies = output.slice(output.indexOf('export interface ApiRequestBodies {'), output.indexOf('export interface ApiResponses {'));
-  const withBodies = operationsOf(spec).filter((op) => {
+  const typedBodies = [];
+  const opaqueBodies = [];
+  for (const op of operationsOf(spec)) {
     const pathItem = (spec.paths as Record<string, SpecDocument>)[op.path];
     const entry = pathItem?.[op.method.toLowerCase()] as SpecDocument;
-    return entry?.requestBody !== undefined;
-  });
-  assert.ok(withBodies.length >= 10, 'the surface must still have request bodies to check');
-  for (const op of withBodies) {
-    assert.ok(bodies.includes(`  ${op.operationId}:`), `${op.operationId} has a request body in the spec and none in the file`);
+    if (entry?.requestBody === undefined) continue;
+    if (entry.requestBody.content?.['application/json']?.schema !== undefined) typedBodies.push(op.operationId);
+    else opaqueBodies.push(op.operationId);
   }
-  for (const op of operationsOf(spec).filter((o) => !withBodies.some((b) => b.operationId === o.operationId))) {
-    assert.ok(!bodies.includes(`  ${op.operationId}:`), `${op.operationId} has no request body in the spec, so it must not appear in the map`);
+  assert.ok(typedBodies.length >= 10, 'the surface must still have request bodies to check');
+  assert.deepEqual(opaqueBodies, ['receiveMarketplacePaymentEvent'], 'only signed processor payloads are outside the JSON SDK');
+  for (const op of operationsOf(spec)) {
+    assert.equal(bodies.includes(`  ${op.operationId}:`), typedBodies.includes(op.operationId), `${op.operationId} must match its declared JSON schema`);
   }
 });
 

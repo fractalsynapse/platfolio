@@ -23,6 +23,8 @@ import { installationLaunch } from './installation-launch.ts';
 import { hostingLifecycle } from './hosting-lifecycle.ts';
 import { githubMarketplace, type githubMarketplaceConfig } from './github-marketplace.ts';
 import { platformCatalog } from './platform-catalog.ts';
+import { marketplaceCheckout } from './marketplace-checkout.ts';
+import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
 import { privateMarketplaceInstall } from './private-marketplace-install.ts';
 import { privateReleaseUpdates } from './private-release-updates.ts';
 import { privateRecoveryCheckpoints } from './private-recovery-checkpoints.ts';
@@ -52,6 +54,7 @@ export interface CapabilityDeps {
   now?: () => Date;
   dispatchTtlMs?: number;
   marketplaceEnabled?: boolean;
+  marketplaceCheckout?: MarketplaceCheckoutProvider;
   artifacts?: ArtifactConfig;
   githubMarketplace?: NonNullable<ReturnType<typeof githubMarketplaceConfig>>;
   marketplacePublisherTeam?: string;
@@ -1791,7 +1794,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     privateReleaseUpdates(scoped, customer),
     privateRecoveryCheckpoints(scoped, customer),
     githubMarketplace(scoped, deps.githubMarketplace, deps.artifacts, deps.build.commit),
-    platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle), deps.artifacts, customer),
+    platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle),
+      deps.artifacts, customer, deps.marketplacePublisherTeam),
+    marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
     accountProfile(authorizeLocal, deps.accountIssuer),

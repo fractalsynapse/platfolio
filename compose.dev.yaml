@@ -65,6 +65,11 @@ services:
       # and `x-platfolio.environmentValues.staging` never reaches this stack at all, because the local runtime
       # has no environments.
       PLATFOLIO_ALLOWED_ORIGINS: &development-site-origin http://localhost:5173
+      PLATFOLIO_INSTALLATION_ROLE:
+      PLATFOLIO_STRIPE_MODE:
+      PLATFOLIO_STRIPE_ACCOUNT:
+      PLATFOLIO_STRIPE_KEY:
+      PLATFOLIO_STRIPE_WEBHOOK_SECRET:
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_DB_SCHEMA: platfolio
       # Migrate-on-boot is a local convenience. Production runs `pnpm run db:migrate` as a separate step,
@@ -115,6 +120,7 @@ services:
     ports: ['5173:4321']
     environment: &development-site-config
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
+      PLATFOLIO_INSTALLATION_ROLE:
       PLATFOLIO_URL: http://localhost:8082
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
     build:

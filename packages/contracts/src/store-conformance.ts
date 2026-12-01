@@ -6,6 +6,8 @@ import { checkBindingPolicy } from './binding-policy.ts';
 import { samplePlan } from './conformance.ts';
 import { marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisition } from './marketplace-release.ts';
 import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
+import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
+import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder } from './marketplace-order.ts';
 
 /**
  * The Store conformance suite -- the same cases for the memory double and Postgres (docs/design/10 OD8).
@@ -127,6 +129,162 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     const accepted = created && removed && reused && history.length === 2 && history.some(({ removedAt }) => removedAt !== undefined);
     return accepted ? { status: 'pass', detail: 'one active reservation with removal history' }
       : { status: 'fail', detail: 'installation name reservation did not follow removal' };
+  });
+
+  await add('offer revisions serialize, retain published terms, and stay scoped to their seller and target', async () => {
+    const store = await fresh();
+    const seller = mustOk(await store.createTeam({ name: tName('offer-seller') }), 'seller');
+    const other = mustOk(await store.createTeam({ name: tName('other-seller') }), 'other seller');
+    const first = { id: randomUUID(), sellerTeamId: seller.id, revision: 1,
+      offer: { kind: 'service', projectId: 'platfolio', service: 'development-participation', monthlyPriorityCredits: 20,
+        available: true, title: 'Development participation', price: { amountMinor: 1000, currency: 'USD' } } } satisfies MarketplaceOfferRevision;
+    const actorRef = 'seller-owner';
+    const invalidAudit = await store.saveMarketplaceOfferRevision(first, 'a'.repeat(201));
+    if (invalidAudit.ok || (await store.listMarketplaceOffers('platfolio')).length) {
+      return { status: 'fail', detail: 'an unauditable offer became visible' };
+    }
+    const writes = await Promise.all([store.saveMarketplaceOfferRevision(first, actorRef), store.saveMarketplaceOfferRevision(first, actorRef)]);
+    writes.forEach((result) => mustOk(result, 'publish offer'));
+    const second = { ...first, revision: 2, offer: { ...first.offer, price: { amountMinor: 1500, currency: 'USD' } } };
+    const foreign = await store.saveMarketplaceOfferRevision({ ...second, sellerTeamId: other.id }, 'other-owner');
+    const gap = await store.saveMarketplaceOfferRevision({ ...second, revision: 3 }, actorRef);
+    const otherTarget = await store.saveMarketplaceOfferRevision({ ...second, offer: { ...second.offer, projectId: 'another-project' } }, actorRef);
+    mustOk(await store.saveMarketplaceOfferRevision(second, actorRef), 'publish price revision');
+    const overwrite = await store.saveMarketplaceOfferRevision({ ...second, revision: 1 }, actorRef);
+    const replay = mustOk(await store.saveMarketplaceOfferRevision(first, actorRef), 'replay original offer');
+    const visible = await store.listMarketplaceOffers('platfolio');
+    const isolated = await store.listMarketplaceOffers('another-project');
+    mustOk(await store.saveMarketplaceOfferRevision({ ...second, revision: 3, offer: { ...second.offer, available: false } }, actorRef), 'retire offer');
+    const retired = await store.listMarketplaceOffers('platfolio');
+    const audit = await store.recentAuditForTargets([first.id], 10);
+    const accepted = audit.length === 3 && audit.every((row) => row.actorRef === actorRef) &&
+      !foreign.ok && foreign.code === 'not-found' && !gap.ok && !otherTarget.ok && !overwrite.ok &&
+      replay.offer.price.amountMinor === first.offer.price.amountMinor &&
+      visible.length === 1 && visible[0]?.offer.price.amountMinor === second.offer.price.amountMinor &&
+      visible[0]?.revision === 2 && isolated.length === 0 && retired.length === 0;
+    return accepted ? { status: 'pass', detail: 'one append per revision, stable seller and target, latest terms only' }
+      : { status: 'fail', detail: 'the offer revision sequence, scope, or visibility did not hold' };
+  });
+
+  await add('checkout aliases concurrent requests to one immutable order and fulfills paid releases once', async () => {
+    const store = await fresh();
+    const seller = mustOk(await store.createTeam({ name: tName('checkout-seller') }), 'seller');
+    const buyer = mustOk(await store.createTeam({ name: tName('checkout-buyer') }), 'buyer');
+    const platform = mustOk(await store.createMarketplacePlatform(seller.id, {
+      slug: 'paid-release', title: 'Paid release', variant: 'shared-service',
+    }), 'platform');
+    const release = { platformId: platform.id, version: '1.0.0', descriptorDigest: 'a'.repeat(64) };
+    const quote = { id: randomUUID(), sellerTeamId: seller.id, revision: 1, offer: { available: true, title: 'Maintenance',
+      kind: 'release', release, maintenanceDays: 30, price: { amountMinor: 1000, currency: 'USD' } } } satisfies MarketplaceOfferRevision;
+    mustOk(await store.saveMarketplaceOfferRevision(quote, 'seller'), 'release offer');
+    const input = { requestId: randomUUID(), offerId: quote.id, revision: 1, purpose: 'purchase' as const };
+    const alias = { ...input, requestId: randomUUID() };
+    const begin = (request: MarketplaceCheckoutInput = input) => store.beginMarketplaceCheckout(buyer.id, request, 'buyer');
+    const orderOf = (checkout: MarketplaceCheckout): MarketplaceOrder => {
+      if (checkout.state !== 'order') throw new Error(`expected checkout order, got ${checkout.state}`);
+      return checkout.order;
+    };
+    const installation = randomUUID();
+    const credential = '2'.repeat(64);
+    const clock = new Date().toISOString();
+    await store.issueMarketplaceEnrollment(buyer.id, installation, '1'.repeat(64), '2099-01-01T00:00:00Z');
+    await store.redeemMarketplaceEnrollment(installation, '1'.repeat(64), credential, clock);
+    await store.setMarketplaceMaintenance(seller.id, platform.id, buyer.id, '2099-01-01T00:00:00Z');
+    if (mustOk(await begin(), 'already covered').state !== 'covered') throw new Error('publisher coverage did not bypass checkout');
+    await store.setMarketplaceMaintenance(seller.id, platform.id, buyer.id, '2000-01-01T00:00:00Z');
+    const [first, duplicate, secondTab] = (await Promise.all([begin(), begin(), begin(alias)]))
+      .map((result) => orderOf(mustOk(result, 'start checkout')));
+    if (first!.id !== duplicate!.id || first!.id !== secondTab!.id) throw new Error('retry or second tab created a duplicate order');
+    const order = first!;
+    const revised = { ...quote, revision: 2, offer: { ...quote.offer, price: { amountMinor: 2000, currency: 'USD' } } };
+    mustOk(await store.saveMarketplaceOfferRevision(revised, 'seller'), 'reprice');
+    const freshTab = orderOf(mustOk(await begin({ ...input, requestId: randomUUID(), revision: 2 }), 'resume original quote'));
+    if (freshTab.id !== order.id || freshTab.quote.offer.price.amountMinor !== 1000 || (await begin({ ...input, revision: 2 })).ok ||
+        await store.getMarketplaceOrder(seller.id, order.id)) throw new Error('replay changed the price, intent, or scope');
+    const sessionRef = `session-${order.id}`;
+    mustOk(await store.recordMarketplaceCheckoutSession(buyer.id, order.id, sessionRef), 'bind session');
+    const captured = { orderId: order.id, sessionRef, status: 'paid' as const, paymentRef: `payment-${order.id}`,
+      amountMinor: 1000, currency: 'USD', paidAt: clock };
+    if ((await store.recordMarketplacePayment(buyer.id, order.id, { ...captured, amountMinor: 2000 })).ok) throw new Error('mismatched payment accepted');
+    const paid = mustOk(await store.recordMarketplacePayment(buyer.id, order.id, captured), 'record payment');
+    if (paid.order.fulfillment.state !== 'pending' || await store.hasMarketplaceAcquisition(installation, credential, release)) {
+      throw new Error('confirmation was not independently persisted before delivery');
+    }
+    const fulfilled = (await Promise.all([store.fulfillMarketplaceOrder(buyer.id, order.id), store.fulfillMarketplaceOrder(buyer.id, order.id)]))
+      .map((result) => mustOk(result, 'fulfill'));
+    const receipt = fulfilled[0]?.fulfillment.state === 'fulfilled' ? fulfilled[0].fulfillment.receipt : undefined;
+    const retained = await store.acquireMarketplacePlatformRelease(installation, credential, release, true);
+    const later = { ...release, version: '1.1.0', descriptorDigest: 'b'.repeat(64) };
+    if (!receipt || retained?.id !== receipt.id || JSON.stringify(fulfilled[0]) !== JSON.stringify(fulfilled[1]) ||
+        !await store.acquireMarketplacePlatformRelease(installation, credential, later, true)) throw new Error('receipt or paid coverage did not converge');
+    if (mustOk(await begin({ ...input, requestId: randomUUID(), revision: 2 }), 'existing access').state !== 'acquired' ||
+        mustOk(await begin({ ...input, requestId: randomUUID(), revision: 2, purpose: 'renew-maintenance' }), 'active maintenance').state !== 'acquired') {
+      throw new Error('checkout tried to charge for existing access');
+    }
+    await store.setMarketplaceMaintenance(seller.id, platform.id, buyer.id, '2099-01-01T00:00:00Z');
+    mustOk(await store.recordMarketplacePayment(buyer.id, order.id, { ...captured, status: 'refunded' }), 'refund');
+    const next = { ...later, version: '1.2.0' };
+    if (!await store.acquireMarketplacePlatformRelease(installation, credential, next, true)) throw new Error('refund removed publisher coverage');
+    await store.setMarketplaceMaintenance(seller.id, platform.id, buyer.id, '2000-01-01T00:00:00Z');
+    if (await store.acquireMarketplacePlatformRelease(installation, credential, { ...next, version: '1.3.0' }, true) ||
+        !await store.hasMarketplaceAcquisition(installation, credential, release)) throw new Error('refund removed a receipt or left purchased coverage active');
+    const renewal = orderOf(mustOk(await begin({ ...input, requestId: randomUUID(), revision: 2, purpose: 'renew-maintenance' }), 'renew expired coverage'));
+    return renewal.id !== order.id ? { status: 'pass', detail: 'one order, receipt and contribution per attempt, with isolated refunds' }
+      : { status: 'fail', detail: 'renewal reused the prior order' };
+  });
+
+  await add('payment event receipt is unique by scope and concurrent workers claim only one copy', async () => {
+    const store = await fresh();
+    const event = { scope: randomUUID(), eventId: 'evt-fixture', resource: 'session' as const, reference: 'session-fixture' };
+    await Promise.all([store.enqueueMarketplacePaymentEvent(event), store.enqueueMarketplacePaymentEvent(event)]);
+    if (await store.claimMarketplacePaymentEvent('another-account')) throw new Error('another account claimed the event');
+    const [first, second] = await Promise.all([store.claimMarketplacePaymentEvent(event.scope), store.claimMarketplacePaymentEvent(event.scope)]);
+    const work = first ?? second;
+    if (!work || (first && second) || work.attempts !== 1) throw new Error('one event was not claimed exclusively');
+    await store.finishMarketplacePaymentEvent(work, true);
+    await store.enqueueMarketplacePaymentEvent(event);
+    return await store.claimMarketplacePaymentEvent(event.scope)
+      ? { status: 'fail', detail: 'the completed event became available on retry' }
+      : { status: 'pass', detail: 'durable receipt, isolated and replay-safe work' };
+  });
+
+  await add('an expired service checkout requires a fresh request and refund before delivery grants nothing', async () => {
+    const store = await fresh();
+    const seller = mustOk(await store.createTeam({ name: tName('service-seller') }), 'seller');
+    const buyer = mustOk(await store.createTeam({ name: tName('service-buyer') }), 'buyer');
+    const quote = { id: randomUUID(), sellerTeamId: seller.id, revision: 1, offer: { available: true, title: 'Development',
+      kind: 'service', projectId: 'platfolio', service: 'development-participation', monthlyPriorityCredits: 25,
+      price: { amountMinor: 1000, currency: 'USD' } } } satisfies MarketplaceOfferRevision;
+    mustOk(await store.saveMarketplaceOfferRevision(quote, 'seller'), 'service offer');
+    const begin = async (requestId: string) => mustOk(await store.beginMarketplaceCheckout(buyer.id, {
+      requestId, offerId: quote.id, revision: 1, purpose: 'purchase',
+    }, 'buyer'), 'begin service checkout');
+    const requestId = randomUUID();
+    const first = await begin(requestId);
+    if (first.state !== 'order') throw new Error('first checkout has no order');
+    const sessionRef = `session-${first.order.id}`;
+    mustOk(await store.recordMarketplaceCheckoutSession(buyer.id, first.order.id, sessionRef), 'bind service session');
+    mustOk(await store.recordMarketplacePayment(buyer.id, first.order.id, { orderId: first.order.id, sessionRef, status: 'expired' }), 'expire');
+    const [expired, second] = await Promise.all([begin(requestId), begin(randomUUID())]);
+    if (expired.state !== 'order' || expired.order.id !== first.order.id || expired.order.payment !== 'expired' ||
+        second.state !== 'order' || second.order.id === first.order.id) throw new Error('expiry bypassed request replay semantics');
+    const capture = async (orderId: string, status: 'paid' | 'refunded') => {
+      const sessionRef = `session-${orderId}`;
+      mustOk(await store.recordMarketplaceCheckoutSession(buyer.id, orderId, sessionRef), 'bind replacement session');
+      const evidence = { orderId, sessionRef, paymentRef: `payment-${orderId}`, status,
+        amountMinor: 1000, currency: 'USD', paidAt: new Date().toISOString() };
+      mustOk(await store.recordMarketplacePayment(buyer.id, orderId, evidence), 'capture service state');
+      if (status === 'refunded') mustOk(await store.recordMarketplacePayment(buyer.id, orderId, { ...evidence, status: 'paid' }), 'delayed paid observation');
+      return mustOk(await store.fulfillMarketplaceOrder(buyer.id, orderId), 'fulfill service');
+    };
+    const refunded = await capture(second.order.id, 'refunded');
+    const third = await begin(randomUUID());
+    if (refunded.fulfillment.state !== 'withheld' || third.state !== 'order') throw new Error('refund granted a service entitlement');
+    const delivered = await capture(third.order.id, 'paid');
+    const repeat = await begin(randomUUID());
+    return delivered.fulfillment.state === 'fulfilled' && !delivered.fulfillment.receipt && repeat.state === 'entitled' && repeat.through === delivered.fulfillment.through
+      ? { status: 'pass', detail: 'one active project entitlement without an OCI receipt' }
+      : { status: 'fail', detail: 'service entitlement is missing, duplicated, or coupled to OCI' };
   });
 
   await add('maintenance expiration preserves the exact team acquisition and blocks a new one', async () => {

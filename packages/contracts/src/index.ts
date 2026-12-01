@@ -189,3 +189,13 @@ export {
 } from './marketplace-install.ts';
 export * from './marketplace-release-update.ts';
 export * from './marketplace-recovery.ts';
+export {
+  MarketplaceOfferInputSchema, MarketplaceOfferRevisionSchema,
+  type MarketplaceOfferInput, type MarketplaceOfferRevision,
+} from './marketplace-offer.ts';
+export {
+  MarketplaceCheckoutInputSchema, MarketplaceCheckoutSchema, MarketplaceOrderSchema, MarketplacePaymentObservationSchema,
+  type MarketplaceCheckout, type MarketplaceCheckoutInput, type MarketplaceCheckoutProvider,
+  type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentObservation, type MarketplacePaymentEvent,
+  type MarketplacePaymentWork, type MarketplacePaymentTarget,
+} from './marketplace-order.ts';

@@ -21,10 +21,13 @@ export function WorkspaceContent() {
   const profile = useOperation('getAccountProfile', { params });
   const clock = useClock();
   const teams = state.status === 'loaded' ? state.data : empty;
-  const team = 'team' in route ? teams.find((item) => item.name === route.team) : undefined;
+  const team = route.kind === 'order' ? teams.find((item) => item.teamId === route.teamId)
+    : 'team' in route ? teams.find((item) => item.name === route.team) : undefined;
   const page = workspacePages[workspacePageId(route)];
   const allowed = route.kind === 'launch'
     ? teams.some(({ role }) => role === 'owner')
+    : route.kind === 'order' ? hub && team?.role === 'owner'
+    : route.kind === 'marketplace' ? hub
     : (!('team' in route) || team !== undefined) && (!page.owner || team?.role === 'owner');
   const document = allowed && !(hub && isPrivateWorkspaceRoute(route)) ? page.screen : workspacePages['workspace.unavailable'].screen;
 

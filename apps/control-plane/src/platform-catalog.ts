@@ -2,6 +2,7 @@ import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import {
   MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformCreationSchema, MarketplacePlatformPublicationSchema,
   MarketplaceArtifactVersionSchema, MarketplaceBundlePublicationSchema, MarketplaceMaintenanceInputSchema,
+  MarketplaceOfferInputSchema, MarketplaceOfferRevisionSchema,
   marketplacePlatformDescriptorDigest, reasonOf, type MarketplacePlatformDescriptor, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
@@ -113,7 +114,7 @@ export async function publishArtifactBundle(operation: string, store: Pick<Store
 }
 
 export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped, registryRoute: RegistryRoute,
-  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>): ExtensionDescriptor {
+  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string): ExtensionDescriptor {
   const publishing = '/api/v1/teams/{teamId}/marketplace/platforms';
   function acquire(operation: 'acquireMarketplacePlatformRelease' | 'acquireMarketplaceArtifactRelease') {
     return registryRoute(operation === 'acquireMarketplacePlatformRelease' ? '/acquisitions' : '/bundle-acquisitions', operation,
@@ -150,6 +151,39 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
     id: 'platform-catalog',
     requires: ['store', 'identity'],
     routes: [{
+      method: 'GET', path: '/api/v1/marketplace/projects/{projectId}/offers', operationId: 'listMarketplaceOffers',
+      async handle(_request, { projectId }, { store }) {
+        if (!enabled) return notFound('marketplace', '');
+        if (!projectId || projectId.length > 128) return badRequest('Supply a marketplace project ID.');
+        try { return send('listMarketplaceOffers', 200, await store.listMarketplaceOffers(projectId)); }
+        catch { return unavailable(); }
+      },
+    }, publisherRoute('PUT', '/api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}',
+      'putMarketplaceOfferRevision', 'marketplace.manage', async ({ context: { store }, teamId, personId }, request, params) => {
+        if (!enabled) return notFound('marketplace', '');
+        const input = MarketplaceOfferInputSchema.safeParse(request.body);
+        if (request.bodyError || !input.success || !/^\d+$/.test(params.revision ?? '')) return badRequest('Supply valid offer terms and a revision.');
+        const revision = MarketplaceOfferRevisionSchema.safeParse({ id: params.offerId, sellerTeamId: teamId,
+          revision: Number(params.revision), offer: input.data });
+        if (!revision.success) return badRequest('Supply a valid offer ID and revision number.');
+        const offer = revision.data.offer;
+        const operation = 'putMarketplaceOfferRevision';
+        try {
+          if (offer.kind === 'release') {
+            const { platformId, version, descriptorDigest } = offer.release;
+            const descriptor = await store.getMarketplacePublisherRelease(teamId, platformId, version);
+            if (!descriptor) return notFound('marketplace release', '');
+            if (descriptor.bundle?.offer !== 'maintenance' || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
+              return send(operation, 409, { error: 'conflict', message: 'Choose the exact digest of a published maintenance release.' });
+            }
+          } else if (offer.projectId === 'platfolio' ? teamId !== firstPartyPublisherTeam
+            : !await store.getMarketplacePublisherPlatform(teamId, offer.projectId)) return notFound('marketplace project', '');
+          const result = await store.saveMarketplaceOfferRevision(revision.data, personId);
+          if (!result.ok) return result.code === 'not-found' ? notFound('marketplace offer', '')
+            : send(operation, 409, { error: 'conflict', message: reasonOf(result) });
+          return send(operation, 200, result.value);
+        } catch { return unavailable(); }
+      }), {
       method: 'GET', path: '/api/v1/marketplace/platforms', operationId: 'listMarketplacePlatforms',
       async handle(_request, _params, { store }) {
         if (!enabled) {

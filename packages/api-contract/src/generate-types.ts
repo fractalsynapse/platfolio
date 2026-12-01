@@ -53,8 +53,8 @@ export function generateApiTypes(doc: SpecDocument, options: GenerateOptions): s
     operations.map((op) => [`  /** ${op.where} */`, `  ${key(op.id)}: ${parametersObject(op)};`]),
   ));
   out.push(interfaceBlock(
-    ['The request body each operation accepts, keyed by operationId. Operations with no request body are absent,',
-     'so `RequestBodyOf` resolves to `undefined` for them rather than to a shape they never declare.'],
+    ['Typed JSON request bodies keyed by operationId. Operations without a JSON schema are absent.',
+     'Signed processor notifications use raw bytes and are outside the JSON SDK body types.'],
     'ApiRequestBodies',
     operations
       .filter((op) => op.body !== undefined)

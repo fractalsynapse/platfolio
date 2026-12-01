@@ -11,6 +11,9 @@ import { HostingProviderIdSchema } from './infra.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
 import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 import type { MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
+import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
+import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder, MarketplaceOrderRecord, MarketplacePaymentEvent,
+  MarketplacePaymentObservation, MarketplacePaymentWork } from './marketplace-order.ts';
 
 /**
  * The control plane's records (`Store`), as a capability rather than a table layout (D15: the kernel is the
@@ -563,6 +566,18 @@ export interface Store {
   getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
+  getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
+  saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;
+  listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
+  beginMarketplaceCheckout(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string): Promise<StoreResult<MarketplaceCheckout>>;
+  getMarketplaceOrder(teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined>;
+  recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string): Promise<StoreResult<MarketplaceOrderRecord>>;
+  recordMarketplacePayment(teamId: string, orderId: string, evidence: MarketplacePaymentObservation): Promise<StoreResult<MarketplaceOrderRecord>>;
+  fulfillMarketplaceOrder(teamId: string, orderId: string): Promise<StoreResult<MarketplaceOrder>>;
+  enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent): Promise<void>;
+  claimMarketplacePaymentEvent(scope: string): Promise<MarketplacePaymentWork | undefined>;
+  finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean): Promise<void>;
+  withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined>;
   acquireMarketplacePlatformRelease(installationId: string, registryDigest: string,
     release: MarketplacePlatformAcquisitionInput, requiresMaintenance?: boolean): Promise<MarketplacePlatformAcquisitionRecord | undefined>;
   hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;

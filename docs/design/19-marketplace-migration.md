@@ -65,14 +65,24 @@ promote the same image digests. Rehearse recovery for a stateful upgrade. Prove 
 an acquired release and its state from retained artifacts while the hub is down and maintenance
 eligibility has ended.
 
-## Phase 4 — Checkout and seller settlement
+## Phase 4 — Commerce, development participation, and seller settlement
 
-Put a single paid offer through test checkout and verify event reconciliation, idempotent fulfillment,
-and refund handling. Checkout fulfills a release acquisition and, where purchased, a maintenance
-term. A completed acquisition grants access to the exact release. Ending maintenance ends eligibility
-for new paid releases. Access to acquired releases and local runtime authorization continue.
+The [Phase 4 implementation plan](23-checkout-and-seller-settlement-phase-four.md) orders release
+and service offers, checkout, development subscriptions, feedback and voting, and seller settlement.
 
-Before onboarding a third-party seller, record the merchant, tax, support, dispute, and payout
+Put one paid release through sandbox checkout. Verify event reconciliation, idempotent fulfillment,
+refunds, and access to the acquired version after maintenance expires. Then add the first-party
+Platfolio development subscription. Teams choose monthly priority credit capacity and can opt in
+to a public contributors page ordered by total active paid credit capacity, with five display levels
+based on its distribution. Every eligible platform user receives one credit per project per month.
+
+The publisher’s spoke receives embedded feedback, runs the support agent, and manages GitHub
+issues, PRs, and technical review. The hub receives approved proposals, ranks votes, shows status,
+and accepts published releases. Trigger publishing from the spoke or publisher CI and send the hub
+the deployable recipe and selected artifacts. Keep voter previews on custom domains as a later
+extension using the candidate and review records built for the first-party loop.
+
+After the first-party loop passes, record the merchant, tax, support, dispute, and payout
 responsibilities. The existing [billing decision](01-product-and-decisions.md)
 covers Platfolio's own billing. Marketplace seller settlement needs its own decision before any Stripe
 Connect integration. Begin with one seller per order.
