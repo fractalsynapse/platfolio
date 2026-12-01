@@ -66,6 +66,7 @@ export class MemoryStore implements Store {
   private readonly marketplaceReceipts = new Map<string, MarketplacePlatformAcquisition>();
   private readonly marketplaceReleasePins = new Map<string, MarketplaceReleasePin>();
   private readonly marketplaceReleaseUpdates = new Map<string, MarketplaceReleaseUpdateRecord>();
+  private readonly marketplaceReleaseExecutions = new Set<string>();
   private readonly repos = new Map<string, RepoConnection>();
   private readonly providers = new Map<string, ProviderConnection>();
   private readonly dispatches = new Map<string, DispatchRecord>();
@@ -377,6 +378,20 @@ export class MemoryStore implements Store {
     return latest && copy(latest);
   }
 
+  async latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const latest = [...this.marketplaceReleaseUpdates.values()].filter(({ operation }) =>
+      operation.instanceId === instanceId && operation.action === 'promote')
+      .sort((a, b) => b.operation.requestedAt.localeCompare(a.operation.requestedAt) || b.operation.id.localeCompare(a.operation.id))[0];
+    return latest && copy(latest);
+  }
+
+  async withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    if (this.closed || this.marketplaceReleaseExecutions.has(instanceId)) return;
+    this.marketplaceReleaseExecutions.add(instanceId);
+    try { return await execute(); }
+    finally { this.marketplaceReleaseExecutions.delete(instanceId); }
+  }
+
   async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
     const record = [...this.marketplaceReleaseUpdates.values()].find((entry) =>
       entry.operation.instanceId === instanceId && entry.idempotencyKey === idempotencyKey);
@@ -398,7 +413,7 @@ export class MemoryStore implements Store {
     const operations = [...this.marketplaceReleaseUpdates.values()].filter((entry) => entry.operation.instanceId === instanceId);
     const replay = operations.find((entry) => entry.idempotencyKey === idempotencyKey);
     if (replay) return replay.requestHash === requestHash ? ok(copy(replay)) : err({ code: 'conflict', reason: 'This idempotency key is already in use.' });
-    if (operations.some((entry) => entry.operation.environment === environment && entry.operation.state === 'recorded')) {
+    if (operations.some(({ operation }) => operation.environment === environment && operation.state === 'recorded' && !operation.cancelledAt)) {
       return err({ code: 'conflict', reason: 'Finish the recorded release operation for this environment before starting another.' });
     }
     const pinKey = `${instanceId}/${environment}`;
@@ -418,11 +433,24 @@ export class MemoryStore implements Store {
     if (prior?.operation.instanceId !== instanceId) return err({ code: 'not-found', what: 'release operation', id: operationId });
     const pin = MarketplaceReleasePinSchema.parse(evidence);
     if (prior.operation.state === 'verified') return ok(copy(prior));
+    if (prior.operation.cancelledAt) return err({ code: 'conflict', reason: 'The release operation was cancelled.' });
     if (!releaseEvidenceMatches(prior, pin)) return err({ code: 'conflict', reason: 'Deployment evidence does not match the recorded release.' });
     const verified = { ...prior, operation: { ...prior.operation, state: 'verified' as const, evidence: pin } };
     this.marketplaceReleasePins.set(`${instanceId}/${pin.environment}`, pin);
     this.marketplaceReleaseUpdates.set(operationId, verified);
     return ok(copy(verified));
+  }
+
+  async cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    const prior = this.marketplaceReleaseUpdates.get(operationId);
+    if (prior?.operation.instanceId !== instanceId || prior.operation.action !== 'promote') {
+      return err({ code: 'not-found', what: 'promotion', id: operationId });
+    }
+    if (prior.operation.state === 'verified') return err({ code: 'conflict', reason: 'The promotion already deployed.' });
+    if (prior.operation.cancelledAt) return ok(copy(prior));
+    const cancelled = { ...prior, operation: { ...prior.operation, cancelledAt: this.clock() } };
+    this.marketplaceReleaseUpdates.set(operationId, cancelled);
+    return ok(copy(cancelled));
   }
 
   async recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>> {

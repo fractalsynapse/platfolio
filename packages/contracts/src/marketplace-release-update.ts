@@ -35,6 +35,7 @@ export const MarketplaceReleaseUpdateSchema = z.object({
   environment,
   action: z.enum(['stage', 'promote', 'restore']),
   state: z.enum(['recorded', 'verified']),
+  cancelledAt: z.iso.datetime().optional(),
   requestedBy: z.string().min(1),
   requestedAt: z.iso.datetime(),
   release: selection,
@@ -54,7 +55,26 @@ export const StagingMarketplaceReleaseSchema = z.object({
   active: MarketplaceReleasePinSchema.optional(),
   operation: MarketplaceReleaseUpdateSchema.optional(),
   rollback: selection.optional(),
+  production: z.object({
+    active: MarketplaceReleasePinSchema.optional(),
+    operation: MarketplaceReleaseUpdateSchema.optional(),
+  }).strict().optional(),
 }).strict();
+
+export const releaseSwitchBlockers = {
+  'staging-changed': 'Staging no longer runs the verified deployment. Verify the release in staging again before promotion.',
+  'production-changed': 'The production deployment changed since its last verified pin. Review the running deployment before retrying.',
+  'production-configuration': 'A production service is missing required configuration. Open Configuration to check its variables, then retry.',
+  'production-unhealthy': 'The new production deployment did not pass its health check. Check the app before retrying verification. The last verified pin is still shown.',
+} as const;
+
+export class ReleaseSwitchBlocked extends Error {
+  readonly code: keyof typeof releaseSwitchBlockers;
+  constructor(code: keyof typeof releaseSwitchBlockers) {
+    super(releaseSwitchBlockers[code]);
+    this.code = code;
+  }
+}
 
 export const MarketplaceReleaseUpdateRecordSchema = z.object({
   operation: MarketplaceReleaseUpdateSchema,
@@ -68,7 +88,7 @@ export type MarketplaceReleaseUpdateRecord = z.infer<typeof MarketplaceReleaseUp
 /** Only receipt, validated plan, and observed deployment metadata are kept with an operation. */
 export function releaseUpdateConflict(record: MarketplaceReleaseUpdateRecord, active?: MarketplaceReleasePin): string | undefined {
   const { operation, previous, candidate } = record;
-  if (operation.state !== 'recorded' || operation.evidence ||
+  if (operation.state !== 'recorded' || operation.evidence || operation.cancelledAt ||
       operation.environment !== previous.environment ||
       ((operation.action === 'stage' || operation.action === 'restore' && !operation.checkpointId) && operation.environment !== 'staging') ||
       (operation.action === 'promote' && operation.environment !== 'production') ||

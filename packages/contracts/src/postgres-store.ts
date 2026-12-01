@@ -78,6 +78,7 @@ interface Row { [column: string]: unknown }
 export class PostgresStore implements Store {
   readonly driver = 'postgres';
   private readonly pool: Pool;
+  private readonly releaseExecutionPool: Pool;
   private readonly schema: string;
   private readonly expectedMigrations: number[];
   private closed = false;
@@ -91,6 +92,10 @@ export class PostgresStore implements Store {
       idleTimeoutMillis: user.idleTimeoutMs ?? 30_000,
       ...(options.connectionString ? { connectionString: options.connectionString } : {}),
     });
+    // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
+    // Keep these lock connections separate from the Store's request pool.
+    this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
+      ...(options.connectionString ? { connectionString: options.connectionString } : {}) });
   }
 
   private q(table: string): string {
@@ -522,6 +527,30 @@ export class PostgresStore implements Store {
     return this.readMarketplaceReleaseUpdate(this.pool, instanceId, 'idempotency_key', idempotencyKey);
   }
 
+  async latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const { rows } = await this.pool.query<{ record: unknown }>(
+      `SELECT record FROM ${this.q('marketplace_release_updates')} WHERE instance_id = $1 AND environment = 'production'
+       AND record -> 'operation' ->> 'action' = 'promote'
+       ORDER BY record -> 'operation' ->> 'requestedAt' DESC, id DESC LIMIT 1`, [instanceId]);
+    return rows[0] && MarketplaceReleaseUpdateRecordSchema.parse(rows[0].record);
+  }
+
+  async withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    const client = await this.releaseExecutionPool.connect();
+    let discard = false;
+    try {
+      await client.query('BEGIN');
+      const lock = await client.query<{ acquired: boolean }>(
+        'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS acquired',
+        [this.schema + '/marketplace-release/' + instanceId]);
+      return lock.rows[0]?.acquired ? await execute() : undefined;
+    } finally {
+      try { await client.query('ROLLBACK'); }
+      catch { discard = true; }
+      client.release(discard);
+    }
+  }
+
   private async readMarketplaceReleaseUpdate(client: Pool | PoolClient, instanceId: string, key: 'id' | 'idempotency_key', value: string) {
     const { rows } = await client.query(
       `SELECT record FROM ${this.q('marketplace_release_updates')} WHERE instance_id = $1 AND ${key} = $2`, [instanceId, value]);
@@ -591,12 +620,26 @@ export class PostgresStore implements Store {
       const prior = z.uuid().safeParse(operationId).success && await this.readMarketplaceReleaseUpdate(client, instanceId, 'id', operationId);
       if (!prior) return err({ code: 'not-found', what: 'release operation', id: operationId });
       if (prior.operation.state === 'verified') return ok(prior);
+      if (prior.operation.cancelledAt) return err({ code: 'conflict', reason: 'The release operation was cancelled.' });
       if (!releaseEvidenceMatches(prior, pin)) return err({ code: 'conflict', reason: 'Deployment evidence does not match the recorded release.' });
       const verified = { ...prior, operation: { ...prior.operation, state: 'verified' as const, evidence: pin } };
       await this.writeMarketplaceReleasePin(client, instanceId, pin);
       await client.query(`UPDATE ${this.q('marketplace_release_updates')} SET record = $3 WHERE instance_id = $1 AND id = $2`,
         [instanceId, operationId, JSON.stringify(verified)]);
       return ok(verified);
+    });
+  }
+
+  async cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    return this.withMarketplaceReleaseLock(instanceId, async (client) => {
+      const prior = z.uuid().safeParse(operationId).success && await this.readMarketplaceReleaseUpdate(client, instanceId, 'id', operationId);
+      if (!prior || prior.operation.action !== 'promote') return err({ code: 'not-found', what: 'promotion', id: operationId });
+      if (prior.operation.state === 'verified') return err({ code: 'conflict', reason: 'The promotion already deployed.' });
+      if (prior.operation.cancelledAt) return ok(prior);
+      const cancelled = { ...prior, operation: { ...prior.operation, cancelledAt: new Date().toISOString() } };
+      await client.query(`UPDATE ${this.q('marketplace_release_updates')} SET record = $3 WHERE instance_id = $1 AND id = $2`,
+        [instanceId, operationId, JSON.stringify(cancelled)]);
+      return ok(cancelled);
     });
   }
 
@@ -1753,6 +1796,6 @@ export class PostgresStore implements Store {
   async close(): Promise<void> {
     this.closed = true;
     this.ready = false;
-    await this.pool.end();
+    await Promise.all([this.pool.end(), this.releaseExecutionPool.end()]);
   }
 }

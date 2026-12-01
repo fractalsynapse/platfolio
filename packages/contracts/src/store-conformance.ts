@@ -248,6 +248,26 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     }
     const evidence = { ...previous, release: next, receiptId: 'successor' };
     mustOk(await store.verifyMarketplaceReleaseUpdate(instanceId, first.value.operation.id, evidence), 'verified evidence');
+    const initialProduction = { ...previous, environment: 'production' as const };
+    const production: MarketplaceReleaseUpdateRecord = {
+      ...record,
+      idempotencyKey: randomUUID(),
+      previous: initialProduction,
+      operation: { ...record.operation, id: randomUUID(), environment: 'production', action: 'promote',
+        stagingOperationId: first.value.operation.id },
+    };
+    mustOk(await store.recordMarketplaceReleaseUpdate(production), 'record promotion');
+    const cancelled = mustOk(await store.cancelMarketplacePromotion(instanceId, production.operation.id), 'cancel promotion');
+    if (!cancelled.operation.cancelledAt ||
+        (await store.verifyMarketplaceReleaseUpdate(instanceId, production.operation.id, { ...evidence, environment: 'production' })).ok ||
+        (await store.getMarketplaceReleasePin(instanceId, 'production'))?.release.version !== original.version) {
+      return { status: 'fail', detail: 'cancelling a promotion must keep the original production pin' };
+    }
+    const replacement = { ...production, idempotencyKey: randomUUID(), operation: { ...production.operation, id: randomUUID() } };
+    mustOk(await store.recordMarketplaceReleaseUpdate(replacement), 'replace cancelled promotion');
+    if (!(await store.getMarketplaceReleaseUpdate(instanceId, production.operation.id))?.operation.cancelledAt) {
+      return { status: 'fail', detail: 'cancelling a promotion must keep its history' };
+    }
     const retained = await store.findRetainedMarketplaceRelease(instanceId, next);
     const installed = await store.getMarketplaceInstall(team.id, instance.name);
     const active = await store.getMarketplaceReleasePin(instanceId, 'staging');

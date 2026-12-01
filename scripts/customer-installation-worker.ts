@@ -20,6 +20,7 @@ import { railwayStarterHosting } from './launch-starter-app.ts';
 import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
 import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
+import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-release-update.ts';
 import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
 import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
@@ -336,8 +337,17 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         else reply(400, null);
         return;
       case 'hosting-staging-release':
-        reply(200, await hosting.switchStagingRelease(command.body.target, command.body.plan, command.body.previous));
+        reply(200, await hosting.switchStagingRelease(command.body.target, command.body.plan, command.body.previous, command.body.bindingVariables));
         return;
+      case 'hosting-promote-release': {
+        const { target, plan, previous, staged, bindingVariables, stagedBindingVariables } = command.body;
+        try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables)); }
+        catch (error) {
+          if (!(error instanceof ReleaseSwitchBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
+      }
       case 'hosting-apply':
       case 'hosting-observe':
       case 'hosting-remove':
@@ -347,7 +357,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         if (!plugin) { reply(404, null); return; }
         if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
         else if (command.action === 'hosting-observe') {
-          try { reply(200, await plugin.readState(target.id)); }
+          try { reply(200, await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id))); }
           catch (error) {
             if (!(error instanceof HostingProjectNotFound)) throw error;
             reply(204, undefined);

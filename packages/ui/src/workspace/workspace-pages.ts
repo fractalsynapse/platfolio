@@ -69,6 +69,7 @@ export const workspacePages = {
   'workspace.environment-deployments': page('workspace.environment-deployments', 'Deployments', TeamWorkspace, [
     ...environmentReads, 'redeployHostedStarter', 'readStagingMarketplaceRelease', 'listMarketplacePlatformReleases',
     'stageMarketplaceRelease', 'applyStagingMarketplaceRelease', 'rollbackStagingMarketplaceRelease',
+    'promoteMarketplaceRelease', 'applyProductionMarketplaceRelease', 'cancelMarketplacePromotion',
   ]),
   'workspace.environment-configuration': page('workspace.environment-configuration', 'Configuration', TeamWorkspace,
     [...environmentReads, 'getHostedStarterBrand', 'updateHostedStarterBrand', 'listSecretPresence']),

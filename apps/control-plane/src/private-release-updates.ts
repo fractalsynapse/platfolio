@@ -3,10 +3,11 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   InfraPlanSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePromoteReleaseInputSchema, MarketplaceReleasePinSchema,
   MarketplaceRestoreReleaseInputSchema, MarketplaceStageReleaseInputSchema, StateSnapshotSchema, VerifiedMarketplaceInstallSchema,
-  matchesMarketplaceRelease, physicalServiceName, type Instance, type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord,
-  type StateSnapshot, type VerifiedMarketplaceInstall,
+  matchesMarketplaceRelease, physicalServiceName, releaseSwitchBlockers, type Instance, type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord,
+  type StateSnapshot, type Store, type VerifiedMarketplaceInstall,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
+import { marketplaceBundleManifest } from '@platfolio/manifest';
 import type { scoped as scopedRoute } from './capabilities.ts';
 import type { customerLaunch } from './customer-launch.ts';
 import { privateOperationTimeoutMs } from './customer-launch.ts';
@@ -34,15 +35,66 @@ function planMatchesBundle({ plan, receipt }: VerifiedMarketplaceInstall): boole
   return images.size === receipt.release.images.length && receipt.release.images.every((image) => images.has(image));
 }
 
-function stagingRecipe(install: VerifiedMarketplaceInstall) {
-  const staging = install.plan?.environments.find(({ name }) => name === 'staging');
-  if (!staging || staging.services.some(({ preDeployCommand }) => preDeployCommand)) return;
-  return { ...staging, services: staging.services.map(({ image, digest, ...configuration }) => configuration) };
+function imageOnlyRecipe(install: VerifiedMarketplaceInstall, environment: MarketplaceReleasePin['environment']) {
+  const recipe = install.plan?.environments.find(({ name }) => name === environment);
+  if (!recipe || recipe.services.some(({ preDeployCommand }) => preDeployCommand)) return;
+  return { ...recipe, services: recipe.services.map(({ image, digest, ...configuration }) => configuration) };
+}
+
+function compatibleImageRelease(current: VerifiedMarketplaceInstall | undefined, candidate: VerifiedMarketplaceInstall,
+  previous: MarketplaceReleasePin) {
+  if (!current || current.plan?.planHash !== previous.planHash) return false;
+  const recipe = imageOnlyRecipe(current, previous.environment);
+  return recipe && isDeepStrictEqual(recipe, imageOnlyRecipe(candidate, previous.environment));
 }
 
 function rollbackRelease(latest: MarketplaceReleaseUpdateRecord | undefined, active: MarketplaceReleasePin | undefined) {
   if (latest?.operation.action === 'stage' && latest.operation.state === 'verified' && active &&
     matchesMarketplaceRelease(active.release, latest.operation.release)) return latest.previous.release;
+}
+
+async function stagingEvidence(store: Pick<Store, 'latestStagingMarketplaceReleaseUpdate' | 'getMarketplaceReleasePin'>, instanceId: string, operationId: string) {
+  const [latest, active] = await Promise.all([
+    store.latestStagingMarketplaceReleaseUpdate(instanceId), store.getMarketplaceReleasePin(instanceId, 'staging'),
+  ]);
+  if (latest?.operation.id === operationId && latest.operation.action === 'stage' &&
+      latest.operation.state === 'verified' && latest.operation.evidence && isDeepStrictEqual(active, latest.operation.evidence)) return latest;
+}
+
+async function releaseBindings(store: Pick<Store, 'getBinding' | 'getInstance' | 'getCapabilityOffer' | 'getIdentityClient'>,
+  customer: NonNullable<ReturnType<typeof customerLaunch>>, instance: Instance, candidate: VerifiedMarketplaceInstall,
+  issuer: string, environment: MarketplaceReleasePin['environment']) {
+  const { variant, release } = candidate.receipt;
+  if (variant === 'starter-template' || !release.bundle) return;
+  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version);
+  const variables: Record<string, string[]> = Object.create(null);
+  for (const declaration of manifest.spec.capabilities) {
+    if (!declaration.required) continue;
+    const binding = await store.getBinding(instance.id, declaration.capability);
+    if (!binding.ok || binding.value.state !== 'bound') return;
+    const provider = await store.getInstance(binding.value.providerInstanceId);
+    if (!provider.ok || provider.value.teamId !== instance.teamId || provider.value.state !== 'live') return;
+    const offer = await store.getCapabilityOffer(provider.value.id, declaration.capability);
+    if (!offer.ok || offer.value.teamId !== instance.teamId) return;
+    if (declaration.capability === 'identity') {
+      const target = await store.getIdentityClient(instance.id, environment);
+      if (target?.teamId !== instance.teamId || target.boundAt !== binding.value.boundAt ||
+          target.providerInstanceId !== provider.value.id) return;
+      const placement = await customer.identity({ action: 'status', target, controlPlaneIssuer: issuer });
+      if (placement.placement?.state !== 'placed') return;
+    }
+    for (const entry of inventory) {
+      if (entry.kind !== 'output' || !entry.from.startsWith(declaration.capability + '#') ||
+          entry.environments && !entry.environments.includes(environment)) continue;
+      const output = entry.from.slice(declaration.capability.length + 1);
+      if (!offer.value.outputs.some((item) => item.output === output) ||
+          !binding.value.destinations.some((item) => item.output === output && item.into.includes(entry.name))) return;
+      const services = entry.service ? [entry.service] :
+        candidate.plan?.environments.find(({ name }) => name === environment)?.services.map(({ name }) => name) ?? [];
+      for (const service of services) (variables[service] ??= []).push(entry.name);
+    }
+  }
+  return variables;
 }
 
 /** A previous apply is insufficient on its own. Adopt only the actually running deployment and digest set. */
@@ -69,7 +121,13 @@ function observedPin(
 }
 
 export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: ReturnType<typeof customerLaunch> | undefined): ExtensionDescriptor {
-  const applying = new Set<string>();
+  async function executeRelease(store: Pick<Store, 'withMarketplaceReleaseExecution'>, instanceId: string,
+    execute: () => Promise<ReturnType<typeof send> | ReturnType<typeof conflict> | ReturnType<typeof notFound> | ReturnType<typeof unavailable>>) {
+    try {
+      return await store.withMarketplaceReleaseExecution(instanceId, execute) ??
+        conflict('A release is already applying for this app. Refresh its deployment status.');
+    } catch { return unavailable(); }
+  }
   return {
     id: 'private-release-updates',
     requires: ['store', 'identity', 'infra'],
@@ -85,48 +143,120 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
           const active = await store.getMarketplaceReleasePin(id, 'staging');
           const latest = await store.latestStagingMarketplaceReleaseUpdate(id);
           const rollback = rollbackRelease(latest, active);
+          const stored = await store.getPlan(id);
+          const plan = stored.ok && InfraPlanSchema.safeParse(stored.value.plan);
+          const production = plan && plan.success && plan.data.environments.some(({ name }) => name === 'production')
+            ? {
+                active: await store.getMarketplaceReleasePin(id, 'production'),
+                operation: (await store.latestProductionMarketplacePromotion(id))?.operation,
+              } : undefined;
           return send('readStagingMarketplaceRelease', 200, {
             installed: select.parse(install.receipt.release), ...(active ? { active } : {}),
             ...(latest ? { operation: latest.operation } : {}), ...(rollback ? { rollback } : {}),
+            ...(production ? { production } : {}),
           });
         } catch { return unavailable(); }
       }),
-      scoped('POST', path + '/{operationId}/apply', 'applyStagingMarketplaceRelease', 'marketplace.manage',
-        async ({ teamId, context: { store } }, request, params) => {
+      ...([
+        ['staging', '/apply', 'applyStagingMarketplaceRelease'],
+        ['production', '/apply-production', 'applyProductionMarketplaceRelease'],
+      ] as const).map(([environment, suffix, operation]) =>
+        scoped('POST', path + '/{operationId}' + suffix, operation, 'marketplace.manage',
+        async ({ teamId, context: { store, identity } }, request, params) => {
           const id = params.instanceId ?? '';
           const operationId = params.operationId ?? '';
           if (customer?.teamId !== teamId) return notFound('marketplace instance', id);
-          if (applying.has(id)) return conflict('A staging release is already applying. Refresh its status.');
-          applying.add(id);
-          try {
+          request.raw?.setTimeout?.(privateOperationTimeoutMs + 5_000);
+          return executeRelease(store, id, async () => {
             const record = await store.getMarketplaceReleaseUpdate(id, operationId);
-            if (!record || record.operation.action === 'promote' || record.operation.checkpointId || record.operation.environment !== 'staging') {
-              return notFound('staging release operation', operationId);
+            if (!record || record.operation.checkpointId || record.operation.environment !== environment ||
+                (record.operation.action === 'promote') !== (environment === 'production')) {
+              return notFound('image release operation', operationId);
             }
             const instance = await store.getInstance(id);
             if (!instance.ok) return notFound('marketplace instance', id);
-            const active = await store.getMarketplaceReleasePin(id, 'staging');
-            if (record.operation.state === 'verified') return send('applyStagingMarketplaceRelease', 200, {
+            const active = await store.getMarketplaceReleasePin(id, environment);
+            if (record.operation.state === 'verified') return send(operation, 200, {
               operation: record.operation, ...(active ? { active } : {}),
             });
+            if (record.operation.cancelledAt) return conflict('This promotion was cancelled. Prepare a new promotion.');
             if (instance.value.state !== 'live' || !active || !isDeepStrictEqual(active, record.previous)) {
-              return conflict('Refresh the last verified staging pin and check that this installation is running.');
+              return conflict('Refresh the last verified environment pin and check that this installation is running.');
             }
             const { receipt, plan } = record.candidate;
             if (!plan) return conflict('The recorded release is missing its deployment plan.');
-            request.raw?.setTimeout?.(privateOperationTimeoutMs + 5_000);
             const { name, provider } = instance.value;
-            const outcome = await customer.call('hosting-staging-release', { target: { id, name, teamId, provider,
+            const command = { target: { id, name, teamId, provider,
               artifact: { selection: record.operation.release, receiptId: receipt.id, images: receipt.release.images },
-            }, plan, previous: record.previous });
+            }, plan, previous: record.previous };
+            const bindingVariables = await releaseBindings(store, customer, instance.value, record.candidate, identity.config.issuer, environment);
+            if (!bindingVariables) return conflict(`A required service binding is missing or unavailable. Check the app’s Connections in ${environment}, then retry.`);
+            let outcome;
+            if (environment === 'production') {
+              const staged = await stagingEvidence(store, id, record.operation.stagingOperationId ?? '');
+              if (!staged?.operation.evidence || !isDeepStrictEqual(staged.candidate, record.candidate)) return conflict(releaseSwitchBlockers['staging-changed']);
+              const installed = await store.getMarketplaceInstall(teamId, name);
+              const storedPlan = await store.getPlan(id);
+              const originalPlan = storedPlan.ok && InfraPlanSchema.safeParse(storedPlan.value.plan);
+              const current = installed?.instance.id === id && installed.receipt.id === active.receiptId
+                ? { receipt: installed.receipt, ...(originalPlan && originalPlan.success ? { plan: originalPlan.data } : {}) }
+                : await store.findRetainedMarketplaceRelease(id, active.release);
+              if (!compatibleImageRelease(current, record.candidate, active)) {
+                return conflict('Use an image-only release with the same production configuration and no pre-deploy command.');
+              }
+              const stagedBindingVariables = await releaseBindings(store, customer, instance.value, record.candidate, identity.config.issuer, 'staging');
+              if (!stagedBindingVariables) return conflict('A required staging service binding is missing or unavailable. Check the app’s Connections in staging, then retry.');
+              outcome = await customer.call('hosting-promote-release', { ...command, staged: staged.operation.evidence, bindingVariables, stagedBindingVariables });
+              if (!outcome.ok && outcome.status === 409) {
+                const detail = outcome.detail as { code?: unknown } | undefined;
+                const code = detail?.code;
+                if (typeof code === 'string' && Object.hasOwn(releaseSwitchBlockers, code)) {
+                  return conflict(releaseSwitchBlockers[code as keyof typeof releaseSwitchBlockers]);
+                }
+              }
+            } else {
+              outcome = await customer.call('hosting-staging-release', { ...command, bindingVariables });
+            }
             const observed = outcome.ok && StateSnapshotSchema.safeParse(outcome.body);
-            const evidence = observed && observed.success && observedPin(instance.value, record.candidate, 'staging', observed.data);
+            const evidence = observed && observed.success && observedPin(instance.value, record.candidate, environment, observed.data);
             if (!evidence || evidence.projectId !== record.previous.projectId) return unavailable();
             const verified = await store.verifyMarketplaceReleaseUpdate(id, operationId, evidence);
             if (!verified.ok) return conflict('The observed deployment no longer matches the recorded release.');
-            return send('applyStagingMarketplaceRelease', 200, { operation: verified.value.operation, active: evidence });
-          } catch { return unavailable(); }
-          finally { applying.delete(id); }
+            return send(operation, 200, { operation: verified.value.operation, active: evidence });
+          });
+        }, true)),
+      scoped('POST', path + '/{operationId}/cancel-promotion', 'cancelMarketplacePromotion', 'marketplace.manage',
+        async ({ teamId, personId, context: { store } }, _request, params) => {
+          const id = params.instanceId ?? '';
+          const operationId = params.operationId ?? '';
+          if (customer?.teamId !== teamId) return notFound('promotion', operationId);
+          return executeRelease(store, id, async () => {
+            const [record, instance] = await Promise.all([store.getMarketplaceReleaseUpdate(id, operationId), store.getInstance(id)]);
+            if (!instance.ok || record?.operation.action !== 'promote') return notFound('promotion', operationId);
+            const active = await store.getMarketplaceReleasePin(id, 'production');
+            const sendCancelled = (promotion: MarketplaceReleaseUpdateRecord) =>
+              send('cancelMarketplacePromotion', 200, { operation: promotion.operation, ...(active ? { active } : {}) });
+            if (record.operation.cancelledAt) return sendCancelled(record);
+            if (record.operation.state !== 'recorded' || !isDeepStrictEqual(active, record.previous)) {
+              return conflict('The verified production pin changed. Review the production deployment.');
+            }
+            const { name, provider } = instance.value;
+            const observed = await customer.call('hosting-observe', { id, teamId, name, provider, settledOnly: true });
+            const parsed = observed.ok && StateSnapshotSchema.safeParse(observed.body);
+            if (!parsed || !parsed.success) return unavailable();
+            const state = parsed.data;
+            if (state.projectExternalId !== record.previous.projectId || !record.previous.services.every(({ name, digest, deploymentId }) =>
+              state.services.some((service) => service.environment === 'production' && service.name === physicalServiceName(name, 'production') &&
+                service.status === 'live' && service.deploymentId === deploymentId && service.deployedDigest === digest &&
+                service.image.endsWith('@' + digest)))) {
+              return conflict('Production images have changed. Review the deployment and finish verification before starting another promotion.');
+            }
+            const cancelled = await store.cancelMarketplacePromotion(id, operationId);
+            if (!cancelled.ok) return conflict('The promotion changed. Refresh the production deployment.');
+            await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.release-update.cancelled',
+              target: id, detail: { operationId, environment: 'production' } });
+            return sendCancelled(cancelled.value);
+          });
         }, true),
       scoped('GET', path + '/{operationId}', 'getMarketplaceReleaseUpdate', 'instance.read', async ({ teamId, context: { store } }, _request, params) => {
         const id = params.operationId ?? '';
@@ -186,14 +316,13 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
 
             let candidate: VerifiedMarketplaceInstall | undefined;
             if (command.action === 'promote') {
-              const staged = await store.getMarketplaceReleaseUpdate(instanceId, command.stagingOperationId);
-              const stagePin = await store.getMarketplaceReleasePin(instanceId, 'staging');
-              if (staged?.operation.action !== 'stage' || staged.operation.state !== 'verified' ||
-                  !staged.operation.evidence || !stagePin || !matchesMarketplaceRelease(stagePin.release, staged.operation.release) ||
-                  stagePin.planHash !== staged.operation.evidence.planHash) {
+              const staged = await stagingEvidence(store, instanceId, command.stagingOperationId);
+              const stagePin = staged?.operation.evidence;
+              if (!staged || !stagePin || stagePin.projectId !== previous.projectId) {
                 return conflict('Verify the staging deployment before requesting promotion.');
               }
               candidate = staged.candidate;
+              if (matchesMarketplaceRelease(previous.release, stagePin.release)) return conflict('Production already runs this release.');
               const production = candidate.plan?.environments.find(({ name }) => name === 'production')?.services;
               if (!production || production.length !== stagePin.services.length || !production.every(({ name, digest }) =>
                 stagePin.services.some((service) => service.name === name && service.digest === digest))) {
@@ -225,12 +354,11 @@ export function privateReleaseUpdates(scoped: typeof scopedRoute, customer: Retu
                 !candidate.plan.environments.some(({ name }) => name === environment)) {
               return conflict('Select a retained OCI release with a deployment plan for this environment.');
             }
-            if (command.action === 'stage' || command.action === 'rollback') {
+            if (command.action !== 'restore') {
               const current = matchesMarketplaceRelease(original.receipt.release, previous.release)
                 ? original : await store.findRetainedMarketplaceRelease(instanceId, previous.release);
-              const recipe = current && stagingRecipe(current);
-              if (!recipe || !isDeepStrictEqual(recipe, stagingRecipe(candidate))) {
-                return conflict('Use an image-only release with the same staging configuration and no pre-deploy command.');
+              if (!compatibleImageRelease(current, candidate, previous)) {
+                return conflict(`Use an image-only release with the same ${environment} configuration and no pre-deploy command.`);
               }
             }
             const record: MarketplaceReleaseUpdateRecord = {

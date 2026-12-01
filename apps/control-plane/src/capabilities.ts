@@ -115,12 +115,11 @@ async function instanceEnvironments(store: KernelContext['store'], instance: Ins
   const stored = await store.getPlan(instance.id);
   const plan = stored.ok && InfraPlanSchema.safeParse(stored.value.plan);
   if (!plan || !plan.success || plan.data.planHash !== instance.lastAppliedPlanHash) return recorded;
-  const staged = await store.getMarketplaceReleasePin(instance.id, 'staging');
-  return plan.data.environments.map(({ name }) => {
-    const pin = name === 'staging' ? staged : undefined;
+  return Promise.all(plan.data.environments.map(async ({ name }) => {
+    const pin = name === 'staging' || name === 'production' ? await store.getMarketplaceReleasePin(instance.id, name) : undefined;
     return { instanceId: instance.id, environment: name, state: 'live' as const,
       appliedPlanHash: pin?.planHash ?? plan.data.planHash, updatedAt: pin?.verifiedAt ?? instance.updatedAt };
-  });
+  }));
 }
 
 /**

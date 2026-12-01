@@ -587,6 +587,9 @@ export interface Store {
   getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']): Promise<MarketplaceReleasePin | undefined>;
   getMarketplaceReleaseUpdate(instanceId: string, operationId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined>;
+  cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;
   findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
   findRetainedMarketplaceRelease(instanceId: string, release: MarketplacePlatformAcquisitionInput): Promise<VerifiedMarketplaceInstall | undefined>;
   recordMarketplaceReleaseUpdate(record: MarketplaceReleaseUpdateRecord): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;

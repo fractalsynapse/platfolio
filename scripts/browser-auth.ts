@@ -196,4 +196,6 @@ export const AUDIT_DETAIL_KEYS_ALLOWLIST = [
   'enabled',
   // The public UUID of a spoke registry key entry.
   'registryEntryId',
+  // A release journal's operation UUID, which requires scoped authorization to resolve.
+  'operationId',
 ] as const;

@@ -306,7 +306,8 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     if (!running) throw new Error('The private installation is starting');
     const saved = await running.store.getMarketplaceInstall(instance.teamId, instance.name);
     if (!saved || saved.instance.id !== instance.id || !saved.receipt.release.bundle) return;
-    const active = environment === 'staging' ? await running.store.getMarketplaceReleasePin(instance.id, environment) : undefined;
+    const active = environment === 'staging' || environment === 'production'
+      ? await running.store.getMarketplaceReleasePin(instance.id, environment) : undefined;
     const receipt = active && active.receiptId !== saved.receipt.id
       ? (await running.store.findRetainedMarketplaceRelease(instance.id, active.release))?.receipt : saved.receipt;
     if (!receipt || active && active.receiptId !== receipt.id) throw new Error('The verified release receipt is unavailable');

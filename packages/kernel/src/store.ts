@@ -149,6 +149,15 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   latestStagingMarketplaceReleaseUpdate(...args: Parameters<Store['latestStagingMarketplaceReleaseUpdate']>) {
     return this.inner.latestStagingMarketplaceReleaseUpdate(...args);
   }
+  latestProductionMarketplacePromotion(...args: Parameters<Store['latestProductionMarketplacePromotion']>) {
+    return this.inner.latestProductionMarketplacePromotion(...args);
+  }
+  withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>) {
+    return this.inner.withMarketplaceReleaseExecution(instanceId, execute);
+  }
+  cancelMarketplacePromotion(...args: Parameters<Store['cancelMarketplacePromotion']>) {
+    return this.inner.cancelMarketplacePromotion(...args);
+  }
   findMarketplaceReleaseUpdate(...args: Parameters<Store['findMarketplaceReleaseUpdate']>) { return this.inner.findMarketplaceReleaseUpdate(...args); }
   findRetainedMarketplaceRelease(...args: Parameters<Store['findRetainedMarketplaceRelease']>) { return this.inner.findRetainedMarketplaceRelease(...args); }
   recordMarketplaceReleaseUpdate(...args: Parameters<Store['recordMarketplaceReleaseUpdate']>) { return this.inner.recordMarketplaceReleaseUpdate(...args); }
