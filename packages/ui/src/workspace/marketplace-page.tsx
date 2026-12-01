@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useOperation } from '../sdk/use-operation.ts';
 import { MarketplaceOffers } from './marketplace-offers.tsx';
