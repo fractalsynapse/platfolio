@@ -202,6 +202,9 @@ One thing, one home (and the DNS/origin state both realms carry is recorded ther
 1. Open a feature PR against `staging`. The Image workflow builds and smoke-tests the API, site, and
    themed Keycloak containers. For browser testing of a reviewed branch, dispatch Image with
    `deploy_preview` selected. Preview uses its own hub project, DNS, and identity and skips spoke launch.
+   When a staging merge produces no Image run, dispatch Image on the `staging` branch with only
+   `deploy_staging` selected. It builds that commit and uses the same staging environment and
+   deployment settings as an automatic run.
 2. Merge the verified PR to `staging`. Image publishes the exact branch push candidate and passes it
    to the shared hub deploy job. Check its public origins and sign in through the staging UI. Verify a
    pinned spoke launch or update before deciding whether to release.
