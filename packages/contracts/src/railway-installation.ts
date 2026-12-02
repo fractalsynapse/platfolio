@@ -81,6 +81,14 @@ function isSpokeRegistryBackend(service: Service, environment: string) {
     /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/.test(service.source?.image ?? '');
 }
 
+function isSpokeSupportWorker(service: Service, environment: InstallationEnvironment, apiImage: string | undefined) {
+  if (service.serviceName !== `support-worker-${environment}` ||
+      service.domains.serviceDomains.length || service.domains.customDomains.length) return false;
+  const repository = apiImage?.match(/^(.+?)(?::[^/:@]+)?@sha256:[a-f0-9]{64}$/)?.[1];
+  const workerRepository = service.source?.image?.match(/^(.+):support-sha-[a-f0-9]{40}@sha256:[a-f0-9]{64}$/)?.[1];
+  return Boolean(repository && workerRepository === repository);
+}
+
 async function readServices(access: RailwayAccess, projectId: string, environmentId: string): Promise<Service[]> {
   type Instances = { edges: { node: Service }[]; pageInfo: { hasNextPage: boolean } };
   const { environment: observed } = await access.transport.graphql<{ environment: { serviceInstances: Instances } }>({
@@ -95,11 +103,13 @@ async function readServices(access: RailwayAccess, projectId: string, environmen
 async function readyOrigin(access: RailwayAccess, projectId: string, environmentId: string, environment: InstallationEnvironment,
   config: ReturnType<typeof forEnvironment>, request: typeof fetch, sleep: (ms: number) => Promise<unknown>, revision?: string) {
   const names = customerInstallationNames(environment);
+  const expected = Object.values(config.services);
+  const apiImage = expected.find(({ name }) => name === names.api)?.source?.image;
   for (let attempt = 0; attempt < 84; attempt++) {
     const entries = await readServices(access, projectId, environmentId);
-    const expected = Object.values(config.services);
     const registry = revision && entries.find((entry) => isSpokeRegistryBackend(entry, environment));
-    if (entries.some((entry) => entry !== registry && !expected.some(({ name }) => entry.serviceName === name))) {
+    const supportWorker = revision && entries.find((entry) => isSpokeSupportWorker(entry, environment, apiImage));
+    if (entries.some((entry) => entry !== registry && entry !== supportWorker && !expected.some(({ name }) => entry.serviceName === name))) {
       throw new Error('Unexpected service in the installation environment');
     }
     if (expected.every((service) => entries.some((row) => row.serviceName === service.name && row.source?.image === service.source?.image &&
@@ -301,12 +311,14 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const { serializedConfig } = await pinnedInstaller(access, config);
   const plan = forEnvironment(serializedConfig, action.environment);
   const desired = Object.values(plan.services);
+  const names = customerInstallationNames(action.environment);
+  const apiImage = desired.find(({ name }) => name === names.api)?.source?.image;
   const existing = await readServices(access, project.id, placement.id);
-  const core = existing.filter((entry) => !isSpokeRegistryBackend(entry, placement.name));
+  const core = existing.filter((entry) => !isSpokeRegistryBackend(entry, placement.name) &&
+    !isSpokeSupportWorker(entry, action.environment, apiImage));
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
     throw new Error('The environment contains a different service layout');
   }
-  const names = customerInstallationNames(action.environment);
   const upgrade = new Set<string>([names.identity, names.api, names.worker, names.site]);
   for (const item of desired) {
     const source = existing.find(({ serviceName }) => serviceName === item.name)?.source?.image;

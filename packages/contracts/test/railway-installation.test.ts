@@ -271,11 +271,20 @@ test('maintenance updates the installed environment in place and wipes only the 
   assert.ok(!run.calls.includes('projectDelete'));
   const registry = { name: spokeRegistryBackendName('staging'), source: { image: 'registry:3@sha256:' + '9'.repeat(64) } };
   stagingServices.registry = structuredClone(registry);
+  const supportWorker = { name: 'support-worker-staging',
+    source: { image: 'example.test/candidate:support-sha-' + 'b'.repeat(40) + '@sha256:' + 'e'.repeat(64) } };
+  const update = { action: 'update', environment: 'staging' } as const;
+  stagingServices.supportWorker = { ...supportWorker, source: { image: supportWorker.source.image.replace('candidate:', 'untrusted:') } };
+  await assert.rejects(grant.maintain(target, update, observe, async () => {}), /different service layout/);
+  stagingServices.supportWorker = { ...supportWorker, networking: { serviceDomains: {} } };
+  await assert.rejects(grant.maintain(target, update, observe, async () => {}), /different service layout/);
+  stagingServices.supportWorker = structuredClone(supportWorker);
   const worker = Object.values(stagingServices).find(({ name }) => name === 'installation-worker-staging');
   assert.ok(worker);
   Object.assign(worker, { networking: { targetPort: spokeRegistryPort } });
-  await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, { action: 'update', environment: 'staging' }, observe, async () => {});
+  await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
   assert.deepEqual(stagingServices.registry, registry);
+  assert.deepEqual(stagingServices.supportWorker, supportWorker);
   assert.equal(installedSource.image, image);
   assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
     PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' } });
@@ -284,6 +293,8 @@ test('maintenance updates the installed environment in place and wipes only the 
   assert.deepEqual(run.deployments.get('env-production'), production);
   assert.deepEqual(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'), existingVault);
   assert.equal(run.calls.filter((name) => name === 'templateDeployV2').length, 2);
+  await assert.rejects(grant.maintain(target, { action: 'wipe' }, observe, async () => {}), /unexpected service/);
+  delete stagingServices.supportWorker;
   await grant.maintain(target, { action: 'wipe' }, observe, async () => {});
   await grant.maintain(target, { action: 'wipe' }, observe, async () => { throw new Error('Already removed'); });
   assert.equal(run.calls.filter((name) => name === 'projectDelete').length, 1);
