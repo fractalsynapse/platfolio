@@ -387,30 +387,85 @@ with sandbox or simulated release evidence in staging.
 
 ## 4G — Decide seller responsibilities and prove settlement
 
-After the paid release and first-party feedback-to-release loop pass, record the marketplace
-decision in the [decision register](01-product-and-decisions.md). Decide who sells to the buyer,
-whose identity appears on the storefront, Checkout, receipt, and statement, and who owns tax calculation,
-registration and remittance, support, refunds, disputes, negative balances, and payouts.
-Define the platform fee, settlement currency and schedule, and reversal treatment. Assess
-seller contribution and platform margin after processing fees, refunds, support, and artifact
-delivery costs. The commercial responsibilities determine which Stripe Connect charge model
-fits. [Stripe merchant-of-record guidance](https://docs.stripe.com/connect/merchant-of-record) ·
-[Stripe Connect charge models](https://docs.stripe.com/connect/charges)
+Use the existing Platfolio Staging Stripe sandbox, one
+approved US test seller, one buyer team, and a separate paid OCI release offer with a fixed
+maintenance term. Use one-time, USD card payments through Stripe-hosted Checkout. Keep the
+original staging Starter Web install pinned to `0.1.0`. The existing first-party release and
+development subscription flows stay on the hub's Stripe account. Free deployment, publishing,
+and acquisition remain available through their existing paths.
+[Decision D85](01-product-and-decisions.md#decision-register)
 
-After that decision is approved, add Connect onboarding from the hub for one sandbox seller
-team. Bind the verified provider account to that team. Show onboarding requirements and
-block new sales when the seller lacks the required capabilities. Snapshot the seller account
-and fee basis on the order. Verify that the selected charge model can reconcile provider fees,
-seller proceeds, refunds, disputes, and any transfer or fee reversal to that same order.
-Give buyer and seller separately scoped status views. Existing receipt, refund, and local
-runtime behavior still applies if a seller disconnects.
+### Seller and marketplace responsibilities
 
-**Acceptance.** In the sandbox, trace one buyer payment through the seller balance and
-payout evidence, then exercise a refund or reversal and reconcile both sides. Verify that
-an ineligible seller cannot start checkout and an unrelated seller cannot see or claim the
-order. Recover safely from duplicate and out-of-order events. A maintainer-approved
-responsibility agreement and an explicit release decision are required before onboarding live
-sellers or moving funds.
+| Responsibility | Pilot agreement |
+| --- | --- |
+| Sale and buyer-facing identity | The publisher is the seller and merchant of record. Show the publisher's business name and support contact on the offer and order, and check that the same seller is recognizable in Checkout, on Stripe receipts, in the purchase terms, and on the card statement descriptor. Platfolio brands the marketplace and the fulfillment confirmation. |
+| Product and support | The publisher sets price and maintenance terms, confirms its right to distribute the release, supplies and maintains the artifact, and handles product support and refund requests. Platfolio handles marketplace orders, receipts, acquisition and delivery support, with order references for handoffs. The private spoke retains the installation and its pin. |
+| Tax | Use a USD fixture with tax calculation disabled in the sandbox. Before live sales, determine who registers, collects, reports, and remits for the initial buyer and seller jurisdictions, including digital-product and marketplace-facilitator rules. Configure Stripe Tax, receipts, and reporting to match that determination. The charge type alone does not establish tax liability. |
+| Refunds and disputes | The seller handles customer refunds and responds to disputes from its Stripe account. The seller's Stripe balance bears the charge debit and applicable dispute fees. The hub reconciles the payment and its own fee and records partial refunds and disputes for review. Apply the 4C entitlement rules for a successful full refund. |
+| Verification, negative balances, and payouts | Stripe collects onboarding information and pays the seller from its connected balance. The seller manages its payout account and schedule in Stripe. Use Stripe's connected-account loss responsibility. Platfolio remains responsible for balances on its own Stripe account, including its fee refunds. |
+
+[Stripe merchant-of-record guidance](https://docs.stripe.com/connect/merchant-of-record) ·
+[Connect tax responsibilities](https://docs.stripe.com/tax/connect) ·
+[Connected-account responsibilities](https://docs.stripe.com/connect/accounts-v2/connected-account-configuration)
+
+### Charge and settlement model
+
+Use **direct charges** on the seller's connected account. Start with Stripe-hosted onboarding for
+an Accounts v2 Merchant with the full Stripe Dashboard, active card payments, and USD payouts.
+Set `defaults.responsibilities.fees_collector` and `losses_collector` to `stripe` and verify both
+settings on the connected account. Stripe charges the seller for processing and credits the
+Platfolio hub with the application fee. Destination charges would debit the hub for refunds and
+disputes even with seller branding. Separate charges and transfers address splits or deferred
+seller selection, which are outside this single-seller pilot.
+[Stripe charge models](https://docs.stripe.com/connect/charges) ·
+[Direct charges in hosted Checkout](https://docs.stripe.com/connect/direct-charges?platform=web&ui=stripe-hosted)
+
+Use a **$20 test purchase with a $2 application fee**. The fixture fee is 10% of the pre-tax
+offer amount, calculated in currency minor units and recorded on the order. The seller receives
+$18 less Stripe processing fees. Platfolio receives $2 before fee refunds and its own delivery
+and support costs. Use a test bank destination and daily automatic payouts for the pilot.
+Customer-facing status follows Stripe's actual balance and payout records. The seller's charge
+balance transaction must appear in the automatic payout's itemized records to prove settlement.
+[Stripe payout reconciliation](https://docs.stripe.com/reports/payout-reconciliation)
+
+For a successful refund, return the corresponding platform fee in full or proportionally to the
+amount refunded. Exercise Stripe's application-fee refund with the sandbox charge, and reconcile
+any refund the seller initiates separately from the fee refund. Record both Stripe references so
+retries cannot refund the fee twice. Reconcile dispute debits, credits, and fees separately, with
+any retained platform fee flagged for follow-up. Measure seller proceeds after processing and
+reversals and Platfolio contribution after returned fees, support, and artifact delivery. The
+sandbox fee proves the accounting. Live pricing and the fee treatment of lost disputes remain open.
+[Stripe direct-charge refunds](https://docs.stripe.com/connect/direct-charges?platform=web&ui=stripe-hosted#issue-refunds)
+
+### Implementation and staging evidence
+
+1. Start in [OpenAPI](../../apps/control-plane/openapi.yaml). Add hub seller onboarding and status
+   for team owners. The staging configuration identifies the approved test account in advance.
+   Bind the account and its sandbox to the publishing team after authenticated,
+   server-side read-back. Show requirements and current capabilities. Require active card payments
+   and eligible payouts before creating a new Checkout Session. Keep a separate staging enablement
+   control and use sandbox credentials. The hub stores a provider account reference and readiness,
+   while Stripe handles identity documents, bank details, and payment methods.
+2. Extend the existing [marketplace checkout](../../apps/control-plane/src/marketplace-checkout.ts)
+   and fulfillment path. At order creation snapshot the offer revision, seller team and connected
+   account, buyer team, currency, amount, and fee basis and amount. Require signed Connect events
+   and read back Checkout, payment, and refund evidence on the snapshotted seller account. Scope
+   provider references by mode and account. A browser return can show progress. Fulfillment stays
+   idempotent and uses provider-verified payment. Give the buyer owner their receipts and order
+   status, and the seller owner the minimum information needed for their sale and settlement.
+3. In staging, verify the seller name, receipt, and descriptor across the store and a test
+   purchase. Trace the payment to seller net, the hub fee, and the seller's payout. Use a separate
+   test order to reconcile a successful refund and its fee refund and rehearse dispute events.
+   Replay and reorder signed deliveries and verify that an unrelated seller cannot view or claim
+   an order. Test that a restricted or disconnected seller cannot start a new checkout. Preserve
+   existing order history, receipts, and the buyer's pinned local release. Where Stripe access was
+   revoked, show unresolved settlement for follow-up and retain the original account attribution.
+
+The pilot is complete when the staging evidence accounts for the buyer payment, seller balance
+and payout, hub fee, and refund movements on both accounts. Live onboarding requires a reviewed
+seller agreement, tax determination for the launch jurisdictions, production fee and dispute
+policy, and explicit release approval.
 
 ## Later extension — Custom-domain voter previews
 

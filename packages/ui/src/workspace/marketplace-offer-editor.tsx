@@ -13,26 +13,32 @@ export function MarketplaceOfferEditor({ platformId, teamId, offers, onSaved }: 
 }) {
   const params = React.useMemo(() => ({ platformId }), [platformId]);
   const releases = useOperation('listMarketplacePlatformReleases', { params });
+  const sellerParams = React.useMemo(() => ({ teamId }), [teamId]);
+  const seller = useOperation('getMarketplaceSeller', { params: sellerParams });
   const publish = useCommand('putMarketplaceOfferRevision');
   const clock = useClock();
   const [version, setVersion] = React.useState('');
+  const [connected, setConnected] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [result, setResult] = React.useState('');
   const request = React.useRef<{ terms: string; id: string; revision: number }>(undefined);
   const { state } = releases;
   const gated = state.status === 'loaded' ? state.data.filter(({ offer }) => offer === 'maintenance') : [];
   const release = gated.find((entry) => entry.version === version);
-  const previous = release && offers.find(({ offer }) => offer.kind === 'release' && offer.release.descriptorDigest === release.descriptorDigest);
+  const merchant = seller.state.status === 'loaded' && seller.state.data.state === 'ready' ? seller.state.data.merchant : undefined;
+  const previous = release && offers.find(({ offer }) => offer.kind === 'release' && offer.release.descriptorDigest === release.descriptorDigest &&
+    !!offer.connectedSeller === connected && (!connected || offer.connectedSeller?.name === merchant?.name && offer.connectedSeller?.supportUrl === merchant?.supportUrl));
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || !release) return;
+    if (pending || !release || (connected && !merchant)) return;
     const fields = new FormData(event.currentTarget);
     const title = String(fields.get('title') ?? '').trim();
     const amountMinor = Math.round(Number(fields.get('price')) * 100);
     const maintenanceDays = Number(fields.get('days'));
     const body = { kind: 'release' as const, title, price: { amountMinor, currency: 'USD' },
-      available: true, maintenanceDays, release: { platformId, version: release.version, descriptorDigest: release.descriptorDigest } };
+      available: true, maintenanceDays, release: { platformId, version: release.version, descriptorDigest: release.descriptorDigest },
+      ...(connected && merchant ? { connectedSeller: merchant } : {}) };
     if (!title || !Number.isInteger(amountMinor) || amountMinor < 50 || !Number.isInteger(maintenanceDays) || maintenanceDays < 1) return;
     const terms = JSON.stringify(body);
     if (request.current?.terms !== terms) request.current = {
@@ -59,7 +65,9 @@ export function MarketplaceOfferEditor({ platformId, teamId, offers, onSaved }: 
               {gated.map((item) => <option key={item.version} value={item.version}>{item.version}</option>)}
             </select>
           </WorkspaceField>
-          {release && <React.Fragment key={release.version}>
+          {merchant && <label><input type="checkbox" checked={connected} disabled={pending}
+            onChange={event => setConnected(event.target.checked)} /> Sell through Stripe as {merchant.name}</label>}
+          {release && <React.Fragment key={`${release.version}-${connected}`}>
             <WorkspaceField id="sale-title" label="Offer title"><input id="sale-title" name="title" maxLength={160} required disabled={pending}
               defaultValue={previous?.offer.title ?? 'Release maintenance'} /></WorkspaceField>
             <WorkspaceField id="sale-price" label="Price in USD"><input id="sale-price" name="price" type="number" step=".01" min=".50" max="999999.99" required
@@ -67,7 +75,7 @@ export function MarketplaceOfferEditor({ platformId, teamId, offers, onSaved }: 
             <WorkspaceField id="sale-days" label="Maintenance days"><input id="sale-days" name="days" type="number" min="1" max="3650" required disabled={pending}
               defaultValue={previous?.offer.kind === 'release' ? previous.offer.maintenanceDays : 30} /></WorkspaceField>
           </React.Fragment>}
-          <WorkspaceAction type="submit" variant="secondary" disabled={!release || pending}>
+          <WorkspaceAction type="submit" variant="secondary" disabled={!release || pending || (connected && !merchant)}>
             {pending ? 'Publishing…' : previous ? 'Publish revised offer' : 'Publish offer'}
           </WorkspaceAction>
         </form> : <p>Publish a release with maintenance required to offer it here.</p>}

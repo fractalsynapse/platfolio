@@ -115,7 +115,8 @@ export async function publishArtifactBundle(operation: string, store: Pick<Store
 }
 
 export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped, registryRoute: RegistryRoute,
-  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string, siteOrigin?: string): ExtensionDescriptor {
+  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string, siteOrigin?: string,
+  connect?: import('./stripe-connect.ts').StripeConnect): ExtensionDescriptor {
   const publishing = '/api/v1/teams/{teamId}/marketplace/platforms';
   function acquire(operation: 'acquireMarketplacePlatformRelease' | 'acquireMarketplaceArtifactRelease') {
     return registryRoute(operation === 'acquireMarketplacePlatformRelease' ? '/acquisitions' : '/bundle-acquisitions', operation,
@@ -164,7 +165,13 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         if (!siteOrigin) return notFound('marketplace listing', '');
         try {
           const listingUrl = new URL(workspacePaths.marketplacePlatform(platformId), siteOrigin).href;
-          const offers = await store.listMarketplaceOffers(platformId);
+          // The spoke directs purchases to the hub. Keep its discovery payload readable by older installers.
+          const offers = (await store.listMarketplaceOffers(platformId)).map(revision => {
+            const { offer } = revision;
+            if (offer.kind !== 'release' || !offer.connectedSeller) return revision;
+            const { connectedSeller: _seller, ...terms } = offer;
+            return { ...revision, offer: terms };
+          });
           return { ...send('getMarketplacePurchaseOptions', 200, { listingUrl, offers }), headers: { 'cache-control': 'no-store' } };
         } catch { return unavailable(); }
       },
@@ -188,6 +195,15 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         const operation = 'putMarketplaceOfferRevision';
         try {
           if (offer.kind === 'release') {
+            if (offer.available && offer.connectedSeller) {
+              const binding = await store.getMarketplaceSellerScope(teamId);
+              const seller = connect && connect.teamId === teamId && binding?.enabled && binding.scope === connect.provider.scope
+                ? await connect.status() : undefined;
+              if (seller?.state !== 'ready' || seller.merchant?.name !== offer.connectedSeller.name ||
+                  seller.merchant.supportUrl !== offer.connectedSeller.supportUrl || offer.price.currency !== 'USD' || offer.price.amountMinor < 50) {
+                return send(operation, 409, { error: 'conflict', message: 'Finish sandbox seller onboarding and publish in USD with the verified business details.' });
+              }
+            }
             const { platformId, version, descriptorDigest } = offer.release;
             const descriptor = await store.getMarketplacePublisherRelease(teamId, platformId, version);
             if (!descriptor) return notFound('marketplace release', '');

@@ -3,12 +3,17 @@ import { z } from 'zod';
 import { DevelopmentPriceSchema, type MarketplaceCheckoutProvider, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
 import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
 
-export const stripeEvents = [
+const checkoutEvents = [
   'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
   'checkout.session.expired', 'charge.refunded', 'refund.created', 'refund.updated', 'refund.failed',
+] as const;
+export const stripeEvents = [...checkoutEvents,
   'invoice.paid', 'invoice.payment_failed', 'customer.subscription.updated', 'customer.subscription.deleted',
 ] as const;
+export const stripeConnectEvents = [...checkoutEvents, 'charge.dispute.created', 'charge.dispute.updated',
+  'charge.dispute.closed', 'charge.dispute.funds_withdrawn', 'charge.dispute.funds_reinstated'] as const;
 const supported = new Set<string>(stripeEvents);
+const connectedEvents = new Set<string>(stripeConnectEvents);
 const apiVersion = '2025-09-30.clover';
 const restartWindowMs = 23 * 60 * 60_000;
 
@@ -37,6 +42,7 @@ export interface StripeCheckoutConfig {
   webhookSecret: string;
   siteOrigin: string;
   development?: DevelopmentConfig;
+  connect?: { teamId: string; account: string; supportUrl: string; webhookSecret: string };
 }
 
 export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string): StripeCheckoutConfig | undefined {
@@ -44,6 +50,7 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
   const account = env.PLATFOLIO_STRIPE_ACCOUNT;
   const apiKey = env.PLATFOLIO_STRIPE_KEY;
   const webhookSecret = env.PLATFOLIO_STRIPE_WEBHOOK_SECRET;
+  if (env.PLATFOLIO_STRIPE_CONNECT_PILOT && mode !== 'sandbox') throw new Error('Connect pilot requires Stripe sandbox mode.');
   if (mode === 'off' || (!mode && !account && !apiKey && !webhookSecret)) return;
   if ((mode !== 'sandbox' && mode !== 'live') || !account || !/^acct_[A-Za-z0-9]+$/.test(account) ||
       !apiKey || !new RegExp(`^(sk|rk|rkcs)_${mode === 'live' ? 'live' : 'test'}_[A-Za-z0-9]+$`).test(apiKey) ||
@@ -56,7 +63,19 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
       (mode === 'live' && loopback)) throw new Error('Use an HTTPS hub browser origin, or loopback HTTP for a Stripe sandbox.');
   const development = developmentConfig(env);
   if (development && mode !== 'sandbox') throw new Error('Development subscriptions require Stripe sandbox mode for the pilot.');
-  return { account, mode, apiKey, webhookSecret, siteOrigin, ...(development ? { development } : {}) };
+  const connect = env.PLATFOLIO_STRIPE_CONNECT_PILOT ? (() => {
+    try {
+      const pilot = z.object({ teamId: z.string().regex(/^[\w-]{1,128}$/),
+        account: z.string().regex(/^acct_[A-Za-z0-9]+$/), supportUrl: z.string().url() }).strict()
+        .parse(JSON.parse(env.PLATFOLIO_STRIPE_CONNECT_PILOT ?? ''));
+      const link = new URL(pilot.supportUrl);
+      const secret = env.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET;
+      if (mode === 'sandbox' && pilot.account !== account && link.protocol === 'https:' && !link.username && !link.password &&
+          secret && /^whsec_[A-Za-z0-9]+$/.test(secret) && (loopback || secret !== webhookSecret)) return { ...pilot, webhookSecret: secret };
+    } catch { /* Keep configuration values out of errors. */ }
+    throw new Error('Connect requires one approved sandbox seller, HTTPS support URL, and a separate webhook secret.');
+  })() : undefined;
+  return { account, mode, apiKey, webhookSecret, siteOrigin, ...(development ? { development } : {}), ...(connect ? { connect } : {}) };
 }
 
 const reference = {
@@ -75,7 +94,7 @@ const sessionSchema = z.object({
   amount_subtotal: z.number().nullish(), amount_total: z.number().nullish(), currency: z.string().nullish(),
   total_details: z.object({ amount_discount: z.number(), amount_tax: z.number(), amount_shipping: z.number().nullish() }).nullish(),
   payment_intent: z.union([z.string(), z.object({ id: z.string().regex(reference.payment), livemode: z.boolean(), status: z.string(),
-    amount_received: z.number(), currency: z.string(), capture_method: z.string(),
+    amount_received: z.number(), currency: z.string(), capture_method: z.string(), application_fee_amount: z.number().nullish(),
     latest_charge: z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]+$/), livemode: z.boolean(), paid: z.boolean(), captured: z.boolean(),
       status: z.string(), amount_captured: z.number(), currency: z.string(), created: z.number().int().positive(),
       payment_intent: z.string() }).nullish(),
@@ -88,16 +107,17 @@ const sessionList = z.object({ data: z.array(z.unknown()), has_more: z.boolean()
 const eventSchema = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9]+$/), object: z.literal('event'), type: z.string(), livemode: z.boolean(),
   account: z.string().optional(), data: z.object({ object: z.object({ id: z.string(), payment_intent: z.string().nullish() }) }) });
 
-export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch) {
+export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, account?: string) {
   let accountCheck: Promise<void> | undefined;
 
-  async function call(path: string, body?: URLSearchParams, idempotency?: string): Promise<unknown> {
-    const response = await fetchImpl('https://api.stripe.com/v1/' + path, {
+  async function request(path: string, body?: URLSearchParams | object, idempotency?: string): Promise<unknown> {
+    const response = await fetchImpl('https://api.stripe.com/' + path, {
       method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(12_000),
-      headers: { authorization: 'Bearer ' + config.apiKey, 'stripe-version': apiVersion,
-        ...(body ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+      headers: { authorization: 'Bearer ' + config.apiKey, 'stripe-version': path.startsWith('v2/') ? '2026-11-18.endive' : apiVersion,
+        ...(account ? { 'stripe-account': account } : {}),
+        ...(body ? { 'content-type': body instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : 'application/json' } : {}),
         ...(idempotency ? { 'idempotency-key': idempotency } : {}) },
-      ...(body ? { body } : {}),
+      ...(body ? { body: body instanceof URLSearchParams ? body : JSON.stringify(body) } : {}),
     });
     if (!response.ok) {
       await response.body?.cancel();
@@ -105,6 +125,8 @@ export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof
     }
     return response.json();
   }
+  const call = (path: string, body?: URLSearchParams, idempotency?: string) => request('v1/' + path, body, idempotency);
+  const core = (path: string, body?: object) => request('v2/core/' + path, body);
 
   async function verifyAccount() {
     accountCheck ??= call('account').then((raw) => {
@@ -113,14 +135,16 @@ export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof
     await accountCheck;
   }
 
-  return { call, verifyAccount };
+  return { call, core, verifyAccount };
 }
 
-export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now): MarketplaceCheckoutProvider {
+export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now,
+  connectedAccount?: string): MarketplaceCheckoutProvider {
   const live = config.mode === 'live';
-  const scope = `stripe:${config.mode}:${config.account}`;
+  const scope = `stripe:${config.mode}:${config.account}` + (connectedAccount ? `:${connectedAccount}` : '');
   const prefix = live ? 'cs_live_' : 'cs_test_';
-  const { call, verifyAccount } = stripeConnection(config, fetchImpl);
+  const { call } = stripeConnection(config, fetchImpl, connectedAccount);
+  const { verifyAccount } = stripeConnection(config, fetchImpl);
 
   function target(session: StripeSession): MarketplacePaymentTarget | undefined {
     const parsed = metadata.safeParse(session.metadata);
@@ -133,7 +157,8 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
   function requireQuote(session: StripeSession, order: MarketplaceOrder) {
     const match = target(session);
     const { price } = order.quote.offer;
-    if (!match || session.mode !== 'payment' || match.orderId !== order.id || match.buyerTeamId !== order.buyerTeamId ||
+    if (!!connectedAccount !== (order.connectFeeMinor !== undefined) ||
+        !match || session.mode !== 'payment' || match.orderId !== order.id || match.buyerTeamId !== order.buyerTeamId ||
         session.metadata?.platfolio_offer !== order.quote.id || session.metadata?.platfolio_revision !== String(order.quote.revision) ||
         session.currency !== price.currency.toLowerCase() || session.amount_subtotal !== price.amountMinor ||
         session.amount_total !== price.amountMinor || session.total_details?.amount_discount !== 0 ||
@@ -170,6 +195,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
     scope,
     async start(order, existingSessionRef) {
       await verifyAccount();
+      if (!!connectedAccount !== (order.connectFeeMinor !== undefined)) throw new Error('Stripe order account differs from the quote.');
       let session: StripeSession;
       if (existingSessionRef) session = await retrieve(existingSessionRef);
       else if (clock() - Date.parse(order.createdAt) >= restartWindowMs) session = await recoverExpiredKey(order);
@@ -186,6 +212,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           'metadata[platfolio_order]': order.id, 'metadata[platfolio_buyer]': order.buyerTeamId,
           'metadata[platfolio_offer]': order.quote.id, 'metadata[platfolio_revision]': String(order.quote.revision), 'metadata[platfolio_scope]': scope,
         });
+        if (order.connectFeeMinor !== undefined) data.set('payment_intent_data[application_fee_amount]', String(order.connectFeeMinor));
         session = sessionSchema.parse(await call('checkout/sessions', data, 'platfolio-checkout-' + order.id));
       }
       requireQuote(session, order);
@@ -204,8 +231,9 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           timingSafeEqual(expected, Buffer.from(value, 'hex')))) return;
       const raw: unknown = JSON.parse(Buffer.from(bytes).toString('utf8'));
       const envelope = z.object({ type: z.string(), livemode: z.boolean(), account: z.string().optional() }).safeParse(raw);
-      if (!envelope.success || envelope.data.livemode !== live || (envelope.data.account && envelope.data.account !== config.account)) return;
-      if (!supported.has(envelope.data.type)) return null;
+      if (!envelope.success || envelope.data.livemode !== live || (connectedAccount ? envelope.data.account !== connectedAccount
+        : envelope.data.account && envelope.data.account !== config.account)) return;
+      if (!(connectedAccount ? connectedEvents : supported).has(envelope.data.type)) return null;
       const event = eventSchema.safeParse(raw);
       if (!event.success) return;
       const object = event.data.data.object;
@@ -255,6 +283,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       const charge = payment && typeof payment === 'object' && payment.latest_charge;
       if (!payment || typeof payment !== 'object' || payment.livemode !== live || payment.status !== 'succeeded' ||
           payment.amount_received !== price.amountMinor || payment.currency !== currency || payment.capture_method !== 'automatic' ||
+          (connectedAccount && payment.application_fee_amount !== order.connectFeeMinor) ||
           !charge || charge.livemode !== live || !charge.paid || !charge.captured || charge.status !== 'succeeded' ||
           charge.currency !== currency || charge.amount_captured !== price.amountMinor || charge.payment_intent !== payment.id) {
         throw new Error('Stripe payment has not confirmed the expected captured amount.');
@@ -265,7 +294,8 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       const refunded = refunds.data.filter(({ status }) => status === 'succeeded').reduce((sum, { amount }) => sum + amount, 0);
       const pending = refunds.data.some(({ status }) => status === 'pending' || status === 'requires_action');
       return { ...coordinates, status: refunded >= price.amountMinor ? 'refunded' : pending ? 'refund-pending' : refunded > 0 ? 'partially-refunded' : 'paid',
-        paymentRef: payment.id, amountMinor: price.amountMinor, currency: price.currency, paidAt: new Date(charge.created * 1000).toISOString() };
+        paymentRef: payment.id, amountMinor: price.amountMinor, currency: price.currency, paidAt: new Date(charge.created * 1000).toISOString(),
+        ...(connectedAccount ? { refundedMinor: refunded } : {}) };
     },
   };
 }

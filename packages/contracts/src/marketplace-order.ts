@@ -23,8 +23,23 @@ export const MarketplaceOrderSchema = z.object({
   purpose: MarketplaceCheckoutInputSchema.shape.purpose, createdAt: z.iso.datetime(),
   payment: z.enum(['awaiting-payment', 'failed', 'expired', 'paid', 'refund-pending', 'partially-refunded', 'refunded']),
   paidAt: z.iso.datetime().optional(), fulfillment: FulfillmentSchema,
+  connectFeeMinor: z.number().int().positive().optional(),
 }).strict();
 export type MarketplaceOrder = z.infer<typeof MarketplaceOrderSchema>;
+
+export const MarketplaceSellerSaleSchema = z.object({
+  id: MarketplaceOrderSchema.shape.id, title: z.string(), createdAt: MarketplaceOrderSchema.shape.createdAt,
+  amountMinor: z.number().int().positive(), currency: z.literal('USD'), feeMinor: z.number().int().positive(),
+  payment: MarketplaceOrderSchema.shape.payment,
+  settlement: z.object({
+    state: z.enum(['pending', 'available', 'paid-out', 'unavailable']),
+    stripeFeeMinor: z.number().int().optional(), sellerNetMinor: z.number().int().optional(),
+    refundedMinor: z.number().int().nonnegative().optional(), returnedFeeMinor: z.number().int().nonnegative().optional(),
+    payoutRef: z.string().optional(), disputed: z.boolean().optional(),
+    chargeRef: z.string().optional(), balanceRef: z.string().optional(), applicationFeeRef: z.string().optional(),
+    applicationFeeRefundRefs: z.array(z.string()).optional(),
+  }).strict().optional(),
+}).strict();
 
 export const MarketplaceCheckoutSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('order'), order: MarketplaceOrderSchema, checkoutUrl: z.string().url().optional() }).strict(),
@@ -39,7 +54,8 @@ const coordinates = { orderId: z.uuid(), sessionRef: marketplacePaymentRef };
 export const MarketplacePaymentObservationSchema = z.discriminatedUnion('status', [
   z.object({ ...coordinates, status: z.enum(['awaiting-payment', 'failed', 'expired']) }).strict(),
   z.object({ ...coordinates, status: z.enum(['paid', 'refund-pending', 'partially-refunded', 'refunded']),
-    paymentRef: marketplacePaymentRef, paidAt: z.iso.datetime(), amountMinor: z.number().int().positive(), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
+    paymentRef: marketplacePaymentRef, paidAt: z.iso.datetime(), amountMinor: z.number().int().positive(), currency: z.string().regex(/^[A-Z]{3}$/),
+    refundedMinor: z.number().int().nonnegative().optional() }).strict(),
 ]);
 export type MarketplacePaymentObservation = z.infer<typeof MarketplacePaymentObservationSchema>;
 
@@ -48,6 +64,12 @@ export interface MarketplaceOrderRecord {
   sessionRef?: string;
   paymentRef?: string;
   providerScope?: string;
+}
+
+export interface MarketplaceSellerBinding { scope: string; enabled: boolean }
+
+export function marketplaceConnectFee({ offer }: MarketplaceOfferRevision) {
+  return offer.kind === 'release' && offer.connectedSeller ? Math.round(offer.price.amountMinor / 10) : undefined;
 }
 
 export interface MarketplacePaymentEvent {

@@ -45,6 +45,8 @@ export function MarketplaceOrderPage() {
       {state.status === 'loaded' && <>
         <h2>{state.data.quote.offer.title}</h2>
         <p>{marketplacePrice(state.data.quote.offer.price)}</p>
+        {state.data.quote.offer.kind === 'release' && state.data.quote.offer.connectedSeller &&
+          <p>Sold by {state.data.quote.offer.connectedSeller.name} · <a href={state.data.quote.offer.connectedSeller.supportUrl} rel="noreferrer">Seller support</a></p>}
         <p role="status">{paymentLabels[state.data.payment]}</p>
         {state.data.fulfillment.state === 'fulfilled' && <>
           {state.data.fulfillment.receipt && <p>Release receipt <code>{state.data.fulfillment.receipt.id}</code></p>}

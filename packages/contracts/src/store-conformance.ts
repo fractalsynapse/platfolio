@@ -233,6 +233,42 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'fail', detail: 'renewal reused the prior order' };
   });
 
+  await add('connected seller checkout keeps its account and fee through disconnect and retries', async () => {
+    const store = await fresh();
+    const seller = mustOk(await store.createTeam({ name: tName('connect-seller') }), 'seller');
+    const buyer = mustOk(await store.createTeam({ name: tName('connect-buyer') }), 'buyer');
+    const other = mustOk(await store.createTeam({ name: tName('connect-other') }), 'unrelated seller');
+    const scope = 'fixture:sandbox:seller';
+    const route = { teamId: seller.id, scope };
+    const offer = { id: randomUUID(), sellerTeamId: seller.id, revision: 1, offer: {
+      available: true, title: 'Maintenance', kind: 'release', maintenanceDays: 30,
+      release: { platformId: 'connect-demo', version: '1.0.0', descriptorDigest: 'a'.repeat(64) },
+      price: { amountMinor: 2000, currency: 'USD' }, connectedSeller: { name: 'Fixture seller', supportUrl: 'https://fixture.example.test' },
+    } } satisfies MarketplaceOfferRevision;
+    mustOk(await store.saveMarketplaceOfferRevision(offer, 'seller'), 'offer');
+    const input = { requestId: randomUUID(), offerId: offer.id, revision: 1, purpose: 'purchase' as const };
+    const begin = (teamId: string, request: MarketplaceCheckoutInput = input, connect = route) =>
+      store.beginMarketplaceCheckoutWithSeller(teamId, request, 'buyer', 'fixture:hub', connect);
+    if ((await begin(buyer.id)).ok || !await store.setMarketplaceSellerScope(seller.id, scope, true) ||
+        await store.setMarketplaceSellerScope(other.id, scope, true) ||
+        await store.setMarketplaceSellerScope(seller.id, 'reassigned-account', true) ||
+        (await begin(buyer.id, input, { ...route, teamId: other.id })).ok) throw new Error('seller binding was bypassed or reassigned');
+    const checkout = mustOk(await begin(buyer.id), 'connected sale');
+    if (checkout.state !== 'order' || checkout.order.connectFeeMinor !== 200) throw new Error('fee was not snapshotted');
+    const original = await store.getMarketplaceOrder(buyer.id, checkout.order.id);
+    if (!original || original.providerScope !== scope || !await store.setMarketplaceSellerScope(seller.id, scope, false)) {
+      throw new Error('processor scope not bound to the order');
+    }
+    const replay = mustOk(await begin(buyer.id), 'existing checkout');
+    const rejected = await begin(other.id, { ...input, requestId: randomUUID() });
+    const sales = await store.listMarketplaceSellerOrders(seller.id);
+    if (replay.state !== 'order' || replay.order.id !== original.order.id || rejected.ok || sales[0]?.order.id !== original.order.id ||
+        (await store.listMarketplaceSellerOrders(other.id)).length || await store.getMarketplaceOrder(seller.id, original.order.id)) {
+      throw new Error('disconnect altered the original order or seller visibility');
+    }
+    return { status: 'pass', detail: 'immutable provider and fee snapshot, gated new sales and tenant-scoped history' };
+  });
+
   await add('payment event receipt is unique by scope and concurrent workers claim only one copy', async () => {
     const store = await fresh();
     const event = { scope: randomUUID(), eventId: 'evt-fixture', resource: 'session' as const, reference: 'session-fixture' };

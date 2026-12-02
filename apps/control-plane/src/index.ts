@@ -18,6 +18,7 @@ import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
 import { supportWorkerClient, supportWorkerFromEnv, type SupportWorkerConnection } from './support-worker-client.ts';
 import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
+import { stripeConnect } from './stripe-connect.ts';
 
 export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
@@ -318,6 +319,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   const hubRegistrar = config.hubSignInKey && config.installation && managedSignInRegistration(
     config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
+  const connectedSeller = marketplaceEnabled && config.stripeCheckout ? stripeConnect(config.stripeCheckout, fetchImpl) : undefined;
   let running: KernelContext | undefined;
   const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance, environment) => {
     if (!running) throw new Error('The private installation is starting');
@@ -375,6 +377,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         ...(config.support ? { support: config.support } : {}),
         ...(config.role === 'private' && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl) } : {}),
+        ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),

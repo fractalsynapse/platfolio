@@ -199,6 +199,8 @@ export {
   type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentObservation, type MarketplacePaymentEvent,
   type MarketplacePaymentWork, type MarketplacePaymentTarget,
 } from './marketplace-order.ts';
+export { MarketplaceMerchantSchema, MarketplaceSellerSchema } from './marketplace-offer.ts';
+export { MarketplaceSellerSaleSchema, type MarketplaceSellerBinding } from './marketplace-order.ts';
 
 export * from './development-subscription.ts';
 

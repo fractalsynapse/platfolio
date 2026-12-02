@@ -75,7 +75,9 @@ export function MarketplaceOffers({ platform }: { readonly platform: SuccessOf<'
                 <p><strong>{offerName(offer)}</strong></p>
                 <p>{marketplacePrice(offer.offer.price)} · {offer.offer.kind === 'release'
                   ? `${offer.offer.maintenanceDays} ${offer.offer.maintenanceDays === 1 ? 'day' : 'days'} of maintenance` : 'One month of development participation'}</p>
-                <p>Seller {teams.data.find(({ teamId: id }) => id === offer.sellerTeamId)?.name ?? offer.sellerTeamId}</p>
+                {offer.offer.kind === 'release' && offer.offer.connectedSeller
+                  ? <p>Sold by {offer.offer.connectedSeller.name} · <a href={offer.offer.connectedSeller.supportUrl} rel="noreferrer">Seller support</a></p>
+                  : <p>Seller {teams.data.find(({ teamId: id }) => id === offer.sellerTeamId)?.name ?? offer.sellerTeamId}</p>}
                 {buyers.length ? <>
                   <WorkspaceField id="marketplace-buyer" label="Purchasing team">
                     <select id="marketplace-buyer" required value={teamId} disabled={pending} onChange={(event) => setTeamId(event.target.value)}>

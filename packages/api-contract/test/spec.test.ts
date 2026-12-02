@@ -41,7 +41,7 @@ test('the shipped spec is internally true', () => {
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
     const scheme = guarded.operationId === 'exchangeSupportHandoff' ? 'supportHandoffBearer'
       : guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
-      : guarded.operationId === 'receiveMarketplacePaymentEvent' ? 'marketplacePaymentSignature'
+      : ['receiveMarketplacePaymentEvent', 'receiveMarketplaceConnectEvent'].includes(guarded.operationId) ? 'marketplacePaymentSignature'
         : supportSessions.has(guarded.operationId) ? 'supportSession'
         : supportPublisherOperations.has(guarded.operationId) ? 'supportPublisher'
         : installationOperations.has(guarded.operationId) ? 'marketplaceCredential'

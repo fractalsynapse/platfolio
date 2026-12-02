@@ -14,7 +14,7 @@ import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './ma
 import type { MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
 import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder, MarketplaceOrderRecord, MarketplacePaymentEvent,
-  MarketplacePaymentObservation, MarketplacePaymentWork } from './marketplace-order.ts';
+  MarketplacePaymentObservation, MarketplacePaymentWork, MarketplaceSellerBinding } from './marketplace-order.ts';
 
 /**
  * The control plane's records (`Store`), as a capability rather than a table layout (D15: the kernel is the
@@ -570,7 +570,12 @@ export interface Store {
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
   saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;
   listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
+  getMarketplaceSellerScope(teamId: string): Promise<MarketplaceSellerBinding | undefined>;
+  setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean): Promise<boolean>;
+  listMarketplaceSellerOrders(teamId: string): Promise<MarketplaceOrderRecord[]>;
   beginMarketplaceCheckout(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string): Promise<StoreResult<MarketplaceCheckout>>;
+  beginMarketplaceCheckoutWithSeller(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
+    connect?: { teamId: string; scope: string }): Promise<StoreResult<MarketplaceCheckout>>;
   getDevelopmentSubscription(teamId: string, projectId: string): Promise<DevelopmentSubscription | undefined>;
   findDevelopmentSubscription(id: string, scope: string): Promise<DevelopmentSubscription | undefined>;
   recordDevelopmentSubscription(subscription: DevelopmentSubscription): Promise<void>;

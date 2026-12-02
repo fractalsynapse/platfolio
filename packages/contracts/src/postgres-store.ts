@@ -7,11 +7,11 @@ import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorPr
 import type { HubSignInTrust, Identity } from './persistence.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { applyMarketplacePayment, marketplaceCheckoutAccess, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderProject,
+import { applyMarketplacePayment, marketplaceCheckoutAccess, marketplaceConnectFee, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderProject,
   MarketplaceOrderSchema, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckout,
   type MarketplaceCheckoutInput, type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentEvent,
-  type MarketplacePaymentObservation, type MarketplacePaymentWork } from './marketplace-order.ts';
-import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferTarget, type MarketplaceOfferRevision } from './marketplace-offer.ts';
+  type MarketplacePaymentObservation, type MarketplacePaymentWork, type MarketplaceSellerBinding } from './marketplace-order.ts';
+import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAliasSchema, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, MarketplaceReleasePublicationSchema,
@@ -820,7 +820,7 @@ export class PostgresStore implements Store {
   async saveMarketplaceOfferRevision(input: MarketplaceOfferRevision, actorRef: string) {
     const revision = MarketplaceOfferRevisionSchema.parse({ ...input, id: input.id.toLowerCase() });
     const { id, sellerTeamId, offer } = revision;
-    const target = marketplaceOfferTarget(offer);
+    const target = marketplaceOfferAnchor(offer);
     const { title, price, available } = offer;
     const terms = { title, price, available, ...(offer.kind === 'release'
       ? { maintenanceDays: offer.maintenanceDays }
@@ -895,7 +895,36 @@ export class PostgresStore implements Store {
     }
   }
 
+  async getMarketplaceSellerScope(teamId: string) {
+    return (await this.pool.query<MarketplaceSellerBinding>(`SELECT scope, enabled FROM ${this.q('marketplace_sellers')}
+      WHERE team_id=$1`, [teamId])).rows[0];
+  }
+
+  async setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean) {
+    const table = this.q('marketplace_sellers');
+    try {
+      const result = await this.pool.query(`INSERT INTO ${table} AS previous (team_id, scope, enabled) VALUES ($1,$2,$3)
+        ON CONFLICT (team_id) DO UPDATE SET enabled=EXCLUDED.enabled WHERE previous.scope=EXCLUDED.scope`, [teamId, scope, enabled]);
+      return result.rowCount === 1;
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') return false;
+      throw error;
+    }
+  }
+
+  async listMarketplaceSellerOrders(teamId: string) {
+    const result = await this.pool.query(`SELECT record, session_ref, payment_ref, provider_scope FROM ${this.q('marketplace_orders')}
+      WHERE record #>> '{quote,sellerTeamId}'=$1 AND record ? 'connectFeeMinor'
+      ORDER BY record ->> 'createdAt' DESC, id DESC LIMIT 10`, [teamId]);
+    return result.rows.map(row => this.marketplaceOrderRecord(row));
+  }
+
   async beginMarketplaceCheckout(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string) {
+    return this.beginMarketplaceCheckoutWithSeller(teamId, raw, actorRef, providerScope);
+  }
+
+  async beginMarketplaceCheckoutWithSeller(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
+    connect?: { teamId: string; scope: string }) {
     const input = MarketplaceCheckoutInputSchema.parse({ ...raw, requestId: raw.requestId.toLowerCase(), offerId: raw.offerId.toLowerCase() });
     return this.withMarketplaceBuyer<MarketplaceCheckout>(teamId, async (client) => {
       const orders = this.q('marketplace_orders');
@@ -939,9 +968,18 @@ export class PostgresStore implements Store {
         const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through ? iso(through) : undefined);
         if (!access.ok) return access;
         if (access.value) return ok(access.value);
+        const fee = marketplaceConnectFee(quote);
+        if (fee !== undefined) {
+          const binding = (await client.query<MarketplaceSellerBinding>(`SELECT scope, enabled FROM ${this.q('marketplace_sellers')}
+            WHERE team_id=$1 FOR SHARE`, [quote.sellerTeamId])).rows[0];
+          if (!fee || !connect || connect.teamId !== quote.sellerTeamId || !binding?.enabled || binding.scope !== connect.scope) {
+            return err({ code: 'conflict', reason: 'This seller cannot accept new payments. Check back after the seller reconnects Stripe.' });
+          }
+        }
+        const paymentScope = fee === undefined ? providerScope : connect!.scope;
         order = { id: randomUUID(), buyerTeamId: teamId, quote, purpose: input.purpose, createdAt: new Date().toISOString(),
-          payment: 'awaiting-payment', fulfillment: { state: 'pending' } };
-        await client.query(`INSERT INTO ${orders} (record, provider_scope) VALUES ($1, $2)`, [order, providerScope ?? null]);
+          payment: 'awaiting-payment', fulfillment: { state: 'pending' }, ...(fee !== undefined ? { connectFeeMinor: fee } : {}) };
+        await client.query(`INSERT INTO ${orders} (record, provider_scope) VALUES ($1, $2)`, [order, paymentScope ?? null]);
         const audit = await this.appendAuditRecord(client, marketplaceOrderAudit(order, 'created', actorRef));
         if (!audit.ok) return audit;
       }
@@ -955,7 +993,11 @@ export class PostgresStore implements Store {
     if (!z.uuid().safeParse(orderId).success) return;
     const row = (await client.query(`SELECT record, session_ref, payment_ref, provider_scope FROM ${this.q('marketplace_orders')}
       WHERE buyer_team_id = $1 AND id = $2`, [teamId, orderId])).rows[0];
-    return row && { order: MarketplaceOrderSchema.parse(row.record), ...(row.session_ref ? { sessionRef: String(row.session_ref) } : {}),
+    return row && this.marketplaceOrderRecord(row);
+  }
+
+  private marketplaceOrderRecord(row: { record: unknown; session_ref?: string; payment_ref?: string; provider_scope?: string }): MarketplaceOrderRecord {
+    return { order: MarketplaceOrderSchema.parse(row.record), ...(row.session_ref ? { sessionRef: String(row.session_ref) } : {}),
       ...(row.payment_ref ? { paymentRef: String(row.payment_ref) } : {}), ...(row.provider_scope ? { providerScope: String(row.provider_scope) } : {}) };
   }
 

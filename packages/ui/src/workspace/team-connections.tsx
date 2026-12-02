@@ -10,6 +10,7 @@ import { GitHubMarketplace } from './github-marketplace.tsx';
 import { HubMarketplaceInstallations } from './hub-marketplace-installations.tsx';
 import { HubInstallationLaunch } from './hub-installation-launch.tsx';
 import { MarketplaceConnection } from './marketplace-connection.tsx';
+import { MarketplaceSellerPanel } from './marketplace-seller-panel.tsx';
 import { HubSignInSettings } from './hub-sign-in-settings.tsx';
 import { SpokeCiRegistryKeys } from './spoke-ci-registry-keys.tsx';
 import { WorkspaceLink } from './workspace-link.tsx';
@@ -24,6 +25,7 @@ export function TeamConnections({ teamId, teamName, owner, hub }: {
   if (hub || (setup.state.status === 'failed' && setup.state.error.status === 404)) return <section aria-label="Private installations and marketplace connections">
     <Stack>
       {hub ? <SupportHubPanel /> : owner && <SupportSpokePanel teamId={teamId} />}
+      {hub && owner && <MarketplaceSellerPanel teamId={teamId} />}
       <HubInstallationLaunch key={`offer-${teamId}`} teamId={teamId} />
       <HubMarketplaceInstallations key={teamId} teamId={teamId} />
       {owner && <GitHubMarketplace key={`github-${teamId}`} teamId={teamId} />}

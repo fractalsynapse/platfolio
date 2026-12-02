@@ -5,11 +5,11 @@ import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorPr
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
 import { isDeepStrictEqual } from 'node:util';
-import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferTarget, type MarketplaceOfferRevision } from './marketplace-offer.ts';
-import { applyMarketplacePayment, marketplaceCheckoutAccess, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
+import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
+import { applyMarketplacePayment, marketplaceCheckoutAccess, marketplaceConnectFee, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
   marketplaceOrderProject, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckoutInput,
   type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentEvent, type MarketplacePaymentObservation,
-  type MarketplacePaymentWork } from './marketplace-order.ts';
+  type MarketplacePaymentWork, type MarketplaceSellerBinding } from './marketplace-order.ts';
 import { randomUUID } from 'node:crypto';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
@@ -631,7 +631,7 @@ export class MemoryStore implements Store {
     const previous = revisions[revision.revision - 1];
     if (previous && isDeepStrictEqual(previous, revision)) return ok(copy(previous));
     if (revision.revision !== revisions.length + 1 ||
-        (current && !isDeepStrictEqual(marketplaceOfferTarget(current.offer), marketplaceOfferTarget(revision.offer)))) {
+        (current && !isDeepStrictEqual(marketplaceOfferAnchor(current.offer), marketplaceOfferAnchor(revision.offer)))) {
       return err({ code: 'conflict', reason: 'Publish the next revision without changing the target or editing a published revision.' });
     }
     const audit = this.recordAudit(marketplaceOfferRevisionAudit(actorRef, revision));
@@ -655,8 +655,31 @@ export class MemoryStore implements Store {
   private readonly marketplaceOrders = new Map<string, MarketplaceOrderRecord>();
   private readonly marketplaceCheckoutRequests = new Map<string, { input: MarketplaceCheckoutInput; orderId: string }>();
   private readonly marketplacePaymentEvents = new Map<string, { work: MarketplacePaymentWork; availableAt: number; complete: boolean }>();
+  private readonly marketplaceSellers = new Map<string, MarketplaceSellerBinding>();
+
+  async getMarketplaceSellerScope(teamId: string) { return copy(this.marketplaceSellers.get(teamId)); }
+
+  async setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean) {
+    const previous = this.marketplaceSellers.get(teamId);
+    if (this.closed || !this.teams.has(teamId) || (previous && previous.scope !== scope) ||
+        [...this.marketplaceSellers].some(([id, value]) => id !== teamId && value.scope === scope)) return false;
+    this.marketplaceSellers.set(teamId, { scope, enabled });
+    return true;
+  }
+
+  async listMarketplaceSellerOrders(teamId: string) {
+    return [...this.marketplaceOrders.values()].filter(({ order }) =>
+      order.quote.sellerTeamId === teamId && order.connectFeeMinor !== undefined)
+      .sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt) || b.order.id.localeCompare(a.order.id))
+      .slice(0, 10).map(copy);
+  }
 
   async beginMarketplaceCheckout(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string) {
+    return this.beginMarketplaceCheckoutWithSeller(teamId, raw, actorRef, providerScope);
+  }
+
+  async beginMarketplaceCheckoutWithSeller(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
+    connect?: { teamId: string; scope: string }) {
     const input = MarketplaceCheckoutInputSchema.parse({ ...raw, requestId: raw.requestId.toLowerCase(), offerId: raw.offerId.toLowerCase() });
     if (this.closed || !this.teams.has(teamId)) return err({ code: 'not-found', what: 'team', id: teamId });
     const key = JSON.stringify([teamId, input.requestId]);
@@ -685,11 +708,18 @@ export class MemoryStore implements Store {
       const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through);
       if (!access.ok) return access;
       if (access.value) return ok(copy(access.value));
+      const fee = marketplaceConnectFee(quote);
+      const binding = this.marketplaceSellers.get(quote.sellerTeamId);
+      if (fee !== undefined && (!fee || !connect || connect.teamId !== quote.sellerTeamId ||
+          !binding?.enabled || binding.scope !== connect.scope)) {
+        return err({ code: 'conflict', reason: 'This seller cannot accept new payments. Check back after the seller reconnects Stripe.' });
+      }
+      const paymentScope = fee === undefined ? providerScope : connect!.scope;
       order = { id: randomUUID(), buyerTeamId: teamId, quote: copy(quote), purpose: input.purpose, createdAt: now,
-        payment: 'awaiting-payment', fulfillment: { state: 'pending' } };
+        payment: 'awaiting-payment', fulfillment: { state: 'pending' }, ...(fee !== undefined ? { connectFeeMinor: fee } : {}) };
       const audit = this.recordAudit(marketplaceOrderAudit(order, 'created', actorRef));
       if (!audit.ok) return audit;
-      this.marketplaceOrders.set(order.id, { order, ...(providerScope ? { providerScope } : {}) });
+      this.marketplaceOrders.set(order.id, { order, ...(paymentScope ? { providerScope: paymentScope } : {}) });
     }
     this.marketplaceCheckoutRequests.set(key, { input, orderId: order.id });
     return ok({ state: 'order' as const, order: copy(order) });
@@ -746,7 +776,7 @@ export class MemoryStore implements Store {
     const record = this.marketplaceOrderFor(teamId, orderId);
     if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
     if (!marketplacePaymentRef.safeParse(sessionRef).success || (record.sessionRef && record.sessionRef !== sessionRef) ||
-        [...this.marketplaceOrders.values()].some((other) => other !== record && other.sessionRef === sessionRef)) {
+        [...this.marketplaceOrders.values()].some((other) => other !== record && other.providerScope === record.providerScope && other.sessionRef === sessionRef)) {
       return err({ code: 'conflict', reason: 'The processor session differs from this order.' });
     }
     record.sessionRef = sessionRef;
@@ -758,7 +788,8 @@ export class MemoryStore implements Store {
     if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
     const result = applyMarketplacePayment(record, MarketplacePaymentObservationSchema.parse(raw));
     if (!result.ok) return result;
-    if (result.value.paymentRef && [...this.marketplaceOrders.values()].some((other) => other !== record && other.paymentRef === result.value.paymentRef)) {
+    if (result.value.paymentRef && [...this.marketplaceOrders.values()].some((other) => other !== record &&
+        other.providerScope === record.providerScope && other.paymentRef === result.value.paymentRef)) {
       return err({ code: 'conflict', reason: 'The processor payment is already associated with another order.' });
     }
     if (!isDeepStrictEqual(result.value, record)) {

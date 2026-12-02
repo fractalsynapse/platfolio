@@ -1,19 +1,22 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
-import { stripeEvents } from '../apps/control-plane/src/stripe-checkout.ts';
+import { stripeConnectEvents, stripeEvents } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const { values } = parseArgs({ options: {
   port: { type: 'string', default: '8082' },
   'print-secret': { type: 'boolean' },
+  connect: { type: 'boolean' },
 } });
 const port = Number(values.port);
 if (!/^\d{1,5}$/.test(values.port!) || port < 1 || port > 65535) throw new Error('Use a valid local API port.');
 const apiKey = process.env.PLATFOLIO_STRIPE_KEY;
 if (!apiKey || !/^(sk|rk|rkcs)_test_[A-Za-z0-9]+$/.test(apiKey)) throw new Error('Load a Stripe sandbox key into PLATFOLIO_STRIPE_KEY first.');
 
-const args = ['listen', '--events-from', '@self', '--events', stripeEvents.join(','),
-  '--forward-to', `http://127.0.0.1:${port}/api/v1/marketplace/payment-webhook`];
+const destination = `http://127.0.0.1:${port}/api/v1/marketplace/${values.connect ? 'connect-webhook' : 'payment-webhook'}`;
+const args = ['listen', '--events-from', values.connect ? '@accounts' : '@self', '--events',
+  (values.connect ? stripeConnectEvents : stripeEvents).join(','), '--forward-to', destination];
+if (values.connect) args.push('--forward-connect-to', destination);
 if (values['print-secret']) args.push('--print-secret');
 const child = spawn('stripe', args, { env: { ...process.env, STRIPE_API_KEY: apiKey },
   stdio: values['print-secret'] ? 'inherit' : ['ignore', 'pipe', 'pipe'] });

@@ -681,6 +681,27 @@ the recipient’s existing notification email preference and verified primary ad
 keeps the feedback thread. A known linked hub account uses the hub’s notice for the same
 milestone, even when it participated as both a submitter and a voter.
 
+### Rehearse Stripe Connect seller settlement on staging
+
+Follow the [4G pilot responsibilities](design/23-checkout-and-seller-settlement-phase-four.md#seller-and-marketplace-responsibilities).
+Apply migration 043 to the staging hub. In its dedicated Stripe sandbox, prepare a US Accounts v2
+Merchant with the full Dashboard, Stripe fee and loss responsibility, and USD card payments and
+payouts. Set the staging environment variable `PLATFOLIO_STRIPE_CONNECT_PILOT` to the approved hub
+team ID, connected account ID, and public HTTPS support URL in `teamId`, `account`, and `supportUrl`.
+Use a restricted sandbox key with access to the connected account and onboarding links, Checkout,
+payment and refund evidence, application fees and their refunds, balances, and payouts.
+
+Register the connected-account event destination at `/api/v1/marketplace/connect-webhook` with its
+own `PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET`. Subscribe to Checkout completion and expiry, the
+refund lifecycle, and charge disputes. Keep the existing first-party webhook separate. For a local
+hub, use `pnpm run stripe:listen --connect` and obtain its signing secret with `--print-secret`.
+On the seller team's **Connections** page, open **Marketplace seller** and finish Stripe setup.
+Publish a separate OCI maintenance offer with Stripe seller payments selected. Reconcile the buyer
+order and the seller team's recent sales against the Stripe payout and fee records. Use a separate
+order for refunds. Pausing new sales through the seller panel retains prior order and receipt history.
+The [pilot acceptance](design/23-checkout-and-seller-settlement-phase-four.md#implementation-and-staging-evidence)
+includes provider read-back and the original Starter Web `0.1.0` pin.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation
