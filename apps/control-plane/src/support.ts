@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportMaintainerReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
 import type { SupportCase, SupportGrant, SupportReportRecord, SupportWork } from '@platfolio/contracts';
-import { supportInputId } from '@platfolio/contracts';
+import { publicMilestone, supportInputId } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
@@ -11,10 +11,12 @@ import type { SupportConfig } from './support-config.ts';
 import type { supportWorkerClient } from './support-worker-client.ts';
 
 import { proposalVoting } from './support-voting.ts';
+import { hubContactAlias, supportDelivery } from './support-delivery.ts';
+import type { NotificationDirectory } from './notification-directory.ts';
 
 type Admission = (
   context: KernelContext, request: Request
-) => Promise<{ ok: true; personId: string } | { ok: false; response: HttpResponse }>;
+) => Promise<{ ok: true; personId: string; issuer: string } | { ok: false; response: HttpResponse }>;
 
 const projectPath = '/api/v1/support/project';
 const handoffPath = '/api/v1/support/handoffs';
@@ -68,6 +70,8 @@ export function supportFeedback(
   owner: typeof scoped, config: SupportConfig | undefined, admit: Admission, fetchImpl: typeof fetch = fetch,
   now: () => Date = () => new Date(),
   supportWorker?: ReturnType<typeof supportWorkerClient>,
+  directory?: NotificationDirectory,
+  hubIssuer?: string,
 ): ExtensionDescriptor {
   const timestamp = () => now().toISOString();
   const role = config?.role;
@@ -106,9 +110,28 @@ export function supportFeedback(
     }
   }
 
+  async function view(context: KernelContext, record: SupportReportRecord, agent?: Parameters<typeof reportView>[1]) {
+    const current = reportView(record, agent);
+    if (!record.published) return current;
+    const last = (await context.store.listProposalDelivery(record.projectId, record.proposalRef)).findLast(event =>
+      event.action === 'start' || event.action === 'publish');
+    const milestone = last && publicMilestone(last);
+    return { ...current, ...(milestone ? { milestone } : {}) };
+  }
+
+  async function registerContact(context: KernelContext, personId: string, issuer: string) {
+    const project = config!.id;
+    const reporter = digest(JSON.stringify([project, role, personId]));
+    const identity = (await context.store.listIdentities(personId)).find(proof => proof.issuer === (role === 'hub' ? issuer : hubIssuer));
+    const hubAlias = identity && hubContactAlias(project, identity);
+    await context.store.putSupportContact(project, reporter, { personId, ...(hubAlias ? { hubAlias } : {}) });
+    if (role === 'hub' && hubAlias) await context.store.putSupportContact(project, hubAlias, { personId });
+    return reporter;
+  }
+
   async function teamView(context: KernelContext, records: SupportReportRecord[]) {
     const agent = worker ? { cases: await context.store.listSupportCases(config!.id), work: await context.store.listSupportWork(config!.id) } : undefined;
-    return records.map(record => reportView(record, agent));
+    return Promise.all(records.map(record => view(context, record, agent)));
   }
 
   async function session(context: KernelContext, request: Request) {
@@ -132,15 +155,23 @@ export function supportFeedback(
   async function append(context: KernelContext, prior: SupportReportRecord, update: SupportReportRecord['history'][number], operation: string) {
     const replay = prior.history.find(item => item.id === update.id);
     if (replay) return replay.by === update.by && replay.message === update.message &&
-      (update.by === 'submitter' || replay.status === update.status) ? privateResponse(operation, reportView(prior)) : conflict();
+      (update.by === 'submitter' || replay.status === update.status) ? privateResponse(operation, await view(context, prior)) : conflict();
     if (prior.history.length >= 100) return { status: 409, body: { error: 'thread-full', message: 'This feedback thread has reached its message limit.' } };
     const next = { ...prior, status: update.status ?? prior.status, history: [...prior.history, update], revision: prior.revision + 1 };
-    if (await context.store.saveSupportReport(next, prior.revision)) return privateResponse(operation, reportView(next));
+    if (await context.store.saveSupportReport(next, prior.revision)) return privateResponse(operation, await view(context, next));
     return conflict();
   }
 
-  return { id: 'project-feedback', requires: ['store', 'identity'], routes: [
-    ...proposalVoting({ config, scoped: owner, now, admit, maintainer: isMaintainer, publisher: matchesPublisher, toHub }),
+  const delivery = supportDelivery({ config, scoped: owner, now, maintainer: isMaintainer,
+    publisher: matchesPublisher, session, report, toHub, ...(directory ? { directory } : {}) });
+  return { id: 'project-feedback', requires: ['store', 'identity', 'email'],
+    onBoot: delivery.onBoot, routes: [
+    ...proposalVoting({ config, scoped: owner, now, async admit(context, request) {
+      const auth = await admit(context, request);
+      if (auth.ok && role === 'hub') await registerContact(context, auth.personId, auth.issuer);
+      return auth;
+    }, maintainer: isMaintainer, publisher: matchesPublisher, toHub }),
+    ...delivery.routes,
     plain('GET', projectPath, 'getSupportProject', async () =>
       visible ? privateResponse('getSupportProject', visible) : missing()),
     plain('POST', handoffPath, 'issueSupportHandoff', async (request, _params, context) => {
@@ -150,7 +181,7 @@ export function supportFeedback(
       if (!config.allowedOrigins.includes(input.origin) || (config.role === 'private' && input.origin !== config.intakeOrigin)) return missing();
       const auth = await admit(context, request);
       if (!auth.ok) return auth.response;
-      const reporter = digest(JSON.stringify([config.id, config.role, auth.personId]));
+      const reporter = await registerContact(context, auth.personId, auth.issuer);
       const { code } = await grant(context, 'handoff', reporter, input.origin, 120_000);
       return privateResponse('issueSupportHandoff', { code });
     }),
@@ -192,7 +223,7 @@ export function supportFeedback(
       if (role !== 'private') return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
-      return privateResponse('listMySupportReports', (await context.store.listSupportReports(config!.id, current.reporter)).map(record => reportView(record)));
+      return privateResponse('listMySupportReports', await Promise.all((await context.store.listSupportReports(config!.id, current.reporter)).map(record => view(context, record))));
     }),
     plain('POST', reportsPath, 'submitSupportReport', async (request, _params, context) => {
       if (role !== 'private') return missing();

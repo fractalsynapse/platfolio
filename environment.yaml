@@ -529,6 +529,12 @@ variables:
     environments: all
     deployedTo: tenant:to-supply
     note: "Scoped support connection key on the publisher spoke and its SHA-256 digest on the hub."
+  - name: PLATFOLIO_SUPPORT_REHEARSAL
+    kind: value
+    secret: false
+    environments: [development, staging]
+    deployedTo: tenant:to-supply
+    note: "Explicitly allow simulated proposal release evidence on the staging hub and publisher spoke."
   - name: PLATFOLIO_SUPPORT_GITHUB
     kind: value
     secret: false

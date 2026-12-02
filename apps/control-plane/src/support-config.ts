@@ -23,7 +23,7 @@ const project = z.object({
   allowedOrigins: z.array(origin).min(1).max(24),
 }).strict();
 
-export type SupportConfig = z.infer<typeof project> & (
+export type SupportConfig = z.infer<typeof project> & { rehearsal?: boolean } & (
   { role: 'hub'; publisherDigest: string } | { role: 'private'; publisherKey: string }
 );
 
@@ -33,12 +33,13 @@ export function supportConfigFromEnv(env: NodeJS.ProcessEnv, role: SupportProjec
   if (!raw && !credential) return;
   try {
     const parsed = project.parse(JSON.parse(raw ?? ''));
+    const rehearsal = env.PLATFOLIO_SUPPORT_REHEARSAL === 'true';
     if (!parsed.allowedOrigins.includes(parsed.hubOrigin) || !parsed.allowedOrigins.includes(parsed.intakeOrigin)) throw new Error();
     if (role === 'hub' && credential && /^[a-f0-9]{64}$/.test(credential)) {
-      return { ...parsed, role, publisherDigest: credential };
+      return { ...parsed, rehearsal, role, publisherDigest: credential };
     }
     if (role === 'private' && credential && /^[A-Za-z0-9_-]{43}$/.test(credential)) {
-      return { ...parsed, role, publisherKey: credential };
+      return { ...parsed, rehearsal, role, publisherKey: credential };
     }
   } catch {
     // Boot errors deliberately omit the configuration contents.

@@ -3,6 +3,8 @@ import type { SupportMaintainerReport } from '@platfolio/api-contract/generated/
 import { useCommand } from '../sdk/use-operation.ts';
 import { feedbackStatuses, feedbackTypes } from './support-labels.ts';
 import { SupportProposalDraft } from './support-proposal-draft.tsx';
+import { FeedbackCredits } from './feedback-credits.tsx';
+import { ProposalMilestone } from './proposal-milestone.tsx';
 import { SupportBrowserContext } from './support-browser.ts';
 
 export function Report({ report, teamId, hubOrigin, reload }: { report: SupportMaintainerReport; teamId?: string; hubOrigin?: string; reload: () => void }) {
@@ -11,6 +13,7 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportM
   const review = useCommand('reviewSupportReport');
   const getMine = useCommand('getMySupportAttachment');
   const getTeam = useCommand('getTeamSupportAttachment');
+  const [open, setOpen] = React.useState(false);
   const [message, setMessage] = React.useState('');
   const [status, setStatus] = React.useState<'under-review' | 'needs-clarification' | 'closed' | 'received'>('under-review');
   const [problem, setProblem] = React.useState('');
@@ -42,7 +45,7 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportM
     else setProblem('Couldn’t open the attachment. Try again.');
   }
 
-  return <details className="ui-support-report">
+  return <details className="ui-support-report" onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{feedbackTypes[report.type]} · {feedbackStatuses[report.status]} · {new Date(report.submittedAt).toLocaleDateString()}</summary>
     <p className="ui-support-message">{report.message}</p>
     <p className="ui-support-message"><small>{report.site}{report.path}</small></p>
@@ -79,6 +82,8 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportM
       (report.agentEnabled && !report.draft ? <p>Waiting for the support worker to draft a proposal.</p> :
         <SupportProposalDraft key={report.draft ? report.draft.id + ':' + report.draft.revision : 'manual'}
           teamId={teamId} reportId={reportId} {...(report.draft ? { draft: report.draft } : {})} reload={reload} />)}
+    {open && !teamId && report.type !== 'general-feedback' && <FeedbackCredits reportId={reportId} readOnly={report.status === 'closed' || report.milestone?.state === 'delivered'} />}
+    {report.milestone && <ProposalMilestone milestone={report.milestone} />}
     {teamId && report.issueNumber && <p>GitHub issue #{report.issueNumber}</p>}
     {report.proposalId && <p>{hubOrigin
       ? <a href={new URL('/proposals#proposal-' + report.proposalId, hubOrigin).href} target="_blank" rel="noopener noreferrer">View proposal</a>

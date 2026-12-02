@@ -2,6 +2,7 @@ import type { AgentTool, DevelopmentPeriod } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken, type SupportIssue,
   type SupportIssueRepository, SupportProposalSchema } from '@platfolio/contracts';
 import type { ProposalBallot, ProposalRanking, ProposalReviewQueue, SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
@@ -23,14 +24,16 @@ const publisherDigest = createHash('sha256').update(publisherKey).digest('hex');
 const supportApi = '/api/v1/support';
 
 async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 'postgres', clock: () => Date,
-  supportWorker?: ReturnType<typeof supportWorkerClient>, hubIdentityFetch?: typeof fetch) {
+  supportWorker?: ReturnType<typeof supportWorkerClient>, hubIdentityFetch?: typeof fetch, mail = false) {
   const raw = createIdentityFixture();
   const identity = { ...raw, issuer: site[support.role] + '/identity' };
   const schema = 'support_' + randomUUID().replaceAll('-', '');
   const ctx = await createKernel({
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(identity), identityKeys: [identity.jwk],
-    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38, 39, 41] } : { driver },
-    server: { port: 0 }, extensions: capabilitiesForRole({ support, build, now: clock,
+    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38, 39, 41, 42] } : { driver },
+    server: { port: 0 }, ...(mail ? { email: { driver: 'memory' as const } } : {}),
+    extensions: capabilitiesForRole({ support, build, now: clock,
+      ...(mail ? { notificationDirectory: { issuer: identity.issuer, verifiedPrimary: async (subject: string) => subject + '@example.test' } } : {}),
       ...(supportWorker ? { supportWorker } : {}), ...(hubIdentityFetch ? { hubIdentityFetch } : {}) }, support.role),
     requiredServices: ['identity', 'server', 'store', 'extensions'],
   });
@@ -414,5 +417,118 @@ for (const driver of ['memory', 'postgres'] as const) {
       const next = (await hub.call<ProposalBallot>(votePath, bob)).value;
       assert.deepEqual([next.capacity, next.available, next.allocations.length], [1, 1, 0]);
       assert.deepEqual((await rank()).value.proposals.map(row => row.credits), [0, 0]);
+    });
+}
+
+for (const driver of ['memory', 'postgres'] as const) {
+  test('feedback credits and private delivery history drive deduplicated notifications (' + driver + ')',
+    { skip: driver === 'postgres' && !dbUrl }, async t => {
+      let at = '2027-01-05T12:00:00.000Z';
+      const clock = () => new Date(at);
+      const hub = await serve(t, { ...config, role: 'hub', hubApiOrigin: site.hub, publisherDigest, rehearsal: true },
+        driver, clock, undefined, undefined, true);
+      const spoke = await serve(t, { ...config, role: 'private', hubApiOrigin: hub.base, publisherKey, rehearsal: true },
+        driver, clock, undefined, undefined, true);
+      const hubReader = hub.user('reader');
+      const spokeOwner = spoke.user('owner');
+      const teamId = await spoke.team(config.team, 'owner');
+      const reviewRoot = '/api/v1/teams/' + teamId + '/support/reviews';
+      const reportRoot = '/api/v1/teams/' + teamId + '/support/reports';
+
+      async function until(check: () => Promise<boolean>) {
+        const timeout = Date.now() + 21_000;
+        while (!await check()) {
+          assert.ok(Date.now() < timeout, 'The background reconciliation did not finish');
+          await pause(200);
+        }
+      }
+
+      async function feedback(authority: typeof hub, token: string, origin: string, description: string) {
+        const issued = await authority.call<{ code: string }>(supportApi + '/handoffs', token, { origin });
+        assert.equal(issued.status, 200);
+        const exchange = await spoke.call<{ sessionCredential: string }>(supportApi + '/session', issued.value.code,
+          { origin, issuer: authority === hub ? 'hub' : 'private' });
+        assert.equal(exchange.status, 200);
+        const session = exchange.value.sessionCredential;
+        const id = randomUUID();
+        const submitted = await spoke.call(supportApi + '/reports', session, {
+          id, type: 'idea', message: description, path: '/private-feedback-source', attachments: [],
+        });
+        assert.equal(submitted.status, 200);
+        return { id, session, credits: supportApi + '/reports/' + id + '/credits' };
+      }
+
+      assert.equal((await hub.call('/api/v1/me/notification-email', hubReader, { enabled: true }, 'PUT')).status, 200);
+      assert.equal((await spoke.call('/api/v1/me/notification-email', spokeOwner, { enabled: true }, 'PUT')).status, 200);
+      const source = await feedback(hub, hubReader, site.hub, 'Private details from the hub reporter');
+      const retired = await feedback(hub, hub.user('other'), site.hub, 'A locally resolved report');
+      const local = await feedback(spoke, spokeOwner, site.private, 'Separate spoke account with its own mailbox');
+      assert.equal((await spoke.call(source.credits, retired.session)).status, 404);
+      assert.equal((await spoke.call(retired.credits, retired.session, { credits: 1 }, 'PUT')).status, 200);
+      assert.equal((await spoke.call(reportRoot + '/' + retired.id + '/review', spokeOwner, {
+        id: randomUUID(), status: 'closed',
+      })).status, 200);
+
+      assert.equal((await spoke.call(source.credits, source.session, { credits: 1 }, 'PUT')).status, 200);
+      const reserved = await spoke.call<{ state: string }>(source.credits, source.session);
+      assert.equal(reserved.value.state, 'reserved');
+      assert.equal((await hub.call<ProposalBallot>(supportApi + '/votes', hubReader)).value.available, 0);
+      assert.equal((await spoke.call(source.credits, source.session, { credits: 1 }, 'PUT')).status, 200);
+      const published = await spoke.call<SupportMaintainerReport>(reportRoot + '/' + source.id + '/proposal', spokeOwner,
+        { title: 'Synthetic delivery proposal', summary: 'A public summary.' }, 'PUT');
+      assert.equal(published.status, 200);
+      const id = published.value.proposalId!;
+      const localRecord = await spoke.ctx.store.getSupportReport(config.id, local.id);
+      assert.ok(localRecord);
+      assert.equal(await spoke.ctx.store.saveSupportReport({ ...localRecord, revision: 1, published: true, status: 'proposed', proposalRef: id }, 0), true);
+      await until(async () => {
+        const result = await spoke.call<{ state: string }>(source.credits, source.session);
+        const returned = await spoke.call<{ state: string }>(retired.credits, retired.session);
+        return result.value.state === 'converted' && returned.value.state === 'released';
+      });
+      const rank = await hub.call<ProposalRanking>(supportApi + '/ranking');
+      assert.equal(rank.value.proposals[0]?.feedbackCredits, 1);
+      assert.equal(rank.value.proposals[0]?.credits, 1);
+      assert.equal(rank.value.proposals[0]?.supporters, 1);
+      assert.equal((await hub.call(supportApi + '/votes', hubReader, {
+        cycleStart: rank.value.cycleStart, revision: 0, allocations: [{ proposalId: id, credits: 1 }],
+      }, 'PUT')).status, 409);
+      assert.equal((await spoke.call(reviewRoot + '/' + id, spokeOwner, {
+        decision: 'accepted', revision: 0, feasibility: 'Private feasibility', cost: 'Private cost',
+        risk: 'Private risk', scope: 'Private scope',
+        snapshot: { cycleStart: rank.value.cycleStart, credits: 1, supporters: 1, rank: 1 },
+      }, 'PUT')).status, 200);
+      const delivery = reviewRoot + '/' + id + '/delivery';
+      assert.equal((await spoke.call(delivery, spoke.user('unrelated'))).status, 404);
+      const put = (request: Record<string, unknown>) => spoke.call(delivery, spokeOwner, request, 'PUT');
+      const started = { id: randomUUID(), revision: 0, action: 'start', pullRequest: 72 };
+      assert.equal((await put(started)).status, 200);
+      assert.equal((await put(started)).status, 200);
+      const candidate = {
+        commit: 'a'.repeat(40), digest: 'sha256:' + 'b'.repeat(64), checks: 'https://ci.example.test/run/1', summary: 'Private candidate details',
+      };
+      assert.equal((await put({ id: randomUUID(), revision: 1, action: 'stage', candidate })).status, 200);
+      assert.equal((await put({ id: randomUUID(), revision: 2, action: 'request-changes', reason: 'Private candidate change' })).status, 200);
+      assert.equal((await put({ id: randomUUID(), revision: 3, action: 'approve' })).status, 409);
+      const fixed = { ...candidate, commit: 'c'.repeat(40), checks: 'https://ci.example.test/run/2' };
+      assert.equal((await put({ id: randomUUID(), revision: 3, action: 'stage', candidate: fixed })).status, 200);
+      assert.equal((await put({ id: randomUUID(), revision: 4, action: 'approve' })).status, 200);
+      await until(async () => (await hub.ctx.email.listMessages('reader@example.test')).some(message => message.subject.includes('Work started')));
+      assert.equal((await hub.ctx.email.listMessages()).filter(message => message.subject.includes('delivered')).length, 0);
+      at = '2027-02-05T12:00:00.000Z';
+      const release = { kind: 'rehearsal', version: '0.9.0-rc.1', notesUrl: 'https://releases.example.test/0.9.0-rc.1',
+        commit: fixed.commit, digest: fixed.digest, evidenceUrl: 'https://ci.example.test/run/3' };
+      assert.equal((await put({ id: randomUUID(), revision: 5, action: 'publish', release: { ...release, digest: 'sha256:' + 'e'.repeat(64) } })).status, 409);
+      const publication = { id: randomUUID(), revision: 5, action: 'publish', release };
+      assert.equal((await put(publication)).status, 200);
+      assert.equal((await put(publication)).status, 200);
+      await until(async () => (await hub.ctx.email.listMessages('reader@example.test')).some(message => message.subject.includes('Proposal delivered')) &&
+        (await spoke.ctx.email.listMessages('owner@example.test')).some(message => message.subject.includes('Proposal delivered')));
+      assert.equal((await hub.ctx.email.listMessages()).filter(message => message.subject.includes('Proposal delivered')).length, 1);
+      assert.equal((await spoke.ctx.email.listMessages()).filter(message => message.subject.includes('Proposal delivered')).length, 1);
+      const publicNow = await hub.call<ProposalRanking>(supportApi + '/ranking');
+      assert.equal(publicNow.value.proposals[0]?.milestone?.release?.version, release.version);
+      assert.equal(publicNow.value.proposals[0]?.credits, 0);
+      assert.doesNotMatch(JSON.stringify(publicNow.value), /Private candidate|Private feasibility|evidenceUrl|pullRequest|private-feedback-source/);
     });
 }

@@ -654,6 +654,30 @@ and verify a paid team's contribution using a current sandbox budget. Confirm th
 totals and rank on the spoke. Save a review with identifiable private fixture notes and an
 approved public explanation, then confirm the hub shows the decision and explanation.
 
+Apply migration 042 on the hub and publisher spoke for feedback credits and delivery history.
+Submit a report through the feedback iframe and open it under **Track my feedback**. Choose an
+eligible account and reserve credits. The reservation shares the monthly budget with direct
+votes. When the spoke links the report to a published proposal, the hub includes the credits
+in the ranking and shows the feedback subtotal. Closing an unlinked report returns the credits.
+Reservations expire at the end of the UTC month. A refunded invoice withdraws its credits from
+the active ranking.
+
+Accept the technical review and open **Implementation and release**. Record the related PR and
+its staging candidate, including the commit, image digest, and CI evidence. Request changes to a
+candidate or approve it. Each candidate and decision stays in the spoke’s history. When the
+approved release workflow publishes a release, record its version, commit, digest, publication
+evidence, and public notes. Keep the published digest alongside the staging digest so a production
+build on `main` can be identified independently. The repository’s own workflow authorizes and
+performs merges and releases.
+
+For a staging rehearsal, configure `PLATFOLIO_SUPPORT_REHEARSAL=true` on the staging hub and
+publisher spoke APIs. Record a **Staging rehearsal** using the approved staging commit and digest.
+The flag defaults to disabled. Check that a staging candidate alone triggers no delivery notice.
+The hub and feedback tracker label simulated publications as rehearsals. Delivery notices use
+the recipient’s existing notification email preference and verified primary address. The spoke
+keeps the feedback thread. A known linked hub account uses the hub’s notice for the same
+milestone, even when it participated as both a submitter and a voter.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

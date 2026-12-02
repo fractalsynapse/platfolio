@@ -5113,6 +5113,160 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /api/v1/support/reports/{reportId}/credits:
+    parameters:
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getFeedbackCredits
+      x-platfolio-role: private
+      summary: Read or reserve priority credits on your feedback
+      security: [{ supportSession: [] }]
+      responses:
+        '200':
+          description: Confirmed project or feedback state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackCreditView' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      operationId: putFeedbackCredits
+      x-platfolio-role: private
+      summary: Read or reserve priority credits on your feedback
+      security: [{ supportSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FeedbackCreditInput' }
+      responses:
+        '200':
+          description: Confirmed project or feedback state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackCreditView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/credit-reservations/{reservationId}:
+    parameters:
+      - { name: reservationId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: settleFeedbackCredits
+      x-platfolio-role: hub
+      summary: Apply the publisher’s scoped feedback credit command
+      security: [{ supportPublisher: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FeedbackCreditCommand' }
+      responses:
+        '200':
+          description: Confirmed project or feedback state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FeedbackCreditView' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getProposalDelivery
+      x-platfolio-role: private
+      summary: Record private implementation and release evidence
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Confirmed project or feedback state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalDelivery' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+    put:
+      operationId: putProposalDelivery
+      x-platfolio-role: private
+      summary: Record private implementation and release evidence
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalDeliveryInput' }
+      responses:
+        '200':
+          description: Confirmed project or feedback state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalDelivery' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/proposals/{proposalId}/delivery:
+    parameters:
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: receiveProposalDelivery
+      x-platfolio-role: hub
+      summary: Project the publisher’s public delivery milestone
+      security: [{ supportPublisher: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalMilestone' }
+      responses:
+        '200':
+          description: Confirmed project or feedback state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalMilestone' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/proposals/{proposalId}/delivery/recipients:
+    parameters:
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: relayProposalRecipients
+      x-platfolio-role: hub
+      summary: Reconcile opaque hub feedback recipients for a confirmed public release
+      security: [{ supportPublisher: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalNoticeRecipients' }
+      responses:
+        '200':
+          description: Recognized participants will use their hub notification preferences.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalNoticeReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/support/ranking:
     get:
       operationId: listProposalRanking
@@ -5603,6 +5757,28 @@ components:
           type: string
           format: uuid
           pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        milestone:
+          type: object
+          required: [id, state, at]
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+            state: { type: string, enum: [in-progress, delivered] }
+            at:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            release:
+              type: object
+              required: [kind, version, notesUrl]
+              properties:
+                kind: { type: string, enum: [published, rehearsal] }
+                version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+                notesUrl: { type: string, format: uri, maxLength: 500 }
+              additionalProperties: false
+          additionalProperties: false
       additionalProperties: false
     SupportDraft:
       # GENERATED by scripts/gen-api-spec.ts from SupportDraftSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -5804,6 +5980,28 @@ components:
           type: string
           format: uuid
           pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        milestone:
+          type: object
+          required: [id, state, at]
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+            state: { type: string, enum: [in-progress, delivered] }
+            at:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            release:
+              type: object
+              required: [kind, version, notesUrl]
+              properties:
+                kind: { type: string, enum: [published, rehearsal] }
+                version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+                notesUrl: { type: string, format: uri, maxLength: 500 }
+              additionalProperties: false
+          additionalProperties: false
         issueNumber:
           type: integer
           description: Available only to an owner reading the publisher spoke inbox.
@@ -5852,6 +6050,181 @@ components:
         draftRevision: { type: integer, minimum: 0, maximum: 9007199254740991 }
         issueTitle: { type: string, minLength: 1, maxLength: 160 }
         issueBody: { type: string, minLength: 1, maxLength: 4000 }
+      additionalProperties: false
+    FeedbackCreditInput:
+      # GENERATED by scripts/gen-api-spec.ts from FeedbackCreditInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [credits]
+      properties:
+        credits: { type: integer, maximum: 2147483647, exclusiveMinimum: 0 }
+        teamId: { type: string, minLength: 1, maxLength: 100 }
+      additionalProperties: false
+    FeedbackCreditCommand:
+      # GENERATED by scripts/gen-api-spec.ts from FeedbackCreditCommandSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [action, reporter]
+      properties:
+        action: { type: string, enum: [inspect, reserve, convert, release] }
+        reporter: { type: string, pattern: '^[a-f0-9]{64}$' }
+        credits: { type: integer, maximum: 2147483647, exclusiveMinimum: 0 }
+        teamId: { type: string, minLength: 1, maxLength: 100 }
+        proposalId:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+      additionalProperties: false
+    ProposalDeliveryInput:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalDeliveryInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [revision, id, action]
+      properties:
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        action: { type: string, enum: [start, stage, request-changes, approve, publish] }
+        pullRequest: { type: integer, maximum: 2147483647, exclusiveMinimum: 0 }
+        candidate:
+          type: object
+          required: [commit, digest, checks, summary]
+          properties:
+            commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+            digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+            checks: { type: string, format: uri, maxLength: 500 }
+            summary: { type: string, minLength: 1, maxLength: 1000 }
+          additionalProperties: false
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        release:
+          type: object
+          required: [kind, version, notesUrl, commit, digest, evidenceUrl]
+          properties:
+            kind: { type: string, enum: [published, rehearsal] }
+            version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+            notesUrl: { type: string, format: uri, maxLength: 500 }
+            commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+            digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+            evidenceUrl: { type: string, format: uri, maxLength: 500 }
+          additionalProperties: false
+      additionalProperties: false
+    ProposalNoticeRecipients:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalNoticeRecipientsSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [milestoneId, aliases]
+      properties:
+        milestoneId:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        aliases:
+          type: array
+          maxItems: 100
+          items: { type: string, pattern: '^[a-f0-9]{64}$' }
+      additionalProperties: false
+    ProposalNoticeReceipt:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalNoticeReceiptSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [accepted]
+      properties:
+        accepted:
+          type: array
+          maxItems: 100
+          items: { type: string, pattern: '^[a-f0-9]{64}$' }
+      additionalProperties: false
+    FeedbackCreditView:
+      # GENERATED by scripts/gen-api-spec.ts from FeedbackCreditViewSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [available, unavailable, reserved, converted, released, expired] }
+        credits: { type: integer, maximum: 2147483647, exclusiveMinimum: 0 }
+        cycleStart:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        accounts:
+          type: array
+          items:
+            type: object
+            required: [title, available]
+            properties:
+              teamId: { type: string, minLength: 1, maxLength: 100 }
+              title: { type: string, minLength: 1, maxLength: 100 }
+              available: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            additionalProperties: false
+      additionalProperties: false
+    ProposalDelivery:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalDeliverySchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [revision, history, syncedRevision, rehearsalAllowed]
+      properties:
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        issue: { type: integer, maximum: 2147483647, exclusiveMinimum: 0 }
+        history:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [revision, id, action, at]
+            properties:
+              revision: { type: integer, minimum: 0, maximum: 2147483647 }
+              id:
+                type: string
+                format: uuid
+                pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+              action: { type: string, enum: [start, stage, request-changes, approve, publish] }
+              pullRequest: { type: integer, maximum: 2147483647, exclusiveMinimum: 0 }
+              candidate:
+                type: object
+                required: [commit, digest, checks, summary]
+                properties:
+                  commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                  digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                  checks: { type: string, format: uri, maxLength: 500 }
+                  summary: { type: string, minLength: 1, maxLength: 1000 }
+                additionalProperties: false
+              reason: { type: string, minLength: 1, maxLength: 1000 }
+              release:
+                type: object
+                required: [kind, version, notesUrl, commit, digest, evidenceUrl]
+                properties:
+                  kind: { type: string, enum: [published, rehearsal] }
+                  version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+                  notesUrl: { type: string, format: uri, maxLength: 500 }
+                  commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+                  digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+                  evidenceUrl: { type: string, format: uri, maxLength: 500 }
+                additionalProperties: false
+              at:
+                type: string
+                format: date-time
+                pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            additionalProperties: false
+        syncedRevision: { type: integer, minimum: 0, maximum: 2147483647 }
+        rehearsalAllowed: { type: boolean }
+      additionalProperties: false
+    ProposalMilestone:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalMilestoneSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, state, at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        state: { type: string, enum: [in-progress, delivered] }
+        at:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        release:
+          type: object
+          required: [kind, version, notesUrl]
+          properties:
+            kind: { type: string, enum: [published, rehearsal] }
+            version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+            notesUrl: { type: string, format: uri, maxLength: 500 }
+          additionalProperties: false
       additionalProperties: false
     ProposalBallotInput:
       # GENERATED by scripts/gen-api-spec.ts from ProposalBallotInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -5947,6 +6320,29 @@ components:
                   decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
                   explanation: { type: string, minLength: 1, maxLength: 500 }
                 additionalProperties: false
+              feedbackCredits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              milestone:
+                type: object
+                required: [id, state, at]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+                  state: { type: string, enum: [in-progress, delivered] }
+                  at:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  release:
+                    type: object
+                    required: [kind, version, notesUrl]
+                    properties:
+                      kind: { type: string, enum: [published, rehearsal] }
+                      version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+                      notesUrl: { type: string, format: uri, maxLength: 500 }
+                    additionalProperties: false
+                additionalProperties: false
             additionalProperties: false
       additionalProperties: false
     ProposalStatus:
@@ -6022,6 +6418,29 @@ components:
                   revision: { type: integer, minimum: 1, maximum: 2147483647 }
                   decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
                   explanation: { type: string, minLength: 1, maxLength: 500 }
+                additionalProperties: false
+              feedbackCredits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              milestone:
+                type: object
+                required: [id, state, at]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+                  state: { type: string, enum: [in-progress, delivered] }
+                  at:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  release:
+                    type: object
+                    required: [kind, version, notesUrl]
+                    properties:
+                      kind: { type: string, enum: [published, rehearsal] }
+                      version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$', maxLength: 100 }
+                      notesUrl: { type: string, format: uri, maxLength: 500 }
+                    additionalProperties: false
                 additionalProperties: false
               localReview:
                 type: object

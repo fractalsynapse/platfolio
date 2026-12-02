@@ -222,3 +222,11 @@ export {
   type ProposalBallot, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview,
   type ProposalStatus, type ProposalVotingStore, type RankedProposal,
 } from './proposal-voting.ts';
+
+export {
+  ProposalDeliveryInputSchema, ProposalDeliverySchema, ProposalMilestoneSchema,
+  FeedbackCreditInputSchema, FeedbackCreditCommandSchema, FeedbackCreditViewSchema, deliveryIssue, publicMilestone,
+  type ProposalDeliveryStore, type ProposalDeliveryStep, type ProposalMilestone, type ProposalNotice, type SupportContact,
+  type FeedbackCredit,
+} from './proposal-delivery.ts';
+export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './proposal-delivery.ts';
