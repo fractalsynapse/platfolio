@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep the support worker during spoke upgrades (#288)
+
+In-place updates recognize the optional, privately networked support worker and preserve its
+pinned image and credentials while updating the spoke's core services.
+
 ### Added — Spoke support issue matching (#288)
 
 - The optional spoke worker runs Codex App Server in the background and triages new feedback

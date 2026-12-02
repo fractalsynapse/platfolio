@@ -571,11 +571,22 @@ maintainer retains existing reports for a later restart.
 #### Hosted support worker
 
 Enable the worker only on the publisher spoke. Install a GitHub App with Issues read and
-write on the selected repository. Apply migration 039 and use the support worker image
-from the staging candidate's Image workflow summary. Pin the worker at its reported
-digest. Attach a private volume at `/var/lib/platfolio/codex` for App Server credentials.
-Connect the worker to the spoke database. Give it a private address and a health check
-at `/healthz`.
+write on the selected repository. Apply migration 039 before starting the worker. In Railway,
+name the service `support-worker-<environment>` and use the `support-sha-<commit>` image
+with its digest from the staging candidate's Image workflow summary. In-place updates preserve
+this optional service when its pinned image comes from the spoke API image repository.
+Attach a private volume at `/var/lib/platfolio/codex` for App Server credentials and connect
+the worker to the spoke database. Give it a private address and a health check at `/healthz`.
+
+Railway mounts the volume as root. Set `RAILWAY_RUN_UID=0` for the volume setup, then
+drop privileges before starting the worker. Use this start command with the pinned image.
+[Railway volume permissions](https://docs.railway.com/volumes#permissions)
+
+```sh
+sh -ec 'install -d -o node -g node -m 0700 /var/lib/platfolio/codex/workspace;
+  chown node:node /var/lib/platfolio/codex; chmod 0700 /var/lib/platfolio/codex;
+  exec setpriv --reuid=node --regid=node --clear-groups --no-new-privs node apps/control-plane/src/support-worker/index.ts'
+```
 
 Put `PLATFOLIO_SUPPORT_PROJECT`, `PLATFOLIO_SUPPORT_PUBLISHER`, and the worker's
 database connection on the worker. Set `PLATFOLIO_SUPPORT_GITHUB` to JSON containing
