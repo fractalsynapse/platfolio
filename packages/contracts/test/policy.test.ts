@@ -49,9 +49,9 @@ test('an under-roled member gets 403 with advice they can act on, not a mystery'
   }
 });
 
-test('the destructive and grant-giving verbs are exactly the owner-only set (D43, D42)', () => {
+test('the owner-only set protects private records, grants, and destructive actions (D43, D42)', () => {
   const ownerOnly = actions.filter((a) => POLICY[a] === 'owner').sort();
-  assert.deepEqual(ownerOnly.sort(), ['capability.share', 'instance.destroy', 'invitation.list', 'invitation.revoke', 'marketplace.manage', 'team.invite', 'team.member.manage', 'instance.secret.write'].sort());
+  assert.deepEqual(ownerOnly.sort(), ['capability.share', 'instance.destroy', 'invitation.list', 'invitation.revoke', 'marketplace.manage', 'support.manage', 'team.invite', 'team.member.manage', 'instance.secret.write'].sort());
   // D53 added one: writing a credential into a running service. A member may deploy a platform; substituting
   // the secret it runs with is a different act, so it is owner-only -- and the tripwire caught it, which is the
   // assertion working rather than being loosened to hide a failure.

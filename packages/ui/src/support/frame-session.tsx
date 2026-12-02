@@ -10,8 +10,8 @@ const params = {};
 export function FrameSession({ project, host }: { project: SupportProject; host: string }) {
   const browser = React.useContext(SupportBrowserContext)!;
   const sdk = React.useContext(SdkContext)!;
-  const exchange = React.useCallback((body: RequestBodyOf<'exchangeSupportHandoff'>) =>
-    sdk.transport.call('exchangeSupportHandoff', { params, body }), [sdk.transport]);
+  const exchange = React.useCallback((code: string, body: RequestBodyOf<'exchangeSupportHandoff'>) =>
+    sdk.transport.call('exchangeSupportHandoff', { params, body }, { token: async () => code }), [sdk.transport]);
   const [session, setSession] = React.useState<string>();
   const [path, setPath] = React.useState('/');
   const [canCapture, setCanCapture] = React.useState(false);
@@ -43,13 +43,13 @@ export function FrameSession({ project, host }: { project: SupportProject; host:
       handoff.current = value.code;
       setWaiting(true);
       setProblem('');
-      void exchange({ code: value.code, origin: host, issuer: local ? 'private' : 'hub' }).then(result => {
+      void exchange(value.code, { origin: host, issuer: local ? 'private' : 'hub' }).then(result => {
         setWaiting(false);
         if (!result.ok) {
           setProblem('Couldn’t open your feedback session. Reconnect and try again.');
           return;
         }
-        setSession(result.value.token);
+        setSession(result.value.sessionCredential);
         if (fromPopup) {
           popup.current?.close();
           popup.current = null;

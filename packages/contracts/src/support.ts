@@ -12,7 +12,6 @@ export const SupportProjectSchema = z.object({
   allowedOrigins: z.array(z.url()).min(1).max(24),
 }).strict();
 export const SupportHandoffSchema = z.object({
-  code: SupportCodeSchema,
   origin: z.url().max(256),
   projectId: z.string().min(1).max(63),
 }).strict();

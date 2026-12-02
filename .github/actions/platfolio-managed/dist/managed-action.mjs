@@ -28904,7 +28904,6 @@ var SupportProjectSchema = external_exports.object({
   allowedOrigins: external_exports.array(external_exports.url()).min(1).max(24)
 }).strict();
 var SupportHandoffSchema = external_exports.object({
-  code: SupportCodeSchema,
   origin: external_exports.url().max(256),
   projectId: external_exports.string().min(1).max(63)
 }).strict();

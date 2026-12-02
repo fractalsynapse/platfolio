@@ -78,11 +78,12 @@ export function supportFeedback(
       timingSafeEqual(Buffer.from(digest(key), 'hex'), Buffer.from(config.publisherDigest, 'hex')));
   }
 
-  async function toHub(path: string, method: string, data: unknown): Promise<Response | undefined> {
+  async function toHub(path: string, method: string, data: unknown, code?: string): Promise<Response | undefined> {
     if (config?.role !== 'private') return;
     try {
       return await fetchImpl(new URL(path, config.hubApiOrigin), { method, redirect: 'error',
-        headers: { authorization: 'Bearer ' + config.publisherKey, 'content-type': 'application/json' },
+        headers: { authorization: 'Bearer ' + config.publisherKey, 'content-type': 'application/json',
+          ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }) },
         body: JSON.stringify(data), signal: AbortSignal.timeout(8000) });
     } catch {
       return;
@@ -134,22 +135,26 @@ export function supportFeedback(
     plain('POST', handoffPath + '/redeem', 'redeemSupportHandoff', async (request, _params, context) => {
       if (role !== 'hub') return missing();
       if (!matchesPublisher(request)) return unauthorized('publisher-credential');
+      const code = request.headers['x-platfolio-support-handoff'];
+      if (typeof code !== 'string' || !codePattern.test(code)) return unauthorized('feedback-handoff');
       const input = body('redeemSupportHandoff', request);
       if (!input) return badRequest('Provide a valid feedback handoff.');
       if (input.projectId !== config!.id || !config!.allowedOrigins.includes(input.origin)) return missing();
-      const redeemed = await handoff(context, input.code, input.origin);
+      const redeemed = await handoff(context, code, input.origin);
       return redeemed ? privateResponse('redeemSupportHandoff', { reporter: redeemed.reporter }) : missing();
     }),
     plain('POST', '/api/v1/support/session', 'exchangeSupportHandoff', async (request, _params, context) => {
       if (role !== 'private') return missing();
+      const code = bearerToken(request.headers.authorization);
+      if (!code || !codePattern.test(code)) return unauthorized('feedback-handoff');
       const input = body('exchangeSupportHandoff', request);
       if (!input) return badRequest('Provide a valid feedback handoff.');
       if (!config!.allowedOrigins.includes(input.origin)) return missing();
       let reporter: string | undefined;
-      if (input.issuer === 'private') reporter = (await handoff(context, input.code, input.origin))?.reporter;
+      if (input.issuer === 'private') reporter = (await handoff(context, code, input.origin))?.reporter;
       else {
         const response = await toHub(handoffPath + '/redeem', 'POST',
-          { code: input.code, origin: input.origin, projectId: config!.id });
+          { origin: input.origin, projectId: config!.id }, code);
         if (!response || response.status >= 500) return unavailable();
         if (response.ok) {
           const result: unknown = await response.json().catch(() => undefined);
@@ -158,8 +163,8 @@ export function supportFeedback(
         }
       }
       if (!reporter) return unauthorized('handoff-expired');
-      const { code, expiresAt } = await grant(context, 'session', reporter, input.origin, 30 * 60_000);
-      return privateResponse('exchangeSupportHandoff', { token: code, expiresAt });
+      const { code: sessionCredential, expiresAt } = await grant(context, 'session', reporter, input.origin, 30 * 60_000);
+      return privateResponse('exchangeSupportHandoff', { sessionCredential, expiresAt });
     }),
     plain('GET', reportsPath, 'listMySupportReports', async (request, _params, context) => {
       if (role !== 'private') return missing();

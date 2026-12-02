@@ -77,15 +77,16 @@ for (const driver of ['memory', 'postgres'] as const) {
       }
 
       const handoff = await issue(buyer);
-      const exchange = { issuer: 'hub', origin: site.hub, code: handoff };
+      const exchange = { issuer: 'hub', origin: site.hub };
       assert.equal((await hub.call(supportApi + '/handoffs/redeem', buyer,
-        { origin: site.hub, projectId: config.id, code: handoff })).status, 401);
+        { origin: site.hub, projectId: config.id })).status, 401);
       assert.equal((await hub.call(supportApi + '/handoffs', buyer, { origin: 'https://unapproved.example.test' })).status, 404);
-      assert.equal((await spoke.call(supportApi + '/session', undefined, { ...exchange, origin: site.app })).status, 401);
-      const attempts = await Promise.all([spoke.call<{ token: string }>(supportApi + '/session', undefined, exchange),
-        spoke.call<{ token: string }>(supportApi + '/session', undefined, exchange)]);
+      assert.equal((await spoke.call(supportApi + '/session', undefined, { ...exchange, code: handoff })).status, 401);
+      assert.equal((await spoke.call(supportApi + '/session', handoff, { ...exchange, origin: site.app })).status, 401);
+      const attempts = await Promise.all([spoke.call<{ sessionCredential: string }>(supportApi + '/session', handoff, exchange),
+        spoke.call<{ sessionCredential: string }>(supportApi + '/session', handoff, exchange)]);
       assert.deepEqual(attempts.map(result => result.status).sort(), [200, 401]);
-      const token = attempts.find(result => result.status === 200)!.value.token;
+      const token = attempts.find(result => result.status === 200)!.value.sessionCredential;
       assert.equal((await spoke.call('/api/v1/me', token)).status, 401);
 
       const file = { name: 'context.txt', type: 'text/plain', data: Buffer.from('synthetic local diagnostics').toString('base64') };
@@ -107,9 +108,9 @@ for (const driver of ['memory', 'postgres'] as const) {
       assert.equal((await spoke.call(queue, buyer)).status, 401);
       assert.equal((await spoke.call(queue, member)).status, 403);
       assert.equal((await spoke.call('/api/v1/teams/' + outsiderTeam + '/support/reports', spoke.user('outsider'))).status, 404);
-      const another = await spoke.call<{ token: string }>(supportApi + '/session', undefined, { ...exchange, code: await issue(other) });
-      assert.deepEqual((await spoke.call(endpoint, another.value.token)).value, []);
-      assert.equal((await spoke.call(endpoint + '/' + id + '/attachments/0', another.value.token)).status, 404);
+      const another = await spoke.call<{ sessionCredential: string }>(supportApi + '/session', await issue(other), exchange);
+      assert.deepEqual((await spoke.call(endpoint, another.value.sessionCredential)).value, []);
+      assert.equal((await spoke.call(endpoint + '/' + id + '/attachments/0', another.value.sessionCredential)).status, 404);
 
       const decision = { id: randomUUID(), status: 'needs-clarification', message: 'Which deployment screen?' };
       const reviewed = await spoke.call<SupportReport>(queue + '/' + id + '/review', owner, decision);
@@ -138,14 +139,14 @@ for (const driver of ['memory', 'postgres'] as const) {
       assert.equal(closed.value.status, 'closed');
 
       const local = await spoke.call<{ code: string }>(supportApi + '/handoffs', owner, { origin: site.private });
-      const localToken = await spoke.call<{ token: string }>(supportApi + '/session', undefined,
-        { code: local.value.code, issuer: 'private', origin: site.private });
+      const localToken = await spoke.call<{ sessionCredential: string }>(supportApi + '/session', local.value.code,
+        { issuer: 'private', origin: site.private });
       assert.equal(localToken.status, 200);
-      assert.deepEqual((await spoke.call(endpoint, localToken.value.token)).value, []);
+      assert.deepEqual((await spoke.call(endpoint, localToken.value.sessionCredential)).value, []);
       at = new Date(at.getTime() + 31 * 60_000);
       assert.equal((await spoke.call(endpoint, token)).status, 401);
-      const refreshed = await spoke.call<{ token: string }>(supportApi + '/session', undefined, { ...exchange, code: await issue(buyer) });
-      assert.equal((await spoke.call<SupportReport[]>(endpoint, refreshed.value.token)).value.length, 2);
+      const refreshed = await spoke.call<{ sessionCredential: string }>(supportApi + '/session', await issue(buyer), exchange);
+      assert.equal((await spoke.call<SupportReport[]>(endpoint, refreshed.value.sessionCredential)).value.length, 2);
     });
 }
 

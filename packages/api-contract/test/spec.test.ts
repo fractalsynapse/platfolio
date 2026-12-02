@@ -30,7 +30,7 @@ test('the shipped spec is internally true', () => {
   // The public half declares itself explicitly rather than by omission -- that is what the security check is for.
   const publicOps = ops.filter((o) => Array.isArray(o.security) && o.security.length === 0).map((o) => o.operationId).sort();
   assert.deepEqual(publicOps, [
-    'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'exchangeSupportHandoff', 'getHealth',
+    'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
     'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getSupportProject', 'getVersion',
     'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listSupportProposals',
   ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
@@ -39,15 +39,19 @@ test('the shipped spec is internally true', () => {
   const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment']);
   const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveSupportProposal']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
-    const scheme = guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
+    const scheme = guarded.operationId === 'exchangeSupportHandoff' ? 'supportHandoffBearer'
+      : guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
       : guarded.operationId === 'receiveMarketplacePaymentEvent' ? 'marketplacePaymentSignature'
         : supportSessions.has(guarded.operationId) ? 'supportSession'
         : supportPublisherOperations.has(guarded.operationId) ? 'supportPublisher'
         : installationOperations.has(guarded.operationId) ? 'marketplaceCredential'
         : publishingWorkflowOperations.has(guarded.operationId) ? 'githubActionsJwt' : 'bearerJwt';
-    const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof'] : [scheme];
+    const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof']
+      : guarded.operationId === 'redeemSupportHandoff' ? [scheme, 'supportHandoffHeader'] : [scheme];
     assert.deepEqual(guarded.security, expected, `${guarded.operationId} must declare exactly ${expected.join(' and ')}`);
   }
+  assert.deepEqual(spec.paths['/api/v1/support/handoffs/redeem'].post.security,
+    [{ supportPublisher: [], supportHandoffHeader: [] }], 'handoff redemption needs both credentials');
   assert.deepEqual(spec.paths['/api/v1/me/hub-identity'].put.security, [{ bearerJwt: [], hubIdentityProof: [] }],
     'account linking requires both proofs in the same security requirement');
   // Every operation declares at least one 4xx or states it is bodiless, so no path can only ever succeed.

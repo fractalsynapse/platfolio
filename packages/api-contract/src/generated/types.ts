@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/2be957255082e891
+ * Input digest: sha256/1e700ea4825b0d91
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1444,7 +1444,6 @@ export interface SupportEntry {
 }
 
 export interface SupportHandoff {
-  code: string;
   origin: string;
   projectId: string;
 }
@@ -2356,7 +2355,6 @@ export interface ApiRequestBodies {
   };
   /** POST /api/v1/support/session */
   exchangeSupportHandoff: {
-    code: string;
     origin: string;
     issuer: 'hub' | 'private';
   };
@@ -2930,7 +2928,7 @@ export interface ApiResponses {
   /** POST /api/v1/support/session */
   exchangeSupportHandoff: {
     '200': {
-      token: string;
+      sessionCredential: string;
       expiresAt: string;
     };
     '400': Error;

@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "version": "8.26.0",
-  "bump": "MINOR 8.25.0 -> 8.26.0 (surface diff: 0 removed, 0 widened, 92 added, 0 reordered)",
-  "digest": "54da8bfed9ee9666",
+  "bump": "MINOR 8.25.0 -> 8.26.0 (surface diff: 0 removed, 0 widened, 91 added, 0 reordered)",
+  "digest": "95adeea8ebd3eeab",
   "declarations": [
     "attestation.d.ts: action: z.ZodEnum<{",
     "attestation.d.ts: action: z.ZodEnum<{",
@@ -9055,7 +9055,6 @@
     "support.d.ts: closed: \"closed\";",
     "support.d.ts: closed: \"closed\";",
     "support.d.ts: closed: \"closed\";",
-    "support.d.ts: code: z.ZodString;",
     "support.d.ts: data: z.ZodString;",
     "support.d.ts: data: z.ZodString;",
     "support.d.ts: digest: string;",
