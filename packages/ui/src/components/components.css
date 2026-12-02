@@ -3,7 +3,7 @@
  * packages/ui/src/components/style.ts and it is the only one.
  *
  * Source: packages/ui/src/components/style.ts
- * Input digest: sha256/52b3f46da055332e
+ * Input digest: sha256/023f9a828d88f2a2
  *
  * Reproduce with `pnpm run ui:css`; `pnpm run ui:css:check` fails when this stops matching the module. The
  * numbers in here are not literals: they reference the custom properties in ../tokens.css, which is what makes
@@ -11,6 +11,11 @@
  * appears in this file -- a threshold belongs to a layout primitive's `@container` rule, and gate §9.3 audits
  * both sheets for the difference.
  */
+
+/* Reserve the width of the fixed iframe rail when the popout layout has room to dock. */
+.ui-feedback-layout[data-feedback-open] {
+  grid-template-columns: minmax(0, 1fr) 25rem;
+}
 
 /* Keep the header and contents together when the feedback sidebar reserves a track. */
 .ui-feedback-site {
@@ -88,6 +93,7 @@
 .ui-workspace-dialog[data-feedback-paused] {
   position: fixed;
   inset: 0;
+  inset-inline-end: min(25rem, 50vi);
   z-index: 19;
 }
 

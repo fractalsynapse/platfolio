@@ -36,6 +36,7 @@ export async function mountPublicFeedback(site: HTMLElement, sidebar: HTMLElemen
     publicMain.inert = open;
     for (const link of site.querySelectorAll<HTMLElement>('header a')) link.inert = open;
     site.parentElement?.toggleAttribute('data-feedback-open', open);
+    site.parentElement?.classList.toggle('ui-popout', open);
     button.setAttribute('aria-expanded', String(open));
     button.setAttribute('aria-label', open ? 'Close feedback' : 'Open feedback');
     if (open) close.focus({ preventScroll: true });

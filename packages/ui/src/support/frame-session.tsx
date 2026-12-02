@@ -1,7 +1,8 @@
 import * as React from 'react';
 import type { RequestBodyOf, SupportProject } from '@platfolio/api-contract/generated/types';
 import { SdkContext, SdkProvider } from '../sdk/use-operation.ts';
-import { sendFeedbackMessage, supportConnectPath } from './bridge.ts';
+import { sendFeedbackMessage } from './bridge.ts';
+import { supportConnectPath } from '../workspace/routes.ts';
 import { SupportBrowserContext } from './support-browser.ts';
 import { SupportTabs } from './support-tabs.tsx';
 

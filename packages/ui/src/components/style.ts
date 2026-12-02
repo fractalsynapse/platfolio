@@ -29,6 +29,11 @@ export interface ComponentRule {
 /** The classes a component may attach, each with the reason it exists. One list; the CSS is emitted from it. */
 export const COMPONENT_RULES = [
   {
+    selector: '.ui-feedback-layout[data-feedback-open]',
+    declarations: ['grid-template-columns: minmax(0, 1fr) 25rem;'],
+    why: 'Reserve the width of the fixed iframe rail when the popout layout has room to dock.',
+  },
+  {
     selector: '.ui-feedback-site',
     declarations: ['min-inline-size: 0;', 'min-block-size: 100dvh;'],
     why: 'Keep the header and contents together when the feedback sidebar reserves a track.',
@@ -74,7 +79,7 @@ export const COMPONENT_RULES = [
   },
   {
     selector: '.ui-workspace-dialog[data-feedback-paused]',
-    declarations: ['position: fixed;', 'inset: 0;', 'z-index: 19;'],
+    declarations: ['position: fixed;', 'inset: 0;', 'inset-inline-end: min(25rem, 50vi);', 'z-index: 19;'],
     why: 'Keep the open dialog visible while transferring input to feedback.',
   },
   {

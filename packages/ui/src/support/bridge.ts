@@ -37,5 +37,4 @@ export function exactOrigin(value: string | null): string | undefined {
   }
 }
 
-export const supportConnectPath = '/dashboard/support/connect';
 export const supportFrameSandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads';

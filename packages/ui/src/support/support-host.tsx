@@ -111,7 +111,7 @@ export function SupportHost({ children }: { children: React.ReactNode }) {
 
   const support = project ? { open, frozen, toggle, panelId } : null;
   return <SupportHostContext.Provider value={support}>
-    <div className="ui-page"><div className="ui-feedback-layout" data-feedback-open={open || undefined}>
+    <div className="ui-page"><div className={open ? 'ui-feedback-layout ui-popout' : 'ui-feedback-layout'} data-feedback-open={open || undefined}>
       <div className="ui-feedback-site" ref={site}>
         <SdkProvider value={viewSdk}>{children}</SdkProvider>
       </div>

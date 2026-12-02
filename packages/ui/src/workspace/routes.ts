@@ -1,4 +1,3 @@
-import { supportConnectPath } from '../support/bridge.ts';
 import type { ParamsOf, RequestBodyOf } from '@platfolio/api-contract/generated/types';
 
 export type TemplateReleaseSelection = NonNullable<RequestBodyOf<'startStarterLaunch'>['release']>;
@@ -15,6 +14,8 @@ export const environmentTabs = {
   overview: 'Overview', deployments: 'Deployments', configuration: 'Configuration', domains: 'Domains',
 } as const;
 export type EnvironmentTab = keyof typeof environmentTabs;
+
+export const supportConnectPath = '/dashboard/support/connect';
 
 export const workspacePaths = {
   home: '/dashboard',
