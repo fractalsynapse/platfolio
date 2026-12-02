@@ -10,6 +10,7 @@ const login = SupportWorkerLoginSchema.extend({ loginId: z.string(), type: z.lit
 const threadResponse = z.object({ thread: z.object({ id: z.string() }) });
 const turnResponse = z.object({ turn: z.object({ id: z.string(), status: z.string() }) });
 const turnNotification = turnResponse.extend({ threadId: z.string() });
+const mcpCredentialVariable = 'PLATFOLIO_AGENT_MCP_TOKEN';
 
 /** The worker owns scheduling. This client drives the App Server protocol directly. */
 export class CodexAppServer {
@@ -25,12 +26,12 @@ export class CodexAppServer {
       '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"',
       '-c', 'history.persistence="none"', '-c', 'cli_auth_credentials_store="file"',
       '-c', 'mcp_servers.platfolio.url=' + JSON.stringify(options.mcpUrl),
-      '-c', 'mcp_servers.platfolio.bearer_token_env_var="PLATFOLIO_AGENT_MCP_TOKEN"',
+      '-c', 'mcp_servers.platfolio.bearer_token_env_var=' + JSON.stringify(mcpCredentialVariable),
       '-c', 'mcp_servers.platfolio.required=true',
     ], {
       cwd: options.cwd, stdio: ['pipe', 'pipe', 'ignore'],
       env: { PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin', HOME: options.cwd,
-        CODEX_HOME: options.home, PLATFOLIO_AGENT_MCP_TOKEN: options.mcpCredential },
+        CODEX_HOME: options.home, [mcpCredentialVariable]: options.mcpCredential },
     });
     const closed = () => {
       this.#closed = true;

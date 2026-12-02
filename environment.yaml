@@ -553,6 +553,12 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Scoped 32-byte base64url key shared by the spoke API and its support worker for owner device authorization and status."
+  - name: PLATFOLIO_AGENT_MCP_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: runtime:child-process
+    note: "Generated for each worker process. Passed directly to its Codex App Server child for the loopback MCP connection."
   - name: PLATFOLIO_SUPPORT_MODEL_CONTEXT
     kind: value
     secret: false
