@@ -54,6 +54,7 @@ export interface MarketplacePaymentEvent {
   scope: string;
   eventId: string;
   resource: 'session' | 'payment';
+  billingResource?: 'invoice' | 'subscription';
   reference: string;
 }
 

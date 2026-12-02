@@ -43,7 +43,7 @@ function hostname(value: string) {
 export function hubPlan(target: HubTarget, resolveArtifact: (service: string) => string, hosts: {
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
-stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode'>) {
+stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development'>) {
   const { project, environment, instance } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
@@ -141,6 +141,7 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode'>) {
   const settings = {
     api: { host: api, env: { ...role, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+      PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
       PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
       ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
     site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },

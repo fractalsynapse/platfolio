@@ -81,7 +81,7 @@ test('the release-update migration preserves a pre-Phase 3 OCI receipt and appli
   const before = await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]);
   const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
-  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32, 33, 34, 35]);
+  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32, 33, 34, 35, 36]);
   assert.deepEqual(await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]), before);
   assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'migration cannot invent provider evidence');
@@ -159,7 +159,7 @@ test('the commerce migrations preserve existing free and maintenance acquisition
   assert.ok(published);
   assert.equal(marketplacePlatformDescriptorDigest(published), maintained.release.descriptorDigest);
 
-  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [33, 34, 35]);
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [33, 34, 35, 36]);
   assert.deepEqual(await store.listMarketplaceOffers(platform.value.id), []);
   const newOffer = { id: randomUUID(), sellerTeamId: seller.value.id, revision: 1,
     offer: { kind: 'release', release: maintained.release, title: 'Portal maintenance', maintenanceDays: 30, available: true,

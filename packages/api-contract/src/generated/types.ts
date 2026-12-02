@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/c2c4ca417d663889
+ * Input digest: sha256/69d5f6a521805d17
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -195,6 +195,43 @@ export interface DeleteResult {
   }>;
   releasedWithProject?: string[];
   retained?: string[];
+}
+
+export interface DevelopmentContributorCard {
+  name: string;
+  profile: {
+    description: string;
+    logoUrl?: string;
+  };
+  rank: number;
+  level: number;
+}
+
+export interface DevelopmentContributorProfile {
+  description: string;
+  logoUrl?: string;
+}
+
+export interface DevelopmentPlan {
+  id: string;
+  title: string;
+  currency: 'USD';
+  amountMinor: number;
+  monthlyCredits: number;
+}
+
+export interface DevelopmentProgram {
+  projectId: string;
+  cycleStart: string;
+  cycleEnd: string;
+  personalCredits: 1;
+  plans: Array<{
+    id: string;
+    title: string;
+    currency: 'USD';
+    amountMinor: number;
+    monthlyCredits: number;
+  }>;
 }
 
 export interface DispatchIntent {
@@ -1387,6 +1424,28 @@ export interface StateSnapshot {
   }>;
 }
 
+export interface TeamDevelopmentSubscription {
+  status?: 'checkout' | 'scheduled' | 'active' | 'past-due' | 'canceled';
+  startsAt?: string;
+  nextPlan?: {
+    id: string;
+    title: string;
+    currency: 'USD';
+    amountMinor: number;
+    monthlyCredits: number;
+  };
+  renews?: boolean;
+  paidCapacity: number;
+  allocatedCredits: number;
+  availableCredits: number;
+  checkoutUrl?: string;
+  optedIn: boolean;
+  profile?: {
+    description: string;
+    logoUrl?: string;
+  };
+}
+
 export interface TeamWithRole {
   teamId: string;
   name: Slug;
@@ -1467,6 +1526,10 @@ export interface ApiParameters {
   };
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
   authorizeHubInstallation: {
+    teamId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: {
     teamId: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/checkout */
@@ -1588,6 +1651,8 @@ export interface ApiParameters {
   getAccountProfile: Record<string, never>;
   /** GET /api/v1/me */
   getCurrentPerson: Record<string, never>;
+  /** GET /api/v1/marketplace/development */
+  getDevelopmentProgram: Record<string, never>;
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: {
     instanceId: string;
@@ -1697,6 +1762,10 @@ export interface ApiParameters {
   };
   /** GET /status */
   getStatus: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/marketplace/development */
+  getTeamDevelopmentSubscription: {
+    teamId: string;
+  };
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
   getTeamHubSignIn: {
     teamId: string;
@@ -1749,6 +1818,8 @@ export interface ApiParameters {
   listConsumers: {
     instanceId: string;
   };
+  /** GET /api/v1/marketplace/development/contributors */
+  listDevelopmentContributors: Record<string, never>;
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
   listHostedCustomDomains: {
     instanceId: string;
@@ -1857,6 +1928,10 @@ export interface ApiParameters {
   /** PUT /api/v1/instances/{instanceId}/capability/identity */
   publishSharedIdentityCapability: {
     instanceId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: {
+    teamId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: {
@@ -2016,6 +2091,10 @@ export interface ApiParameters {
   updateAccountEmails: Record<string, never>;
   /** PUT /api/v1/me/profile */
   updateAccountProfile: Record<string, never>;
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: {
+    teamId: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: {
     instanceId: string;
@@ -2062,6 +2141,11 @@ export interface ApiRequestBodies {
       action: 'update';
       environment: 'staging' | 'production';
     });
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: {
+    planId: string;
+    requestId: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/checkout */
   beginMarketplaceCheckout: MarketplaceCheckoutInput;
@@ -2205,6 +2289,11 @@ export interface ApiRequestBodies {
   publishMarketplacePlatformRelease: MarketplacePlatformPublication;
   /** POST /api/v1/teams/{teamId}/marketplace/releases */
   publishMarketplaceRelease: MarketplaceReleasePublication;
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: {
+    action: 'preview' | 'publish' | 'withdraw';
+    profile: DevelopmentContributorProfile;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: MarketplaceOfferInput;
   /** PUT /api/v1/instances/{instanceId}/plan */
@@ -2316,6 +2405,13 @@ export interface ApiRequestBodies {
     /** HTTPS image URL or an empty string to remove it. */
     avatarUrl?: string;
   };
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: ({
+    action: 'change-plan';
+    planId: string;
+  } | {
+    action: 'cancel-renewal';
+  });
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: StarterBrandChange;
   /** PUT /api/v1/teams/{teamId}/hub-sign-in */
@@ -2431,6 +2527,16 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: {
+    '200': TeamDevelopmentSubscription;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/checkout */
   beginMarketplaceCheckout: {
@@ -2696,6 +2802,13 @@ export interface ApiResponses {
   getCurrentPerson: {
     '200': CurrentPerson;
     '401': Error;
+  };
+  /** GET /api/v1/marketplace/development */
+  getDevelopmentProgram: {
+    '200': DevelopmentProgram;
+    '401': Error;
+    '403': Error;
+    '404': Error;
   };
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: {
@@ -3006,6 +3119,13 @@ export interface ApiResponses {
       status: 'ok';
     };
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/development */
+  getTeamDevelopmentSubscription: {
+    '200': TeamDevelopmentSubscription;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
   getTeamHubSignIn: {
     '200': {
@@ -3108,6 +3228,11 @@ export interface ApiResponses {
   listConsumers: {
     '200': BindingRecord[];
     '401': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/marketplace/development/contributors */
+  listDevelopmentContributors: {
+    '200': DevelopmentContributorCard[];
     '404': Error;
   };
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
@@ -3381,6 +3506,16 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
     '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: {
+    '200': {
+      card?: DevelopmentContributorCard;
+    };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: {
@@ -3819,6 +3954,16 @@ export interface ApiResponses {
     '403': Error;
     '503': Error;
   };
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: {
+    '200': TeamDevelopmentSubscription;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: {
     '202': {
@@ -3938,6 +4083,8 @@ export const ENDPOINTS = {
   attachHostedCustomDomain: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
   authorizeHubInstallation: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installation-launches' },
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** POST /api/v1/teams/{teamId}/marketplace/checkout */
   beginMarketplaceCheckout: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/checkout' },
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
@@ -3996,6 +4143,8 @@ export const ENDPOINTS = {
   getAccountProfile: { method: 'get', path: '/api/v1/me/profile' },
   /** GET /api/v1/me */
   getCurrentPerson: { method: 'get', path: '/api/v1/me' },
+  /** GET /api/v1/marketplace/development */
+  getDevelopmentProgram: { method: 'get', path: '/api/v1/marketplace/development' },
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: { method: 'get', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}' },
   /** POST /api/v1/marketplace/installations/{installationId}/catalog */
@@ -4054,6 +4203,8 @@ export const ENDPOINTS = {
   getStarterLaunchSetup: { method: 'get', path: '/api/v1/teams/{teamId}/starter-launch/setup' },
   /** GET /status */
   getStatus: { method: 'get', path: '/status' },
+  /** GET /api/v1/teams/{teamId}/marketplace/development */
+  getTeamDevelopmentSubscription: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
   getTeamHubSignIn: { method: 'get', path: '/api/v1/teams/{teamId}/hub-sign-in' },
   /** GET /version */
@@ -4082,6 +4233,8 @@ export const ENDPOINTS = {
   listBindings: { method: 'get', path: '/api/v1/instances/{instanceId}/bindings' },
   /** GET /api/v1/instances/{instanceId}/consumers */
   listConsumers: { method: 'get', path: '/api/v1/instances/{instanceId}/consumers' },
+  /** GET /api/v1/marketplace/development/contributors */
+  listDevelopmentContributors: { method: 'get', path: '/api/v1/marketplace/development/contributors' },
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
   listHostedCustomDomains: { method: 'get', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains' },
   /** GET /api/v1/teams/{teamId}/marketplace/installation-launches */
@@ -4140,6 +4293,8 @@ export const ENDPOINTS = {
   publishMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/releases' },
   /** PUT /api/v1/instances/{instanceId}/capability/identity */
   publishSharedIdentityCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/identity' },
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/development/contributor' },
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}' },
   /** PUT /api/v1/instances/{instanceId}/plan */
@@ -4214,6 +4369,8 @@ export const ENDPOINTS = {
   updateAccountEmails: { method: 'post', path: '/api/v1/me/emails' },
   /** PUT /api/v1/me/profile */
   updateAccountProfile: { method: 'put', path: '/api/v1/me/profile' },
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: { method: 'patch', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand' },
   /** PUT /api/v1/teams/{teamId}/hub-sign-in */

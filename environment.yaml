@@ -517,6 +517,12 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset."
+  - name: PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: github:environment-variable
+    note: "Optional first-party sandbox program with a project ID and immutable monthly plan revisions."
   - name: PLATFOLIO_STRIPE_MODE
     kind: value
     secret: false

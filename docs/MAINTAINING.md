@@ -510,6 +510,40 @@ payment** on the authenticated order status page. If a lost response lasts beyon
 idempotency window and Checkout cannot be recovered, investigate the provider record before
 restarting the purchase. See [Stripe idempotent requests](https://docs.stripe.com/api/idempotent_requests).
 
+### Development subscription sandbox
+
+The recurring program is opt-in for the staging hub. Use Stripe sandbox monthly USD prices
+with automatic card collection, no prorations, and no discounted or prorated initial charge.
+Set `PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS` in `staging-hub` after 4C acceptance. Its
+JSON contains the project's ID and a list of reviewed price versions. For example, the
+following IDs and terms are illustrative.
+
+```json
+{
+  "projectId": "platfolio",
+  "prices": [
+    {
+      "stripePriceId": "price_Example",
+      "plan": {
+        "id": "credits-20-v1",
+        "title": "20 priority credits",
+        "currency": "USD",
+        "amountMinor": 1000,
+        "monthlyCredits": 20
+      }
+    }
+  ]
+}
+```
+
+Use a new plan ID and Stripe Price when the amount or capacity changes. Paid invoices retain
+the accepted terms even if the plan is later removed from the selection list. Add
+`invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and
+`customer.subscription.deleted` to the existing sandbox event destination. The sandbox key
+also needs read access for Prices, Invoices, and Invoice Payments and write access for
+Subscriptions. Exercise one calendar month in the sandbox, including replay and full refund,
+before offering the program publicly.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

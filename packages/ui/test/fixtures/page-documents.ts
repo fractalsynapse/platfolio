@@ -160,6 +160,7 @@ export const workspaceFixtureRoutes = (() => {
     'workspace.unavailable': '/dashboard/unavailable',
     'workspace.order': workspacePaths.marketplaceOrder('team-fixture', '01f7639b-8350-4288-b58a-3cf7b9ee11b2'),
     'workspace.marketplace': workspacePaths.marketplace,
+    'workspace.development': workspacePaths.development,
   } satisfies Record<WorkspacePageId, string>;
 })();
 

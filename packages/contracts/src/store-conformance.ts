@@ -318,6 +318,60 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'fail', detail: 'an acquisition leaked or was lost after coverage ended' };
   });
 
+  await add('development subscriptions retain terms and one paid budget per team and cycle', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('development-team') }), 'team');
+    const other = mustOk(await store.createTeam({ name: tName('development-other') }), 'other team');
+    const price = { stripePriceId: 'price_StarterV1', plan: {
+      id: 'starter-v1', title: 'Starter', currency: 'USD' as const, amountMinor: 1000, monthlyCredits: 20,
+    } };
+    const cycleStart = '2027-01-01T00:00:00.000Z';
+    const cycleEnd = '2027-02-01T00:00:00.000Z';
+    const subscription = { id: randomUUID(), teamId: team.id, projectId: 'platfolio', scope: 'stripe:sandbox:acct_Fixture',
+      createdAt: '2026-12-15T00:00:00.000Z', startsAt: cycleStart, next: price, renews: true, status: 'scheduled' as const };
+    const period = { subscriptionId: subscription.id, scope: subscription.scope, invoiceRef: 'in_Example',
+      cycleStart, cycleEnd, price, payment: 'paid' as const };
+    const remember = () => store.rememberDevelopmentPrice(subscription.scope, subscription.projectId, price);
+    if (!await remember() || !await remember() || await store.rememberDevelopmentPrice(subscription.scope, subscription.projectId,
+      { ...price, plan: { ...price.plan, monthlyCredits: 200 } })) {
+      return { status: 'fail', detail: 'An accepted price version changed under replay.' };
+    }
+    await store.recordDevelopmentSubscription(subscription);
+    const duplicate = await store.recordDevelopmentSubscription({ ...subscription, id: randomUUID() }).then(() => false, () => true);
+    const profile = { description: 'An opted-in test team' };
+    await store.setDevelopmentContributor(team.id, subscription.projectId, profile);
+    await Promise.all([store.recordDevelopmentPeriod(period), store.recordDevelopmentPeriod(period)]);
+    await store.recordDevelopmentPeriod({ ...period, payment: 'unpaid' });
+    const entries = await store.listDevelopmentContributorCapacity(subscription.projectId, cycleStart);
+    const anotherInvoice = await store.recordDevelopmentPeriod({ ...period, invoiceRef: 'in_Duplicate' }).then(() => false, () => true);
+    if (!duplicate || !anotherInvoice || entries.length !== 1 || entries[0]?.credits !== 20 ||
+      await store.getDevelopmentPeriod(other.id, subscription.projectId, cycleStart) ||
+      await store.getDevelopmentPeriod(team.id, 'another-project', cycleStart) ||
+      (await store.listDevelopmentContributorCapacity(subscription.projectId, cycleEnd)).length !== 0) {
+      return { status: 'fail', detail: 'A duplicate, expired, or cross-team/project budget was admitted.' };
+    }
+    const spending = { id: randomUUID(), credits: 15, state: 'active' as const };
+    const competing = await Promise.all([store.putDevelopmentAllocation(team.id, subscription.projectId, cycleStart, spending),
+      store.putDevelopmentAllocation(team.id, subscription.projectId, cycleStart, { ...spending, id: randomUUID() })]);
+    if (competing.filter(({ ok }) => ok).length !== 1 || await store.getDevelopmentAllocatedCredits(subscription.scope, period.invoiceRef) !== 15) {
+      return { status: 'fail', detail: 'Concurrent spending exceeded the cycle budget.' };
+    }
+    await store.recordDevelopmentPeriod({ ...period, payment: 'refunded' });
+    await store.recordDevelopmentPeriod(period);
+    if ((await store.putDevelopmentAllocation(team.id, subscription.projectId, cycleStart, { ...spending, credits: 1 })).ok ||
+      await store.getDevelopmentAllocatedCredits(subscription.scope, period.invoiceRef) !== 15) {
+      return { status: 'fail', detail: 'A refunded cycle admitted active spending or erased allocation history.' };
+    }
+    const ended = await store.getDevelopmentPeriod(team.id, subscription.projectId, cycleStart);
+    if (ended?.payment !== 'refunded' || (await store.listDevelopmentContributorCapacity(subscription.projectId, cycleStart)).length ||
+      (await store.getDevelopmentContributor(team.id, subscription.projectId))?.description !== profile.description) {
+      return { status: 'fail', detail: 'A refunded period revived or the opt-in profile was lost.' };
+    }
+    await store.setDevelopmentContributor(team.id, subscription.projectId, undefined);
+    return !await store.getDevelopmentContributor(team.id, subscription.projectId) ? { status: 'pass', detail: 'The opt-in profile was withdrawn.' }
+      : { status: 'fail', detail: 'The withdrawn profile remained on record.' };
+  });
+
   await add('marketplace installs retain the receipt and immutable image plan atomically', async () => {
     const store = await fresh();
     const owner = mustOk(await store.createTeam({ name: tName('marketplace-install') }), 'team');

@@ -83,6 +83,18 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   saveMarketplaceOfferRevision(...args: Parameters<Store['saveMarketplaceOfferRevision']>) { return this.inner.saveMarketplaceOfferRevision(...args); }
   listMarketplaceOffers(...args: Parameters<Store['listMarketplaceOffers']>) { return this.inner.listMarketplaceOffers(...args); }
   beginMarketplaceCheckout(...args: Parameters<Store['beginMarketplaceCheckout']>) { return this.inner.beginMarketplaceCheckout(...args); }
+  getDevelopmentSubscription(...args: Parameters<Store['getDevelopmentSubscription']>) { return this.inner.getDevelopmentSubscription(...args); }
+  findDevelopmentSubscription(...args: Parameters<Store['findDevelopmentSubscription']>) { return this.inner.findDevelopmentSubscription(...args); }
+  recordDevelopmentSubscription(...args: Parameters<Store['recordDevelopmentSubscription']>) { return this.inner.recordDevelopmentSubscription(...args); }
+  rememberDevelopmentPrice(...args: Parameters<Store['rememberDevelopmentPrice']>) { return this.inner.rememberDevelopmentPrice(...args); }
+  getDevelopmentPrice(...args: Parameters<Store['getDevelopmentPrice']>) { return this.inner.getDevelopmentPrice(...args); }
+  recordDevelopmentPeriod(...args: Parameters<Store['recordDevelopmentPeriod']>) { return this.inner.recordDevelopmentPeriod(...args); }
+  getDevelopmentPeriod(...args: Parameters<Store['getDevelopmentPeriod']>) { return this.inner.getDevelopmentPeriod(...args); }
+  getDevelopmentAllocatedCredits(...args: Parameters<Store['getDevelopmentAllocatedCredits']>) { return this.inner.getDevelopmentAllocatedCredits(...args); }
+  putDevelopmentAllocation(...args: Parameters<Store['putDevelopmentAllocation']>) { return this.inner.putDevelopmentAllocation(...args); }
+  getDevelopmentContributor(...args: Parameters<Store['getDevelopmentContributor']>) { return this.inner.getDevelopmentContributor(...args); }
+  setDevelopmentContributor(...args: Parameters<Store['setDevelopmentContributor']>) { return this.inner.setDevelopmentContributor(...args); }
+  listDevelopmentContributorCapacity(...args: Parameters<Store['listDevelopmentContributorCapacity']>) { return this.inner.listDevelopmentContributorCapacity(...args); }
   getMarketplaceOrder(...args: Parameters<Store['getMarketplaceOrder']>) { return this.inner.getMarketplaceOrder(...args); }
   recordMarketplaceCheckoutSession(...args: Parameters<Store['recordMarketplaceCheckoutSession']>) { return this.inner.recordMarketplaceCheckoutSession(...args); }
   recordMarketplacePayment(...args: Parameters<Store['recordMarketplacePayment']>) { return this.inner.recordMarketplacePayment(...args); }

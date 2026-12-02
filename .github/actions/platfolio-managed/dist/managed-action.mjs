@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.24.0";
+var CONTRACT_VERSION = "8.25.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28419,6 +28419,80 @@ var IdentityConfigSchema = external_exports.object({
   allowedAlgorithms: external_exports.array(external_exports.enum(["RS256"])).min(1).default(["RS256"]),
   clockSkewSeconds: external_exports.number().int().min(0).max(120).default(30),
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
+}).strict();
+
+// packages/contracts/src/development-subscription.ts
+var DevelopmentPlanSchema = external_exports.object({
+  id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/),
+  title: external_exports.string().trim().min(1).max(100),
+  currency: external_exports.literal("USD"),
+  amountMinor: external_exports.number().int().min(50).max(99999999),
+  monthlyCredits: external_exports.number().int().min(1).max(2147483647)
+}).strict();
+var DevelopmentPriceSchema = external_exports.object({
+  plan: DevelopmentPlanSchema,
+  stripePriceId: external_exports.string().regex(/^price_[A-Za-z0-9]+$/)
+}).strict();
+var LogoUrlSchema = external_exports.url().max(512).refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url3 = new URL(value);
+  return url3.protocol === "https:" && !url3.username && !url3.password;
+});
+var DevelopmentContributorProfileSchema = external_exports.object({
+  description: external_exports.string().trim().max(280),
+  logoUrl: LogoUrlSchema.optional()
+}).strict();
+var DevelopmentSubscriptionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1),
+  projectId: external_exports.string().min(1),
+  scope: external_exports.string().min(1),
+  createdAt: external_exports.iso.datetime(),
+  startsAt: external_exports.iso.datetime(),
+  status: external_exports.enum(["checkout", "scheduled", "active", "past-due", "canceled"]),
+  renews: external_exports.boolean(),
+  next: DevelopmentPriceSchema,
+  sessionRef: external_exports.string().optional(),
+  subscriptionRef: external_exports.string().optional()
+}).strict();
+var DevelopmentPeriodSchema = external_exports.object({
+  subscriptionId: external_exports.uuid(),
+  scope: external_exports.string().min(1),
+  invoiceRef: external_exports.string().regex(/^in_[A-Za-z0-9]+$/),
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  payment: external_exports.enum(["unpaid", "paid", "refunded"]),
+  price: DevelopmentPriceSchema
+}).strict();
+var DevelopmentAllocationSchema = external_exports.object({
+  id: external_exports.uuid(),
+  credits: external_exports.number().int().min(0).max(2147483647),
+  state: external_exports.enum(["active", "recorded"])
+}).strict();
+var DevelopmentProgramSchema = external_exports.object({
+  projectId: external_exports.string().min(1),
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  personalCredits: external_exports.literal(1),
+  plans: external_exports.array(DevelopmentPlanSchema)
+}).strict();
+var DevelopmentContributorCardSchema = external_exports.object({
+  name: external_exports.string().min(1),
+  profile: DevelopmentContributorProfileSchema,
+  rank: external_exports.number().int().min(1),
+  level: external_exports.number().int().min(1).max(5)
+}).strict();
+var TeamDevelopmentSubscriptionSchema = external_exports.object({
+  status: DevelopmentSubscriptionSchema.shape.status.optional(),
+  startsAt: external_exports.iso.datetime().optional(),
+  nextPlan: DevelopmentPlanSchema.optional(),
+  renews: external_exports.boolean().optional(),
+  paidCapacity: external_exports.number().int().nonnegative(),
+  allocatedCredits: external_exports.number().int().nonnegative(),
+  availableCredits: external_exports.number().int().nonnegative(),
+  checkoutUrl: external_exports.url().optional(),
+  optedIn: external_exports.boolean(),
+  profile: DevelopmentContributorProfileSchema.optional()
 }).strict();
 
 // packages/contracts/src/marketplace-offer.ts

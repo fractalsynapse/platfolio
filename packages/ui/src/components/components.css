@@ -3,7 +3,7 @@
  * packages/ui/src/components/style.ts and it is the only one.
  *
  * Source: packages/ui/src/components/style.ts
- * Input digest: sha256/9652a8cb87719a59
+ * Input digest: sha256/47d9f4929044f4df
  *
  * Reproduce with `pnpm run ui:css`; `pnpm run ui:css:check` fails when this stops matching the module. The
  * numbers in here are not literals: they reference the custom properties in ../tokens.css, which is what makes
@@ -1286,4 +1286,66 @@
 /* Reveal the shortcut when reached by keyboard. */
 .ui-workspace-skip:focus {
   transform: none;
+}
+
+/* Keep contributor ranking in reading order. */
+.ui-development-contributors {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding-inline-start: var(--ui-space-6);
+}
+
+/* Give every contributor a readable card. */
+.ui-development-contributor {
+  --ui-contributor-padding: var(--ui-space-3);
+  --ui-contributor-title: 1rem;
+  padding: var(--ui-contributor-padding);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-space-3);
+  background: var(--ui-color-surface);
+  overflow-wrap: anywhere;
+}
+
+/* Apply the published contributor prominence level. */
+.ui-development-contributor[data-level="2"] {
+  --ui-contributor-padding: var(--ui-space-4);
+  --ui-contributor-title: 1.13rem;
+}
+
+/* Apply the published contributor prominence level. */
+.ui-development-contributor[data-level="3"] {
+  --ui-contributor-padding: var(--ui-space-5);
+  --ui-contributor-title: 1.25rem;
+}
+
+/* Apply the published contributor prominence level. */
+.ui-development-contributor[data-level="4"] {
+  --ui-contributor-padding: var(--ui-space-6);
+  --ui-contributor-title: 1.5rem;
+}
+
+/* Apply the published contributor prominence level. */
+.ui-development-contributor[data-level="5"] {
+  --ui-contributor-padding: var(--ui-space-8);
+  --ui-contributor-title: 1.75rem;
+}
+
+/* Size the team name with its contributor card. */
+.ui-development-contributor h2 {
+  font-size: var(--ui-contributor-title);
+  margin-block: 0 var(--ui-space-2);
+}
+
+/* Fit the team logo without distorting it. */
+.ui-development-contributor img {
+  display: block;
+  inline-size: calc(2 * var(--ui-contributor-padding));
+  block-size: calc(2 * var(--ui-contributor-padding));
+  object-fit: contain;
+  margin-block-end: var(--ui-space-2);
+}
+
+/* Keep the description within its card. */
+.ui-development-contributor p {
+  margin: 0;
 }

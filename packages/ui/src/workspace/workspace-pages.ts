@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { OperationId } from '@platfolio/api-contract/generated/types';
 import { defineComponent } from '../contract.ts';
 import type { ScreenDocument } from '../screens/screen.ts';
+import { DevelopmentPage } from './development-page.tsx';
 import { AccountPage } from './account-page.tsx';
 import { ConnectionsPage } from './connections-page.tsx';
 import { CreateTeamPage } from './create-team-page.tsx';
@@ -37,7 +38,9 @@ export const workspacePages = {
   'workspace.home': page('workspace.home', 'Your teams', WorkspaceHomePage, instanceReads),
   'workspace.order': page('workspace.order', 'Order status', MarketplaceOrderPage, ['getMarketplaceOrder', 'reconcileMarketplaceOrder'], true),
   'workspace.marketplace': page('workspace.marketplace', 'Marketplace', MarketplacePage,
-    ['listMarketplacePlatforms', 'listMarketplacePlatformReleases', 'listMarketplaceOffers', 'putMarketplaceOfferRevision', 'beginMarketplaceCheckout']),
+    ['listMarketplacePlatforms', 'listMarketplacePlatformReleases', 'listMarketplaceOffers', 'putMarketplaceOfferRevision', 'beginMarketplaceCheckout', 'getDevelopmentProgram']),
+  'workspace.development': page('workspace.development', 'Platfolio development', DevelopmentPage,
+    ['getDevelopmentProgram', 'getTeamDevelopmentSubscription', 'beginDevelopmentSubscription', 'updateDevelopmentSubscription', 'putDevelopmentContributor']),
   'workspace.create-team': page('workspace.create-team', 'Create a team', CreateTeamPage, ['createTeam']),
   'workspace.invitations': page('workspace.invitations', 'Invitations', InvitationsPage, ['acceptInvitation']),
   'workspace.notifications': page('workspace.notifications', 'Notifications', NotificationsPage,

@@ -898,6 +898,86 @@ export const COMPONENT_RULES = [
     declarations: ['transform: none;'],
     why: 'Reveal the shortcut when reached by keyboard.',
   },
+  {
+    selector: '.ui-development-contributors',
+    why: 'Keep contributor ranking in reading order.',
+    declarations: [
+      'display: grid;',
+      'gap: var(--ui-space-3);',
+      'padding-inline-start: var(--ui-space-6);',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor',
+    why: 'Give every contributor a readable card.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-3);',
+      '--ui-contributor-title: 1rem;',
+      'padding: var(--ui-contributor-padding);',
+      'border: 1px solid var(--ui-color-border);',
+      'border-radius: var(--ui-space-3);',
+      'background: var(--ui-color-surface);',
+      'overflow-wrap: anywhere;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="2"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-4);',
+      '--ui-contributor-title: 1.13rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="3"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-5);',
+      '--ui-contributor-title: 1.25rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="4"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-6);',
+      '--ui-contributor-title: 1.5rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="5"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-8);',
+      '--ui-contributor-title: 1.75rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor h2',
+    why: 'Size the team name with its contributor card.',
+    declarations: [
+      'font-size: var(--ui-contributor-title);',
+      'margin-block: 0 var(--ui-space-2);',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor img',
+    why: 'Fit the team logo without distorting it.',
+    declarations: [
+      'display: block;',
+      'inline-size: calc(2 * var(--ui-contributor-padding));',
+      'block-size: calc(2 * var(--ui-contributor-padding));',
+      'object-fit: contain;',
+      'margin-block-end: var(--ui-space-2);',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor p',
+    why: 'Keep the description within its card.',
+    declarations: [
+      'margin: 0;',
+    ],
+  },
 ] as const satisfies readonly ComponentRule[];
 
 /** The class names a component in this package is allowed to use. Read by `test/components.test.ts`. */

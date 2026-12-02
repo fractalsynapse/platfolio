@@ -1,3 +1,4 @@
+import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
   MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
   MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
@@ -570,6 +571,18 @@ export interface Store {
   saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;
   listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
   beginMarketplaceCheckout(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string): Promise<StoreResult<MarketplaceCheckout>>;
+  getDevelopmentSubscription(teamId: string, projectId: string): Promise<DevelopmentSubscription | undefined>;
+  findDevelopmentSubscription(id: string, scope: string): Promise<DevelopmentSubscription | undefined>;
+  recordDevelopmentSubscription(subscription: DevelopmentSubscription): Promise<void>;
+  rememberDevelopmentPrice(scope: string, projectId: string, price: DevelopmentPrice): Promise<boolean>;
+  getDevelopmentPrice(scope: string, projectId: string, stripePriceId: string): Promise<DevelopmentPrice | undefined>;
+  recordDevelopmentPeriod(period: DevelopmentPeriod): Promise<void>;
+  getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string): Promise<DevelopmentPeriod | undefined>;
+  getDevelopmentAllocatedCredits(scope: string, invoiceRef: string): Promise<number>;
+  putDevelopmentAllocation(teamId: string, projectId: string, now: string, allocation: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>>;
+  getDevelopmentContributor(teamId: string, projectId: string): Promise<DevelopmentContributorProfile | undefined>;
+  setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined): Promise<void>;
+  listDevelopmentContributorCapacity(projectId: string, cycleStart: string): Promise<DevelopmentContributorCapacity[]>;
   getMarketplaceOrder(teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined>;
   recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string): Promise<StoreResult<MarketplaceOrderRecord>>;
   recordMarketplacePayment(teamId: string, orderId: string, evidence: MarketplacePaymentObservation): Promise<StoreResult<MarketplaceOrderRecord>>;

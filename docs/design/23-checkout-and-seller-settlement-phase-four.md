@@ -188,6 +188,16 @@ the UI and check the resulting application health. Recheck the original 0.1.0 pi
 
 ## 4D — Launch the first-party Platfolio development subscription
 
+The pilot uses calendar months in UTC for the Platfolio project. A new subscription starts
+charging at the next cycle boundary. It grants no paid credits during the initial partial
+month. A reviewed Stripe monthly price is a version of the capacity-to-price mapping.
+Record the accepted price and capacity with the subscription and each settled period.
+Capacity changes take effect in the next invoice, with prorations disabled. A new price
+replaces a retired price for new selections while historic invoices keep their original terms.
+Keep subscription Checkout opt-in and sandbox-only until the hosted 4C and 4D checks pass.
+[Stripe Checkout billing cycles](https://docs.stripe.com/payments/checkout/billing-cycle)
+
+
 1. Add a recurring first-party service offer for the Platfolio project after 4C passes. The hub
    shows the price, the number of monthly priority credits, and the renewal terms. A team owner
    chooses credit capacity and can change it for the next billing period. Confirm the price

@@ -80,13 +80,13 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
   const generated = generatedComponentNames(names, side.all);
   assert.deepEqual(generated, [
     'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
-    'CapabilityShare', 'DeleteResult', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey', 'IssuedSpokeCiRegistryKey',
+    'CapabilityShare', 'DeleteResult', 'DevelopmentContributorCard', 'DevelopmentContributorProfile', 'DevelopmentPlan', 'DevelopmentProgram', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey', 'IssuedSpokeCiRegistryKey',
     'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCheckout', 'MarketplaceCheckoutInput', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput',
     'MarketplaceOfferInput', 'MarketplaceOfferRevision', 'MarketplaceOrder', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',
     'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform',
     'MarketplaceRecoveryCheckpoint', 'MarketplaceRecoveryInput', 'MarketplaceRecoveryStatus', 'MarketplaceRelease', 'MarketplaceReleasePublication',
     'MarketplaceReleaseSelection', 'MarketplaceReleaseUpdate', 'MarketplaceReleaseUpdateStatus', 'MarketplaceRestoreReleaseInput',
-    'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot',
+    'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot', 'TeamDevelopmentSubscription',
   ], 'the generated set is the matched set plus the composed response -- stated, so an addition is a decision');
   // The hand-written half is envelopes and operational shapes: no code-side definition shares their name.
   for (const hand of ['HubInstallationJournal', 'HubInstallationLaunch', 'Slug', 'TeamWithRole', 'CurrentPerson', 'Health', 'Ready', 'ReadinessCheck', 'Version', 'Whoami', 'Error']) {

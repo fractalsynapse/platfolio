@@ -14,6 +14,7 @@ import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifa
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
+import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
 export { ROUTE_MANIFEST };
@@ -358,6 +359,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         build: config.build,
         marketplaceEnabled,
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl) } : {}),
+        ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),
         ...(marketplaceEnabled && installation ? { installation } : {}),
