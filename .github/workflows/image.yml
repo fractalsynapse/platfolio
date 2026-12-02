@@ -76,7 +76,7 @@ jobs:
         run: |
           docker build --file apps/control-plane/Dockerfile --target support-worker \
             --build-arg PLATFOLIO_COMMIT="$GITHUB_SHA" --tag platfolio-support-worker:build .
-          docker run --rm --entrypoint node platfolio-support-worker:build apps/control-plane/src/support-worker/smoke.ts
+          docker run --rm --network none --entrypoint node platfolio-support-worker:build apps/control-plane/src/support-worker/smoke.ts
 
       - name: Smoke test the site image
         env:

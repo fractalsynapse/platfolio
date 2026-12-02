@@ -55,7 +55,8 @@ export class CodexAppServer {
       } else if (message.id !== undefined) {
         this.#pending.get(message.id)?.(message);
       } else if (message.method) {
-        this.#events.emit(message.method, message.params);
+        // App Server sends an `error` notification for recoverable retries too.
+        this.#events.emit('notification:' + message.method, message.params);
       }
     });
   }
@@ -105,7 +106,7 @@ export class CodexAppServer {
     const timeout = setTimeout(() => controller.abort(), 180_000);
     const completed = (async () => {
       while (!controller.signal.aborted) {
-        const [event] = await once(this.#events, 'turn/completed', { signal: controller.signal });
+        const [event] = await once(this.#events, 'notification:turn/completed', { signal: controller.signal });
         const result = turnNotification.safeParse(event);
         if (result.success && result.data.threadId === thread.id) return result.data.turn;
       }
