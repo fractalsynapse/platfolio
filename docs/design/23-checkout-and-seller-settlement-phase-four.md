@@ -329,6 +329,14 @@ credentials stay in the publisher’s custody.
 
 ## 4F — Vote on the hub and review and deliver from the spoke
 
+The voting and review slice uses one editable ballot per hub account or eligible
+team per UTC month. A personal ballot has one credit. Team owners allocate from
+the current paid invoice budget, shared with any other development allocations.
+The public ranking shows credits and the number of distinct voting accounts and
+teams. Ties sort by supporter count, original publication time, then proposal ID.
+The spoke records the ranking snapshot and technical notes with each review.
+Only a versioned decision and an explicitly public explanation travel to the hub.
+
 1. Let eligible users distribute their active monthly credits across proposals and revise their
    allocations before the cycle closes. Explicit votes use the remaining budget or reassign
    existing allocations. Apply each change atomically. Show two totals on the hub. The feedback

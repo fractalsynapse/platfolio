@@ -32,12 +32,12 @@ test('the shipped spec is internally true', () => {
   assert.deepEqual(publicOps, [
     'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
     'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getSupportProject', 'getVersion',
-    'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listSupportProposals',
-  ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
+    'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listProposalRanking', 'listSupportProposals',
+  ], 'public catalog, proposals, and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
   const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment']);
-  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveSupportProposal']);
+  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
     const scheme = guarded.operationId === 'exchangeSupportHandoff' ? 'supportHandoffBearer'
       : guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Monthly proposal voting and private technical review (#288)
+
+Hub members can move a monthly personal credit between proposals. Team owners can split
+the current paid budget across proposals. The publisher's spoke shows the same ranking and
+records technical reviews privately while publishing the approved decision to the hub.
+
 ### Added — Configurable spoke agents with concurrent runs (#288)
 
 Spoke owners can configure Support or define additional agents in YAML from the support inbox.

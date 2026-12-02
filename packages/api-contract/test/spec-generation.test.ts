@@ -86,7 +86,7 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
     'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform',
     'MarketplaceRecoveryCheckpoint', 'MarketplaceRecoveryInput', 'MarketplaceRecoveryStatus', 'MarketplaceRelease', 'MarketplaceReleasePublication',
     'MarketplaceReleaseSelection', 'MarketplaceReleaseUpdate', 'MarketplaceReleaseUpdateStatus', 'MarketplaceRestoreReleaseInput',
-    'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot',
+    'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'ProposalBallot', 'ProposalBallotInput', 'ProposalRanking', 'ProposalReviewInput', 'ProposalReviewQueue', 'ProposalStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot',
     'SupportAttachment', 'SupportAttachmentSummary', 'SupportDraft', 'SupportEntry', 'SupportHandoff', 'SupportMaintainerReport', 'SupportProject',
     'SupportProposal', 'SupportProposalApproval', 'SupportProposalText', 'SupportReport', 'SupportRepositoryReview', 'SupportSubmission',
     'SupportTemplateDraft', 'SupportWorkerLogin', 'SupportWorkerStatus', 'TeamDevelopmentSubscription',

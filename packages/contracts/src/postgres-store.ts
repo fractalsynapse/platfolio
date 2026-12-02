@@ -1,3 +1,4 @@
+import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import type { AgentRun, AgentRunClaim, AgentRunOutcome } from './agent.ts';
 import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord, SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
@@ -174,6 +175,115 @@ export class PostgresStore implements Store {
     await this.pool.query(`UPDATE ${this.q('agent_runs')} SET finished_at = clock_timestamp(), record = record || $3::jsonb
       WHERE project_id = $1 AND id = $2 AND finished_at IS NULL`,
     [projectId, runId, { ...outcome, finishedAt: new Date().toISOString() }]);
+  }
+
+  private async proposalBallotBudget(client: Pool | PoolClient, projectId: string, actor: ProposalBallotActor,
+    cycle: ReturnType<typeof developmentCycle>) {
+    const ballots = this.q('proposal_ballots');
+    const keys = [projectId, actor.kind, actor.id, cycle.cycleStart];
+    const prior = await client.query<Pick<ProposalBallotInput, 'revision' | 'allocations'>>(
+      `SELECT revision, allocations FROM ${ballots} WHERE project_id=$1 AND actor_kind=$2 AND actor_id=$3 AND cycle_start=$4`, keys);
+    const stored = prior.rows[0] && { ...prior.rows[0], cycleStart: cycle.cycleStart };
+    if (actor.kind === 'person') return { ballot: ballotValue(cycle, 1, 0, stored) };
+    const result = await client.query<{ record: unknown; used: string }>(`
+      SELECT p.record, (SELECT coalesce(sum(d.credits), 0) FROM ${this.q('development_allocations')} d
+        WHERE d.scope = p.scope AND d.invoice_ref = p.invoice_ref) AS used
+      FROM ${this.q('development_periods')} p WHERE p.team_id=$1 AND p.project_id=$2 AND p.cycle_start=$3 AND p.payment='paid'`,
+    [actor.id, projectId, cycle.cycleStart]);
+    const row = result.rows[0];
+    if (!row) return { ballot: ballotValue(cycle, 0, 0, stored) };
+    const period = DevelopmentPeriodSchema.parse(row.record);
+    return { period, ballot: ballotValue(cycle, period.price.plan.monthlyCredits, Number(row.used), stored) };
+  }
+
+  async getProposalBallot(projectId: string, actor: ProposalBallotActor, now: string) {
+    return (await this.proposalBallotBudget(this.pool, projectId, actor, developmentCycle(new Date(now)))).ballot;
+  }
+
+  private async lockProposalProject(client: PoolClient, projectId: string) {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [this.schema + '/voting/' + projectId]);
+  }
+
+  async putProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput) {
+    const cycle = developmentCycle(new Date(now));
+    const write = async (client: PoolClient) => {
+      await this.lockProposalProject(client, projectId);
+      if (actor.kind === 'team') {
+        // This row is also locked by legacy allocation writes and Stripe invoice updates.
+        await client.query(`SELECT invoice_ref FROM ${this.q('development_periods')}
+          WHERE team_id=$1 AND project_id=$2 AND cycle_start=$3 FOR UPDATE`, [actor.id, projectId, cycle.cycleStart]);
+      }
+      const { ballot, period } = await this.proposalBallotBudget(client, projectId, actor, cycle);
+      const result = checkProposalBallot(input, ballot, await this.proposalRanking(client, projectId, cycle.cycleStart));
+      if (!result.ok || result.value.revision === ballot.revision) return result;
+      const { allocations, revision } = result.value;
+      await client.query(`INSERT INTO ${this.q('proposal_ballots')}
+        (project_id, actor_kind, actor_id, cycle_start, scope, invoice_ref, revision, allocations, credits)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        ON CONFLICT (project_id, actor_kind, actor_id, cycle_start)
+        DO UPDATE SET revision = EXCLUDED.revision, allocations = EXCLUDED.allocations, credits = EXCLUDED.credits`,
+      [projectId, actor.kind, actor.id, cycle.cycleStart, period?.scope ?? null, period?.invoiceRef ?? null,
+        revision, JSON.stringify(allocations), allocations.reduce((sum, row) => sum + row.credits, 0)]);
+      return result;
+    };
+    return actor.kind === 'team' ? this.withMarketplaceBuyer(actor.id, write) : this.inTransaction(write);
+  }
+
+  private async proposalRanking(client: Pool | PoolClient, projectId: string, cycleStart: string) {
+    const result = await client.query<{ proposal_record: SupportProposal; credits: string; supporters: string; status: ProposalStatus | null }>(`
+      WITH totals AS (
+        SELECT item ->> 'proposalId' AS id, sum((item ->> 'credits')::bigint) AS credits, count(*) AS supporters
+        FROM ${this.q('proposal_ballots')} b
+        LEFT JOIN ${this.q('development_periods')} p USING (scope, invoice_ref)
+        CROSS JOIN LATERAL jsonb_array_elements(b.allocations) item
+        WHERE b.project_id=$1 AND b.cycle_start=$2 AND (b.actor_kind='person' OR p.payment='paid')
+        GROUP BY item ->> 'proposalId'
+      )
+      SELECT p.proposal_record, coalesce(t.credits, 0) AS credits, coalesce(t.supporters, 0) AS supporters, s.record AS status
+      FROM ${this.q('support_proposals')} p
+      LEFT JOIN totals t ON t.id = p.id::text
+      LEFT JOIN ${this.q('proposal_status')} s ON s.project_id = p.project_id AND s.proposal_id = p.id
+      WHERE p.project_id=$1`, [projectId, cycleStart]);
+    const rows: RankedProposal[] = result.rows.map(row => ({ ...row.proposal_record, credits: Number(row.credits),
+      supporters: Number(row.supporters), ...(row.status ? { reviewStatus: row.status } : {}) }));
+    return sortProposals(rows);
+  }
+
+  listProposalRanking(projectId: string, cycleStart: string) {
+    return this.proposalRanking(this.pool, projectId, cycleStart);
+  }
+
+  async projectProposalStatus(projectId: string, proposalId: string, status: ProposalStatus): Promise<StoreResult<ProposalStatus>> {
+    return this.inTransaction<ProposalStatus>(async client => {
+      await this.lockProposalProject(client, projectId);
+      const keys = [projectId, proposalId];
+      const result = await client.query<{ status: ProposalStatus | null }>(`
+        SELECT s.record AS status FROM ${this.q('support_proposals')} p LEFT JOIN ${this.q('proposal_status')} s
+          ON s.project_id=p.project_id AND s.proposal_id=p.id WHERE p.project_id=$1 AND p.id=$2`, keys);
+      if (!result.rows[0]) return err({ code: 'not-found', what: 'proposal', id: proposalId });
+      const prior = result.rows[0].status;
+      if (isDeepStrictEqual(prior, status)) return ok(status);
+      if (status.revision !== (prior?.revision ?? 0) + 1) return err({ code: 'conflict', reason: 'This proposal has a different review revision.' });
+      await client.query(`INSERT INTO ${this.q('proposal_status')} (project_id, proposal_id, revision, record)
+        VALUES ($1,$2,$3,$4) ON CONFLICT (project_id, proposal_id) DO UPDATE SET revision=EXCLUDED.revision, record=EXCLUDED.record`,
+      [...keys, status.revision, status]);
+      return ok(status);
+    });
+  }
+
+  async getProposalReview(projectId: string, proposalId: string) {
+    const result = await this.pool.query<{ record: ProposalReview }>(`SELECT record FROM ${this.q('proposal_reviews')}
+      WHERE project_id=$1 AND proposal_id=$2 ORDER BY revision DESC LIMIT 1`, [projectId, proposalId]);
+    return result.rows[0]?.record;
+  }
+
+  async saveProposalReview(projectId: string, proposalId: string, actorId: string, review: ProposalReview) {
+    const table = this.q('proposal_reviews');
+    const result = await this.pool.query(`INSERT INTO ${table} (project_id, proposal_id, revision, actor_id, record)
+      SELECT $1::text,$2::uuid,$3::integer,$4::text,$5::jsonb WHERE $3 = 1 + coalesce(
+        (SELECT max(revision) FROM ${table} WHERE project_id=$1 AND proposal_id=$2), 0)
+      ON CONFLICT DO NOTHING`, [projectId, proposalId, review.revision, actorId, review]);
+    return result.rowCount === 1;
   }
 
   async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
@@ -555,12 +665,17 @@ export class PostgresStore implements Store {
   }
 
   private async withMarketplaceBuyer<T>(teamId: string, execute: (client: PoolClient) => Promise<StoreResult<T>>): Promise<StoreResult<T>> {
+    return this.inTransaction<T>(async client => {
+      const buyer = await client.query(`SELECT id FROM ${this.q('teams')} WHERE id = $1 FOR NO KEY UPDATE`, [teamId]);
+      return buyer.rowCount ? execute(client) : err({ code: 'not-found', what: 'team', id: teamId });
+    });
+  }
+
+  private async inTransaction<T>(execute: (client: PoolClient) => Promise<StoreResult<T>>): Promise<StoreResult<T>> {
     const client = await this.pool.connect();
     let committed = false;
     try {
       await client.query('BEGIN');
-      const buyer = await client.query(`SELECT id FROM ${this.q('teams')} WHERE id = $1 FOR NO KEY UPDATE`, [teamId]);
-      if (!buyer.rowCount) return err({ code: 'not-found', what: 'team', id: teamId });
       const result = await execute(client);
       if (result.ok) {
         await client.query('COMMIT');
@@ -1072,8 +1187,9 @@ export class PostgresStore implements Store {
   }
 
   async getDevelopmentAllocatedCredits(scope: string, invoiceRef: string) {
-    const result = await this.pool.query(`SELECT COALESCE(SUM(credits), 0) AS total FROM ${this.q('development_allocations')}
-      WHERE scope = $1 AND invoice_ref = $2`, [scope, invoiceRef]);
+    const result = await this.pool.query(`SELECT
+      (SELECT COALESCE(SUM(credits), 0) FROM ${this.q('development_allocations')} WHERE scope=$1 AND invoice_ref=$2) +
+      (SELECT COALESCE(SUM(credits), 0) FROM ${this.q('proposal_ballots')} WHERE scope=$1 AND invoice_ref=$2) AS total`, [scope, invoiceRef]);
     return Number(result.rows[0]?.total ?? 0);
   }
 
@@ -1093,8 +1209,9 @@ export class PostgresStore implements Store {
       if (previous?.state === 'recorded' && (previous.credits !== allocation.credits || allocation.state !== 'recorded')) {
         return err({ code: 'conflict', reason: 'A recorded allocation cannot be changed.' });
       }
-      const totals = await client.query(`SELECT COALESCE(SUM(credits), 0) AS total FROM ${ledger}
-        WHERE scope = $1 AND invoice_ref = $2 AND id <> $3`, coordinates);
+      const totals = await client.query(`SELECT
+        (SELECT COALESCE(SUM(credits), 0) FROM ${ledger} WHERE scope=$1 AND invoice_ref=$2 AND id <> $3) +
+        (SELECT COALESCE(SUM(credits), 0) FROM ${this.q('proposal_ballots')} WHERE scope=$1 AND invoice_ref=$2) AS total`, coordinates);
       if (Number(totals.rows[0]?.total ?? 0) + allocation.credits > period.price.plan.monthlyCredits) {
         return err({ code: 'conflict', reason: 'This cycle has insufficient credits.' });
       }

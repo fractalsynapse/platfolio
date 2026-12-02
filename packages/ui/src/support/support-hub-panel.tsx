@@ -1,17 +1,15 @@
 import * as React from 'react';
-import { ageLabel, useClock } from '../components/freshness.ts';
 import { useOperation } from '../sdk/use-operation.ts';
 import { supportFrameSandbox, supportFrameUrl } from './bridge.ts';
 import { SupportBrowserContext } from './support-browser.ts';
+import { ProposalVoting } from './proposal-voting.tsx';
 
 const params = {};
 export function SupportHubPanel({ publicPage = false }: { publicPage?: boolean } = {}) {
   const browser = React.useContext(SupportBrowserContext);
   const project = useOperation('getSupportProject', { params, anonymous: true });
-  const proposals = useOperation('listSupportProposals', { params, anonymous: true, enabled: project.state.status === 'loaded' });
   const [origin, setOrigin] = React.useState('');
   const [message, setMessage] = React.useState('');
-  const clock = useClock();
   if (project.state.status !== 'loaded' || project.state.data.role !== 'hub') {
     return publicPage ? <p role="status">{project.state.status === 'pending' ? 'Checking proposals…' : 'Proposals are unavailable.'}</p> : null;
   }
@@ -33,13 +31,6 @@ export function SupportHubPanel({ publicPage = false }: { publicPage?: boolean }
     <button type="button" onClick={copy}>Copy iframe code</button>
     {message && <p role="status">{message}</p>}
     <h3>Proposals</h3></>}
-    {proposals.state.status === 'failed' && <p role="status">Couldn’t load proposals. <button type="button" onClick={proposals.reload}>Try again</button></p>}
-    {proposals.state.status === 'loaded' && <>
-      <small>{ageLabel(proposals.state.freshness, clock().toISOString()).text}</small>
-      {proposals.state.data.length === 0 && <p>No proposals have been published yet.</p>}
-      {proposals.state.data.map(proposal => <article key={proposal.id} id={'proposal-' + proposal.id} className="ui-support-report">
-        <h4>{proposal.title}</h4><p className="ui-support-message">{proposal.summary}</p><p>Proposed</p>
-      </article>)}
-    </>}
+    <ProposalVoting />
   </section>;
 }

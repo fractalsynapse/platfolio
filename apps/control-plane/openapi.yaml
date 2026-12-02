@@ -5113,6 +5113,184 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
+  /api/v1/support/ranking:
+    get:
+      operationId: listProposalRanking
+      x-platfolio-role: hub
+      summary: Read the public monthly proposal ranking
+      security: []
+      responses:
+        '200':
+          description: Read the public monthly proposal ranking.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalRanking' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/support/votes:
+    get:
+      operationId: getPersonalProposalBallot
+      x-platfolio-role: hub
+      summary: Read your active monthly ballot
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Read your active monthly ballot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalBallot' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: putPersonalProposalBallot
+      x-platfolio-role: hub
+      summary: Replace your active monthly ballot atomically
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalBallotInput' }
+      responses:
+        '200':
+          description: Replace your active monthly ballot atomically.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalBallot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/support/votes:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTeamProposalBallot
+      x-platfolio-role: hub
+      summary: Read the team’s paid proposal ballot
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Read the team’s paid proposal ballot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalBallot' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: putTeamProposalBallot
+      x-platfolio-role: hub
+      summary: Replace the team’s paid proposal ballot atomically
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalBallotInput' }
+      responses:
+        '200':
+          description: Replace the team’s paid proposal ballot atomically.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalBallot' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/support/proposals/{proposalId}/status:
+    parameters:
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: receiveProposalReviewStatus
+      x-platfolio-role: hub
+      summary: Project the publisher’s public review decision
+      security: [{ supportPublisher: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalStatus' }
+      responses:
+        '200':
+          description: Project the publisher’s public review decision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalStatus' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/support/reviews:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listProposalReviewQueue
+      x-platfolio-role: private
+      summary: Read the ranked queue with private local reviews
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Read the ranked queue with private local reviews.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalReviewQueue' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/teams/{teamId}/support/reviews/{proposalId}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: putProposalReview
+      x-platfolio-role: private
+      summary: Record a private technical review and project its public decision
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalReviewInput' }
+      responses:
+        '200':
+          description: Record a private technical review and project its public decision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalReviewQueue' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/teams/{teamId}/support/reviews/{proposalId}/sync:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: syncProposalReview
+      x-platfolio-role: private
+      summary: Retry projection of the saved local review
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Retry projection of the saved local review.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalReviewQueue' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /api/v1/support/proposals:
     get:
       operationId: listSupportProposals
@@ -5674,6 +5852,206 @@ components:
         draftRevision: { type: integer, minimum: 0, maximum: 9007199254740991 }
         issueTitle: { type: string, minLength: 1, maxLength: 160 }
         issueBody: { type: string, minLength: 1, maxLength: 4000 }
+      additionalProperties: false
+    ProposalBallotInput:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalBallotInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [cycleStart, revision, allocations]
+      properties:
+        cycleStart:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        allocations:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [proposalId, credits]
+            properties:
+              proposalId:
+                type: string
+                format: uuid
+                pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+              credits: { type: integer, minimum: 1, maximum: 2147483647 }
+            additionalProperties: false
+      additionalProperties: false
+    ProposalBallot:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalBallotSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [cycleStart, cycleEnd, revision, allocations, capacity, available]
+      properties:
+        cycleStart:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        cycleEnd:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        allocations:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [proposalId, credits]
+            properties:
+              proposalId:
+                type: string
+                format: uuid
+                pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+              credits: { type: integer, minimum: 1, maximum: 2147483647 }
+            additionalProperties: false
+        capacity: { type: integer, minimum: 0, maximum: 2147483647 }
+        available: { type: integer, minimum: 0, maximum: 2147483647 }
+      additionalProperties: false
+    ProposalRanking:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalRankingSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [cycleStart, cycleEnd, proposals]
+      properties:
+        cycleStart:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        cycleEnd:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        proposals:
+          type: array
+          items:
+            type: object
+            required: [title, summary, id, status, publishedAt, credits, supporters]
+            properties:
+              title: { type: string, minLength: 1, maxLength: 160 }
+              summary: { type: string, minLength: 1, maxLength: 2000 }
+              id:
+                type: string
+                format: uuid
+                pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+              status: { type: string, enum: [proposed] }
+              publishedAt:
+                type: string
+                format: date-time
+                pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$'
+              credits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              supporters: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              reviewStatus:
+                type: object
+                required: [revision, decision]
+                properties:
+                  revision: { type: integer, minimum: 1, maximum: 2147483647 }
+                  decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
+                  explanation: { type: string, minLength: 1, maxLength: 500 }
+                additionalProperties: false
+            additionalProperties: false
+      additionalProperties: false
+    ProposalStatus:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalStatusSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [revision, decision]
+      properties:
+        revision: { type: integer, minimum: 1, maximum: 2147483647 }
+        decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
+        explanation: { type: string, minLength: 1, maxLength: 500 }
+      additionalProperties: false
+    ProposalReviewInput:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalReviewInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [revision, decision, feasibility, cost, risk, scope, snapshot]
+      properties:
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
+        decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
+        explanation: { type: string, minLength: 1, maxLength: 500 }
+        feasibility: { type: string, minLength: 1, maxLength: 2000 }
+        cost: { type: string, minLength: 1, maxLength: 2000 }
+        risk: { type: string, minLength: 1, maxLength: 2000 }
+        scope: { type: string, minLength: 1, maxLength: 2000 }
+        snapshot:
+          type: object
+          required: [cycleStart, credits, supporters, rank]
+          properties:
+            cycleStart:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            credits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            supporters: { type: integer, minimum: 0, maximum: 9007199254740991 }
+            rank: { type: integer, maximum: 9007199254740991, exclusiveMinimum: 0 }
+          additionalProperties: false
+      additionalProperties: false
+    ProposalReviewQueue:
+      # GENERATED by scripts/gen-api-spec.ts from ProposalReviewQueueSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [cycleStart, cycleEnd, proposals]
+      properties:
+        cycleStart:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        cycleEnd:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        proposals:
+          type: array
+          items:
+            type: object
+            required: [title, summary, id, status, publishedAt, credits, supporters]
+            properties:
+              title: { type: string, minLength: 1, maxLength: 160 }
+              summary: { type: string, minLength: 1, maxLength: 2000 }
+              id:
+                type: string
+                format: uuid
+                pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+              status: { type: string, enum: [proposed] }
+              publishedAt:
+                type: string
+                format: date-time
+                pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$'
+              credits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              supporters: { type: integer, minimum: 0, maximum: 9007199254740991 }
+              reviewStatus:
+                type: object
+                required: [revision, decision]
+                properties:
+                  revision: { type: integer, minimum: 1, maximum: 2147483647 }
+                  decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
+                  explanation: { type: string, minLength: 1, maxLength: 500 }
+                additionalProperties: false
+              localReview:
+                type: object
+                required: [revision, decision, feasibility, cost, risk, scope, snapshot, reviewedAt]
+                properties:
+                  revision: { type: integer, minimum: 0, maximum: 2147483647 }
+                  decision: { type: string, enum: [clarification-requested, accepted, deferred, declined, changes-requested] }
+                  explanation: { type: string, minLength: 1, maxLength: 500 }
+                  feasibility: { type: string, minLength: 1, maxLength: 2000 }
+                  cost: { type: string, minLength: 1, maxLength: 2000 }
+                  risk: { type: string, minLength: 1, maxLength: 2000 }
+                  scope: { type: string, minLength: 1, maxLength: 2000 }
+                  snapshot:
+                    type: object
+                    required: [cycleStart, credits, supporters, rank]
+                    properties:
+                      cycleStart:
+                        type: string
+                        format: date-time
+                        pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                      credits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      supporters: { type: integer, minimum: 0, maximum: 9007199254740991 }
+                      rank: { type: integer, maximum: 9007199254740991, exclusiveMinimum: 0 }
+                    additionalProperties: false
+                  reviewedAt:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                additionalProperties: false
+            additionalProperties: false
       additionalProperties: false
     SupportProposalText:
       # GENERATED by scripts/gen-api-spec.ts from SupportProposalTextSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.

@@ -1,4 +1,4 @@
-import type { SupportAgentStore, SupportStore } from '@platfolio/contracts';
+import type { ProposalVotingStore, SupportAgentStore, SupportStore } from '@platfolio/contracts';
 import { Context, Service } from 'cordis';
 import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult } from '@platfolio/contracts';
 import { z } from 'zod';
@@ -30,7 +30,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   static Config = StoreConfigSchema;
 
   readonly inner: Store;
-  private readonly feedback: Store & SupportAgentStore;
+  private readonly feedback: Store & SupportAgentStore & ProposalVotingStore;
   readonly config: z.infer<typeof StoreConfigSchema>;
 
   constructor(ctx: Context, config: z.infer<typeof StoreConfigSchema>) {
@@ -62,6 +62,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
+  getProposalBallot(...args: Parameters<ProposalVotingStore['getProposalBallot']>) { return this.feedback.getProposalBallot(...args); }
+  putProposalBallot(...args: Parameters<ProposalVotingStore['putProposalBallot']>) { return this.feedback.putProposalBallot(...args); }
+  listProposalRanking(...args: Parameters<ProposalVotingStore['listProposalRanking']>) { return this.feedback.listProposalRanking(...args); }
+  projectProposalStatus(...args: Parameters<ProposalVotingStore['projectProposalStatus']>) { return this.feedback.projectProposalStatus(...args); }
+  getProposalReview(...args: Parameters<ProposalVotingStore['getProposalReview']>) { return this.feedback.getProposalReview(...args); }
+  saveProposalReview(...args: Parameters<ProposalVotingStore['saveProposalReview']>) { return this.feedback.saveProposalReview(...args); }
   saveSupportGrant(...args: Parameters<SupportStore['saveSupportGrant']>) { return this.feedback.saveSupportGrant(...args); }
   readSupportGrant(...args: Parameters<SupportStore['readSupportGrant']>) { return this.feedback.readSupportGrant(...args); }
   saveSupportReport(...args: Parameters<SupportStore['saveSupportReport']>) { return this.feedback.saveSupportReport(...args); }

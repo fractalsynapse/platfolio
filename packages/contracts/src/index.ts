@@ -216,3 +216,9 @@ export {
   type AgentConfiguration, type AgentDefinition, type AgentJournal, type AgentRun, type AgentRunClaim,
   type AgentRunOutcome, type AgentSourceSelection, type AgentTool, type AgentRuntime, type AgentBatch, type AgentSource,
 } from './agent.ts';
+export {
+  ProposalBallotInputSchema, ProposalBallotSchema, ProposalRankingSchema, ProposalReviewInputSchema, ProposalReviewQueueSchema,
+  ProposalReviewSchema, ProposalStatusSchema, ballotValue, proposalOpen, sortProposals,
+  type ProposalBallot, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview,
+  type ProposalStatus, type ProposalVotingStore, type RankedProposal,
+} from './proposal-voting.ts';
