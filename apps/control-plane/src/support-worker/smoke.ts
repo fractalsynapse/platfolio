@@ -16,8 +16,15 @@ const app = new CodexAppServer({ executable: 'codex', home, cwd,
 try {
   await app.initialize();
   assert.equal(await app.connected(), false);
-  const result = await app.request('mcpServerStatus/list', {});
-  assert.ok(JSON.stringify(result).includes('draft_support_case'), 'App Server must see the spoke catalog');
+  const result = await app.request('mcpServerStatus/list', {}) as { data?: Array<{
+    name: string; tools: Record<string, { annotations?: { destructiveHint?: boolean; openWorldHint?: boolean } }>;
+  }> };
+  const spoke = result.data?.find(server => server.name === 'platfolio');
+  assert.ok(spoke?.tools.draft_support_case && spoke.tools.read_support_feedback, 'App Server must see the spoke catalog');
+  for (const { annotations } of Object.values(spoke.tools)) {
+    assert.equal(annotations?.destructiveHint, false);
+    assert.equal(annotations?.openWorldHint, false);
+  }
   const opened = await app.request('thread/start', {
     ephemeral: true, developerInstructions: 'Exercise thread creation.', approvalPolicy: 'never', sandbox: 'read-only',
   }) as { thread?: { id?: string } };

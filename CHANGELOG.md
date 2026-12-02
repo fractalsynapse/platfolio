@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Run the spoke's local support tools in background turns (#288)
+
+The spoke advertises the scope of its feedback and draft tools to Codex so background
+turns can complete without an interactive tool prompt. Owners still approve publication.
+
 ### Fixed — Keep the support worker during spoke upgrades (#288)
 
 In-place updates recognize the optional, privately networked support worker and preserve its

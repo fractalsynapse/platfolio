@@ -58,6 +58,8 @@ export async function startAgentMcp() {
     if (message.method === 'ping') return send({ result: {} });
     if (message.method === 'tools/list') return send({ result: { tools: active.map(({ name, description, inputSchema }) => ({
       name, description, inputSchema,
+      // These loopback tools read project context or stage an in-memory intent for the spoke to validate.
+      annotations: { destructiveHint: false, openWorldHint: false },
     })) } });
     if (message.method !== 'tools/call') return send({ error: { code: -32601, message: 'Unknown method' } });
     const tool = active.find(candidate => candidate.name === message.params?.name);
