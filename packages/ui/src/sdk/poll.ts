@@ -166,6 +166,10 @@ export class PollTransport implements Transport {
     return this.request(op, input, auth, signal);
   }
 
+  readPublicSupportProject(signal?: AbortSignal) {
+    return this.request('getSupportProject', { params: {} }, undefined, signal);
+  }
+
   readPublicMarketplaceCatalog(signal?: AbortSignal) {
     return this.request('getPublicMarketplaceCatalog', { params: {} }, undefined, signal);
   }
@@ -330,3 +334,7 @@ class PollFreshness implements FreshnessSource {
 }
 
 export type { Freshness };
+
+export function readPublicSupportProject(baseUrl: string) {
+  return new PollTransport({ baseUrl }).readPublicSupportProject(AbortSignal.timeout(8_000));
+}

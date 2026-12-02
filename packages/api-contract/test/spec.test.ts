@@ -30,15 +30,19 @@ test('the shipped spec is internally true', () => {
   // The public half declares itself explicitly rather than by omission -- that is what the security check is for.
   const publicOps = ops.filter((o) => Array.isArray(o.security) && o.security.length === 0).map((o) => o.operationId).sort();
   assert.deepEqual(publicOps, [
-    'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
-    'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getVersion',
-    'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms',
+    'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'exchangeSupportHandoff', 'getHealth',
+    'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getSupportProject', 'getVersion',
+    'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listSupportProposals',
   ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
+  const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment']);
+  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveSupportProposal']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
     const scheme = guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
       : guarded.operationId === 'receiveMarketplacePaymentEvent' ? 'marketplacePaymentSignature'
+        : supportSessions.has(guarded.operationId) ? 'supportSession'
+        : supportPublisherOperations.has(guarded.operationId) ? 'supportPublisher'
         : installationOperations.has(guarded.operationId) ? 'marketplaceCredential'
         : publishingWorkflowOperations.has(guarded.operationId) ? 'githubActionsJwt' : 'bearerJwt';
     const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof'] : [scheme];

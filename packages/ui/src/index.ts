@@ -167,3 +167,11 @@ export { MainContext } from './layout/main-context.tsx';
 export { PrivateSetupGate } from './workspace/private-setup-gate.tsx';
 
 export { DevelopmentContributors } from './workspace/development-contributors.tsx';
+
+export { SupportFrame } from './support/support-frame.tsx';
+export { SupportConnect } from './support/support-connect.tsx';
+export { parseFeedbackMessage, supportConnectPath, supportFrameSandbox, supportFrameUrl } from './support/bridge.ts';
+export { captureRedactedPreview } from './support/redacted-preview.ts';
+export { SupportBrowserContext, type SupportBrowser } from './support/support-browser.ts';
+export { readPublicSupportProject } from './sdk/poll.ts';
+export { SupportHubPanel } from './support/support-hub-panel.tsx';

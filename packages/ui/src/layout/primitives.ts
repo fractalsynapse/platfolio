@@ -296,5 +296,22 @@ export function renderLayoutCss(digest: string): string {
 ${containers}
 
 ${compositions}
+
+/* Feedback moves from a single panel to a reserved rail when the whole site can fit beside it. */
+@container (min-width: 64rem) {
+  .ui-feedback-layout[data-feedback-open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 25rem;
+  }
+  .ui-feedback-sidebar {
+    position: sticky;
+    inset-block-start: 0;
+    inline-size: 100%;
+  }
+  .ui-feedback-dialog-backdrop,
+  .ui-workspace-dialog[data-feedback-paused] {
+    inset-inline-end: 25rem;
+  }
+}
 `;
 }

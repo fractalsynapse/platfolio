@@ -517,6 +517,18 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Hub team ID whose owners may publish marketplace releases. Publishing is disabled if unset."
+  - name: PLATFOLIO_SUPPORT_PROJECT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Opt-in support project with exact hub and intake origins and the owner team name."
+  - name: PLATFOLIO_SUPPORT_PUBLISHER
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Scoped support connection key on the publisher spoke and its SHA-256 digest on the hub."
   - name: PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS
     kind: value
     secret: false

@@ -1,3 +1,4 @@
+import type { SupportStore } from '@platfolio/contracts';
 import { Context, Service } from 'cordis';
 import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult } from '@platfolio/contracts';
 import { z } from 'zod';
@@ -29,6 +30,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   static Config = StoreConfigSchema;
 
   readonly inner: Store;
+  private readonly feedback: Store & SupportStore;
   readonly config: z.infer<typeof StoreConfigSchema>;
 
   constructor(ctx: Context, config: z.infer<typeof StoreConfigSchema>) {
@@ -36,10 +38,11 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     this.config = config;
     if (config.driver === 'postgres') {
       if (!config.connectionString) throw new Error('store driver "postgres" requires a connectionString (PLATFOLIO_DB_URL) -- refusing to fall back to memory, because silently losing records is worse than failing to start');
-      this.inner = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema), expectedMigrations: config.expectedMigrations });
+      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema), expectedMigrations: config.expectedMigrations });
     } else {
-      this.inner = new MemoryStore();
+      this.feedback = new MemoryStore();
     }
+    this.inner = this.feedback;
   }
 
   /** Migration is explicit and separate from construction; boot order belongs to the composition root. */
@@ -59,6 +62,13 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
+  saveSupportGrant(...args: Parameters<SupportStore['saveSupportGrant']>) { return this.feedback.saveSupportGrant(...args); }
+  readSupportGrant(...args: Parameters<SupportStore['readSupportGrant']>) { return this.feedback.readSupportGrant(...args); }
+  saveSupportReport(...args: Parameters<SupportStore['saveSupportReport']>) { return this.feedback.saveSupportReport(...args); }
+  getSupportReport(...args: Parameters<SupportStore['getSupportReport']>) { return this.feedback.getSupportReport(...args); }
+  listSupportReports(...args: Parameters<SupportStore['listSupportReports']>) { return this.feedback.listSupportReports(...args); }
+  saveSupportProposal(...args: Parameters<SupportStore['saveSupportProposal']>) { return this.feedback.saveSupportProposal(...args); }
+  listSupportProposals(...args: Parameters<SupportStore['listSupportProposals']>) { return this.feedback.listSupportProposals(...args); }
   listInstallationJournals(...args: Parameters<Store['listInstallationJournals']>) { return this.inner.listInstallationJournals(...args); }
   getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
   saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }

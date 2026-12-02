@@ -1,5 +1,7 @@
+import { supportBrowser } from '../lib/support-browser.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, discoverHubSignIn, isHubSignInCallback, railwayReturnResult, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
+import { SupportConnect, supportConnectPath, PrivateSetupGate, Workspace, WorkspaceEntry, createShellContext, discoverHubSignIn, isHubSignInCallback, railwayReturnResult, workspacePaths, workspaceReturnPath } from '@platfolio/ui';
+import { SupportBrowserContext } from '@platfolio/ui';
 import { endpointsForIsland, runtimeConfigFrom, type SitePublicConfig } from '../lib/site-config.ts';
 import { browserCapabilities, relayPublicSessionResult } from '../lib/browser-capabilities.ts';
 import { startHubAccountLink, relayHubAccountLink } from '../lib/hub-account-link.ts';
@@ -16,6 +18,7 @@ function workspaceLocation() {
 }
 
 export default function DashboardIsland({ config, callback }: DashboardIslandProps) {
+  const feedback = useMemo(supportBrowser, []);
   const endpoints = useMemo(() => endpointsForIsland(config, runtimeConfigFrom(globalThis)), [config]);
   const sessionExpired = useRef<() => void>(() => {});
   const shell: ShellContext = useMemo(() => createShellContext(endpoints, {
@@ -101,6 +104,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
   }, [beginSignIn, shell, callback, endpoints.issuerBaseUrl]);
 
   if (!signedIn) return <WorkspaceEntry problem={problem} />;
+  if (pathname === supportConnectPath) return shell.wrap(<SupportBrowserContext.Provider value={feedback}><SupportConnect /></SupportBrowserContext.Provider>);
 
   const navigate = (path: string) => {
     if (path === returnPath || !workspaceReturnPath(path)) return;
@@ -120,5 +124,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
     } } : {})}
     {...(railwayResult ? { railwayResult } : {})}
     {...(endpoints.installationRole ? { installationRole: endpoints.installationRole } : {})} />;
-  return shell.wrap(endpoints.installationRole === 'private' ? <PrivateSetupGate>{workspace}</PrivateSetupGate> : workspace);
+  return shell.wrap(<SupportBrowserContext.Provider value={feedback}>
+    {endpoints.installationRole === 'private' ? <PrivateSetupGate>{workspace}</PrivateSetupGate> : workspace}
+  </SupportBrowserContext.Provider>);
 }

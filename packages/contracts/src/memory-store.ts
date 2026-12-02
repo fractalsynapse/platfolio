@@ -1,3 +1,4 @@
+import type { SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
@@ -101,6 +102,65 @@ export class MemoryStore implements Store {
 
   constructor(options: MemoryStoreOptions = {}) {
     this.clock = options.now ?? (() => new Date().toISOString());
+  }
+
+  private readonly supportGrants = new Map<string, SupportGrant>();
+  private readonly supportReports = new Map<string, SupportReportRecord>();
+  private readonly supportProposals = new Map<string, Map<string, SupportProposal>>();
+
+  async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
+    for (const [digest, prior] of this.supportGrants) {
+      if (prior.expiresAt <= now) this.supportGrants.delete(digest);
+    }
+    this.supportGrants.set(grant.digest, copy(grant));
+  }
+
+  async readSupportGrant(scope: Pick<SupportGrant, 'digest' | 'projectId' | 'purpose'>, now: string, consumeFromOrigin?: string) {
+    const grant = this.supportGrants.get(scope.digest);
+    if (!grant || grant.projectId !== scope.projectId || grant.purpose !== scope.purpose || grant.expiresAt <= now) return;
+    if (consumeFromOrigin !== undefined) {
+      if (grant.origin !== consumeFromOrigin) return;
+      this.supportGrants.delete(scope.digest);
+    }
+    return copy(grant);
+  }
+
+  async saveSupportReport(report: SupportReportRecord, previousRevision: number | null) {
+    const key = JSON.stringify([report.projectId, report.id]);
+    const current = this.supportReports.get(key);
+    if ((current?.revision ?? null) !== previousRevision) return false;
+    this.supportReports.set(key, copy(report));
+    return true;
+  }
+
+  async getSupportReport(projectId: string, reportId: string) {
+    const report = this.supportReports.get(JSON.stringify([projectId, reportId]));
+    return report && copy(report);
+  }
+
+  async listSupportReports(projectId: string, reporter?: string) {
+    return [...this.supportReports.values()].filter((report) =>
+      report.projectId === projectId && (reporter === undefined || report.reporter === reporter))
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || a.id.localeCompare(b.id))
+      .slice(0, 50).map(copy);
+  }
+
+  async saveSupportProposal(projectId: string, proposal: SupportProposal) {
+    let byId = this.supportProposals.get(projectId);
+    if (!byId) {
+      byId = new Map();
+      this.supportProposals.set(projectId, byId);
+    }
+    const current = byId.get(proposal.id);
+    if (current) return copy(current);
+    byId.set(proposal.id, copy(proposal));
+    return copy(proposal);
+  }
+
+  async listSupportProposals(projectId: string) {
+    return [...this.supportProposals.get(projectId)?.values() ?? []]
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
+      .slice(0, 50).map(copy);
   }
 
   async listInstallationJournals(teamId: string, personId: string) {

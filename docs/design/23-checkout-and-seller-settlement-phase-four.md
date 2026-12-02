@@ -241,6 +241,25 @@ credits are spent. Recheck the display after renewal, expiry, and withdrawal fro
 
 ## 4E — Collect feedback on the publisher’s spoke and publish proposals
 
+Pilot on Platfolio first. Fractalsynapse owns the project on the hub and operates its
+support queue on its private spoke. The staging hub and maintainer spoke are the
+first integration targets. Exercise Starter Web with the same embed after the
+Platfolio flow passes. Preserve the original Starter Web release pin.
+
+Use an iframe for both integrations. The iframe contains the React support interface
+and has separate submission and tracking tabs. The hub provides copyable embed code.
+Platfolio opens the frame from an icon in its header. The desktop sidebar reserves
+space for the whole site and preserves open menus, dialogs, and scroll position.
+An embedded form must work without third-party session cookies.
+
+Collect typed ideas, issues, questions, and general feedback. Keep submission context,
+attachments, status history, and clarification replies with the publisher. Show the
+context to the submitter before sending it. Capture a preview locally from layout
+geometry with text replaced by line-sized blocks. Exclude raw text, input values,
+images, media, canvas pixels, frames, and URL query strings. Let the submitter remove
+the preview before sending. Maintainers can acknowledge general feedback without
+publishing a proposal.
+
 1. Define the spoke support intake and hub proposal submission in
    [OpenAPI](../../apps/control-plane/openapi.yaml). Apps embed the project support form through
    a hosted iframe or a versioned React component using the same contract. Ship the iframe

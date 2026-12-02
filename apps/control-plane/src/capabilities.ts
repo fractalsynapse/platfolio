@@ -24,6 +24,8 @@ import { hostingLifecycle } from './hosting-lifecycle.ts';
 import { githubMarketplace } from './github-marketplace.ts';
 import { platformCatalog } from './platform-catalog.ts';
 import { marketplaceCheckout } from './marketplace-checkout.ts';
+import { supportFeedback } from './support.ts';
+import type { SupportConfig } from './support-config.ts';
 import { developmentSubscriptions } from './development-subscriptions.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
 import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
@@ -58,6 +60,7 @@ export interface CapabilityDeps {
   marketplaceEnabled?: boolean;
   marketplaceCheckout?: MarketplaceCheckoutProvider;
   developmentSubscriptions?: StripeDevelopment;
+  support?: SupportConfig;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: Parameters<typeof installationLaunch>[1];
@@ -1800,6 +1803,13 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
       deps.artifacts, customer, deps.marketplacePublisherTeam, deps.invitationOrigin),
     marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout, deps.developmentSubscriptions, deps.now),
     developmentSubscriptions(scoped, deps, authorizeLocal),
+    supportFeedback(scoped, deps.support, async (context, request) => {
+      const auth = await authorizeLocal(context, request);
+      if (!auth.ok) return auth;
+      const resolved = await authorizedPerson(context, auth);
+      return resolved.ok ? { ok: true, personId: resolved.value.person.id } :
+        { ok: false, response: { status: 503, body: { error: 'principal-unresolved', message: 'Could not check your account. Try again.' } } };
+    }, deps.hubIdentityFetch, deps.now),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
     accountProfile(authorizeLocal, deps.accountIssuer),

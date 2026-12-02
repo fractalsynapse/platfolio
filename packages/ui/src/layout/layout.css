@@ -2,7 +2,7 @@
  * GENERATED FILE -- DO NOT EDIT. The writer is `renderLayoutCss()` in packages/ui/src/layout/primitives.ts.
  *
  * Source: packages/ui/src/layout/primitives.ts
- * Input digest: sha256/ee3c79e001308cbb
+ * Input digest: sha256/b3243023b22a56ea
  *
  * Reproduce with `pnpm run ui:css`; `pnpm run ui:css:check` fails when this stops matching the primitive
  * table. Gate 9.3 audits this file too: it contains `@container` width queries and no `@media` width query,
@@ -61,5 +61,22 @@
   .ui-sheet {
     justify-self: end;
     inline-size: min(100%, 24rem);
+  }
+}
+
+/* Feedback moves from a single panel to a reserved rail when the whole site can fit beside it. */
+@container (min-width: 64rem) {
+  .ui-feedback-layout[data-feedback-open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 25rem;
+  }
+  .ui-feedback-sidebar {
+    position: sticky;
+    inset-block-start: 0;
+    inline-size: 100%;
+  }
+  .ui-feedback-dialog-backdrop,
+  .ui-workspace-dialog[data-feedback-paused] {
+    inset-inline-end: 25rem;
   }
 }

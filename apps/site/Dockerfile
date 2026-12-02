@@ -92,4 +92,4 @@ WORKDIR /app/apps/site
 #    and the container does **not** serve: a UI that quietly kept its build-time origin is a UI whose operator
 #    believes they re-pointed it, and the failure would surface later as a browser talking to the wrong plane.
 # 2. **Serve the artifact.** Caddy serves only `dist/` and keeps the exact `/callback` path for PKCE.
-ENTRYPOINT ["sh", "-c", "node /app/apps/site/src/tools/render-runtime-config.ts > /app/apps/site/dist/config.js && exec caddy run --config /app/apps/site/Caddyfile --adapter caddyfile"]
+ENTRYPOINT ["sh", "-c", "node /app/apps/site/src/tools/render-runtime-config.ts > /app/apps/site/dist/config.js && platfolio_feedback_ancestors=$(node /app/apps/site/src/tools/render-runtime-config.ts --feedback-ancestors) && export platfolio_feedback_ancestors && exec caddy run --config /app/apps/site/Caddyfile --adapter caddyfile"]

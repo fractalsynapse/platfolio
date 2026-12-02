@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.25.0";
+var CONTRACT_VERSION = "8.26.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28822,6 +28822,7 @@ var PolicyActionSchema = external_exports.enum([
   "audit.read",
   "team.member.manage",
   "marketplace.manage",
+  "support.manage",
   "team.invite",
   "invitation.list",
   "invitation.revoke"
@@ -28890,6 +28891,61 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
     }
   };
 }
+
+// packages/contracts/src/support.ts
+var SupportCodeSchema = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
+var SupportStatusSchema = external_exports.enum(["received", "under-review", "needs-clarification", "proposed", "closed"]);
+var SupportProjectSchema = external_exports.object({
+  id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  role: external_exports.enum(["hub", "private"]),
+  title: external_exports.string().min(1).max(100),
+  intakeOrigin: external_exports.url(),
+  hubOrigin: external_exports.url(),
+  allowedOrigins: external_exports.array(external_exports.url()).min(1).max(24)
+}).strict();
+var SupportHandoffSchema = external_exports.object({
+  code: SupportCodeSchema,
+  origin: external_exports.url().max(256),
+  projectId: external_exports.string().min(1).max(63)
+}).strict();
+var SupportAttachmentSummarySchema = external_exports.object({
+  name: external_exports.string().min(1).max(100),
+  type: external_exports.enum(["image/png", "image/jpeg", "text/plain"])
+}).strict();
+var SupportAttachmentSchema = SupportAttachmentSummarySchema.extend({
+  data: external_exports.string().min(4).max(393216).regex(/^[A-Za-z0-9+/]+={0,2}$/)
+});
+var SupportEntrySchema = external_exports.object({
+  id: external_exports.uuid(),
+  by: external_exports.enum(["submitter", "maintainer"]),
+  at: external_exports.iso.datetime({ offset: true }),
+  status: SupportStatusSchema.optional(),
+  message: external_exports.string().min(1).max(4e3).optional()
+}).strict();
+var SupportSubmissionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  type: external_exports.enum(["idea", "issue", "question", "general-feedback"]),
+  message: external_exports.string().min(1).max(8e3),
+  path: external_exports.string().min(1).max(512).regex(/^\/[^?#]*$/),
+  attachments: external_exports.array(SupportAttachmentSchema).max(2)
+}).strict();
+var SupportReportSchema = SupportSubmissionSchema.extend({
+  attachments: external_exports.array(SupportAttachmentSummarySchema).max(2),
+  site: external_exports.url(),
+  submittedAt: external_exports.iso.datetime({ offset: true }),
+  status: SupportStatusSchema,
+  history: external_exports.array(SupportEntrySchema),
+  proposalId: external_exports.uuid().optional()
+});
+var SupportProposalTextSchema = external_exports.object({
+  title: external_exports.string().min(1).max(160),
+  summary: external_exports.string().min(1).max(2e3)
+}).strict();
+var SupportProposalSchema = SupportProposalTextSchema.extend({
+  id: external_exports.uuid(),
+  status: external_exports.enum(["proposed"]),
+  publishedAt: external_exports.iso.datetime({ offset: true })
+});
 
 // apps/managed-action/src/runner.ts
 var RELEASE = { version: process.env.PLATFOLIO_ACTION_VERSION ?? "0.0.0-dev", commitSha: process.env.PLATFOLIO_ACTION_SHA ?? "0".repeat(40), imageDigest: `sha256:${"0".repeat(64)}` };

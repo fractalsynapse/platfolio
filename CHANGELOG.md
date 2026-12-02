@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Opt-in Platfolio feedback pilot (#288)
+
+A publisher spoke can collect categorized feedback and attachments in the shared iframe.
+Submitters can track status and reply to requests for clarification. The publisher can
+approve a title and summary for a hub proposal while the original report and conversation
+remain on the spoke.
+
 ### Fixed — Email verification opened in a new tab (#288)
 
 A verification return without the original tab's sign-in state starts a fresh sign-in and

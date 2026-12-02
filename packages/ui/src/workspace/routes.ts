@@ -1,3 +1,4 @@
+import { supportConnectPath } from '../support/bridge.ts';
 import type { ParamsOf, RequestBodyOf } from '@platfolio/api-contract/generated/types';
 
 export type TemplateReleaseSelection = NonNullable<RequestBodyOf<'startStarterLaunch'>['release']>;
@@ -191,6 +192,7 @@ export function railwayReturnResult(search: string): 'connected' | 'retry' | und
 /** OAuth return destinations are local workspace paths, with an optional Railway outcome on setup pages. */
 export function workspaceReturnPath(path: string | undefined): string | undefined {
   if (!path || path.length > 480) return undefined;
+  if (path === supportConnectPath) return path;
   const query = path.indexOf('?');
   const pathname = query === -1 ? path : path.slice(0, query);
   if (/[^a-z0-9./-]/.test(pathname)) return undefined;
