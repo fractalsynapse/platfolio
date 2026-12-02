@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Configurable spoke agents with concurrent runs (#288)
+
+Spoke owners can configure Support or define additional agents in YAML from the support inbox.
+The Cordis worker gives each run a scoped set of MCP tools and allows three concurrent runs by
+default. The spoke records run outcomes and retains maintainer approval for publication.
+
 ### Fixed — Run the spoke's local support tools in background turns (#288)
 
 The spoke advertises the scope of its feedback and draft tools to Codex so background

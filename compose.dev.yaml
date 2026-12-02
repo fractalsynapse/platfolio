@@ -138,6 +138,7 @@ services:
       PLATFOLIO_SUPPORT_CODEX_BINARY:
       PLATFOLIO_SUPPORT_CODEX_HOME: /var/lib/platfolio/codex
       PLATFOLIO_SUPPORT_INSTRUCTIONS:
+      PLATFOLIO_AGENT_DEFINITIONS:
       PLATFOLIO_SUPPORT_APPROVED_ANSWERS:
     volumes:
       - support-codex:/var/lib/platfolio/codex

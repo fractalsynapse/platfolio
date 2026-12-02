@@ -184,4 +184,5 @@ export interface SupportAgentStore extends SupportStore {
   listSupportWork(projectId: string): Promise<SupportWork[]>;
   saveSupportWork(work: SupportWork, previousRevision: number | null): Promise<boolean>;
   listSupportInputs(projectId: string): Promise<SupportReportRecord[]>;
+  listSupportInputs(projectId: string, type?: string): Promise<SupportReportRecord[]>;
 }

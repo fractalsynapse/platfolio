@@ -1,13 +1,30 @@
 import { mkdir } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { githubSupportIssues, PostgresStore, SupportProposalSchema } from '@platfolio/contracts';
+import { AgentConfigurationInputSchema, githubSupportIssues, PostgresStore, SupportProposalSchema } from '@platfolio/contracts';
+import { createAgentWorker } from '@platfolio/kernel';
 import { z } from 'zod';
 import { supportConfigFromEnv, supportIssuesFromEnv } from '../support-config.ts';
-import { CodexAppServer } from './app-server.ts';
-import { matchesCredential, startAgentMcp } from './mcp.ts';
-import { supportTools, supportWorkflow } from './workflow.ts';
+import { agentConfiguration, defaultAgentYaml } from './configuration.ts';
+import { matchesCredential } from './mcp.ts';
+import { codexAgentRuntime } from './runtime.ts';
+import { supportWorkflow } from './workflow.ts';
+
+async function configurationInput(request: IncomingMessage) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 150_000) return;
+    chunks.push(chunk);
+  }
+  try {
+    const parsed = AgentConfigurationInputSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return;
+  }
+}
 
 async function main(env: NodeJS.ProcessEnv) {
   const support = supportConfigFromEnv(env, env.PLATFOLIO_INSTALLATION_ROLE === 'private' ? 'private' : undefined);
@@ -19,46 +36,18 @@ async function main(env: NodeJS.ProcessEnv) {
   if (env.PLATFOLIO_SUPPORT_MODEL_CONTEXT !== 'redacted-text') {
     throw new Error('Enable redacted-text model processing explicitly on the publisher spoke');
   }
+
   const home = resolve(env.PLATFOLIO_SUPPORT_CODEX_HOME ?? '/var/lib/platfolio/codex');
   const cwd = resolve(home, 'workspace');
   await mkdir(cwd, { recursive: true, mode: 0o700 });
   const store = new PostgresStore({ connectionString: env.PLATFOLIO_DB_URL,
-    ...(env.PLATFOLIO_DB_SCHEMA ? { schema: env.PLATFOLIO_DB_SCHEMA } : {}), expectedMigrations: [1, 37, 38, 39] });
+    ...(env.PLATFOLIO_DB_SCHEMA ? { schema: env.PLATFOLIO_DB_SCHEMA } : {}), expectedMigrations: [1, 37, 38, 39, 40] });
   if (!await store.ping()) throw new Error('Apply spoke support migrations before running the worker');
-  const mcp = await startAgentMcp();
   const answers = z.record(z.string().regex(/^[a-z0-9-]{1,64}$/), z.string().trim().min(1).max(2000))
     .parse(JSON.parse(env.PLATFOLIO_SUPPORT_APPROVED_ANSWERS || '{}'));
-  const catalog = supportTools([], [], [], answers).tools;
-  mcp.expose(catalog);
-  let app: CodexAppServer | undefined;
-  let initializing: Promise<CodexAppServer> | undefined;
-  function runtime() {
-    if (app && !app.closed) return Promise.resolve(app);
-    initializing ??= (async () => {
-      const client = new CodexAppServer({ executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex',
-        home, cwd, mcpUrl: mcp.url, mcpCredential: mcp.credential });
-      try { await client.initialize(); }
-      catch (error) { client.close(); throw error; }
-      app = client;
-      return client;
-    })().finally(() => { initializing = undefined; });
-    return initializing;
-  }
+  const codex = codexAgentRuntime({ executable: env.PLATFOLIO_SUPPORT_CODEX_BINARY ?? 'codex', home, cwd });
   const workflow = supportWorkflow({
     projectId: support.id, store, issues: githubSupportIssues(github), answers,
-    agent: {
-      async run(instructions, tools) {
-        mcp.expose(tools);
-        try {
-          await (await runtime()).turn(instructions, [
-            env.PLATFOLIO_SUPPORT_INSTRUCTIONS?.slice(0, 8000) ?? '',
-            'Review the current feedback and changed GitHub issues. Save decisions using Platfolio tools. Suggest template changes only when repository evidence identifies a recurring gap.',
-          ].filter(Boolean).join('\n'));
-        } finally {
-          mcp.expose(catalog);
-        }
-      },
-    },
     async publish(record) {
       const response = await fetch(new URL('/api/v1/support/proposals/' + record.id, support.hubApiOrigin), {
         method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -70,8 +59,13 @@ async function main(env: NodeJS.ProcessEnv) {
       if (proposal.id === record.id && proposal.title === record.approved.title && proposal.summary === record.approved.summary) return proposal;
     },
   });
-  const stop = new AbortController();
-  let state: 'disconnected' | 'idle' | 'working' | 'degraded' = 'disconnected';
+  const worker = await createAgentWorker({
+    projectId: support.id, journal: store, runtime: codex.runtime, sources: workflow.sources, tools: workflow.tools,
+  });
+  const configuration = agentConfiguration(store, support.id, worker,
+    env.PLATFOLIO_AGENT_DEFINITIONS ?? defaultAgentYaml(workflow.tools, env.PLATFOLIO_SUPPORT_INSTRUCTIONS));
+
+  let state: 'disconnected' | 'idle' | 'degraded' = 'disconnected';
   let lastRunAt: string | undefined;
   const api = createServer(async (request, response) => {
     const json = (status: number, value: unknown) => response.writeHead(status, {
@@ -81,43 +75,53 @@ async function main(env: NodeJS.ProcessEnv) {
     if (!matchesCredential(request.headers.authorization, credential)) return json(401, { error: 'unauthorized' });
     try {
       if (request.method === 'GET' && request.url === '/status') {
-        const connected = await (await runtime()).connected();
-        return json(200, { state: !connected ? 'disconnected' : state === 'disconnected' ? 'idle' : state,
+        const connected = await codex.connected();
+        const active = (await store.listAgentRuns(support.id)).some(run => run.status === 'running' && Date.now() - Date.parse(run.startedAt) < 300_000);
+        return json(200, { state: !connected ? 'disconnected' : active ? 'working' : state === 'degraded' ? state : 'idle',
           ...(lastRunAt ? { lastRunAt } : {}) });
       }
-      if (request.method === 'POST' && request.url === '/connect') return json(200, await (await runtime()).connect());
+      if (request.method === 'POST' && request.url === '/connect') return json(200, await codex.connect());
+      if (request.method === 'GET' && request.url === '/configuration') return json(200, await configuration.view());
+      if (request.method === 'PUT' && request.url === '/configuration') {
+        const input = await configurationInput(request);
+        if (!input) return json(400, { error: 'invalid-configuration' });
+        const result = await configuration.save(input.revision, input.yaml);
+        switch (result) {
+          case 'invalid': return json(400, { error: 'invalid-configuration' });
+          case 'conflict': return json(409, { error: 'configuration-changed' });
+          case 'saved': return json(200, await configuration.view());
+        }
+      }
       return json(404, { error: 'not-found' });
     } catch {
       return json(503, { error: 'worker-unavailable' });
     }
   });
   await new Promise<void>((done, refused) => api.once('error', refused).listen(Number(env.PORT ?? 8080), '::', done));
-  const shutdown = () => { stop.abort(); app?.close(); };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
-  try {
-    while (!stop.signal.aborted) {
-      try {
-        const ready = await runtime().then(client => client.connected()).catch(() => false);
-        state = 'working';
-        await workflow(ready);
-        lastRunAt = new Date().toISOString();
-        state = ready ? 'idle' : 'disconnected';
-      } catch {
-        state = 'degraded';
-      }
-      await sleep(10 * 60_000, undefined, { signal: stop.signal }).catch(() => undefined);
-    }
-  } finally {
+  worker.start({
+    async read() {
+      await workflow.reconcile();
+      return await codex.connected().catch(() => false) ? (await configuration.read()).config : undefined;
+    },
+    onPoll(outcome) {
+      state = outcome;
+      if (outcome !== 'degraded') lastRunAt = new Date().toISOString();
+    },
+  });
+  const shutdown = async () => {
     api.closeAllConnections();
     api.close();
-    mcp.close();
-    app?.close();
+    await worker.dispose();
+    await codex.close();
     await store.close();
-  }
+  };
+  let closing: Promise<void> | undefined;
+  const stop = () => { closing ??= shutdown().catch(() => { process.exitCode = 1; }); };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
 }
 
 void main(process.env).catch(() => {
-  console.error('Support worker could not start. Check the spoke database, model context consent, and worker configuration.');
+  console.error('Agent worker could not start. Check the spoke database, model context consent, and worker configuration.');
   process.exit(1);
 });

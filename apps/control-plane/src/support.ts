@@ -264,6 +264,24 @@ export function supportFeedback(
         }
       }, true);
     }),
+    ...(['GET', 'PUT'] as const).map(method => {
+      const operation = method === 'GET' ? 'getTeamAgentConfiguration' : 'saveTeamAgentConfiguration';
+      return owner(method, '/api/v1/teams/{teamId}/support/agent/configuration', operation, 'support.manage', async ({ context, teamId }, request) => {
+        if (!worker || !await isMaintainer(context, teamId)) return missing();
+        try {
+          if (method === 'GET') return privateResponse(operation, await worker.configuration());
+          const input = body('saveTeamAgentConfiguration', request);
+          if (!input) return badRequest('Enter valid agent YAML and its current revision.');
+          const saved = await worker.saveConfiguration(input);
+          if (saved === 400) return badRequest('Check the YAML and use only the tools and sources listed by this worker.');
+          if (saved === 409) return { status: 409, body: { error: 'configuration-changed',
+            message: 'Someone changed the agent settings. Reload and review the current configuration before saving.' } };
+          return privateResponse(operation, saved);
+        } catch {
+          return unavailable();
+        }
+      }, true);
+    }),
     owner('PUT', queuePath + '/{reportId}/proposal', 'publishSupportProposal', 'support.manage', async ({ context, teamId, personId }, request, params) => {
       if (!await isMaintainer(context, teamId)) return missing();
       const input = body('publishSupportProposal', request);

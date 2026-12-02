@@ -1,3 +1,4 @@
+import type { AgentRun, AgentRunClaim, AgentRunOutcome } from './agent.ts';
 import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord, SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
@@ -113,6 +114,66 @@ export class PostgresStore implements Store {
     return `${this.schema}.${table}`;
   }
 
+  async getAgentConfiguration(projectId: string) {
+    const { rows } = await this.pool.query<{ revision: number; yaml: string }>(
+      `SELECT revision, yaml FROM ${this.q('agent_configuration')} WHERE project_id = $1`, [projectId]);
+    return rows[0];
+  }
+
+  async saveAgentConfiguration(projectId: string, current: number, yaml: string) {
+    const table = this.q('agent_configuration');
+    const result = current === 0
+      ? await this.pool.query(`INSERT INTO ${table} (project_id, revision, yaml) VALUES ($1, 1, $2) ON CONFLICT DO NOTHING`, [projectId, yaml])
+      : await this.pool.query(`UPDATE ${table} SET revision = revision + 1, yaml = $2 WHERE project_id = $1 AND revision = $3`, [projectId, yaml, current]);
+    return result.rowCount === 1;
+  }
+
+  async listAgentRuns(projectId: string) {
+    const { rows } = await this.pool.query<{ record: AgentRun }>(`SELECT record FROM ${this.q('agent_runs')}
+      WHERE project_id = $1 ORDER BY started_at DESC, id DESC LIMIT 20`, [projectId]);
+    return rows.map(row => row.record);
+  }
+
+  async claimAgentRun({ projectId, run, batchKey, inputKeys, concurrency, intervalMinutes }: AgentRunClaim) {
+    const table = this.q('agent_runs');
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [this.schema + '/agent/' + projectId]);
+      const interrupted = { status: 'interrupted', finishedAt: new Date().toISOString() };
+      await client.query(`UPDATE ${table} SET finished_at = clock_timestamp(), record = record || $2::jsonb
+        WHERE project_id = $1 AND finished_at IS NULL AND started_at <= clock_timestamp() - interval '5 minutes'`,
+      [projectId, interrupted]);
+      const result = await client.query(`INSERT INTO ${table} (project_id, id, batch_key, input_keys, record)
+        SELECT $1, $2, $3, $4, $5
+        WHERE (SELECT count(*) FROM ${table} WHERE project_id = $1 AND finished_at IS NULL) < $6
+          AND NOT EXISTS (SELECT 1 FROM ${table} WHERE project_id = $1 AND
+            ((finished_at IS NULL AND input_keys && $4) OR
+             (batch_key = $3 AND record ->> 'status' NOT IN ('retry', 'interrupted') AND started_at > clock_timestamp() - make_interval(mins => $7))))`,
+      [projectId, run.id, batchKey, inputKeys, run, concurrency, intervalMinutes]);
+      await client.query('COMMIT');
+      return result.rowCount === 1;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async isAgentRunActive(projectId: string, runId: string) {
+    const result = await this.pool.query(`SELECT id FROM ${this.q('agent_runs')}
+      WHERE project_id = $1 AND id = $2 AND finished_at IS NULL AND started_at > clock_timestamp() - interval '5 minutes'`,
+    [projectId, runId]);
+    return result.rowCount === 1;
+  }
+
+  async finishAgentRun(projectId: string, runId: string, outcome: AgentRunOutcome) {
+    await this.pool.query(`UPDATE ${this.q('agent_runs')} SET finished_at = clock_timestamp(), record = record || $3::jsonb
+      WHERE project_id = $1 AND id = $2 AND finished_at IS NULL`,
+    [projectId, runId, { ...outcome, finishedAt: new Date().toISOString() }]);
+  }
+
   async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
     const table = this.q('support_grants');
     await this.pool.query(`DELETE FROM ${table} WHERE expires_at <= $1`, [now]);
@@ -182,7 +243,9 @@ export class PostgresStore implements Store {
     return result.rowCount === 1;
   }
 
-  async listSupportInputs(projectId: string) {
+  listSupportInputs(projectId: string): Promise<SupportReportRecord[]>;
+  listSupportInputs(projectId: string, type: string): Promise<SupportReportRecord[]>;
+  async listSupportInputs(projectId: string, type?: string) {
     const result = await this.pool.query<{ report_record: SupportReportRecord }>(
       `SELECT r.report_record FROM ${this.q('support_reports')} r
         CROSS JOIN LATERAL (
@@ -190,13 +253,14 @@ export class PostgresStore implements Store {
             FROM jsonb_array_elements(r.report_record -> 'history') WITH ORDINALITY AS entries(item, position)
             WHERE item ->> 'by' = 'submitter' ORDER BY position DESC LIMIT 1
         ) AS last_input
-        WHERE r.project_id = $1 AND r.report_record ->> 'status' IN ('received', 'under-review')
+        WHERE r.project_id = $1 AND ($2::text IS NULL OR r.report_record ->> 'type' = $2)
+          AND r.report_record ->> 'status' IN ('received', 'under-review')
           AND COALESCE(r.report_record ->> 'published', 'false') = 'false'
           AND NOT EXISTS (
             SELECT 1 FROM ${this.q('support_agent_work')} w WHERE w.project_id = r.project_id
               AND w.record -> 'inputs' @> jsonb_build_array(jsonb_build_object('reportId', r.id, 'entryId', last_input.id))
           )
-        ORDER BY r.submitted_at, r.id LIMIT 20`, [projectId]);
+        ORDER BY r.submitted_at, r.id LIMIT 24`, [projectId, type ?? null]);
     return result.rows.map(({ report_record }) => report_record);
   }
 

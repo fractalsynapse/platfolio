@@ -169,13 +169,15 @@ export class MemoryStore implements Store {
     return true;
   }
 
-  async listSupportInputs(projectId: string) {
+  listSupportInputs(projectId: string): Promise<SupportReportRecord[]>;
+  listSupportInputs(projectId: string, type: string): Promise<SupportReportRecord[]>;
+  async listSupportInputs(projectId: string, type?: string) {
     const handled = new Set((await this.listSupportWork(projectId))
       .flatMap(work => work.inputs.map(input => input.entryId)));
-    return [...this.supportReports.values()].filter(report => report.projectId === projectId &&
+    return [...this.supportReports.values()].filter(report => report.projectId === projectId && (!type || report.type === type) &&
       ['received', 'under-review'].includes(report.status) && !report.published &&
       supportInputId(report) && !handled.has(supportInputId(report)!))
-      .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
+      .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id)).slice(0, 24).map(copy);
   }
 
   async listSupportReports(projectId: string, reporter?: string) {

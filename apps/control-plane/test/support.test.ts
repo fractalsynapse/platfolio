@@ -1,3 +1,4 @@
+import type { AgentTool } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
@@ -77,11 +78,22 @@ for (const driver of ['memory', 'postgres'] as const) {
       }) };
       const hub = await serve(t, { ...config, role: 'hub', hubApiOrigin: site.hub, publisherDigest }, driver, clock);
       const spoke = await serve(t, { ...config, role: 'private', hubApiOrigin: hub.base, publisherKey }, driver, clock, {
+        configuration: async () => ({ yaml: 'agents: []', revision: 0, concurrency: 3, tools: [], sources: [], runs: [] }),
+        saveConfiguration: async () => 400 as const,
         status: async () => ({ state: 'idle' }),
         connect: async () => ({ verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'fixture-only' }),
       });
       const owner = spoke.user('owner');
       const teamId = await spoke.team(config.team, 'owner');
+      const member = spoke.user('ordinary-member');
+      const person = await spoke.ctx.store.resolvePerson({ issuer: spoke.identity.issuer, subject: 'ordinary-member' });
+      assert.ok(person.ok);
+      assert.ok((await spoke.ctx.store.putTeamMember({ teamId, personId: person.value.person.id, role: 'member' })).ok);
+      const configurationPath = '/api/v1/teams/' + teamId + '/support/agent/configuration';
+      assert.equal((await spoke.call(configurationPath, owner)).status, 200);
+      assert.notEqual((await spoke.call(configurationPath, member)).status, 200);
+      assert.notEqual((await spoke.call(configurationPath, member, { revision: 0, yaml: 'agents: []' }, 'PUT')).status, 200);
+      assert.equal((await spoke.call(configurationPath, owner, { revision: 0, yaml: 'bad configuration' }, 'PUT')).status, 400);
       const queue = '/api/v1/teams/' + teamId + '/support/reports';
       const endpoint = supportApi + '/reports';
       const submitter = async (subject: string) => {
@@ -101,14 +113,16 @@ for (const driver of ['memory', 'postgres'] as const) {
         assert.equal((await spoke.call(endpoint, token, input)).status, 200);
       }
       const text = { title: 'Keep deployment sidebar settings', summary: 'Preserve the settings when checkout opens.' };
-      const worker = () => supportWorkflow({
-        store: spoke.ctx.store, projectId: config.id, issues: tracker,
-        publish: async record => {
-          const response = await hub.call(supportApi + '/proposals/' + record.id, publisherKey, record.approved, 'PUT');
-          assert.equal(response.status, 200);
-          return SupportProposalSchema.parse(response.value);
-        },
-        agent: { async run(_, tools) {
+      const worker = () => {
+        const flow = supportWorkflow({
+          store: spoke.ctx.store, projectId: config.id, issues: tracker,
+          publish: async record => {
+            const response = await hub.call(supportApi + '/proposals/' + record.id, publisherKey, record.approved, 'PUT');
+            assert.equal(response.status, 200);
+            return SupportProposalSchema.parse(response.value);
+          },
+        });
+        async function run(tools: readonly AgentTool[]) {
           turns++;
           const call = (name: string, input: object) => tools.find(tool => tool.name === name)!.call(input);
           const feedback = JSON.stringify(call('read_support_feedback', {}));
@@ -131,8 +145,18 @@ for (const driver of ['memory', 'postgres'] as const) {
             call('review_repository_issue', { issueNumber: 42, priority: 'high', rationale: 'Two reports confirm the impact.' });
             call('draft_repository_template', { kind: 'issue', reason: 'Capture the affected stage.', markdown: '## Affected environment' });
           }
-        } },
-      });
+        }
+        return async (connected: boolean) => {
+          await flow.reconcile();
+          if (!connected) return;
+          for (const source of flow.sources) {
+            for (const batch of await source.prepare()) {
+              await run(batch.tools);
+              await batch.commit(async () => true);
+            }
+          }
+        };
+      };
       await worker()(true);
       assert.equal(writes, 0);
       const reports = await spoke.call<SupportMaintainerReport[]>(queue, owner);

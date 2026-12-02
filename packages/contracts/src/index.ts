@@ -211,3 +211,8 @@ export { SupportRepositoryReviewSchema, SupportTemplateDraftSchema } from './sup
 export { supportInputId } from './support.ts';
 export { githubSupportIssues, GitHubSupportIssuesConfigSchema, SupportIssueRequestError,
   type SupportIssue, type SupportIssueRepository } from './support-issues.ts';
+export {
+  AgentConfigurationInputSchema, AgentConfigurationSchema, AgentConfigurationViewSchema, AgentDefinitionSchema, AgentRunSchema,
+  type AgentConfiguration, type AgentDefinition, type AgentJournal, type AgentRun, type AgentRunClaim,
+  type AgentRunOutcome, type AgentSourceSelection, type AgentTool, type AgentRuntime, type AgentBatch, type AgentSource,
+} from './agent.ts';

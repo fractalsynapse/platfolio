@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/a34a6bae2b70e68e
+ * Input digest: sha256/123d8ba81032898f
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -26,6 +26,37 @@ export interface AccountEmails {
     email: string;
     primary: boolean;
     verified: boolean;
+  }>;
+}
+
+export interface AgentConfigurationInput {
+  revision: number;
+  yaml: string;
+}
+
+export interface AgentConfigurationView {
+  revision: number;
+  yaml: string;
+  concurrency: number;
+  tools: Array<{
+    name: string;
+    description: string;
+    effect: 'read' | 'stage';
+  }>;
+  sources: Array<{
+    name: string;
+    filters: string[];
+  }>;
+  runs: Array<{
+    id: string;
+    agent: string;
+    source: string;
+    version: string;
+    status: 'running' | 'saved' | 'no-decision' | 'retry' | 'failed' | 'interrupted';
+    startedAt: string;
+    finishedAt?: string;
+    calls: number;
+    decisions: number;
   }>;
 }
 
@@ -1964,6 +1995,10 @@ export interface ApiParameters {
   getStatus: Record<string, never>;
   /** GET /api/v1/support/project */
   getSupportProject: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/support/agent/configuration */
+  getTeamAgentConfiguration: {
+    teamId: string;
+  };
   /** GET /api/v1/teams/{teamId}/marketplace/development */
   getTeamDevelopmentSubscription: {
     teamId: string;
@@ -2281,6 +2316,10 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
   rollbackStagingMarketplaceRelease: {
     instanceId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: {
+    teamId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: {
@@ -2629,6 +2668,8 @@ export interface ApiRequestBodies {
   };
   /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
   rollbackStagingMarketplaceRelease: MarketplaceStageReleaseInput;
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: AgentConfigurationInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: MarketplaceMaintenanceInput;
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
@@ -3421,6 +3462,14 @@ export interface ApiResponses {
     '200': SupportProject;
     '404': Error;
   };
+  /** GET /api/v1/teams/{teamId}/support/agent/configuration */
+  getTeamAgentConfiguration: {
+    '200': AgentConfigurationView;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/teams/{teamId}/marketplace/development */
   getTeamDevelopmentSubscription: {
     '200': TeamDevelopmentSubscription;
@@ -4205,6 +4254,16 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: {
+    '200': AgentConfigurationView;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: {
     '204': void;
@@ -4609,6 +4668,8 @@ export const ENDPOINTS = {
   getStatus: { method: 'get', path: '/status' },
   /** GET /api/v1/support/project */
   getSupportProject: { method: 'get', path: '/api/v1/support/project' },
+  /** GET /api/v1/teams/{teamId}/support/agent/configuration */
+  getTeamAgentConfiguration: { method: 'get', path: '/api/v1/teams/{teamId}/support/agent/configuration' },
   /** GET /api/v1/teams/{teamId}/marketplace/development */
   getTeamDevelopmentSubscription: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
@@ -4773,6 +4834,8 @@ export const ENDPOINTS = {
   revokeSpokeCiRegistryKey: { method: 'delete', path: '/api/v1/teams/{teamId}/registry-ci-keys/{keyId}' },
   /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
   rollbackStagingMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/rollback' },
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: { method: 'put', path: '/api/v1/teams/{teamId}/support/agent/configuration' },
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
