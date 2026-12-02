@@ -36,8 +36,8 @@ test('the shipped spec is internally true', () => {
   ], 'public catalog, proposals, and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
-  const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment']);
-  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal']);
+  const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment', 'getFeedbackCredits', 'putFeedbackCredits']);
+  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal', 'receiveProposalDelivery', 'relayProposalRecipients', 'settleFeedbackCredits']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
     const scheme = guarded.operationId === 'exchangeSupportHandoff' ? 'supportHandoffBearer'
       : guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'

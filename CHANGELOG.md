@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Feedback priority credits and proposal delivery (#288)
+
+Submitters can reserve priority credits for feedback. The hub applies them when the spoke
+links the report to a proposal. Maintainers can record their implementation PR, staging
+candidates, and published release evidence on the spoke. The hub publishes delivery status,
+and opted-in voters and submitters receive the relevant notifications.
+
 ### Added — Monthly proposal voting and private technical review (#288)
 
 Hub members can move a monthly personal credit between proposals. Team owners can split

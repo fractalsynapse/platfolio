@@ -6064,8 +6064,8 @@ function cleanRegex(source) {
   const end = source.endsWith("$") ? source.length - 1 : source.length;
   return source.slice(start, end);
 }
-function floatSafeRemainder(val, step) {
-  const ratio = val / step;
+function floatSafeRemainder(val, step2) {
+  const ratio = val / step2;
   const roundedRatio = Math.round(ratio);
   const tolerance = 4 * Number.EPSILON * Math.max(Math.abs(ratio), 1);
   if (Math.abs(ratio - roundedRatio) < tolerance)
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.29.0";
+var CONTRACT_VERSION = "8.30.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27030,12 +27030,12 @@ var RailwayInfraProvider = class {
       if (deleted?.volumeDelete === true) accepted.push(`volume:${volume.name}`);
     }
     for (const { environment: environment2, service } of placements) {
-      const step = `service:${environment2.name}/${service.name}`;
+      const step2 = `service:${environment2.name}/${service.name}`;
       try {
         await this.deleteServiceWithRetry(environment2, service, credential);
-        accepted.push(step);
+        accepted.push(step2);
       } catch (error62) {
-        failures.push({ step, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
+        failures.push({ step: step2, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
       }
     }
     const failure2 = await wipeRailwayProject({ transport: this.transport, credential, projectId: project.id, projectExists });
@@ -27939,11 +27939,11 @@ var RailwayInfraProvider = class {
    * service, and a database shared between two environments is two environments writing one dataset.
    */
   async provisionDatabase(projectId, environmentId, envName, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
-    const step = `databases.${database.name}@${envName}`;
+    const step2 = `databases.${database.name}@${envName}`;
     const databaseName = physical.get(database.name) ?? database.name;
     const templateCode = this.databaseTemplates[database.kind];
     if (!templateCode) {
-      failures.push({ step, code: "unknown-database-kind", message: `${database.kind} has no template code configured on this provider` });
+      failures.push({ step: step2, code: "unknown-database-kind", message: `${database.kind} has no template code configured on this provider` });
       return;
     }
     const workspaceForLookup = await this.credentials.workspace();
@@ -27955,7 +27955,7 @@ var RailwayInfraProvider = class {
       if (legacy.row) {
         renamedFrom = legacy.row.name;
         notes.push({
-          step,
+          step: step2,
           code: "legacy-database-renamed",
           message: `the ${database.kind} "${legacy.row.name}" (service ${legacy.row.id}) was renamed to "${databaseName}" instead of being deleted: its volume and all the data on it were NOT destroyed, its environment instances survived, and nothing about this operation touches a record. The reference expressions for this database are rewritten to the new spelling in this same apply (D57)`
         });
@@ -27972,22 +27972,22 @@ var RailwayInfraProvider = class {
           if (started) {
             const outcome = await this.awaitDeployment(projectId, environmentId, existing.id, token, failures, notes);
             if (outcome.status !== "live") {
-              failures.push({ step, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of live` });
+              failures.push({ step: step2, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of live` });
             }
           }
         }
-        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step, renamedFrom);
+        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step2, renamedFrom);
         return;
       }
       if (await this.reclaimUnplacedService(projectId, environmentId, existing, workspaceForLookup)) {
         notes.push({
-          step,
+          step: step2,
           code: "database-row-reclaimed",
           message: `the ${database.kind} row "${databaseName}" had no instance in any environment, so it was deleted and this environment is being provisioned its own. Measured: serviceDelete leaves volumes intact -- any disk that database had is NOT attached to the new one, and its data is unreachable until someone re-attaches it (D57)`
         });
       } else {
         failures.push({
-          step,
+          step: step2,
           code: "database-instance-missing-in-environment",
           message: `the ${database.kind} service "${databaseName}" exists in this project but has no instance in "${envName}", and it is running in another environment -- deleting it would destroy THAT environment's database, which is not this plan's to do. Delete the service that is not deployed in "${envName}", or give this environment a different name (D57)`
         });
@@ -27999,13 +27999,13 @@ var RailwayInfraProvider = class {
       const access = { transport: this.transport, credential: workspaceCredential2 };
       const { id: templateId, serializedConfig: config2 } = await readRailwayTemplate(access, templateCode);
       if (!templateId) {
-        failures.push({ step, code: "template-config-unexpected", message: `template code "${templateCode}" returned no id to deploy` });
+        failures.push({ step: step2, code: "template-config-unexpected", message: `template code "${templateCode}" returned no id to deploy` });
         return;
       }
       const services = config2?.services ?? {};
       const keys = Object.keys(services);
       if (keys.length !== 1 || !config2) {
-        failures.push({ step, code: "template-config-unexpected", message: `template "${templateCode}" exposed ${String(keys.length)} services; this provider composes exactly one` });
+        failures.push({ step: step2, code: "template-config-unexpected", message: `template "${templateCode}" exposed ${String(keys.length)} services; this provider composes exactly one` });
         return;
       }
       const key = keys[0];
@@ -28019,7 +28019,7 @@ var RailwayInfraProvider = class {
         workspaceId: this.workspaceId
       });
       this.deploymentsUsed += 1;
-      notes.push({ step, code: "database-provisioning-started", message: `template deploy accepted (operation ${deployed.operationId ?? "unreported"}); provisioning is asynchronous` });
+      notes.push({ step: step2, code: "database-provisioning-started", message: `template deploy accepted (operation ${deployed.operationId ?? "unreported"}); provisioning is asynchronous` });
       const deadline = Date.now() + this.deployTimeoutMs;
       let created;
       for (; ; ) {
@@ -28037,7 +28037,7 @@ var RailwayInfraProvider = class {
       }
       if (!created) {
         failures.push({
-          step,
+          step: step2,
           code: "database-provision-timeout",
           message: `the ${database.kind} template deploy was accepted but surfaced no placed service within ${this.deployTimeoutMs}ms`
         });
@@ -28046,12 +28046,12 @@ var RailwayInfraProvider = class {
       serviceIds.set(`${envName}/${database.name}`, created.id);
       const outcome = await this.awaitDeployment(projectId, environmentId, created.id, token, failures, notes);
       if (outcome.status !== "live") {
-        failures.push({ step, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of success` });
+        failures.push({ step: step2, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of success` });
         return;
       }
-      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step);
+      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step2);
     } catch (error62) {
-      failures.push({ step, code: "database-provision-failed", message: error62.message.slice(0, 240) });
+      failures.push({ step: step2, code: "database-provision-failed", message: error62.message.slice(0, 240) });
     }
   }
   /**
@@ -28120,10 +28120,10 @@ var RailwayInfraProvider = class {
    * project and notes that mount state is unreadable, rather than inventing a check that always passes.
    */
   async provisionVolume(projectId, environmentId, volume, envName, serviceIds, credential, failures, notes) {
-    const step = `volumes.${volume.name}`;
+    const step2 = `volumes.${volume.name}`;
     const serviceId = serviceIds.get(`${envName}/${volume.service}`);
     if (!serviceId) {
-      failures.push({ step, code: "unknown-service", message: `volume "${volume.name}" targets service "${volume.service}", which is not resolved in "${envName}"` });
+      failures.push({ step: step2, code: "unknown-service", message: `volume "${volume.name}" targets service "${volume.service}", which is not resolved in "${envName}"` });
       return;
     }
     const instances = await this.volumeInstances(projectId, environmentId, credential);
@@ -28137,9 +28137,9 @@ var RailwayInfraProvider = class {
           query: "mutation ($environmentId: String!, $volumeId: String!, $input: VolumeInstanceUpdateInput!) { volumeInstanceUpdate(environmentId: $environmentId, volumeId: $volumeId, input: $input) }",
           variables: { environmentId, volumeId: survivor.volumeId, input: { serviceId, mountPath: volume.mountPath } }
         });
-        notes.push({ step, code: "volume-reused", message: `volume at ${volume.mountPath} already existed (${survivor.volumeName}); re-attached to "${volume.service}" instead of creating a second disk -- the state from its previous service is intact` });
+        notes.push({ step: step2, code: "volume-reused", message: `volume at ${volume.mountPath} already existed (${survivor.volumeName}); re-attached to "${volume.service}" instead of creating a second disk -- the state from its previous service is intact` });
       } catch (error62) {
-        failures.push({ step, code: "volume-reattach-failed", message: `existing volume at ${volume.mountPath} could not be attached to "${volume.service}": ${error62.message.slice(0, 160)}` });
+        failures.push({ step: step2, code: "volume-reattach-failed", message: `existing volume at ${volume.mountPath} could not be attached to "${volume.service}": ${error62.message.slice(0, 160)}` });
       }
       return;
     }
@@ -28152,12 +28152,12 @@ var RailwayInfraProvider = class {
       });
       const listed = await this.listVolumes(projectId, credential);
       if (!listed.length) {
-        failures.push({ step, code: "volume-not-listed", message: `volume create returned but the project lists no volumes in ${envName}` });
+        failures.push({ step: step2, code: "volume-not-listed", message: `volume create returned but the project lists no volumes in ${envName}` });
         return;
       }
-      notes.push({ step, code: "volume-mount-unobservable", message: `volume created for "${volume.service}" at ${volume.mountPath}; Railway exposes no volume-instance list on this grant, so the mount itself is not verifiable here` });
+      notes.push({ step: step2, code: "volume-mount-unobservable", message: `volume created for "${volume.service}" at ${volume.mountPath}; Railway exposes no volume-instance list on this grant, so the mount itself is not verifiable here` });
     } catch (error62) {
-      failures.push({ step, code: "volume-create-failed", message: error62.message.slice(0, 240) });
+      failures.push({ step: step2, code: "volume-create-failed", message: error62.message.slice(0, 240) });
     }
   }
   /**
@@ -28421,6 +28421,74 @@ var IdentityConfigSchema = external_exports.object({
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
 
+// packages/contracts/src/proposal-delivery.ts
+var positive = external_exports.number().int().positive().max(2147483647);
+var httpsLink = external_exports.url().max(500).refine((value) => {
+  const url3 = new URL(value);
+  return url3.protocol === "https:" && !url3.username && !url3.password && !url3.search && !url3.hash;
+});
+var revision = external_exports.number().int().min(0).max(2147483647);
+var sha = external_exports.string().regex(/^[a-f0-9]{40}$/);
+var artifact = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var evidence = external_exports.object({
+  commit: sha,
+  digest: artifact,
+  checks: httpsLink,
+  summary: external_exports.string().trim().min(1).max(1e3)
+}).strict();
+var release = external_exports.object({
+  kind: external_exports.enum(["published", "rehearsal"]),
+  version: external_exports.string().regex(/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/).max(100),
+  notesUrl: httpsLink,
+  commit: sha,
+  digest: artifact,
+  evidenceUrl: httpsLink
+}).strict();
+var ProposalDeliveryInputSchema = external_exports.object({
+  revision,
+  id: external_exports.uuid(),
+  action: external_exports.enum(["start", "stage", "request-changes", "approve", "publish"]),
+  pullRequest: positive.optional(),
+  candidate: evidence.optional(),
+  reason: external_exports.string().trim().min(1).max(1e3).optional(),
+  release: release.optional()
+}).strict();
+var step = ProposalDeliveryInputSchema.extend({ at: external_exports.iso.datetime() }).strict();
+var ProposalDeliverySchema = external_exports.object({
+  revision,
+  issue: positive.optional(),
+  history: external_exports.array(step).max(100),
+  syncedRevision: revision,
+  rehearsalAllowed: external_exports.boolean()
+}).strict();
+var ProposalMilestoneSchema = external_exports.object({
+  id: external_exports.uuid(),
+  state: external_exports.enum(["in-progress", "delivered"]),
+  at: external_exports.iso.datetime(),
+  release: release.pick({ kind: true, version: true, notesUrl: true }).optional()
+}).strict();
+var FeedbackCreditInputSchema = external_exports.object({ credits: positive, teamId: external_exports.string().min(1).max(100).optional() }).strict();
+var reporter = external_exports.string().regex(/^[a-f0-9]{64}$/);
+var FeedbackCreditCommandSchema = external_exports.object({
+  action: external_exports.enum(["inspect", "reserve", "convert", "release"]),
+  reporter,
+  credits: positive.optional(),
+  teamId: FeedbackCreditInputSchema.shape.teamId,
+  proposalId: external_exports.uuid().optional()
+}).strict();
+var FeedbackCreditViewSchema = external_exports.object({
+  state: external_exports.enum(["available", "unavailable", "reserved", "converted", "released", "expired"]),
+  credits: positive.optional(),
+  cycleStart: external_exports.iso.datetime().optional(),
+  accounts: external_exports.array(external_exports.object({
+    teamId: FeedbackCreditInputSchema.shape.teamId,
+    title: external_exports.string().min(1).max(100),
+    available: external_exports.number().int().nonnegative()
+  }).strict()).optional()
+}).strict();
+var ProposalNoticeRecipientsSchema = external_exports.object({ milestoneId: external_exports.uuid(), aliases: external_exports.array(reporter).max(100) }).strict();
+var ProposalNoticeReceiptSchema = external_exports.object({ accepted: external_exports.array(reporter).max(100) }).strict();
+
 // packages/contracts/src/support.ts
 var SupportCodeSchema = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
 var SupportStatusSchema = external_exports.enum(["received", "under-review", "needs-clarification", "proposed", "closed"]);
@@ -28464,7 +28532,8 @@ var SupportReportSchema = SupportSubmissionSchema.extend({
   submittedAt: external_exports.iso.datetime({ offset: true }),
   status: SupportStatusSchema,
   history: external_exports.array(SupportEntrySchema),
-  proposalId: external_exports.uuid().optional()
+  proposalId: external_exports.uuid().optional(),
+  milestone: ProposalMilestoneSchema.optional()
 });
 var SupportDraftSchema = external_exports.object({
   id: external_exports.uuid(),
@@ -28528,11 +28597,11 @@ var SupportWorkerLoginSchema = external_exports.object({
 
 // packages/contracts/src/proposal-voting.ts
 var credits = external_exports.number().int().min(0).max(2147483647);
-var revision = external_exports.number().int().min(0).max(2147483647);
+var revision2 = external_exports.number().int().min(0).max(2147483647);
 var allocation = external_exports.object({ proposalId: external_exports.uuid(), credits: credits.min(1) }).strict();
 var ProposalBallotInputSchema = external_exports.object({
   cycleStart: external_exports.iso.datetime(),
-  revision,
+  revision: revision2,
   allocations: external_exports.array(allocation).max(100)
 }).strict().refine(
   (value) => new Set(value.allocations.map((item) => item.proposalId.toLowerCase())).size === value.allocations.length,
@@ -28541,20 +28610,22 @@ var ProposalBallotInputSchema = external_exports.object({
 var ProposalBallotSchema = external_exports.object({
   cycleStart: external_exports.iso.datetime(),
   cycleEnd: external_exports.iso.datetime(),
-  revision,
+  revision: revision2,
   allocations: external_exports.array(allocation).max(100),
   capacity: credits,
   available: credits
 }).strict();
 var ProposalStatusSchema = external_exports.object({
-  revision: revision.min(1),
+  revision: revision2.min(1),
   decision: external_exports.enum(["clarification-requested", "accepted", "deferred", "declined", "changes-requested"]),
   explanation: external_exports.string().trim().min(1).max(500).optional()
 }).strict();
 var RankedProposalSchema = SupportProposalSchema.extend({
   credits: external_exports.number().int().nonnegative(),
   supporters: external_exports.number().int().nonnegative(),
-  reviewStatus: ProposalStatusSchema.optional()
+  reviewStatus: ProposalStatusSchema.optional(),
+  feedbackCredits: external_exports.number().int().nonnegative().optional(),
+  milestone: ProposalMilestoneSchema.optional()
 }).strict();
 var ProposalRankingSchema = external_exports.object({
   cycleStart: external_exports.iso.datetime(),
@@ -28569,7 +28640,7 @@ var reviewSnapshot = external_exports.object({
   rank: external_exports.number().int().positive()
 }).strict();
 var ProposalReviewInputSchema = external_exports.object({
-  revision,
+  revision: revision2,
   decision: ProposalStatusSchema.shape.decision,
   explanation: ProposalStatusSchema.shape.explanation,
   feasibility: note,
@@ -28768,7 +28839,7 @@ var InstallationJournalSchema = external_exports.object({
 }).strict();
 
 // packages/contracts/src/customer-hosting-commands.ts
-var artifact = external_exports.object({
+var artifact2 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
   images: MarketplacePlatformReleaseSchema.shape.images,
   receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional()
@@ -28778,7 +28849,7 @@ var HostingTargetSchema = external_exports.object({
   name: external_exports.string().min(1).max(40).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/),
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
-  artifact: artifact.optional()
+  artifact: artifact2.optional()
 }).strict();
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();

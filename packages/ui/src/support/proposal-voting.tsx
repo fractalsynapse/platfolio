@@ -1,5 +1,6 @@
 import * as React from 'react';
 import type { ProposalBallotInput, ProposalRanking } from '@platfolio/api-contract/generated/types';
+import { ProposalMilestone } from './proposal-milestone.tsx';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useCommand, useOperation } from '../sdk/use-operation.ts';
 
@@ -87,6 +88,8 @@ export function ProposalVoting({ canVote }: { canVote: boolean }) {
             <h4>{proposal.title}</h4>
             <p className="ui-support-message">{proposal.summary}</p>
             <p>{closed ? '' : `Rank ${index + 1} · `}{priorityCreditLabel(proposal.credits)} · {proposalSupporterLabel(proposal.supporters)} · {decision ? proposalDecisionLabels[decision] : 'Proposed'}</p>
+            {!!proposal.feedbackCredits && <p>{priorityCreditLabel(proposal.feedbackCredits)} from feedback</p>}
+            {proposal.milestone && <ProposalMilestone milestone={proposal.milestone} />}
             {proposal.reviewStatus?.explanation && <p className="ui-support-message">{proposal.reviewStatus.explanation}</p>}
             {!!current?.capacity && (!closed || selected(proposal.id) > 0) && <label>Credits for {proposal.title}
               <input type="number" min={0} max={closed ? stored.find(row => row.proposalId === proposal.id)?.credits ?? 0 : current.capacity}

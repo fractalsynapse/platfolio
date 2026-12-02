@@ -1,0 +1,334 @@
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { validateRequestBody } from '@platfolio/api-contract';
+import type { ApiRequestBodies, FeedbackCreditView, RequestBodyOf } from '@platfolio/api-contract/generated/types';
+import { deliveryIssue, developmentCycle, FeedbackCreditCommandSchema, FeedbackCreditViewSchema, ProposalDeliveryInputSchema,
+  ProposalMilestoneSchema, ProposalNoticeReceiptSchema, publicMilestone, type FeedbackCredit, type ProposalDeliveryStep,
+  type ProposalMilestone, type SupportReportRecord } from '@platfolio/contracts';
+import type { KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
+import type { scoped } from './capabilities.ts';
+import type { NotificationDirectory } from './notification-directory.ts';
+import { badRequest, notFound, send, spec, unauthorized } from './respond.ts';
+import type { SupportConfig } from './support-config.ts';
+
+const reservations = '/api/v1/support/credit-reservations/';
+const proposals = '/api/v1/support/proposals/';
+const reports = '/api/v1/support/reports/';
+const reviews = '/api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery';
+const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/;
+const missing = () => notFound('proposal or feedback', '');
+const unavailable = () => ({ status: 503, body: { error: 'feedback-delivery-unavailable', message: 'The feedback connection is temporarily unavailable. Try again.' } });
+const conflict = (message: string) => ({ status: 409, body: { error: 'conflict', message } });
+const reply = (operation: string, value: unknown) => ({ ...send(operation, 200, value), headers: { 'cache-control': 'no-store' } });
+
+function input<K extends keyof ApiRequestBodies>(operation: K, request: Request): RequestBodyOf<K> | undefined {
+  return !request.bodyError && validateRequestBody(spec(), operation, request.body).ok ? request.body as RequestBodyOf<K> : undefined;
+}
+
+function reservationId(projectId: string, reportId: string) {
+  const hex = createHash('sha256').update(JSON.stringify(['feedback-credits', projectId, reportId])).digest('hex');
+  return [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
+}
+
+async function queueNotice(context: KernelContext, personId: string, proposalId: string, milestone: ProposalMilestone, origin: string) {
+  const preference = await context.store.getNotificationEmailPreference(personId);
+  if (!preference || Date.parse(preference.enabledAt) > Date.parse(milestone.at)) return;
+  await context.store.queueProposalNotice({ id: milestone.id + '-' + personId, personId, proposalId, milestone,
+    link: new URL('/proposals#proposal-' + proposalId, origin).href });
+}
+
+export async function deliverProposalNotices(context: Pick<KernelContext, 'store' | 'email'>, directory: NotificationDirectory, now: Date) {
+  if (context.email.driver === 'none' || !(await directory.ready?.() ?? true)) return;
+  const work = await context.store.leaseProposalNotices(now.toISOString());
+  await Promise.all(work.map(async job => {
+    let retryAt: string | undefined;
+    let sentAt: string | undefined;
+    try {
+      const preference = await context.store.getNotificationEmailPreference(job.personId);
+      if (preference?.issuer === directory.issuer && Date.parse(preference.enabledAt) <= Date.parse(job.milestone.at)) {
+        const address = await directory.verifiedPrimary(preference.subject);
+        if (address) {
+          const version = job.milestone.release?.version;
+          const title = version ? 'Proposal delivered in ' + version : 'Work started on a proposal';
+          const rehearsal = job.milestone.release?.kind === 'rehearsal';
+          const result = await context.email.send({ to: [address],
+            subject: 'Platfolio: ' + (rehearsal ? 'Staging rehearsal · ' : '') + title,
+            text: [rehearsal ? 'This is a staging rehearsal.' : undefined, title + '.', job.milestone.release?.notesUrl,
+              'See the proposal or use the feedback panel to follow up.', job.link].filter(Boolean).join('\n\n'),
+            correlationId: job.id });
+          if (result.accepted) sentAt = result.sentAt;
+          else if (!['rejected', 'payload-too-large'].includes(result.code)) throw new Error('Relay unavailable');
+        }
+      }
+    } catch {
+      retryAt = new Date(now.getTime() + Math.min(3600_000, 120_000 * job.attempts)).toISOString();
+    }
+    await context.store.settleProposalNotice(job, retryAt, sentAt);
+  }));
+}
+
+type Access = {
+  config: SupportConfig | undefined;
+  scoped: typeof scoped;
+  now: () => Date;
+  maintainer: (context: KernelContext, teamId: string) => Promise<boolean>;
+  publisher: (request: Request) => boolean;
+  session: (context: KernelContext, request: Request) => Promise<{ reporter: string } | undefined>;
+  report: (context: KernelContext, id: string | undefined, reporter?: string) => Promise<SupportReportRecord | undefined>;
+  toHub: (path: string, method: string, body: unknown) => Promise<Response | undefined>;
+  directory?: NotificationDirectory;
+};
+
+export function supportDelivery(access: Access) {
+  const { config, now, scoped: scope } = access;
+  const project = config?.id ?? '';
+  let wake: (() => void) | undefined;
+  const plain = (method: string, path: string, operationId: string, handle: RouteDefinition['handle']): RouteDefinition =>
+    ({ method, path, operationId, handle });
+
+  async function hubReporter(context: KernelContext, report: SupportReportRecord) {
+    const local = await context.store.getSupportContact(project, report.reporter);
+    return local ? local.hubAlias : report.reporter;
+  }
+
+  async function creditCommand(context: KernelContext, report: SupportReportRecord, command: Omit<RequestBodyOf<'settleFeedbackCredits'>, 'reporter'>) {
+    const reporter = await hubReporter(context, report);
+    if (!reporter) return { state: 'unavailable' } as const;
+    const result = await access.toHub(reservations + reservationId(project, report.id), 'PUT', { reporter, ...command });
+    if (result?.status === 409) return 'conflict' as const;
+    if (!result?.ok) return undefined;
+    return FeedbackCreditViewSchema.safeParse(await result.json().catch(() => undefined)).data;
+  }
+
+  async function syncCredit(context: KernelContext, report: SupportReportRecord) {
+    if (!report.published && report.status !== 'closed') return;
+    const result = await creditCommand(context, report, report.published
+      ? { action: 'convert', proposalId: report.proposalRef } : { action: 'release' });
+    if (result && result !== 'conflict' && ['converted', 'released', 'expired'].includes(result.state)) {
+      await context.store.untrackFeedbackCredit(project, report.id);
+    }
+    return result;
+  }
+
+  async function publicDelivery(context: KernelContext, proposalId: string, event: ProposalDeliveryStep) {
+    const milestone = publicMilestone(event);
+    if (!milestone) return;
+    const path = proposals + proposalId + '/delivery';
+    const response = await access.toHub(path, 'PUT', milestone);
+    const confirmed = response?.ok && ProposalMilestoneSchema.safeParse(await response.json().catch(() => undefined)).data;
+    if (!isDeepStrictEqual(milestone, confirmed)) return;
+    if (milestone.state === 'delivered') {
+      const reporters = await context.store.listProposalReporters(project, proposalId);
+      const contacts = await Promise.all(reporters.map(async reporter => ({ reporter, local: await context.store.getSupportContact(project, reporter) })));
+      const aliases = [...new Set(contacts.flatMap(({ reporter, local }) => local ? (local.hubAlias ? [local.hubAlias] : []) : [reporter]))];
+      const matched = new Set<string>();
+      for (let i = 0; i < aliases.length; i += 100) {
+        const relay = await access.toHub(path + '/recipients', 'PUT', { milestoneId: milestone.id, aliases: aliases.slice(i, i + 100) });
+        const accepted = relay?.ok && ProposalNoticeReceiptSchema.safeParse(await relay.json().catch(() => undefined)).data;
+        if (!accepted) return;
+        for (const alias of accepted.accepted) matched.add(alias);
+      }
+      for (const { local } of contacts) {
+        if (local && (!local.hubAlias || !matched.has(local.hubAlias))) {
+          await queueNotice(context, local.personId, proposalId, milestone, config!.hubOrigin);
+        }
+      }
+    }
+    await context.store.confirmProposalProjection(project, milestone.id);
+  }
+
+  async function deliveryView(context: KernelContext, id: string, history?: ProposalDeliveryStep[]) {
+    const [events, cases, pending] = await Promise.all([
+      history ?? context.store.listProposalDelivery(project, id),
+      context.store.listSupportCases(project),
+      context.store.listPendingProposalDelivery(project),
+    ]);
+    const issue = cases.find(record => record.id === id)?.issue;
+    const pendingIds = new Set(pending.filter(row => row.proposalId === id).map(row => row.event.id));
+    return { revision: events.length, history: events, rehearsalAllowed: config?.rehearsal === true,
+      syncedRevision: events.findIndex(event => pendingIds.has(event.id)) < 0 ? events.length : events.findIndex(event => pendingIds.has(event.id)),
+      ...(issue?.state === 'linked' ? { issue: issue.number } : {}) };
+  }
+
+  async function creditView(context: KernelContext, record: FeedbackCredit | undefined, at: string): Promise<FeedbackCreditView> {
+    if (!record) return { state: 'available' };
+    const ballot = await context.store.getProposalBallot(project, { kind: record.actorKind, id: record.actorId }, at);
+    const state = record.released ? 'released' : record.cycleStart !== ballot.cycleStart || !ballot.capacity ? 'expired'
+      : record.proposalId ? 'converted' : 'reserved';
+    return { state, credits: record.credits, cycleStart: record.cycleStart };
+  }
+
+  async function budgets(context: KernelContext, personId: string, at: string) {
+    const personal = await context.store.getProposalBallot(project, { kind: 'person', id: personId }, at);
+    const teamIds = await context.store.teamsForPerson(personId);
+    const paid = await Promise.all(teamIds.map(async teamId => {
+      const member = await context.store.getTeamMember(teamId, personId);
+      if (!member.ok || member.value.role !== 'owner') return;
+      const team = await context.store.getTeam(teamId);
+      if (!team.ok) return;
+      const ballot = await context.store.getProposalBallot(project, { kind: 'team', id: teamId }, at);
+      if (ballot.capacity) return { teamId, title: team.value.name, available: ballot.available };
+    }));
+    return [{ title: 'My account', available: personal.available }, ...paid.filter(item => item !== undefined)];
+  }
+
+  const routes: RouteDefinition[] = [
+    ...(['GET', 'PUT'] as const).map(method => {
+      const operation = method === 'GET' ? 'getFeedbackCredits' : 'putFeedbackCredits';
+      return plain(method, reports + '{reportId}/credits', operation, async (request, params, context) => {
+        if (config?.role !== 'private') return missing();
+        const session = await access.session(context, request);
+        if (!session) return unauthorized('feedback-session');
+        const report = await access.report(context, params.reportId, session.reporter);
+        if (!report || report.type === 'general-feedback') return missing();
+        if (method === 'GET') {
+          const result = await creditCommand(context, report, { action: 'inspect' });
+          return result && result !== 'conflict' ? reply(operation, result) : unavailable();
+        }
+        const supplied = input('putFeedbackCredits', request);
+        if (!supplied) return badRequest('Enter the number of priority credits to reserve.');
+        if (report.status === 'closed' || (report.published && (await context.store.listProposalDelivery(project, report.proposalRef)).at(-1)?.action === 'publish')) {
+          return conflict('Closed or delivered feedback cannot reserve credits.');
+        }
+        await context.store.trackFeedbackCredit(project, report.id);
+        const result = await creditCommand(context, report, { action: 'reserve', ...supplied });
+        if (result === 'conflict') return conflict('Your available credits or reservation changed. Reload the feedback and try again.');
+        if (!result) return unavailable();
+        const settled = result.state === 'reserved' ? await syncCredit(context, report) : undefined;
+        return reply(operation, settled && settled !== 'conflict' ? settled : result);
+      });
+    }),
+    plain('PUT', reservations + '{reservationId}', 'settleFeedbackCredits', async (request, params, context) => {
+      const operation = 'settleFeedbackCredits';
+      if (config?.role !== 'hub') return missing();
+      if (!access.publisher(request)) return unauthorized('publisher-credential');
+      const parsed = FeedbackCreditCommandSchema.safeParse(input(operation, request));
+      const id = params.reservationId;
+      if (!parsed.success || !id || !uuid.test(id)) return badRequest('Supply a valid project credit reservation.');
+      const command = parsed.data;
+      const contact = await context.store.getSupportContact(project, command.reporter);
+      if (!contact) return reply(operation, { state: 'unavailable' });
+      const existing = await context.store.getFeedbackCredit(project, id);
+      if (existing && existing.personId !== contact.personId) return missing();
+      const at = now().toISOString();
+      if (command.action === 'inspect') return reply(operation, { ...await creditView(context, existing, at),
+        ...(!existing ? { accounts: await budgets(context, contact.personId, at) } : {}) });
+      if (command.action === 'reserve') {
+        if (command.credits === undefined || command.proposalId) return badRequest('Supply a credit amount and an eligible account.');
+        const { teamId, credits } = command;
+        if (teamId) {
+          const member = await context.store.getTeamMember(teamId, contact.personId);
+          if (!member.ok || member.value.role !== 'owner') return missing();
+        }
+        const value: FeedbackCredit = { id, personId: contact.personId, actorId: teamId ?? contact.personId,
+          actorKind: teamId ? 'team' : 'person', cycleStart: developmentCycle(now()).cycleStart, credits };
+        if (!await context.store.reserveFeedbackCredit(project, value, at)) return conflict('This month has insufficient available credits.');
+        return reply(operation, await creditView(context, await context.store.getFeedbackCredit(project, id), at));
+      }
+      if ((command.action === 'convert') !== !!command.proposalId || command.credits !== undefined || command.teamId) {
+        return badRequest('Provide a proposal only when converting a reservation.');
+      }
+      const settled = await context.store.settleFeedbackCredit(project, id, at, command.proposalId?.toLowerCase());
+      if (settled?.proposalId && command.proposalId?.toLowerCase() !== settled.proposalId) {
+        return conflict('This reservation has already been applied to a different proposal.');
+      }
+      return reply(operation, await creditView(context, settled, at));
+    }),
+    ...(['GET', 'PUT'] as const).map(method => {
+      const operation = method === 'GET' ? 'getProposalDelivery' : 'putProposalDelivery';
+      return scope(method, reviews, operation, 'support.manage', async ({ context, teamId }, request, params) => {
+        const id = params.proposalId;
+        if (config?.role !== 'private' || !id || !uuid.test(id) || !await access.maintainer(context, teamId)) return missing();
+        const technicalReview = await context.store.getProposalReview(project, id);
+        if (!technicalReview) return missing();
+        const history = await context.store.listProposalDelivery(project, id);
+        if (method === 'GET') return reply(operation, await deliveryView(context, id, history));
+        const parsed = ProposalDeliveryInputSchema.safeParse(input('putProposalDelivery', request));
+        if (!parsed.success) return badRequest('Supply the implementation, candidate, or release details for this step.');
+        const update = parsed.data;
+        const prior = history.find(event => event.id === update.id);
+        if (prior) {
+          const { at: _at, ...original } = prior;
+          if (!isDeepStrictEqual(original, update)) return conflict('This delivery event is already recorded with different evidence.');
+          wake?.();
+          return reply(operation, await deliveryView(context, id, history));
+        }
+        if (update.revision !== history.length) return conflict('The implementation history changed. Reload before saving.');
+        const issue = deliveryIssue(update, history, technicalReview.decision === 'accepted', config?.rehearsal === true);
+        if (issue) return conflict(issue);
+        const event = { ...update, at: now().toISOString() };
+        if (!await context.store.saveProposalDelivery(project, id, event)) return conflict('The implementation history changed. Reload before saving.');
+        wake?.();
+        return reply(operation, await deliveryView(context, id));
+      }, true);
+    }),
+    plain('PUT', proposals + '{proposalId}/delivery', 'receiveProposalDelivery', async (request, params, context) => {
+      const operation = 'receiveProposalDelivery';
+      if (config?.role !== 'hub') return missing();
+      if (!access.publisher(request)) return unauthorized('publisher-credential');
+      const id = params.proposalId;
+      const parsed = ProposalMilestoneSchema.safeParse(input(operation, request));
+      if (!id || !uuid.test(id) || !parsed.success || (parsed.data.state === 'delivered') !== !!parsed.data.release ||
+          (parsed.data.release?.kind === 'rehearsal' && config?.rehearsal !== true)) return badRequest('Supply a valid public delivery milestone.');
+      if (!await context.store.saveProposalMilestone(project, id, parsed.data)) return conflict('This milestone does not follow the recorded proposal history.');
+      wake?.();
+      return reply(operation, parsed.data);
+    }),
+    plain('PUT', proposals + '{proposalId}/delivery/recipients', 'relayProposalRecipients', async (request, params, context) => {
+      const operation = 'relayProposalRecipients';
+      if (config?.role !== 'hub') return missing();
+      if (!access.publisher(request)) return unauthorized('publisher-credential');
+      const id = params.proposalId;
+      const supplied = input(operation, request);
+      if (!id || !uuid.test(id) || !supplied) return badRequest('Supply a confirmed release milestone and its feedback recipients.');
+      const milestone = await context.store.latestProposalMilestone(project, id);
+      if (milestone?.state !== 'delivered' || supplied.milestoneId !== milestone.id) return missing();
+      const accepted: string[] = [];
+      for (const alias of new Set(supplied.aliases)) {
+        const contact = await context.store.getSupportContact(project, alias);
+        if (!contact) continue;
+        await queueNotice(context, contact.personId, id, milestone, config!.hubOrigin);
+        accepted.push(alias);
+      }
+      wake?.();
+      return reply(operation, { accepted });
+    }),
+  ];
+
+  async function reconcile(context: KernelContext) {
+    if (config?.role === 'private') {
+      for (const id of await context.store.listTrackedFeedbackCredits(project)) {
+        const report = await access.report(context, id);
+        if (report) await syncCredit(context, report);
+      }
+      for (const { proposalId, event } of await context.store.listPendingProposalDelivery(project)) {
+        await publicDelivery(context, proposalId, event);
+      }
+    } else {
+      for (const { proposalId, milestone } of await context.store.listProposalMilestones(project)) {
+        for (const voter of await context.store.listProposalVoters(project, proposalId)) {
+          await queueNotice(context, voter, proposalId, milestone, config!.hubOrigin);
+        }
+        await context.store.confirmProposalNotices(project, milestone.id);
+      }
+    }
+    if (access.directory) await deliverProposalNotices(context, access.directory, now());
+  }
+
+  return {
+    routes,
+    onBoot(context: KernelContext) {
+      if (!config) return;
+      let working: Promise<void> | undefined;
+      const observe = () => {
+        working ??= reconcile(context).catch(() => {
+          context.logger.warn('Could not reconcile feedback credits or proposal delivery. Will retry.');
+        }).finally(() => { working = undefined; });
+      };
+      wake = observe;
+      const timer = setInterval(observe, 15_000);
+      timer.unref();
+      return async () => { wake = undefined; clearInterval(timer); await working; };
+    },
+  };
+}

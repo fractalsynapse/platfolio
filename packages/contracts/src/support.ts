@@ -1,3 +1,4 @@
+import { ProposalMilestoneSchema } from './proposal-delivery.ts';
 import { z } from 'zod';
 
 /** Private support records. The hub stores only approved proposals and handoff hashes. */
@@ -44,6 +45,7 @@ export const SupportReportSchema = SupportSubmissionSchema.extend({
   status: SupportStatusSchema,
   history: z.array(SupportEntrySchema),
   proposalId: z.uuid().optional(),
+  milestone: ProposalMilestoneSchema.optional(),
 });
 export const SupportDraftSchema = z.object({
   id: z.uuid(),

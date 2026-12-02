@@ -1,3 +1,4 @@
+import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
@@ -111,9 +112,171 @@ export class MemoryStore implements Store {
   private readonly supportCases = new Map<string, SupportCase>();
   private readonly supportWork = new Map<string, SupportWork>();
 
-  private readonly proposalBallots = new Map<string, { projectId: string; actor: ProposalBallotActor; input: ProposalBallotInput }>();
+  private readonly proposalBallots = new Map<string, { projectId: string; actor: ProposalBallotActor; input: ProposalBallotInput; castBy?: string }>();
   private readonly proposalStatuses = new Map<string, ProposalStatus>();
   private readonly proposalReviews = new Map<string, ProposalReview[]>();
+
+  private readonly supportContacts = new Map<string, SupportContact>();
+  private readonly feedbackCredits = new Map<string, FeedbackCredit>();
+  private readonly creditLinks = new Map<string, Set<string>>();
+  private readonly confirmedProjections = new Set<string>();
+  private readonly proposalDelivery = new Map<string, ProposalDeliveryStep[]>();
+  private readonly proposalMilestones = new Map<string, { projectId: string; proposalId: string; milestone: ProposalMilestone; noticesScheduled?: boolean }>();
+  private readonly proposalNotices = new Map<string, { value: ProposalNotice; due: string; done: boolean; sentAt?: string }>();
+
+  async getSupportContact(projectId: string, reporter: string) {
+    return copy(this.supportContacts.get(JSON.stringify([projectId, reporter])));
+  }
+
+  async putSupportContact(projectId: string, reporter: string, value: SupportContact) {
+    this.supportContacts.set(JSON.stringify([projectId, reporter]), copy(value));
+  }
+
+  async getFeedbackCredit(projectId: string, id: string) {
+    return copy(this.feedbackCredits.get(JSON.stringify([projectId, id])));
+  }
+
+  async reserveFeedbackCredit(projectId: string, value: FeedbackCredit, now: string) {
+    const key = JSON.stringify([projectId, value.id]);
+    const prior = this.feedbackCredits.get(key);
+    if (prior) return prior.personId === value.personId && prior.actorId === value.actorId &&
+      prior.credits === value.credits && !prior.released;
+    const ballot = this.proposalBallotValue(projectId, { kind: value.actorKind, id: value.actorId }, now);
+    if (ballot.cycleStart !== value.cycleStart || ballot.available < value.credits) return false;
+    this.feedbackCredits.set(key, copy(value));
+    return true;
+  }
+
+  async settleFeedbackCredit(projectId: string, id: string, now: string, proposalId?: string) {
+    const key = JSON.stringify([projectId, id]);
+    const prior = this.feedbackCredits.get(key);
+    if (!prior || prior.released || prior.proposalId) return copy(prior);
+    const ballot = this.proposalBallotValue(projectId, { kind: prior.actorKind, id: prior.actorId }, now);
+    if (ballot.cycleStart !== prior.cycleStart || !ballot.capacity) return copy(prior);
+    if (proposalId && !this.supportProposals.get(projectId)?.has(proposalId)) return copy(prior);
+    const next = proposalId ? { ...prior, proposalId } : { ...prior, released: true };
+    this.feedbackCredits.set(key, next);
+    return copy(next);
+  }
+
+  async trackFeedbackCredit(projectId: string, reportId: string) {
+    const links = this.creditLinks.get(projectId) ?? new Set<string>();
+    links.add(reportId);
+    this.creditLinks.set(projectId, links);
+  }
+
+  async listTrackedFeedbackCredits(projectId: string) {
+    return [...(this.creditLinks.get(projectId) ?? [])];
+  }
+
+  async untrackFeedbackCredit(projectId: string, reportId: string) {
+    this.creditLinks.get(projectId)?.delete(reportId);
+  }
+
+  async listProposalReporters(projectId: string, id: string) {
+    return [...new Set([...this.supportReports.values()].filter(report => report.projectId === projectId &&
+      report.published && report.proposalRef === id).map(report => report.reporter))];
+  }
+
+  async listProposalVoters(projectId: string, id: string) {
+    const people = new Set<string>();
+    const add = (kind: 'person' | 'team', actorId: string) => {
+      if (kind === 'person') people.add(actorId);
+      else for (const member of this.members.values()) {
+        if (member.teamId === actorId && member.role === 'owner') people.add(member.personId);
+      }
+    };
+    for (const ballot of this.proposalBallots.values()) {
+      if (ballot.projectId !== projectId || !ballot.input.allocations.some(item => item.proposalId === id)) continue;
+      if (ballot.castBy) people.add(ballot.castBy);
+      else add(ballot.actor.kind, ballot.actor.id);
+    }
+    for (const [key, credit] of this.feedbackCredits) {
+      if (JSON.parse(key)[0] === projectId && credit.proposalId === id) people.add(credit.personId);
+    }
+    return [...people];
+  }
+
+  async listPendingProposalDelivery(projectId: string) {
+    const pending = [];
+    for (const [key, events] of this.proposalDelivery) {
+      const [project, proposalId] = JSON.parse(key) as [string, string];
+      if (project !== projectId) continue;
+      for (const event of events) {
+        if ((event.action === 'start' || event.action === 'publish') && !this.confirmedProjections.has(JSON.stringify([projectId, event.id]))) {
+          pending.push({ proposalId, event: copy(event) });
+        }
+      }
+    }
+    return pending;
+  }
+
+  async confirmProposalProjection(projectId: string, eventId: string) {
+    this.confirmedProjections.add(JSON.stringify([projectId, eventId]));
+  }
+
+  async listProposalDelivery(projectId: string, id: string) {
+    return copy(this.proposalDelivery.get(JSON.stringify([projectId, id])) ?? []);
+  }
+
+  async saveProposalDelivery(projectId: string, id: string, event: ProposalDeliveryStep) {
+    const key = JSON.stringify([projectId, id]);
+    const history = this.proposalDelivery.get(key) ?? [];
+    if (event.revision !== history.length || history.some(item => item.id === event.id)) return false;
+    this.proposalDelivery.set(key, [...history, copy(event)]);
+    return true;
+  }
+
+  async saveProposalMilestone(projectId: string, id: string, milestone: ProposalMilestone) {
+    if (!this.supportProposals.get(projectId)?.has(id)) return false;
+    const key = JSON.stringify([projectId, id, milestone.state]);
+    const known = this.proposalMilestones.get(key);
+    if (known) return isDeepStrictEqual(known.milestone, milestone);
+    const start = this.proposalMilestones.get(JSON.stringify([projectId, id, 'in-progress']));
+    if (milestone.state === 'delivered' && (!start || start.milestone.at > milestone.at)) return false;
+    this.proposalMilestones.set(key, copy({ projectId, proposalId: id, milestone }));
+    return true;
+  }
+
+  async confirmProposalNotices(projectId: string, milestoneId: string) {
+    for (const row of this.proposalMilestones.values()) {
+      if (row.projectId === projectId && row.milestone.id === milestoneId) row.noticesScheduled = true;
+    }
+  }
+
+  async listProposalMilestones(projectId: string) {
+    return [...this.proposalMilestones.values()].filter(row => row.projectId === projectId && !row.noticesScheduled).slice(0, 50)
+      .map(({ proposalId, milestone }) => ({ proposalId, milestone: copy(milestone) }));
+  }
+
+  async latestProposalMilestone(projectId: string, id: string) {
+    return copy((this.proposalMilestones.get(JSON.stringify([projectId, id, 'delivered'])) ??
+      this.proposalMilestones.get(JSON.stringify([projectId, id, 'in-progress'])))?.milestone);
+  }
+
+  async queueProposalNotice(value: Omit<ProposalNotice, 'attempts' | 'leaseId'>) {
+    if (!this.proposalNotices.has(value.id)) this.proposalNotices.set(value.id,
+      { value: { ...copy(value), attempts: 0, leaseId: '' }, due: value.milestone.at, done: false });
+  }
+
+  async leaseProposalNotices(now: string) {
+    const due = new Date(Date.parse(now) + 120_000).toISOString();
+    return [...this.proposalNotices.values()].filter(row => !row.done && row.due <= now).slice(0, 50).map(row => {
+      row.due = due;
+      row.value = { ...row.value, attempts: row.value.attempts + 1, leaseId: randomUUID() };
+      return copy(row.value);
+    });
+  }
+
+  async settleProposalNotice(notice: ProposalNotice, retryAt?: string, sentAt?: string) {
+    const row = this.proposalNotices.get(notice.id);
+    if (!row || row.value.leaseId !== notice.leaseId) return;
+    if (retryAt) row.due = retryAt;
+    else {
+      row.done = true;
+      if (sentAt) row.sentAt = sentAt;
+    }
+  }
 
   private proposalBallotKey(projectId: string, actor: ProposalBallotActor, cycleStart: string) {
     return JSON.stringify([projectId, actor.kind, actor.id, cycleStart]);
@@ -122,11 +285,14 @@ export class MemoryStore implements Store {
   private proposalBallotValue(projectId: string, actor: ProposalBallotActor, now: string) {
     const cycle = developmentCycle(new Date(now));
     const prior = this.proposalBallots.get(this.proposalBallotKey(projectId, actor, cycle.cycleStart))?.input;
-    if (actor.kind === 'person') return ballotValue(cycle, 1, 0, prior);
+    const feedback = [...this.feedbackCredits].filter(([key, credit]) => JSON.parse(key)[0] === projectId &&
+      credit.actorKind === actor.kind && credit.actorId === actor.id && credit.cycleStart === cycle.cycleStart && !credit.released)
+      .reduce((sum, [, credit]) => sum + credit.credits, 0);
+    if (actor.kind === 'person') return ballotValue(cycle, 1, feedback, prior);
     const period = this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycle.cycleStart]));
     if (period?.payment !== 'paid') return ballotValue(cycle, 0, 0, prior);
     const other = this.developmentAllocations.get(JSON.stringify([period.scope, period.invoiceRef]));
-    return ballotValue(cycle, period.price.plan.monthlyCredits, [...(other?.values() ?? [])].reduce((sum, row) => sum + row.credits, 0), prior);
+    return ballotValue(cycle, period.price.plan.monthlyCredits, feedback + [...(other?.values() ?? [])].reduce((sum, row) => sum + row.credits, 0), prior);
   }
 
   async getProposalBallot(projectId: string, actor: ProposalBallotActor, now: string) {
@@ -134,28 +300,48 @@ export class MemoryStore implements Store {
   }
 
   async putProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput) {
+    return this.putAttributedProposalBallot(projectId, actor, now, input);
+  }
+
+  async putAttributedProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput, castBy?: string) {
     const current = this.proposalBallotValue(projectId, actor, now);
     const result = checkProposalBallot(input, current, this.proposalRanking(projectId, current.cycleStart));
     if (result.ok && result.value.revision !== current.revision) {
       const { cycleStart, revision, allocations } = result.value;
-      this.proposalBallots.set(this.proposalBallotKey(projectId, actor, cycleStart), copy({ projectId, actor, input: { cycleStart, revision, allocations } }));
+      this.proposalBallots.set(this.proposalBallotKey(projectId, actor, cycleStart), copy({ projectId, actor, input: { cycleStart, revision, allocations }, ...(castBy ? { castBy } : {}) }));
     }
     return copy(result);
   }
 
   private proposalRanking(projectId: string, cycleStart: string): RankedProposal[] {
-    const totals = new Map<string, { credits: number; supporters: number }>();
+    const totals = new Map<string, { credits: number; feedbackCredits: number; supporters: Set<string> }>();
+    const add = (id: string, actor: string, amount: number, feedback: boolean) => {
+      const total = totals.get(id) ?? { credits: 0, feedbackCredits: 0, supporters: new Set<string>() };
+      total.credits += amount;
+      if (feedback) total.feedbackCredits += amount;
+      total.supporters.add(actor);
+      totals.set(id, total);
+    };
     for (const { projectId: project, actor, input } of this.proposalBallots.values()) {
       if (project !== projectId || input.cycleStart !== cycleStart) continue;
       if (actor.kind === 'team' && this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycleStart]))?.payment !== 'paid') continue;
       for (const row of input.allocations) {
-        const total = totals.get(row.proposalId) ?? { credits: 0, supporters: 0 };
-        totals.set(row.proposalId, { credits: total.credits + row.credits, supporters: total.supporters + 1 });
+        add(row.proposalId, actor.kind + ':' + actor.id, row.credits, false);
       }
+    }
+    for (const [key, credit] of this.feedbackCredits) {
+      if (JSON.parse(key)[0] !== projectId || !credit.proposalId || credit.cycleStart !== cycleStart) continue;
+      if (credit.actorKind === 'team' && this.developmentPeriods.get(JSON.stringify([credit.actorId, projectId, cycleStart]))?.payment !== 'paid') continue;
+      add(credit.proposalId, credit.actorKind + ':' + credit.actorId, credit.credits, true);
     }
     return sortProposals([...(this.supportProposals.get(projectId)?.values() ?? [])].map(proposal => {
       const reviewStatus = this.proposalStatuses.get(JSON.stringify([projectId, proposal.id]));
-      return { ...proposal, ...(totals.get(proposal.id) ?? { credits: 0, supporters: 0 }), ...(reviewStatus ? { reviewStatus } : {}) };
+      const total = totals.get(proposal.id);
+      const milestone = (this.proposalMilestones.get(JSON.stringify([projectId, proposal.id, 'delivered'])) ??
+        this.proposalMilestones.get(JSON.stringify([projectId, proposal.id, 'in-progress'])))?.milestone;
+      return { ...proposal, credits: total?.credits ?? 0, supporters: total?.supporters.size ?? 0,
+        ...(total?.feedbackCredits ? { feedbackCredits: total.feedbackCredits } : {}),
+        ...(milestone ? { milestone } : {}), ...(reviewStatus ? { reviewStatus } : {}) };
     }));
   }
 
@@ -862,7 +1048,10 @@ export class MemoryStore implements Store {
     if (!period) return 0;
     const [teamId, projectId, cycleStart] = JSON.parse(period[0]) as [string, string, string];
     const ballot = this.proposalBallots.get(this.proposalBallotKey(projectId, { kind: 'team', id: teamId }, cycleStart));
-    return ballot?.input.allocations.reduce((sum, row) => sum + row.credits, 0) ?? 0;
+    const reserved = [...this.feedbackCredits].filter(([key, credit]) => JSON.parse(key)[0] === projectId &&
+      credit.actorKind === 'team' && credit.actorId === teamId && credit.cycleStart === cycleStart && !credit.released)
+      .reduce((sum, [, credit]) => sum + credit.credits, 0);
+    return reserved + (ballot?.input.allocations.reduce((sum, row) => sum + row.credits, 0) ?? 0);
   }
 
   async putDevelopmentAllocation(teamId: string, projectId: string, now: string, input: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>> {

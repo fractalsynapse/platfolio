@@ -40,7 +40,7 @@ function input<K extends keyof ApiRequestBodies>(operation: K, request: Request)
 export function proposalVoting(access: Access): RouteDefinition[] {
   const { config, scoped: scope, now } = access;
 
-  async function vote(context: KernelContext, request: Request, actor: ProposalBallotActor, method: 'GET' | 'PUT') {
+  async function vote(context: KernelContext, request: Request, actor: ProposalBallotActor, method: 'GET' | 'PUT', personId: string) {
     const at = now().toISOString();
     if (method === 'GET') {
       const operation = actor.kind === 'person' ? 'getPersonalProposalBallot' : 'getTeamProposalBallot';
@@ -51,7 +51,7 @@ export function proposalVoting(access: Access): RouteDefinition[] {
     if (!ballot || new Set(ballot.allocations.map(row => row.proposalId.toLowerCase())).size !== ballot.allocations.length) {
       return badRequest('Enter a valid ballot and list each proposal once.');
     }
-    const result = await context.store.putProposalBallot(config!.id, actor, at, ballot);
+    const result = await context.store.putAttributedProposalBallot(config!.id, actor, at, ballot, personId);
     return result.ok ? reply(operation, result.value) : refusal(result);
   }
 
@@ -100,12 +100,12 @@ export function proposalVoting(access: Access): RouteDefinition[] {
       async handle(request: Request, _params: Record<string, string>, context: KernelContext) {
         if (config?.role !== 'hub') return missing();
         const actor = await access.admit(context, request);
-        return actor.ok ? vote(context, request, { kind: 'person', id: actor.personId }, method) : actor.response;
+        return actor.ok ? vote(context, request, { kind: 'person', id: actor.personId }, method, actor.personId) : actor.response;
       },
     })),
     ...methods.map(method => scope(method, teamPath + '/votes', method === 'GET' ? 'getTeamProposalBallot' : 'putTeamProposalBallot',
-      'marketplace.manage', ({ context, teamId }, request) => config?.role === 'hub'
-        ? vote(context, request, { kind: 'team', id: teamId }, method) : Promise.resolve(missing()), true)),
+      'marketplace.manage', ({ context, teamId, personId }, request) => config?.role === 'hub'
+        ? vote(context, request, { kind: 'team', id: teamId }, method, personId) : Promise.resolve(missing()), true)),
     {
       method: 'PUT', path: statusPath + '{proposalId}/status', operationId: 'receiveProposalReviewStatus',
       async handle(request, params, context) {

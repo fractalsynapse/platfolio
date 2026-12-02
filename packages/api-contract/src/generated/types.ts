@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/4c3dc2b187e7b3a9
+ * Input digest: sha256/403873d83b7c19b9
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -282,6 +282,30 @@ export interface Error {
   error: string;
   /** Human-readable, and credential-safe by construction: the server redacts credential-shaped text before writing it (the same `redactCredentialShaped` rule the managed action applies to attestation fields). */
   message: string;
+}
+
+export interface FeedbackCreditCommand {
+  action: 'inspect' | 'reserve' | 'convert' | 'release';
+  reporter: string;
+  credits?: number;
+  teamId?: string;
+  proposalId?: string;
+}
+
+export interface FeedbackCreditInput {
+  credits: number;
+  teamId?: string;
+}
+
+export interface FeedbackCreditView {
+  state: 'available' | 'unavailable' | 'reserved' | 'converted' | 'released' | 'expired';
+  credits?: number;
+  cycleStart?: string;
+  accounts?: Array<{
+    teamId?: string;
+    title: string;
+    available: number;
+  }>;
 }
 
 export interface Health {
@@ -1228,6 +1252,77 @@ export interface ProposalBallotInput {
   }>;
 }
 
+export interface ProposalDelivery {
+  revision: number;
+  issue?: number;
+  history: Array<{
+    revision: number;
+    id: string;
+    action: 'start' | 'stage' | 'request-changes' | 'approve' | 'publish';
+    pullRequest?: number;
+    candidate?: {
+      commit: string;
+      digest: string;
+      checks: string;
+      summary: string;
+    };
+    reason?: string;
+    release?: {
+      kind: 'published' | 'rehearsal';
+      version: string;
+      notesUrl: string;
+      commit: string;
+      digest: string;
+      evidenceUrl: string;
+    };
+    at: string;
+  }>;
+  syncedRevision: number;
+  rehearsalAllowed: boolean;
+}
+
+export interface ProposalDeliveryInput {
+  revision: number;
+  id: string;
+  action: 'start' | 'stage' | 'request-changes' | 'approve' | 'publish';
+  pullRequest?: number;
+  candidate?: {
+    commit: string;
+    digest: string;
+    checks: string;
+    summary: string;
+  };
+  reason?: string;
+  release?: {
+    kind: 'published' | 'rehearsal';
+    version: string;
+    notesUrl: string;
+    commit: string;
+    digest: string;
+    evidenceUrl: string;
+  };
+}
+
+export interface ProposalMilestone {
+  id: string;
+  state: 'in-progress' | 'delivered';
+  at: string;
+  release?: {
+    kind: 'published' | 'rehearsal';
+    version: string;
+    notesUrl: string;
+  };
+}
+
+export interface ProposalNoticeReceipt {
+  accepted: string[];
+}
+
+export interface ProposalNoticeRecipients {
+  milestoneId: string;
+  aliases: string[];
+}
+
 export interface ProposalRanking {
   cycleStart: string;
   cycleEnd: string;
@@ -1243,6 +1338,17 @@ export interface ProposalRanking {
       revision: number;
       decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
       explanation?: string;
+    };
+    feedbackCredits?: number;
+    milestone?: {
+      id: string;
+      state: 'in-progress' | 'delivered';
+      at: string;
+      release?: {
+        kind: 'published' | 'rehearsal';
+        version: string;
+        notesUrl: string;
+      };
     };
   }>;
 }
@@ -1278,6 +1384,17 @@ export interface ProposalReviewQueue {
       revision: number;
       decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
       explanation?: string;
+    };
+    feedbackCredits?: number;
+    milestone?: {
+      id: string;
+      state: 'in-progress' | 'delivered';
+      at: string;
+      release?: {
+        kind: 'published' | 'rehearsal';
+        version: string;
+        notesUrl: string;
+      };
     };
     localReview?: {
       revision: number;
@@ -1614,6 +1731,16 @@ export interface SupportMaintainerReport {
     message?: string;
   }>;
   proposalId?: string;
+  milestone?: {
+    id: string;
+    state: 'in-progress' | 'delivered';
+    at: string;
+    release?: {
+      kind: 'published' | 'rehearsal';
+      version: string;
+      notesUrl: string;
+    };
+  };
   /** Available only to an owner reading the publisher spoke inbox. */
   issueNumber?: number;
   /** The publisher spoke has an issue repository configured. */
@@ -1691,6 +1818,16 @@ export interface SupportReport {
     message?: string;
   }>;
   proposalId?: string;
+  milestone?: {
+    id: string;
+    state: 'in-progress' | 'delivered';
+    at: string;
+    release?: {
+      kind: 'published' | 'rehearsal';
+      version: string;
+      notesUrl: string;
+    };
+  };
 }
 
 export interface SupportRepositoryReview {
@@ -1986,6 +2123,10 @@ export interface ApiParameters {
     installationId: string;
     format?: 'releases';
   };
+  /** GET /api/v1/support/reports/{reportId}/credits */
+  getFeedbackCredits: {
+    reportId: string;
+  };
   /** GET /healthz */
   getHealth: Record<string, never>;
   /** GET /api/v1/instances/{instanceId}/status */
@@ -2072,6 +2213,11 @@ export interface ApiParameters {
   };
   /** GET /api/v1/setup */
   getPrivateSetup: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  getProposalDelivery: {
+    teamId: string;
+    proposalId: string;
+  };
   /** GET /api/v1/marketplace/catalog */
   getPublicMarketplaceCatalog: Record<string, never>;
   /** GET /readyz */
@@ -2304,6 +2450,10 @@ export interface ApiParameters {
   putDevelopmentContributor: {
     teamId: string;
   };
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: {
+    reportId: string;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: {
     teamId: string;
@@ -2315,6 +2465,11 @@ export interface ApiParameters {
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: {
     instanceId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: {
+    teamId: string;
+    proposalId: string;
   };
   /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
   putProposalReview: {
@@ -2340,6 +2495,10 @@ export interface ApiParameters {
   };
   /** POST /api/v1/marketplace/payment-webhook */
   receiveMarketplacePaymentEvent: Record<string, never>;
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: {
+    proposalId: string;
+  };
   /** PUT /api/v1/support/proposals/{proposalId}/status */
   receiveProposalReviewStatus: {
     proposalId: string;
@@ -2377,6 +2536,10 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/plan/from-repository */
   registerPlanFromRepository: {
     instanceId: string;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: {
+    proposalId: string;
   };
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: {
@@ -2449,6 +2612,10 @@ export interface ApiParameters {
   setMarketplaceMaintenance: {
     teamId: string;
     platformId: string;
+  };
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: {
+    reservationId: string;
   };
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
@@ -2717,6 +2884,8 @@ export interface ApiRequestBodies {
     action: 'preview' | 'publish' | 'withdraw';
     profile: DevelopmentContributorProfile;
   };
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: FeedbackCreditInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: MarketplaceOfferInput;
   /** PUT /api/v1/support/votes */
@@ -2726,6 +2895,8 @@ export interface ApiRequestBodies {
     /** An InfraPlan, whose own `planHash` is the authority. Carries topology and digests; never a credential value (D4). */
     plan: Record<string, never>;
   };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: ProposalDeliveryInput;
   /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
   putProposalReview: ProposalReviewInput;
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
@@ -2739,6 +2910,8 @@ export interface ApiRequestBodies {
   };
   /** PUT /api/v1/teams/{teamId}/support/votes */
   putTeamProposalBallot: ProposalBallotInput;
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: ProposalMilestone;
   /** PUT /api/v1/support/proposals/{proposalId}/status */
   receiveProposalReviewStatus: ProposalStatus;
   /** PUT /api/v1/support/proposals/{proposalId} */
@@ -2767,6 +2940,8 @@ export interface ApiRequestBodies {
     /** Environments to plan. Omit to include every enabled environment. */
     environments?: ('staging' | 'production')[];
   };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: ProposalNoticeRecipients;
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: HostingRemovalRequest;
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
@@ -2809,6 +2984,8 @@ export interface ApiRequestBodies {
   saveTeamAgentConfiguration: AgentConfigurationInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: MarketplaceMaintenanceInput;
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: FeedbackCreditCommand;
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     /** A team id, or `*` to offer it to every team. Recorded, never implied. */
@@ -3297,6 +3474,13 @@ export interface ApiResponses {
     '400': Error;
     '404': Error;
   };
+  /** GET /api/v1/support/reports/{reportId}/credits */
+  getFeedbackCredits: {
+    '200': FeedbackCreditView;
+    '401': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /healthz */
   getHealth: {
     '200': Health;
@@ -3529,6 +3713,14 @@ export interface ApiResponses {
       temporaryPasswordActive: boolean;
     };
     '503': void;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  getProposalDelivery: {
+    '200': ProposalDelivery;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
   };
   /** GET /api/v1/marketplace/catalog */
   getPublicMarketplaceCatalog: {
@@ -4085,6 +4277,15 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: {
+    '200': FeedbackCreditView;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: {
     '200': MarketplaceOfferRevision;
@@ -4112,6 +4313,16 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '404': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: {
+    '200': ProposalDelivery;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
   putProposalReview: {
@@ -4165,6 +4376,15 @@ export interface ApiResponses {
     '204': void;
     '400': Error;
     '401': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: {
+    '200': ProposalMilestone;
+    '400': Error;
+    '401': Error;
+    '404': Error;
     '409': Error;
     '503': Error;
   };
@@ -4296,6 +4516,13 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '503': Error;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: {
+    '200': ProposalNoticeReceipt;
+    '400': Error;
+    '401': Error;
+    '404': Error;
   };
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: {
@@ -4469,6 +4696,15 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: {
+    '200': FeedbackCreditView;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
     '503': Error;
   };
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
@@ -4816,6 +5052,8 @@ export const ENDPOINTS = {
   getDispatchPlan: { method: 'get', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}' },
   /** POST /api/v1/marketplace/installations/{installationId}/catalog */
   getEnrolledMarketplaceCatalog: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/catalog' },
+  /** GET /api/v1/support/reports/{reportId}/credits */
+  getFeedbackCredits: { method: 'get', path: '/api/v1/support/reports/{reportId}/credits' },
   /** GET /healthz */
   getHealth: { method: 'get', path: '/healthz' },
   /** GET /api/v1/instances/{instanceId}/status */
@@ -4862,6 +5100,8 @@ export const ENDPOINTS = {
   getPrivateRegistryRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/registry-release' },
   /** GET /api/v1/setup */
   getPrivateSetup: { method: 'get', path: '/api/v1/setup' },
+  /** GET /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  getProposalDelivery: { method: 'get', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery' },
   /** GET /api/v1/marketplace/catalog */
   getPublicMarketplaceCatalog: { method: 'get', path: '/api/v1/marketplace/catalog' },
   /** GET /readyz */
@@ -4990,12 +5230,16 @@ export const ENDPOINTS = {
   publishSupportProposal: { method: 'put', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/proposal' },
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/development/contributor' },
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: { method: 'put', path: '/api/v1/support/reports/{reportId}/credits' },
   /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
   putMarketplaceOfferRevision: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}' },
   /** PUT /api/v1/support/votes */
   putPersonalProposalBallot: { method: 'put', path: '/api/v1/support/votes' },
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: { method: 'put', path: '/api/v1/instances/{instanceId}/plan' },
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: { method: 'put', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery' },
   /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
   putProposalReview: { method: 'put', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}' },
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
@@ -5008,6 +5252,8 @@ export const ENDPOINTS = {
   readStagingRecoveryCheckpoints: { method: 'get', path: '/api/v1/instances/{instanceId}/recovery-checkpoints/staging' },
   /** POST /api/v1/marketplace/payment-webhook */
   receiveMarketplacePaymentEvent: { method: 'post', path: '/api/v1/marketplace/payment-webhook' },
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/delivery' },
   /** PUT /api/v1/support/proposals/{proposalId}/status */
   receiveProposalReviewStatus: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/status' },
   /** PUT /api/v1/support/proposals/{proposalId} */
@@ -5028,6 +5274,8 @@ export const ENDPOINTS = {
   registerInstallationSignInClient: { method: 'post', path: '/api/v1/marketplace/installation-sign-in-client' },
   /** POST /api/v1/instances/{instanceId}/plan/from-repository */
   registerPlanFromRepository: { method: 'post', path: '/api/v1/instances/{instanceId}/plan/from-repository' },
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/delivery/recipients' },
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/removal' },
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
@@ -5060,6 +5308,8 @@ export const ENDPOINTS = {
   saveTeamAgentConfiguration: { method: 'put', path: '/api/v1/teams/{teamId}/support/agent/configuration' },
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: { method: 'put', path: '/api/v1/support/credit-reservations/{reservationId}' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares' },
   /** POST /api/v1/instances/{instanceId}/release-updates/stage */

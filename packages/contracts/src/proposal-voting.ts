@@ -1,3 +1,4 @@
+import { ProposalMilestoneSchema } from './proposal-delivery.ts';
 import { z } from 'zod';
 import { SupportProposalSchema } from './support.ts';
 import type { StoreResult } from './persistence.ts';
@@ -36,6 +37,8 @@ export const RankedProposalSchema = SupportProposalSchema.extend({
   credits: z.number().int().nonnegative(),
   supporters: z.number().int().nonnegative(),
   reviewStatus: ProposalStatusSchema.optional(),
+  feedbackCredits: z.number().int().nonnegative().optional(),
+  milestone: ProposalMilestoneSchema.optional(),
 }).strict();
 export type RankedProposal = z.infer<typeof RankedProposalSchema>;
 export const ProposalRankingSchema = z.object({
@@ -90,6 +93,7 @@ export function ballotValue(cycle: Pick<ProposalBallot, 'cycleStart' | 'cycleEnd
 export interface ProposalVotingStore {
   getProposalBallot(projectId: string, actor: ProposalBallotActor, now: string): Promise<ProposalBallot>;
   putProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput): Promise<StoreResult<ProposalBallot>>;
+  putAttributedProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput, castBy?: string): Promise<StoreResult<ProposalBallot>>;
   listProposalRanking(projectId: string, cycleStart: string): Promise<RankedProposal[]>;
   projectProposalStatus(projectId: string, proposalId: string, status: ProposalStatus): Promise<StoreResult<ProposalStatus>>;
   getProposalReview(projectId: string, proposalId: string): Promise<ProposalReview | undefined>;

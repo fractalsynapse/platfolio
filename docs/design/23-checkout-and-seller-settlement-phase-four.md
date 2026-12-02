@@ -337,6 +337,16 @@ teams. Ties sort by supporter count, original publication time, then proposal ID
 The spoke records the ranking snapshot and technical notes with each review.
 Only a versioned decision and an explicitly public explanation travel to the hub.
 
+A feedback submitter can reserve credits after sending a report. The spoke retains the report and
+reconciles a stable opaque reference with the hub when the report links to a proposal or closes.
+A converted reservation contributes to the feedback subtotal and total once. Unconverted
+credits are returned when the report is closed and expire at the cycle boundary.
+
+The spoke records the implementation PR, each staging candidate and its checks, review decisions,
+and the published release evidence. A rejected staging candidate remains in history. The hub sees
+implementation started and published release milestones. Staging approval happens before release
+publication. A separate rehearsal setting allows simulated published evidence in staging.
+
 1. Let eligible users distribute their active monthly credits across proposals and revise their
    allocations before the cycle closes. Explicit votes use the remaining budget or reassign
    existing allocations. Apply each change atomically. Show two totals on the hub. The feedback

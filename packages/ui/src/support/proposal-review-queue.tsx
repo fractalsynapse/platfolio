@@ -1,5 +1,6 @@
 import * as React from 'react';
 import type { ProposalReviewInput, ProposalReviewQueue as Queue } from '@platfolio/api-contract/generated/types';
+import { ProposalDeliveryPanel } from './proposal-delivery-panel.tsx';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useCommand, useOperation } from '../sdk/use-operation.ts';
 import { priorityCreditLabel, proposalDecisionLabels, proposalSupporterLabel } from './proposal-voting.tsx';
@@ -12,6 +13,7 @@ export function ProposalReviewQueue({ teamId }: { teamId: string }) {
   const { state, reload, acceptConfirmed } = useOperation('listProposalReviewQueue', { params });
   const save = useCommand('putProposalReview');
   const sync = useCommand('syncProposalReview');
+  const [open, setOpen] = React.useState<Set<string>>(() => new Set());
   const [pending, setPending] = React.useState('');
   const [notice, setNotice] = React.useState<{ id: string; message: string }>();
   const clock = useClock();
@@ -58,7 +60,15 @@ export function ProposalReviewQueue({ teamId }: { teamId: string }) {
         const prior = proposal.localReview;
         const waiting = !!prior && prior.revision > (proposal.reviewStatus?.revision ?? 0);
         const decision = prior?.decision ?? proposal.reviewStatus?.decision;
-        return <details className="ui-support-report" key={proposal.id}>
+        return <details className="ui-support-report" key={proposal.id} onToggle={event => {
+          const expanded = event.currentTarget.open;
+          setOpen(current => {
+            const next = new Set(current);
+            if (expanded) next.add(proposal.id);
+            else next.delete(proposal.id);
+            return next;
+          });
+        }}>
           <summary>{index + 1}. {proposal.title} · {priorityCreditLabel(proposal.credits)} · {proposalSupporterLabel(proposal.supporters)} · {decision ? proposalDecisionLabels[decision] : 'Awaiting review'}</summary>
           <p className="ui-support-message">{proposal.summary}</p>
           {prior && <p>Last review considered rank {prior.snapshot.rank}, {priorityCreditLabel(prior.snapshot.credits)} and {proposalSupporterLabel(prior.snapshot.supporters)}
@@ -76,6 +86,8 @@ export function ProposalReviewQueue({ teamId }: { teamId: string }) {
             <label>Public explanation (optional)<textarea name="explanation" rows={2} maxLength={500} defaultValue={prior?.explanation} /></label>
             <button type="submit" disabled={!!pending || waiting}>Save technical review</button>
           </form>
+          {open.has(proposal.id) && (prior?.decision === 'accepted' || proposal.milestone) &&
+            <ProposalDeliveryPanel teamId={teamId} proposalId={proposal.id} />}
           {notice?.id === proposal.id && <p role="status">{notice.message}</p>}
         </details>;
       })}

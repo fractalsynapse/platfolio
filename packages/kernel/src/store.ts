@@ -1,4 +1,4 @@
-import type { ProposalVotingStore, SupportAgentStore, SupportStore } from '@platfolio/contracts';
+import type { ProposalDeliveryStore, ProposalVotingStore, SupportAgentStore, SupportStore } from '@platfolio/contracts';
 import { Context, Service } from 'cordis';
 import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult } from '@platfolio/contracts';
 import { z } from 'zod';
@@ -30,7 +30,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   static Config = StoreConfigSchema;
 
   readonly inner: Store;
-  private readonly feedback: Store & SupportAgentStore & ProposalVotingStore;
+  private readonly feedback: Store & SupportAgentStore & ProposalVotingStore & ProposalDeliveryStore;
   readonly config: z.infer<typeof StoreConfigSchema>;
 
   constructor(ctx: Context, config: z.infer<typeof StoreConfigSchema>) {
@@ -62,8 +62,30 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
+  getSupportContact(...args: Parameters<ProposalDeliveryStore['getSupportContact']>) { return this.feedback.getSupportContact(...args); }
+  putSupportContact(...args: Parameters<ProposalDeliveryStore['putSupportContact']>) { return this.feedback.putSupportContact(...args); }
+  getFeedbackCredit(...args: Parameters<ProposalDeliveryStore['getFeedbackCredit']>) { return this.feedback.getFeedbackCredit(...args); }
+  reserveFeedbackCredit(...args: Parameters<ProposalDeliveryStore['reserveFeedbackCredit']>) { return this.feedback.reserveFeedbackCredit(...args); }
+  settleFeedbackCredit(...args: Parameters<ProposalDeliveryStore['settleFeedbackCredit']>) { return this.feedback.settleFeedbackCredit(...args); }
+  trackFeedbackCredit(...args: Parameters<ProposalDeliveryStore['trackFeedbackCredit']>) { return this.feedback.trackFeedbackCredit(...args); }
+  listTrackedFeedbackCredits(...args: Parameters<ProposalDeliveryStore['listTrackedFeedbackCredits']>) { return this.feedback.listTrackedFeedbackCredits(...args); }
+  untrackFeedbackCredit(...args: Parameters<ProposalDeliveryStore['untrackFeedbackCredit']>) { return this.feedback.untrackFeedbackCredit(...args); }
+  listProposalReporters(...args: Parameters<ProposalDeliveryStore['listProposalReporters']>) { return this.feedback.listProposalReporters(...args); }
+  listProposalVoters(...args: Parameters<ProposalDeliveryStore['listProposalVoters']>) { return this.feedback.listProposalVoters(...args); }
+  listPendingProposalDelivery(...args: Parameters<ProposalDeliveryStore['listPendingProposalDelivery']>) { return this.feedback.listPendingProposalDelivery(...args); }
+  confirmProposalProjection(...args: Parameters<ProposalDeliveryStore['confirmProposalProjection']>) { return this.feedback.confirmProposalProjection(...args); }
+  listProposalDelivery(...args: Parameters<ProposalDeliveryStore['listProposalDelivery']>) { return this.feedback.listProposalDelivery(...args); }
+  confirmProposalNotices(...args: Parameters<ProposalDeliveryStore['confirmProposalNotices']>) { return this.feedback.confirmProposalNotices(...args); }
+  listProposalMilestones(...args: Parameters<ProposalDeliveryStore['listProposalMilestones']>) { return this.feedback.listProposalMilestones(...args); }
+  latestProposalMilestone(...args: Parameters<ProposalDeliveryStore['latestProposalMilestone']>) { return this.feedback.latestProposalMilestone(...args); }
+  saveProposalDelivery(...args: Parameters<ProposalDeliveryStore['saveProposalDelivery']>) { return this.feedback.saveProposalDelivery(...args); }
+  saveProposalMilestone(...args: Parameters<ProposalDeliveryStore['saveProposalMilestone']>) { return this.feedback.saveProposalMilestone(...args); }
+  queueProposalNotice(...args: Parameters<ProposalDeliveryStore['queueProposalNotice']>) { return this.feedback.queueProposalNotice(...args); }
+  leaseProposalNotices(...args: Parameters<ProposalDeliveryStore['leaseProposalNotices']>) { return this.feedback.leaseProposalNotices(...args); }
+  settleProposalNotice(...args: Parameters<ProposalDeliveryStore['settleProposalNotice']>) { return this.feedback.settleProposalNotice(...args); }
   getProposalBallot(...args: Parameters<ProposalVotingStore['getProposalBallot']>) { return this.feedback.getProposalBallot(...args); }
   putProposalBallot(...args: Parameters<ProposalVotingStore['putProposalBallot']>) { return this.feedback.putProposalBallot(...args); }
+  putAttributedProposalBallot(...args: Parameters<ProposalVotingStore['putAttributedProposalBallot']>) { return this.feedback.putAttributedProposalBallot(...args); }
   listProposalRanking(...args: Parameters<ProposalVotingStore['listProposalRanking']>) { return this.feedback.listProposalRanking(...args); }
   projectProposalStatus(...args: Parameters<ProposalVotingStore['projectProposalStatus']>) { return this.feedback.projectProposalStatus(...args); }
   getProposalReview(...args: Parameters<ProposalVotingStore['getProposalReview']>) { return this.feedback.getProposalReview(...args); }
