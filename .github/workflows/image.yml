@@ -390,6 +390,7 @@ jobs:
           PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ github.event_name == 'push' && vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
           PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ github.event_name == 'push' && secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID || '' }}
           PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ github.event_name == 'push' && secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY || '' }}
+          PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ github.event_name == 'push' && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
           PLATFOLIO_STRIPE_MODE: ${{ github.event_name == 'push' && vars.PLATFOLIO_STRIPE_MODE || 'off' }}
           PLATFOLIO_STRIPE_ACCOUNT: ${{ github.event_name == 'push' && vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
           PLATFOLIO_STRIPE_KEY: ${{ github.event_name == 'push' && secrets.PLATFOLIO_STRIPE_KEY || '' }}

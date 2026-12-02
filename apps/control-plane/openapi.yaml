@@ -3526,6 +3526,151 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': *marketplace-artifact-unavailable
 
+  /api/v1/marketplace/development:
+    get:
+      operationId: getDevelopmentProgram
+      x-platfolio-role: hub
+      summary: View the Platfolio development program and current personal credit
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Current cycle, available plans, and the signed-in person's baseline credit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DevelopmentProgram' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/teams/{teamId}/marketplace/development:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getTeamDevelopmentSubscription
+      x-platfolio-role: hub
+      summary: View the team's paid credit budget and next billing terms
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Team subscription, active credits, and public profile settings.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamDevelopmentSubscription' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: beginDevelopmentSubscription
+      x-platfolio-role: hub
+      summary: Start or resume sandbox Checkout for a reviewed monthly plan
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [planId, requestId]
+              properties:
+                planId: { type: string, minLength: 1, maxLength: 100 }
+                requestId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Subscription checkout state and the verified Checkout URL when open.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamDevelopmentSubscription' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Subscription billing is temporarily unavailable., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    patch:
+      operationId: updateDevelopmentSubscription
+      x-platfolio-role: hub
+      summary: Confirm next month's capacity or stop renewal at the end of the paid period
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, planId]
+                  properties:
+                    action: { const: change-plan }
+                    planId: { type: string, minLength: 1, maxLength: 100 }
+                - type: object
+                  additionalProperties: false
+                  required: [action]
+                  properties:
+                    action: { const: cancel-renewal }
+      responses:
+        '200':
+          description: Confirmed team subscription and current credit budget.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamDevelopmentSubscription' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Subscription billing is temporarily unavailable., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/v1/teams/{teamId}/marketplace/development/contributor:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: putDevelopmentContributor
+      x-platfolio-role: hub
+      summary: Preview, publish or withdraw a team contributor profile
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, profile]
+              properties:
+                action: { enum: [preview, publish, withdraw] }
+                profile: { $ref: '#/components/schemas/DevelopmentContributorProfile' }
+      responses:
+        '200':
+          description: The contributor card that would appear now, if the team has active paid capacity.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card: { $ref: '#/components/schemas/DevelopmentContributorCard' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/marketplace/development/contributors:
+    get:
+      operationId: listDevelopmentContributors
+      x-platfolio-role: hub
+      summary: List opted-in contributors by active paid capacity
+      security: []
+      responses:
+        '200':
+          description: Public cards. Exact capacity and billing details are private.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DevelopmentContributorCard' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /api/v1/teams/{teamId}/marketplace/checkout:
     parameters:
       - { name: teamId, in: path, required: true, schema: { type: string } }
@@ -5043,6 +5188,103 @@ components:
               service: { type: string, const: development-participation }
               monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
             additionalProperties: false
+    DevelopmentPlan:
+      # GENERATED by scripts/gen-api-spec.ts from DevelopmentPlanSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, title, currency, amountMinor, monthlyCredits]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,99}$' }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        currency: { type: string, const: USD }
+        amountMinor: { type: integer, minimum: 50, maximum: 99999999 }
+        monthlyCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+      additionalProperties: false
+    DevelopmentProgram:
+      # GENERATED by scripts/gen-api-spec.ts from DevelopmentProgramSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [projectId, cycleStart, cycleEnd, personalCredits, plans]
+      properties:
+        projectId: { type: string, minLength: 1 }
+        cycleStart:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        cycleEnd:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        personalCredits: { type: number, const: 1 }
+        plans:
+          type: array
+          items:
+            type: object
+            required: [id, title, currency, amountMinor, monthlyCredits]
+            properties:
+              id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,99}$' }
+              title: { type: string, minLength: 1, maxLength: 100 }
+              currency: { type: string, const: USD }
+              amountMinor: { type: integer, minimum: 50, maximum: 99999999 }
+              monthlyCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+            additionalProperties: false
+      additionalProperties: false
+    DevelopmentContributorProfile:
+      # GENERATED by scripts/gen-api-spec.ts from DevelopmentContributorProfileSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [description]
+      properties:
+        description: { type: string, maxLength: 280 }
+        logoUrl: { type: string, format: uri, maxLength: 512 }
+      additionalProperties: false
+    DevelopmentContributorCard:
+      # GENERATED by scripts/gen-api-spec.ts from DevelopmentContributorCardSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [name, profile, rank, level]
+      properties:
+        name: { type: string, minLength: 1 }
+        profile:
+          type: object
+          required: [description]
+          properties:
+            description: { type: string, maxLength: 280 }
+            logoUrl: { type: string, format: uri, maxLength: 512 }
+          additionalProperties: false
+        rank: { type: integer, minimum: 1, maximum: 9007199254740991 }
+        level: { type: integer, minimum: 1, maximum: 5 }
+      additionalProperties: false
+    TeamDevelopmentSubscription:
+      # GENERATED by scripts/gen-api-spec.ts from TeamDevelopmentSubscriptionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [paidCapacity, allocatedCredits, availableCredits, optedIn]
+      properties:
+        status: { type: string, enum: [checkout, scheduled, active, past-due, canceled] }
+        startsAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        nextPlan:
+          type: object
+          required: [id, title, currency, amountMinor, monthlyCredits]
+          properties:
+            id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,99}$' }
+            title: { type: string, minLength: 1, maxLength: 100 }
+            currency: { type: string, const: USD }
+            amountMinor: { type: integer, minimum: 50, maximum: 99999999 }
+            monthlyCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+          additionalProperties: false
+        renews: { type: boolean }
+        paidCapacity: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        allocatedCredits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        availableCredits: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        checkoutUrl: { type: string, format: uri }
+        optedIn: { type: boolean }
+        profile:
+          type: object
+          required: [description]
+          properties:
+            description: { type: string, maxLength: 280 }
+            logoUrl: { type: string, format: uri, maxLength: 512 }
+          additionalProperties: false
+      additionalProperties: false
     MarketplaceOfferRevision:
       # GENERATED by scripts/gen-api-spec.ts from MarketplaceOfferRevisionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
       type: object

@@ -11,6 +11,12 @@ A verification return without the original tab's sign-in state starts a fresh si
 uses the existing identity session when available.
 
 
+### Added — Sandbox development subscriptions and contributors (#288)
+
+The hub can offer reviewed monthly priority-credit plans in Stripe sandbox. Verified invoices
+fund one budget for the team's UTC voting cycle. Teams can confirm next month's terms, stop
+renewal, or opt into the contributor ranking without exposing their payment history.
+
 ### Changed — publish OCI releases from spoke CI (#288)
 
 Hub team owners approve a single release from a reviewed GitHub workflow and spoke registry

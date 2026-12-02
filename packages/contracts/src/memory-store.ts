@@ -1,3 +1,5 @@
+import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
+  type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
 import { isDeepStrictEqual } from 'node:util';
 import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferTarget, type MarketplaceOfferRevision } from './marketplace-offer.ts';
@@ -608,6 +610,111 @@ export class MemoryStore implements Store {
     this.marketplaceReleaseExecutions.add(instanceId);
     try { return await execute(); }
     finally { this.marketplaceReleaseExecutions.delete(instanceId); }
+  }
+
+  private readonly developmentSubscriptions = new Map<string, DevelopmentSubscription>();
+  private readonly developmentPrices = new Map<string, Map<string, DevelopmentPrice>>();
+  private readonly developmentPeriods = new Map<string, DevelopmentPeriod>();
+  private readonly developmentContributors = new Map<string, DevelopmentContributorProfile>();
+
+  async getDevelopmentSubscription(teamId: string, projectId: string) {
+    return copy([...this.developmentSubscriptions.values()].reverse().find((r) => r.teamId === teamId && r.projectId === projectId));
+  }
+
+  async findDevelopmentSubscription(id: string, scope: string) {
+    const record = this.developmentSubscriptions.get(id);
+    return record?.scope === scope ? copy(record) : undefined;
+  }
+
+  async recordDevelopmentSubscription(input: DevelopmentSubscription) {
+    const record = DevelopmentSubscriptionSchema.parse(input);
+    const previous = this.developmentSubscriptions.get(record.id);
+    if (previous && (previous.teamId !== record.teamId || previous.projectId !== record.projectId || previous.scope !== record.scope)) {
+      throw new Error('Development subscription coordinates changed.');
+    }
+    if (record.status !== 'canceled' && [...this.developmentSubscriptions.values()].some(
+      (r) => r.id !== record.id && r.teamId === record.teamId && r.projectId === record.projectId && r.status !== 'canceled',
+    )) throw new Error('The team already has an open development subscription.');
+    this.developmentSubscriptions.set(record.id, record);
+  }
+
+  async rememberDevelopmentPrice(scope: string, projectId: string, input: DevelopmentPrice) {
+    const price = DevelopmentPriceSchema.parse(input);
+    const key = JSON.stringify([scope, projectId]);
+    const catalog = this.developmentPrices.get(key) ?? new Map<string, DevelopmentPrice>();
+    const existing = catalog.get(price.stripePriceId);
+    if (existing) return isDeepStrictEqual(existing, price);
+    if ([...catalog.values()].some((entry) => entry.plan.id === price.plan.id)) return false;
+    catalog.set(price.stripePriceId, price);
+    this.developmentPrices.set(key, catalog);
+    return true;
+  }
+
+  async getDevelopmentPrice(scope: string, projectId: string, stripePriceId: string) {
+    return copy(this.developmentPrices.get(JSON.stringify([scope, projectId]))?.get(stripePriceId));
+  }
+
+  async recordDevelopmentPeriod(input: DevelopmentPeriod) {
+    const period = DevelopmentPeriodSchema.parse(input);
+    const subscription = await this.findDevelopmentSubscription(period.subscriptionId, period.scope);
+    if (!subscription) throw new Error('Development period has no matching subscription.');
+    const key = JSON.stringify([subscription.teamId, subscription.projectId, period.cycleStart]);
+    const previous = this.developmentPeriods.get(key);
+    if ((previous && !isDeepStrictEqual({ ...previous, payment: period.payment }, period)) ||
+      [...this.developmentPeriods].some(([id, r]) => id !== key && r.scope === period.scope && r.invoiceRef === period.invoiceRef)) {
+      throw new Error('The development invoice does not match the stored billing period.');
+    }
+    if (previous?.payment === 'refunded' || (previous?.payment === 'paid' && period.payment === 'unpaid')) return;
+    this.developmentPeriods.set(key, period);
+  }
+
+  async getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string) {
+    return copy(this.developmentPeriods.get(JSON.stringify([teamId, projectId, cycleStart])));
+  }
+
+  private readonly developmentAllocations = new Map<string, Map<string, DevelopmentAllocation>>();
+
+  async getDevelopmentAllocatedCredits(scope: string, invoiceRef: string) {
+    const budget = this.developmentAllocations.get(JSON.stringify([scope, invoiceRef]));
+    return [...(budget?.values() ?? [])].reduce((total, current) => total + current.credits, 0);
+  }
+
+  async putDevelopmentAllocation(teamId: string, projectId: string, now: string, input: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>> {
+    const allocation = DevelopmentAllocationSchema.parse(input);
+    const { cycleStart } = developmentCycle(new Date(now));
+    const period = this.developmentPeriods.get(JSON.stringify([teamId, projectId, cycleStart]));
+    if (period?.payment !== 'paid') return err({ code: 'conflict', reason: 'This cycle has no paid credit budget.' });
+    const key = JSON.stringify([period.scope, period.invoiceRef]);
+    const ledger = this.developmentAllocations.get(key) ?? new Map<string, DevelopmentAllocation>();
+    const previous = ledger.get(allocation.id);
+    if (previous?.state === 'recorded' && !isDeepStrictEqual(previous, allocation)) {
+      return err({ code: 'conflict', reason: 'A recorded allocation cannot be changed.' });
+    }
+    const total = [...ledger.values()].filter(({ id }) => id !== allocation.id).reduce((sum, row) => sum + row.credits, allocation.credits);
+    if (total > period.price.plan.monthlyCredits) return err({ code: 'conflict', reason: 'This cycle has insufficient credits.' });
+    ledger.set(allocation.id, allocation);
+    this.developmentAllocations.set(key, ledger);
+    return ok(copy(allocation));
+  }
+
+  async getDevelopmentContributor(teamId: string, projectId: string) {
+    return copy(this.developmentContributors.get(JSON.stringify([teamId, projectId])));
+  }
+
+  async setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined) {
+    const key = JSON.stringify([teamId, projectId]);
+    if (profile) this.developmentContributors.set(key, DevelopmentContributorProfileSchema.parse(profile));
+    else this.developmentContributors.delete(key);
+  }
+
+  async listDevelopmentContributorCapacity(projectId: string, cycleStart: string) {
+    const entries = [];
+    for (const [teamId, team] of this.teams) {
+      const period = await this.getDevelopmentPeriod(teamId, projectId, cycleStart);
+      const profile = await this.getDevelopmentContributor(teamId, projectId);
+      if (period?.payment === 'paid' && profile) entries.push({ teamId, name: team.name, credits: period.price.plan.monthlyCredits, profile });
+    }
+    return entries;
   }
 
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined> {

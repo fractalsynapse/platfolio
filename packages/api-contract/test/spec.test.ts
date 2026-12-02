@@ -32,7 +32,7 @@ test('the shipped spec is internally true', () => {
   assert.deepEqual(publicOps, [
     'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
     'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getVersion',
-    'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms',
+    'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms',
   ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);

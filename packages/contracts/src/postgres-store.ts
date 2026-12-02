@@ -1,3 +1,5 @@
+import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
+  type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust, Identity } from './persistence.ts';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -462,19 +464,20 @@ export class PostgresStore implements Store {
   getMarketplaceOrder(teamId: string, orderId: string) { return this.readMarketplaceOrder(this.pool, teamId, orderId); }
 
   async enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent) {
-    await this.pool.query(`INSERT INTO ${this.q('marketplace_payment_events')} (scope, event_id, resource, reference)
-      VALUES ($1, $2, $3, $4) ON CONFLICT (scope, event_id) DO NOTHING`, [event.scope, event.eventId, event.resource, event.reference]);
+    await this.pool.query(`INSERT INTO ${this.q('marketplace_payment_events')} (scope, event_id, resource, reference, billing_resource)
+      VALUES ($1, $2, $3, $4, $5) ON CONFLICT (scope, event_id) DO NOTHING`,
+      [event.scope, event.eventId, event.resource, event.reference, event.billingResource ?? null]);
   }
 
-  async claimMarketplacePaymentEvent(scope: string) {
+  async claimMarketplacePaymentEvent(scope: string): Promise<MarketplacePaymentWork> {
     const events = this.q('marketplace_payment_events');
-    const result = await this.pool.query<MarketplacePaymentWork>(`WITH next AS (
+    const result = await this.pool.query<Omit<MarketplacePaymentWork, 'billingResource'> & { billingResource: MarketplacePaymentWork['billingResource'] | null }>(`WITH next AS (
       SELECT event_id FROM ${events} WHERE scope = $1 AND available_at <= now() AND completed_at IS NULL
       ORDER BY available_at, event_id FOR UPDATE SKIP LOCKED LIMIT 1
     ) UPDATE ${events} AS work SET attempts = attempts + 1, available_at = now() + interval '2 minutes'
       FROM next WHERE work.scope = $1 AND work.event_id = next.event_id
-      RETURNING work.scope, work.event_id AS "eventId", work.resource, work.reference, work.attempts`, [scope]);
-    return result.rows[0];
+      RETURNING work.scope, work.event_id AS "eventId", work.resource, work.reference, work.attempts, work.billing_resource AS "billingResource"`, [scope]);
+    return result.rows.map(({ billingResource, ...work }) => ({ ...work, ...(billingResource ? { billingResource } : {}) }))[0]!;
   }
 
   async finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean) {
@@ -824,6 +827,133 @@ export class PostgresStore implements Store {
 
   withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
     return this.withMarketplaceExecution('marketplace-release/' + instanceId, execute);
+  }
+
+  async getDevelopmentSubscription(teamId: string, projectId: string) {
+    const rows = await this.pool.query(
+      `SELECT record FROM ${this.q('development_subscriptions')} WHERE team_id = $1 AND project_id = $2 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [teamId, projectId]);
+    return rows.rows[0] && DevelopmentSubscriptionSchema.parse(rows.rows[0].record);
+  }
+
+  async findDevelopmentSubscription(id: string, scope: string) {
+    const rows = await this.pool.query(`SELECT record FROM ${this.q('development_subscriptions')} WHERE id = $1 AND scope = $2`, [id, scope]);
+    return rows.rows[0] && DevelopmentSubscriptionSchema.parse(rows.rows[0].record);
+  }
+
+  async recordDevelopmentSubscription(input: DevelopmentSubscription) {
+    const record = DevelopmentSubscriptionSchema.parse(input);
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('development_subscriptions')} AS existing (id, team_id, project_id, scope, created_at, status, record)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, record = EXCLUDED.record
+       WHERE (existing.team_id, existing.project_id, existing.scope, existing.created_at)
+         = (EXCLUDED.team_id, EXCLUDED.project_id, EXCLUDED.scope, EXCLUDED.created_at)`,
+      [record.id, record.teamId, record.projectId, record.scope, record.createdAt, record.status, JSON.stringify(record)]);
+    if (result.rowCount !== 1) throw new Error('Development subscription coordinates changed.');
+  }
+
+  async rememberDevelopmentPrice(scope: string, projectId: string, input: DevelopmentPrice) {
+    const price = DevelopmentPriceSchema.parse(input);
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('development_prices')} (scope, project_id, stripe_price_id, plan_id, record)
+       VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [scope, projectId, price.stripePriceId, price.plan.id, JSON.stringify(price)]);
+    if (result.rowCount === 1) return true;
+    return isDeepStrictEqual(await this.getDevelopmentPrice(scope, projectId, price.stripePriceId), price);
+  }
+
+  async getDevelopmentPrice(scope: string, projectId: string, stripePriceId: string) {
+    const rows = await this.pool.query(
+      `SELECT record FROM ${this.q('development_prices')} WHERE scope = $1 AND project_id = $2 AND stripe_price_id = $3`,
+      [scope, projectId, stripePriceId]);
+    return rows.rows[0] && DevelopmentPriceSchema.parse(rows.rows[0].record);
+  }
+
+  async recordDevelopmentPeriod(input: DevelopmentPeriod) {
+    const period = DevelopmentPeriodSchema.parse(input);
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('development_periods')} AS existing
+         (subscription_id, scope, team_id, project_id, invoice_ref, cycle_start, payment, record)
+       SELECT id, scope, team_id, project_id, $3, $4, $5, $6
+       FROM ${this.q('development_subscriptions')} WHERE id = $1 AND scope = $2
+       ON CONFLICT (scope, invoice_ref) DO UPDATE SET
+         payment = CASE WHEN existing.payment = 'refunded' OR (existing.payment = 'paid' AND EXCLUDED.payment = 'unpaid')
+           THEN existing.payment ELSE EXCLUDED.payment END,
+         record = CASE WHEN existing.payment = 'refunded' OR (existing.payment = 'paid' AND EXCLUDED.payment = 'unpaid')
+           THEN existing.record ELSE EXCLUDED.record END
+       WHERE (existing.record - 'payment') = (EXCLUDED.record - 'payment')`,
+      [period.subscriptionId, period.scope, period.invoiceRef, period.cycleStart, period.payment, JSON.stringify(period)]);
+    if (result.rowCount !== 1) throw new Error('The development invoice does not match the stored billing period.');
+  }
+
+  async getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string) {
+    const rows = await this.pool.query(
+      `SELECT record FROM ${this.q('development_periods')} WHERE team_id = $1 AND project_id = $2 AND cycle_start = $3`,
+      [teamId, projectId, cycleStart]);
+    return rows.rows[0] && DevelopmentPeriodSchema.parse(rows.rows[0].record);
+  }
+
+  async getDevelopmentAllocatedCredits(scope: string, invoiceRef: string) {
+    const result = await this.pool.query(`SELECT COALESCE(SUM(credits), 0) AS total FROM ${this.q('development_allocations')}
+      WHERE scope = $1 AND invoice_ref = $2`, [scope, invoiceRef]);
+    return Number(result.rows[0]?.total ?? 0);
+  }
+
+  async putDevelopmentAllocation(teamId: string, projectId: string, now: string, input: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>> {
+    const allocation = DevelopmentAllocationSchema.parse(input);
+    const { cycleStart } = developmentCycle(new Date(now));
+    return this.withMarketplaceBuyer(teamId, async (client) => {
+      const result = await client.query(`SELECT record FROM ${this.q('development_periods')}
+        WHERE team_id = $1 AND project_id = $2 AND cycle_start = $3 AND payment = 'paid' FOR UPDATE`, [teamId, projectId, cycleStart]);
+      const row = result.rows[0];
+      if (!row) return err({ code: 'conflict', reason: 'This cycle has no paid credit budget.' });
+      const period = DevelopmentPeriodSchema.parse(row.record);
+      const ledger = this.q('development_allocations');
+      const coordinates = [period.scope, period.invoiceRef, allocation.id];
+      const existing = await client.query(`SELECT credits, state FROM ${ledger} WHERE scope = $1 AND invoice_ref = $2 AND id = $3`, coordinates);
+      const previous = existing.rows[0];
+      if (previous?.state === 'recorded' && (previous.credits !== allocation.credits || allocation.state !== 'recorded')) {
+        return err({ code: 'conflict', reason: 'A recorded allocation cannot be changed.' });
+      }
+      const totals = await client.query(`SELECT COALESCE(SUM(credits), 0) AS total FROM ${ledger}
+        WHERE scope = $1 AND invoice_ref = $2 AND id <> $3`, coordinates);
+      if (Number(totals.rows[0]?.total ?? 0) + allocation.credits > period.price.plan.monthlyCredits) {
+        return err({ code: 'conflict', reason: 'This cycle has insufficient credits.' });
+      }
+      await client.query(`INSERT INTO ${ledger} (scope, invoice_ref, id, credits, state) VALUES ($1,$2,$3,$4,$5)
+        ON CONFLICT (scope, invoice_ref, id) DO UPDATE SET credits = EXCLUDED.credits, state = EXCLUDED.state`,
+      [...coordinates, allocation.credits, allocation.state]);
+      return ok(allocation);
+    });
+  }
+
+  async getDevelopmentContributor(teamId: string, projectId: string) {
+    const rows = await this.pool.query(`SELECT profile FROM ${this.q('development_contributors')} WHERE team_id = $1 AND project_id = $2`, [teamId, projectId]);
+    return rows.rows[0] && DevelopmentContributorProfileSchema.parse(rows.rows[0].profile);
+  }
+
+  async setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined) {
+    if (!profile) {
+      await this.pool.query(`DELETE FROM ${this.q('development_contributors')} WHERE team_id = $1 AND project_id = $2`, [teamId, projectId]);
+      return;
+    }
+    await this.pool.query(
+      `INSERT INTO ${this.q('development_contributors')} (team_id, project_id, profile) VALUES ($1,$2,$3)
+       ON CONFLICT (team_id, project_id) DO UPDATE SET profile = EXCLUDED.profile`,
+      [teamId, projectId, JSON.stringify(DevelopmentContributorProfileSchema.parse(profile))]);
+  }
+
+  async listDevelopmentContributorCapacity(projectId: string, cycleStart: string) {
+    const result = await this.pool.query(
+      `SELECT p.team_id, p.record, t.name, c.profile FROM ${this.q('development_periods')} p
+       JOIN ${this.q('development_contributors')} c USING (team_id, project_id)
+       JOIN ${this.q('teams')} t ON t.id = p.team_id
+       WHERE p.project_id = $1 AND p.cycle_start = $2 AND p.payment = 'paid'`,
+      [projectId, cycleStart]);
+    return result.rows.map((row) => ({ teamId: String(row.team_id), name: String(row.name),
+      credits: DevelopmentPeriodSchema.parse(row.record).price.plan.monthlyCredits,
+      profile: DevelopmentContributorProfileSchema.parse(row.profile) }));
   }
 
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined> {

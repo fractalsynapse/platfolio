@@ -24,6 +24,8 @@ import { hostingLifecycle } from './hosting-lifecycle.ts';
 import { githubMarketplace } from './github-marketplace.ts';
 import { platformCatalog } from './platform-catalog.ts';
 import { marketplaceCheckout } from './marketplace-checkout.ts';
+import { developmentSubscriptions } from './development-subscriptions.ts';
+import type { StripeDevelopment } from './stripe-development.ts';
 import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
 import { privateMarketplaceInstall } from './private-marketplace-install.ts';
 import { privateReleaseUpdates } from './private-release-updates.ts';
@@ -55,6 +57,7 @@ export interface CapabilityDeps {
   dispatchTtlMs?: number;
   marketplaceEnabled?: boolean;
   marketplaceCheckout?: MarketplaceCheckoutProvider;
+  developmentSubscriptions?: StripeDevelopment;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: Parameters<typeof installationLaunch>[1];
@@ -1795,7 +1798,8 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     githubMarketplace(scoped, deps.marketplaceEnabled ? deps.artifacts : undefined, deps.build.commit),
     platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle),
       deps.artifacts, customer, deps.marketplacePublisherTeam, deps.invitationOrigin),
-    marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout),
+    marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout, deps.developmentSubscriptions, deps.now),
+    developmentSubscriptions(scoped, deps, authorizeLocal),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
     accountProfile(authorizeLocal, deps.accountIssuer),

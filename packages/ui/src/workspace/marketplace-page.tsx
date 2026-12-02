@@ -15,6 +15,7 @@ const labels = { 'starter-template': 'Starter template', 'shared-service': 'Shar
 export function MarketplacePage() {
   const { route } = useWorkspaceModel();
   const catalog = useOperation('listMarketplacePlatforms', { params });
+  const development = useOperation('getDevelopmentProgram', { params });
   const clock = useClock();
   const { state } = catalog;
   const platformId = route.kind === 'marketplace' ? route.platformId : undefined;
@@ -22,6 +23,8 @@ export function MarketplacePage() {
   return <React.Fragment>
     {platformId && <WorkspaceLink href={workspacePaths.marketplace}>Marketplace</WorkspaceLink>}
     <WorkspaceHeading title={listing?.title ?? 'Marketplace'} />
+    {!platformId && development.state.status === 'loaded' &&
+      <WorkspaceLink href={workspacePaths.development}>Platfolio development and priority credits</WorkspaceLink>}
     <OperationState status={state.status} pending="Loading platforms…" retry={catalog.reload}
       failed="Couldn’t load the marketplace. Try again.">
       {state.status === 'loaded' && <>

@@ -3,6 +3,8 @@ import {
   type MarketplaceCheckoutProvider, type MarketplaceOrderRecord, type Store, type StoreError,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, Response_ } from '@platfolio/kernel';
+import { reconcileDevelopmentEvent } from './development-subscriptions.ts';
+import type { StripeDevelopment } from './stripe-development.ts';
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 
@@ -16,7 +18,8 @@ function refuse(operation: string, error: StoreError) {
   return error.code === 'not-found' ? notFound('offer or order', '') : send(operation, 409, { error: 'conflict', message: reasonOf(error) });
 }
 
-export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, provider?: MarketplaceCheckoutProvider): ExtensionDescriptor {
+export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, provider?: MarketplaceCheckoutProvider,
+  development?: StripeDevelopment, now = () => new Date()): ExtensionDescriptor {
   const base = '/api/v1/teams/{teamId}/marketplace';
   const orderPath = base + '/orders/{orderId}';
 
@@ -69,8 +72,9 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
             let success = false;
             try {
               const target = await provider.resolveEvent(work);
-              success = !target || (await reconcile(context.store, target.buyerTeamId, target.orderId,
-                'receiveMarketplacePaymentEvent', target.sessionRef)).status === 204;
+              success = target ? (await reconcile(context.store, target.buyerTeamId, target.orderId,
+                'receiveMarketplacePaymentEvent', target.sessionRef)).status === 204
+                : !development || await reconcileDevelopmentEvent(context.store, development, work, now());
             } catch { /* The durable work row records a bounded retry reason. */ }
             await context.store.finishMarketplacePaymentEvent(work, success);
           }

@@ -27,7 +27,7 @@ export function WorkspaceContent() {
   const allowed = route.kind === 'launch'
     ? teams.some(({ role }) => role === 'owner')
     : route.kind === 'order' ? hub && team?.role === 'owner'
-    : route.kind === 'marketplace' ? hub
+    : route.kind === 'marketplace' || route.kind === 'development' ? hub
     : (!('team' in route) || team !== undefined) && (!page.owner || team?.role === 'owner');
   const document = allowed && !(hub && isPrivateWorkspaceRoute(route)) ? page.screen : workspacePages['workspace.unavailable'].screen;
 

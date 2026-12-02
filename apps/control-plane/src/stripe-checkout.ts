@@ -1,15 +1,34 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import type { MarketplaceCheckoutProvider, MarketplaceOrder, MarketplacePaymentTarget } from '@platfolio/contracts';
+import { DevelopmentPriceSchema, type MarketplaceCheckoutProvider, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
 import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
 
 export const stripeEvents = [
   'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
   'checkout.session.expired', 'charge.refunded', 'refund.created', 'refund.updated', 'refund.failed',
+  'invoice.paid', 'invoice.payment_failed', 'customer.subscription.updated', 'customer.subscription.deleted',
 ] as const;
 const supported = new Set<string>(stripeEvents);
 const apiVersion = '2025-09-30.clover';
 const restartWindowMs = 23 * 60 * 60_000;
+
+const project = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,127}$/);
+const configSchema = z.object({
+  projectId: project,
+  prices: z.array(DevelopmentPriceSchema).min(1).max(20),
+}).strict();
+type DevelopmentConfig = z.infer<typeof configSchema>;
+
+function developmentConfig(env: NodeJS.ProcessEnv): DevelopmentConfig | undefined {
+  const value = env.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS;
+  if (!value) return;
+  try {
+    const config = configSchema.parse(JSON.parse(value));
+    if (new Set(config.prices.map((p) => p.plan.id)).size === config.prices.length &&
+        new Set(config.prices.map((p) => p.stripePriceId)).size === config.prices.length) return config;
+  } catch { /* Report configuration without echoing its value. */ }
+  throw new Error('Set valid, distinct development plan versions and Stripe monthly prices.');
+}
 
 export interface StripeCheckoutConfig {
   account: string;
@@ -17,6 +36,7 @@ export interface StripeCheckoutConfig {
   apiKey: string;
   webhookSecret: string;
   siteOrigin: string;
+  development?: DevelopmentConfig;
 }
 
 export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string): StripeCheckoutConfig | undefined {
@@ -34,12 +54,16 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
   if (origin.origin !== siteOrigin || (origin.protocol !== 'https:' && !(mode === 'sandbox' && loopback && origin.protocol === 'http:')) ||
       (mode === 'live' && loopback)) throw new Error('Use an HTTPS hub browser origin, or loopback HTTP for a Stripe sandbox.');
-  return { account, mode, apiKey, webhookSecret, siteOrigin };
+  const development = developmentConfig(env);
+  if (development && mode !== 'sandbox') throw new Error('Development subscriptions require Stripe sandbox mode for the pilot.');
+  return { account, mode, apiKey, webhookSecret, siteOrigin, ...(development ? { development } : {}) };
 }
 
 const reference = {
   session: /^cs_(test|live)_[A-Za-z0-9]+$/,
   payment: /^pi_[A-Za-z0-9]+$/,
+  invoice: /^in_[A-Za-z0-9]+$/,
+  subscription: /^sub_[A-Za-z0-9]+$/,
 };
 const metadata = z.object({ platfolio_order: z.uuid(), platfolio_buyer: z.string().min(1), platfolio_offer: z.uuid(),
   platfolio_revision: z.string(), platfolio_scope: z.string() });
@@ -64,10 +88,7 @@ const sessionList = z.object({ data: z.array(z.unknown()), has_more: z.boolean()
 const eventSchema = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9]+$/), object: z.literal('event'), type: z.string(), livemode: z.boolean(),
   account: z.string().optional(), data: z.object({ object: z.object({ id: z.string(), payment_intent: z.string().nullish() }) }) });
 
-export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now): MarketplaceCheckoutProvider {
-  const live = config.mode === 'live';
-  const scope = `stripe:${config.mode}:${config.account}`;
-  const prefix = live ? 'cs_live_' : 'cs_test_';
+export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch) {
   let accountCheck: Promise<void> | undefined;
 
   async function call(path: string, body?: URLSearchParams, idempotency?: string): Promise<unknown> {
@@ -91,6 +112,15 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
     }).catch((error: unknown) => { accountCheck = undefined; throw error; });
     await accountCheck;
   }
+
+  return { call, verifyAccount };
+}
+
+export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now): MarketplaceCheckoutProvider {
+  const live = config.mode === 'live';
+  const scope = `stripe:${config.mode}:${config.account}`;
+  const prefix = live ? 'cs_live_' : 'cs_test_';
+  const { call, verifyAccount } = stripeConnection(config, fetchImpl);
 
   function target(session: StripeSession): MarketplacePaymentTarget | undefined {
     const parsed = metadata.safeParse(session.metadata);
@@ -179,15 +209,22 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       const event = eventSchema.safeParse(raw);
       if (!event.success) return;
       const object = event.data.data.object;
-      const resource = event.data.type.startsWith('checkout.session.') ? 'session' : 'payment';
-      const ref = resource === 'session' ? object.id : object.payment_intent;
+      const type = event.data.type;
+      const resource = type.startsWith('checkout.session.') ? 'session' : type.startsWith('invoice.') ? 'invoice'
+        : type.startsWith('customer.subscription.') ? 'subscription' : 'payment';
+      if (!config.development && (resource === 'invoice' || resource === 'subscription')) return null;
+      const ref = resource === 'payment' ? object.payment_intent : object.id;
       if (!ref || !reference[resource].test(ref) || (resource === 'session' && !ref.startsWith(prefix))) return null;
-      return { scope, eventId: event.data.id, resource, reference: ref };
+      const billingResource = resource === 'invoice' || resource === 'subscription' ? resource : undefined;
+      return { scope, eventId: event.data.id, resource: resource === 'session' ? 'session' : 'payment',
+        reference: ref, ...(billingResource ? { billingResource } : {}) };
     },
     async resolveEvent(event) {
+      if (event.billingResource) return;
       await verifyAccount();
       if (event.scope !== scope || !reference[event.resource].test(event.reference)) throw new Error('Stripe event scope changed.');
       if (event.resource === 'session') return target(await retrieve(event.reference));
+      if (event.resource !== 'payment') return;
       const listing = sessionList.parse(await call('checkout/sessions?' + new URLSearchParams({ payment_intent: event.reference, limit: '2' })));
       const matches = listing.data.flatMap((raw) => {
         const session = sessionSchema.safeParse(raw);
