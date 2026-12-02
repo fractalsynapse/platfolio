@@ -18,7 +18,11 @@ try {
   assert.equal(await app.connected(), false);
   const result = await app.request('mcpServerStatus/list', {});
   assert.ok(JSON.stringify(result).includes('draft_support_case'), 'App Server must see the spoke catalog');
-  console.log('Codex App Server handshake and spoke MCP tool discovery passed');
+  const opened = await app.request('thread/start', {
+    ephemeral: true, developerInstructions: 'Exercise thread creation.', approvalPolicy: 'never', sandbox: 'read-only',
+  }) as { thread?: { id?: string } };
+  assert.ok(opened.thread?.id, 'App Server must open a read-only thread');
+  console.log('Codex App Server handshake, spoke MCP discovery, and ephemeral thread creation passed');
 } finally {
   app.close();
   mcp.close();

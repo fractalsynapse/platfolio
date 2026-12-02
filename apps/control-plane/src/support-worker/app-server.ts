@@ -117,8 +117,8 @@ export class CodexAppServer {
     let turnId: string | undefined;
     try {
       const { turn } = turnResponse.parse(await this.request('turn/start', { threadId: thread.id,
-        input: [{ type: 'text', text: prompt }], approvalPolicy: 'never',
-        sandboxPolicy: { type: 'readOnly', access: { type: 'restricted', readableRoots: [], includePlatformDefaults: false } },
+        input: [{ type: 'text', text: prompt, text_elements: [] }], approvalPolicy: 'never',
+        sandboxPolicy: { type: 'readOnly', networkAccess: false },
       }));
       turnId = turn.id;
       const result = await completed;
