@@ -665,12 +665,13 @@ the active ranking.
 Accept the technical review and open **Implementation and release**. Record the related PR and
 its staging candidate, including the commit, image digest, and CI evidence. Request changes to a
 candidate or approve it. Each candidate and decision stays in the spoke’s history. When the
-approved release workflow publishes a release, record its version, commit, publication evidence,
-and public notes. The digest must match the approved candidate. The support panel records these
-actions. The repository’s own workflow authorizes and performs merges and releases.
+approved release workflow publishes a release, record its version, commit, digest, publication
+evidence, and public notes. Keep the published digest alongside the staging digest so a production
+build on `main` can be identified independently. The repository’s own workflow authorizes and
+performs merges and releases.
 
 For a staging rehearsal, configure `PLATFOLIO_SUPPORT_REHEARSAL=true` on the staging hub and
-publisher spoke APIs. Record a **Staging rehearsal** publication after approving a candidate.
+publisher spoke APIs. Record a **Staging rehearsal** using the approved staging commit and digest.
 The flag defaults to disabled. Check that a staging candidate alone triggers no delivery notice.
 The hub and feedback tracker label simulated publications as rehearsals. Delivery notices use
 the recipient’s existing notification email preference and verified primary address. The spoke

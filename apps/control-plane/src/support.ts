@@ -11,7 +11,7 @@ import type { SupportConfig } from './support-config.ts';
 import type { supportWorkerClient } from './support-worker-client.ts';
 
 import { proposalVoting } from './support-voting.ts';
-import { supportDelivery } from './support-delivery.ts';
+import { hubContactAlias, supportDelivery } from './support-delivery.ts';
 import type { NotificationDirectory } from './notification-directory.ts';
 
 type Admission = (
@@ -123,7 +123,7 @@ export function supportFeedback(
     const project = config!.id;
     const reporter = digest(JSON.stringify([project, role, personId]));
     const identity = (await context.store.listIdentities(personId)).find(proof => proof.issuer === (role === 'hub' ? issuer : hubIssuer));
-    const hubAlias = identity && digest(JSON.stringify([project, 'hub-proof', identity.issuer, identity.subject]));
+    const hubAlias = identity && hubContactAlias(project, identity);
     await context.store.putSupportContact(project, reporter, { personId, ...(hubAlias ? { hubAlias } : {}) });
     if (role === 'hub' && hubAlias) await context.store.putSupportContact(project, hubAlias, { personId });
     return reporter;

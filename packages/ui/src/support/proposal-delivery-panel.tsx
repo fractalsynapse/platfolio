@@ -39,7 +39,7 @@ export function ProposalDeliveryPanel({ teamId, proposalId }: { teamId: string; 
     if (action === 'stage') body.candidate = { commit: value('commit'), digest: value('digest'), checks: value('checks'), summary: value('summary') };
     if (action === 'request-changes') body.reason = value('reason');
     if (action === 'publish' && candidate) body.release = { kind: value('kind') === 'rehearsal' ? 'rehearsal' : 'published',
-      version: value('version'), commit: value('commit'), digest: candidate.digest, notesUrl: value('notesUrl'), evidenceUrl: value('evidenceUrl') };
+      version: value('version'), commit: value('commit'), digest: value('digest'), notesUrl: value('notesUrl'), evidenceUrl: value('evidenceUrl') };
     const key = JSON.stringify(body);
     if (savedRequest.current?.key !== key) savedRequest.current = { key, id: crypto.randomUUID() };
     body.id = savedRequest.current.id;
@@ -83,6 +83,7 @@ export function ProposalDeliveryPanel({ teamId, proposalId }: { teamId: string; 
         </label>}
         <label>Release version<input name="version" required placeholder="1.2.3" /></label>
         <label>Published commit<input name="commit" required defaultValue={candidate?.commit} pattern="[a-f0-9]{40}" /></label>
+        <label>Published image digest<input name="digest" required defaultValue={candidate?.digest} pattern="sha256:[a-f0-9]{64}" /></label>
         <label>Public release notes URL<input name="notesUrl" required type="url" /></label>
         <label>Publication evidence URL<input name="evidenceUrl" required type="url" /></label>
       </>}

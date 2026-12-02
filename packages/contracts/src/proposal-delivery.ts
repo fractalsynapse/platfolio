@@ -85,10 +85,15 @@ export function deliveryIssue(input: ProposalDeliveryInput, history: ProposalDel
       if (previous?.action !== 'stage' || fields.some(Boolean)) return 'Stage and verify a candidate before approving it.';
       break;
     case 'publish':
-      if (previous?.action !== 'approve' || !only(3) || input.release?.digest !== candidate?.digest) {
-        return 'Approve the staging candidate and supply publication evidence for the same image digest.';
+      if (previous?.action !== 'approve' || !only(3)) {
+        return 'Approve the staging candidate before recording release publication evidence.';
       }
-      if (input.release?.kind === 'rehearsal' && !rehearsalAllowed) return 'Simulated publication is only enabled for staging rehearsals.';
+      if (input.release?.kind === 'rehearsal') {
+        if (!rehearsalAllowed) return 'Simulated publication is only enabled for staging rehearsals.';
+        if (input.release.commit !== candidate?.commit || input.release.digest !== candidate.digest) {
+          return 'Use the approved staging commit and image digest for this rehearsal.';
+        }
+      }
       break;
   }
 }

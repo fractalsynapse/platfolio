@@ -30,6 +30,10 @@ function reservationId(projectId: string, reportId: string) {
   return [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-');
 }
 
+export function hubContactAlias(project: string, identity: { issuer: string; subject: string }) {
+  return createHash('sha256').update(JSON.stringify([project, 'hub-proof', identity.issuer, identity.subject])).digest('hex');
+}
+
 async function queueNotice(context: KernelContext, personId: string, proposalId: string, milestone: ProposalMilestone, origin: string) {
   const preference = await context.store.getNotificationEmailPreference(personId);
   if (!preference || Date.parse(preference.enabledAt) > Date.parse(milestone.at)) return;
@@ -86,13 +90,16 @@ export function supportDelivery(access: Access) {
   const plain = (method: string, path: string, operationId: string, handle: RouteDefinition['handle']): RouteDefinition =>
     ({ method, path, operationId, handle });
 
-  async function hubReporter(context: KernelContext, report: SupportReportRecord) {
-    const local = await context.store.getSupportContact(project, report.reporter);
-    return local ? local.hubAlias : report.reporter;
+  async function recipient(context: KernelContext, reporter: string) {
+    const local = await context.store.getSupportContact(project, reporter);
+    if (!local) return { reporter, alias: reporter, local };
+    const alias = local.hubAlias && (await context.store.listIdentities(local.personId))
+      .some(identity => hubContactAlias(project, identity) === local.hubAlias) ? local.hubAlias : undefined;
+    return { reporter, alias, local };
   }
 
   async function creditCommand(context: KernelContext, report: SupportReportRecord, command: Omit<RequestBodyOf<'settleFeedbackCredits'>, 'reporter'>) {
-    const reporter = await hubReporter(context, report);
+    const { alias: reporter } = await recipient(context, report.reporter);
     if (!reporter) return { state: 'unavailable' } as const;
     const result = await access.toHub(reservations + reservationId(project, report.id), 'PUT', { reporter, ...command });
     if (result?.status === 409) return 'conflict' as const;
@@ -119,8 +126,8 @@ export function supportDelivery(access: Access) {
     if (!isDeepStrictEqual(milestone, confirmed)) return;
     if (milestone.state === 'delivered') {
       const reporters = await context.store.listProposalReporters(project, proposalId);
-      const contacts = await Promise.all(reporters.map(async reporter => ({ reporter, local: await context.store.getSupportContact(project, reporter) })));
-      const aliases = [...new Set(contacts.flatMap(({ reporter, local }) => local ? (local.hubAlias ? [local.hubAlias] : []) : [reporter]))];
+      const contacts = await Promise.all(reporters.map(reporter => recipient(context, reporter)));
+      const aliases = [...new Set(contacts.flatMap(({ alias }) => alias ? [alias] : []))];
       const matched = new Set<string>();
       for (let i = 0; i < aliases.length; i += 100) {
         const relay = await access.toHub(path + '/recipients', 'PUT', { milestoneId: milestone.id, aliases: aliases.slice(i, i + 100) });
@@ -128,8 +135,8 @@ export function supportDelivery(access: Access) {
         if (!accepted) return;
         for (const alias of accepted.accepted) matched.add(alias);
       }
-      for (const { local } of contacts) {
-        if (local && (!local.hubAlias || !matched.has(local.hubAlias))) {
+      for (const { local, alias } of contacts) {
+        if (local && (!alias || !matched.has(alias))) {
           await queueNotice(context, local.personId, proposalId, milestone, config!.hubOrigin);
         }
       }
