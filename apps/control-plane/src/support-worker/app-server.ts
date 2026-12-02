@@ -23,6 +23,10 @@ export class CodexAppServer {
   constructor(options: { executable: string; home: string; cwd: string; mcpUrl: string; mcpCredential: string }) {
     this.#child = spawn(options.executable, ['app-server', '--listen', 'stdio://',
       '-c', 'features.shell_tool=false', '-c', 'features.view_image=false',
+      '-c', 'features.apps=false', '-c', 'features.image_generation=false',
+      '-c', 'features.multi_agent=false', '-c', 'features.multi_agent_v2=false',
+      '-c', 'features.skill_search=false', '-c', 'features.skill_mcp_dependency_install=false',
+      '-c', 'features.skip_host_skill_discovery=true',
       '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"',
       '-c', 'history.persistence="none"', '-c', 'cli_auth_credentials_store="file"',
       '-c', 'mcp_servers.platfolio.url=' + JSON.stringify(options.mcpUrl),
