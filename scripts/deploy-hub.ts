@@ -20,15 +20,19 @@ const hubTargets = {
   production: { project: 'platfolio-hub-production', environment: 'production', instance: 'hub-production' },
 } as const;
 type HubTarget = keyof typeof hubTargets;
+type HubDispatchInputs = { deploy_staging?: unknown; deploy_preview?: unknown };
 const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/;
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
   actions: string | undefined; event: string | undefined; ref: string | undefined; commit: string | undefined;
+  inputs?: HubDispatchInputs;
 }, sourceCommit: string, releaseTag: string | null) {
   if (ci.actions !== 'true' || ci.commit !== sourceCommit) throw new Error('Apply the hub from CI using this job’s exact source commit.');
   if (target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
       ci.ref === 'refs/tags/' + releaseTag) return;
-  if (target === 'staging' && ci.event === 'push' && ci.ref === 'refs/heads/staging' && !releaseTag) return;
+  const requested = (value: unknown) => value === true || value === 'true';
+  const stagingRetry = ci.event === 'workflow_dispatch' && requested(ci.inputs?.deploy_staging) && !requested(ci.inputs?.deploy_preview);
+  if (target === 'staging' && (ci.event === 'push' || stagingRetry) && ci.ref === 'refs/heads/staging' && !releaseTag) return;
   if (target === 'preview' && ci.event === 'workflow_dispatch' && ci.ref?.startsWith('refs/heads/') && !releaseTag) return;
   throw new Error('This CI event and ref cannot deploy the selected hub target.');
 }
@@ -232,9 +236,15 @@ async function main() {
   const owner = values['owner-email'] ?? process.env.PLATFOLIO_INSTALL_OWNER_EMAIL;
   if (!candidateFile || !site || !api || !identity || !owner) throw new Error('Supply the exact CI candidate, three hub hostnames and initial owner email.');
   const candidate = resolveCheckoutCandidate(candidateFile, fileURLToPath(root), values['release-tag']);
+  let inputs: HubDispatchInputs | undefined;
+  if (values.apply && target === 'staging' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    try { inputs = (JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? '', 'utf8')) as { inputs?: HubDispatchInputs }).inputs; }
+    catch { throw new Error('The staging retry requires its GitHub Actions dispatch inputs.'); }
+  }
   if (values.apply) verifyHubApplyTarget(target, {
     actions: process.env.GITHUB_ACTIONS, event: process.env.GITHUB_EVENT_NAME,
     ref: process.env.GITHUB_REF, commit: process.env.GITHUB_SHA,
+    ...(inputs === undefined ? {} : { inputs }),
   }, candidate.sourceCommit, candidate.releaseTag);
   const oauth = process.env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
   const template = process.env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
