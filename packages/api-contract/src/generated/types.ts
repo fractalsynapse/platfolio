@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/403873d83b7c19b9
+ * Input digest: sha256/20f59395a7c355fb
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -551,6 +551,10 @@ export type MarketplaceCheckout = {
           descriptorDigest: string;
         };
         maintenanceDays: number;
+        connectedSeller?: {
+          name: string;
+          supportUrl: string;
+        };
       } | {
         title: string;
         price: {
@@ -581,6 +585,7 @@ export type MarketplaceCheckout = {
         acquiredAt: string;
       };
     });
+    connectFeeMinor?: number;
   };
   checkoutUrl?: string;
 } | {
@@ -662,6 +667,11 @@ export interface MarketplaceMaintenanceInput {
   through: string;
 }
 
+export interface MarketplaceMerchant {
+  name: string;
+  supportUrl: string;
+}
+
 export type MarketplaceOfferInput = {
   title: string;
   price: {
@@ -676,6 +686,10 @@ export type MarketplaceOfferInput = {
     descriptorDigest: string;
   };
   maintenanceDays: number;
+  connectedSeller?: {
+    name: string;
+    supportUrl: string;
+  };
 } | {
   title: string;
   price: {
@@ -707,6 +721,10 @@ export interface MarketplaceOfferRevision {
       descriptorDigest: string;
     };
     maintenanceDays: number;
+    connectedSeller?: {
+      name: string;
+      supportUrl: string;
+    };
   } | {
     title: string;
     price: {
@@ -742,6 +760,10 @@ export interface MarketplaceOrder {
         descriptorDigest: string;
       };
       maintenanceDays: number;
+      connectedSeller?: {
+        name: string;
+        supportUrl: string;
+      };
     } | {
       title: string;
       price: {
@@ -772,6 +794,7 @@ export interface MarketplaceOrder {
       acquiredAt: string;
     };
   });
+  connectFeeMinor?: number;
 }
 
 export interface MarketplacePlatform {
@@ -1184,6 +1207,38 @@ export interface MarketplaceRestoreReleaseInput {
   };
   environment: 'staging' | 'production';
   checkpointId: string;
+}
+
+export interface MarketplaceSeller {
+  state: 'not-connected' | 'onboarding' | 'ready' | 'restricted' | 'disconnected';
+  requirements: string[];
+  merchant?: {
+    name: string;
+    supportUrl: string;
+  };
+}
+
+export interface MarketplaceSellerSale {
+  id: string;
+  title: string;
+  createdAt: string;
+  amountMinor: number;
+  currency: 'USD';
+  feeMinor: number;
+  payment: 'awaiting-payment' | 'failed' | 'expired' | 'paid' | 'refund-pending' | 'partially-refunded' | 'refunded';
+  settlement?: {
+    state: 'pending' | 'available' | 'paid-out' | 'unavailable';
+    stripeFeeMinor?: number;
+    sellerNetMinor?: number;
+    refundedMinor?: number;
+    returnedFeeMinor?: number;
+    payoutRef?: string;
+    disputed?: boolean;
+    chargeRef?: string;
+    balanceRef?: string;
+    applicationFeeRef?: string;
+    applicationFeeRefundRefs?: string[];
+  };
 }
 
 export interface MarketplaceStageReleaseInput {
@@ -1990,6 +2045,10 @@ export interface ApiParameters {
   beginMarketplaceCheckout: {
     teamId: string;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/seller/onboard */
+  beginMarketplaceSellerOnboarding: {
+    teamId: string;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
     teamId: string;
@@ -2094,6 +2153,10 @@ export interface ApiParameters {
     teamId: string;
     installationId: string;
   };
+  /** DELETE /api/v1/teams/{teamId}/marketplace/seller */
+  disconnectMarketplaceSeller: {
+    teamId: string;
+  };
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: {
     teamId: string;
@@ -2187,6 +2250,10 @@ export interface ApiParameters {
   getMarketplaceReleaseUpdate: {
     instanceId: string;
     operationId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/seller */
+  getMarketplaceSeller: {
+    teamId: string;
   };
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: Record<string, never>;
@@ -2349,6 +2416,10 @@ export interface ApiParameters {
   };
   /** GET /api/v1/marketplace/platforms */
   listMarketplacePlatforms: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/marketplace/seller/orders */
+  listMarketplaceSellerOrders: {
+    teamId: string;
+  };
   /** GET /api/v1/me/invitations */
   listMyInvitations: Record<string, never>;
   /** GET /api/v1/me/notifications */
@@ -2493,6 +2564,8 @@ export interface ApiParameters {
   readStagingRecoveryCheckpoints: {
     instanceId: string;
   };
+  /** POST /api/v1/marketplace/connect-webhook */
+  receiveMarketplaceConnectEvent: Record<string, never>;
   /** POST /api/v1/marketplace/payment-webhook */
   receiveMarketplacePaymentEvent: Record<string, never>;
   /** PUT /api/v1/support/proposals/{proposalId}/delivery */
@@ -3175,6 +3248,17 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/seller/onboard */
+  beginMarketplaceSellerOnboarding: {
+    '200': {
+      url: string;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
     '200': {
@@ -3394,6 +3478,14 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+  };
+  /** DELETE /api/v1/teams/{teamId}/marketplace/seller */
+  disconnectMarketplaceSeller: {
+    '200': MarketplaceSeller;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: {
@@ -3635,6 +3727,14 @@ export interface ApiResponses {
   /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
   getMarketplaceReleaseUpdate: {
     '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/seller */
+  getMarketplaceSeller: {
+    '200': MarketplaceSeller;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -4015,6 +4115,14 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/seller/orders */
+  listMarketplaceSellerOrders: {
+    '200': MarketplaceSellerSale[];
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/me/invitations */
   listMyInvitations: {
     '200': Invitation[];
@@ -4368,6 +4476,14 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/marketplace/connect-webhook */
+  receiveMarketplaceConnectEvent: {
+    '204': void;
+    '400': Error;
+    '401': Error;
     '409': Error;
     '503': Error;
   };
@@ -4986,6 +5102,8 @@ export const ENDPOINTS = {
   beginDevelopmentSubscription: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** POST /api/v1/teams/{teamId}/marketplace/checkout */
   beginMarketplaceCheckout: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/checkout' },
+  /** POST /api/v1/teams/{teamId}/marketplace/seller/onboard */
+  beginMarketplaceSellerOnboarding: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/seller/onboard' },
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/railway' },
   /** PUT /api/v1/instances/{instanceId}/bindings/{capability} */
@@ -5034,6 +5152,8 @@ export const ENDPOINTS = {
   detachHostedCustomDomain: { method: 'delete', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
   /** DELETE /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   disconnectMarketplaceInstallation: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
+  /** DELETE /api/v1/teams/{teamId}/marketplace/seller */
+  disconnectMarketplaceSeller: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/seller' },
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/connection' },
   /** POST /api/v1/support/session */
@@ -5084,6 +5204,8 @@ export const ENDPOINTS = {
   getMarketplacePurchaseOptions: { method: 'get', path: '/api/v1/marketplace/platforms/{platformId}/purchase' },
   /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
   getMarketplaceReleaseUpdate: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}' },
+  /** GET /api/v1/teams/{teamId}/marketplace/seller */
+  getMarketplaceSeller: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/seller' },
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: { method: 'get', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/me/notification-email */
@@ -5176,6 +5298,8 @@ export const ENDPOINTS = {
   listMarketplacePlatformReleases: { method: 'get', path: '/api/v1/marketplace/platforms/{platformId}/releases' },
   /** GET /api/v1/marketplace/platforms */
   listMarketplacePlatforms: { method: 'get', path: '/api/v1/marketplace/platforms' },
+  /** GET /api/v1/teams/{teamId}/marketplace/seller/orders */
+  listMarketplaceSellerOrders: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/seller/orders' },
   /** GET /api/v1/me/invitations */
   listMyInvitations: { method: 'get', path: '/api/v1/me/invitations' },
   /** GET /api/v1/me/notifications */
@@ -5250,6 +5374,8 @@ export const ENDPOINTS = {
   readStagingMarketplaceRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates' },
   /** GET /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
   readStagingRecoveryCheckpoints: { method: 'get', path: '/api/v1/instances/{instanceId}/recovery-checkpoints/staging' },
+  /** POST /api/v1/marketplace/connect-webhook */
+  receiveMarketplaceConnectEvent: { method: 'post', path: '/api/v1/marketplace/connect-webhook' },
   /** POST /api/v1/marketplace/payment-webhook */
   receiveMarketplacePaymentEvent: { method: 'post', path: '/api/v1/marketplace/payment-webhook' },
   /** PUT /api/v1/support/proposals/{proposalId}/delivery */

@@ -1,0 +1,135 @@
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
+import type { MarketplaceSeller, MarketplaceSellerSale } from '@platfolio/api-contract/generated/types';
+import type { MarketplaceOrder, MarketplacePaymentObservation } from '@platfolio/contracts';
+import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
+import { stripeCheckout, stripeConnection, type StripeCheckoutConfig } from './stripe-checkout.ts';
+
+const capability = z.object({ status: z.string() }).nullish();
+const connectedAccount = z.object({
+  id: z.string(), livemode: z.literal(false), closed: z.boolean().nullish(), dashboard: z.string().nullish(),
+  display_name: z.string().trim().min(1).max(160).nullish(),
+  defaults: z.object({ currency: z.string().nullish(), responsibilities: z.object({ fees_collector: z.string().nullish(),
+    losses_collector: z.string().nullish(), requirements_collector: z.string().nullish() }).nullish() }).nullish(),
+  identity: z.object({ country: z.string().nullish() }).nullish(),
+  configuration: z.object({ merchant: z.object({ capabilities: z.object({ card_payments: capability,
+    stripe_balance: z.object({ payouts: capability }).nullish() }).nullish() }).nullish() }).nullish(),
+});
+const charge = z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]+$/), livemode: z.literal(false), currency: z.literal('usd'),
+  disputed: z.boolean(), amount_refunded: z.number().int().nonnegative(), balance_transaction: z.string().regex(/^txn_[A-Za-z0-9]+$/).nullish() });
+const transaction = z.object({ id: z.string(), source: z.string(), currency: z.literal('usd'), amount: z.number().int(), net: z.number().int(),
+  status: z.enum(['available', 'pending']), fee_details: z.array(z.object({ type: z.string(), amount: z.number().int() })) });
+const fee = z.object({ id: z.string().regex(/^fee_[A-Za-z0-9]+$/), account: z.string(), charge: z.string(), livemode: z.literal(false),
+  currency: z.literal('usd'), amount: z.number().int().positive(), amount_refunded: z.number().int().nonnegative(),
+  refunds: z.object({ data: z.array(z.object({ id: z.string().regex(/^fr_[A-Za-z0-9]+$/) })) }).optional() });
+const payouts = z.object({ data: z.array(z.object({ id: z.string().regex(/^po_[A-Za-z0-9]+$/), status: z.string(),
+  automatic: z.boolean(), currency: z.string() })) });
+const payoutTransactions = z.object({ data: z.array(z.object({ id: z.string(), source: z.string().nullish() })) });
+
+type Settlement = NonNullable<MarketplaceSellerSale['settlement']>;
+
+export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch) {
+  if (!config.connect || config.mode !== 'sandbox') return;
+  const { account: accountId, teamId, supportUrl, webhookSecret } = config.connect;
+  const platform = stripeConnection(config, fetchImpl);
+  const seller = stripeConnection(config, fetchImpl, accountId);
+  const provider = stripeCheckout({ account: config.account, mode: config.mode, apiKey: config.apiKey,
+    siteOrigin: config.siteOrigin, webhookSecret }, fetchImpl, Date.now, accountId);
+
+  async function status(): Promise<MarketplaceSeller> {
+    await platform.verifyAccount();
+    const query = new URLSearchParams([['include[]', 'configuration.merchant'], ['include[]', 'defaults'], ['include[]', 'identity']]);
+    const account = connectedAccount.parse(await platform.core('accounts/' + accountId + '?' + query));
+    const responsibility = account.defaults?.responsibilities;
+    if (account.id !== accountId || account.closed || account.dashboard !== 'full' ||
+        responsibility?.fees_collector !== 'stripe' || responsibility.losses_collector !== 'stripe' ||
+        responsibility.requirements_collector !== 'stripe' || account.defaults?.currency !== 'usd' || account.identity?.country !== 'US') {
+      return { state: 'restricted', requirements: ['Check the approved US seller account and its Stripe settings.'] };
+    }
+    const capabilities = account.configuration?.merchant?.capabilities;
+    const requirements: string[] = [];
+    if (!account.display_name) requirements.push('Set your public business name in Stripe.');
+    if (capabilities?.card_payments?.status !== 'active') requirements.push('Finish Stripe verification to accept cards.');
+    if (capabilities?.stripe_balance?.payouts?.status !== 'active') requirements.push('Enable USD payouts in Stripe.');
+    return { state: requirements.length ? 'onboarding' : 'ready', requirements,
+      ...(account.display_name ? { merchant: { name: account.display_name, supportUrl } } : {}) };
+  }
+
+  async function onboard(team: string): Promise<string> {
+    const back = new URL(workspacePaths.teamConnections(team), config.siteOrigin).href;
+    const result = z.object({ account: z.literal(accountId), livemode: z.literal(false), url: z.string().url() }).parse(await platform.core('account_links', {
+      account: accountId, use_case: { type: 'account_onboarding', account_onboarding: {
+        configurations: ['merchant'], return_url: back, refresh_url: back,
+      } },
+    }));
+    const url = new URL(result.url);
+    if (url.origin !== 'https://accounts.stripe.com' || url.username || url.password) throw new Error('Unexpected Stripe onboarding URL.');
+    return url.href;
+  }
+
+  async function paymentCharge(paymentRef: string) {
+    if (!/^pi_[A-Za-z0-9]+$/.test(paymentRef)) throw new Error('Unexpected Stripe payment reference.');
+    return z.object({ id: z.literal(paymentRef), latest_charge: charge }).parse(await seller.call(
+      'payment_intents/' + paymentRef + '?' + new URLSearchParams([['expand[]', 'latest_charge']]))).latest_charge;
+  }
+
+  async function findFee(chargeId: string, amount: number) {
+    const result = z.object({ has_more: z.boolean(), data: z.array(fee) }).parse(await platform.call(
+      'application_fees?' + new URLSearchParams({ charge: chargeId, limit: '2' })));
+    const entry = result.data[0];
+    if (result.has_more || result.data.length > 1 || (entry &&
+        (entry.account !== accountId || entry.charge !== chargeId || entry.amount !== amount || entry.amount_refunded > amount))) {
+      throw new Error('Stripe fee differs from the saved seller and order.');
+    }
+    return entry;
+  }
+
+  async function refundFee(order: MarketplaceOrder, payment: MarketplacePaymentObservation) {
+    if (!order.connectFeeMinor || !('paymentRef' in payment) || !payment.refundedMinor) return;
+    const captured = await paymentCharge(payment.paymentRef);
+    const entry = await findFee(captured.id, order.connectFeeMinor);
+    if (!entry) throw new Error('Stripe is still preparing the application fee.');
+    const target = Math.round(order.connectFeeMinor * payment.refundedMinor / order.quote.offer.price.amountMinor);
+    if (target > order.connectFeeMinor) throw new Error('Stripe refund exceeds the captured order.');
+    if (target > entry.amount_refunded) {
+      const amount = target - entry.amount_refunded;
+      z.object({ fee: z.literal(entry.id), amount: z.literal(amount), id: z.string().regex(/^fr_[A-Za-z0-9]+$/) }).parse(
+        await platform.call(`application_fees/${entry.id}/refunds`, new URLSearchParams({ amount: String(amount) }),
+          `platfolio-connect-refund-${entry.id}-${entry.amount_refunded}-${target}`));
+    }
+  }
+
+  async function settlement(order: MarketplaceOrder, paymentRef: string): Promise<Settlement> {
+    await platform.verifyAccount();
+    const captured = await paymentCharge(paymentRef);
+    const applicationFee = await findFee(captured.id, order.connectFeeMinor!);
+    const observations = { chargeRef: captured.id, disputed: captured.disputed, refundedMinor: captured.amount_refunded,
+      ...(applicationFee ? { returnedFeeMinor: applicationFee.amount_refunded, applicationFeeRef: applicationFee.id,
+        ...(applicationFee.refunds ? { applicationFeeRefundRefs: applicationFee.refunds.data.map(row => row.id) } : {}) } : {}) };
+    if (!captured.balance_transaction || !applicationFee) return { state: 'pending', ...observations };
+    const balance = transaction.parse(await seller.call('balance_transactions/' + captured.balance_transaction));
+    if (balance.id !== captured.balance_transaction || balance.source !== captured.id || balance.amount !== order.quote.offer.price.amountMinor) {
+      throw new Error('Stripe balance entry differs from the saved order.');
+    }
+    const amounts = { ...observations, sellerNetMinor: balance.net, balanceRef: balance.id,
+      stripeFeeMinor: balance.fee_details.filter(item => item.type === 'stripe_fee').reduce((sum, item) => sum + item.amount, 0) };
+    if (balance.status === 'pending') return { state: 'pending', ...amounts };
+    const history = payouts.parse(await seller.call('payouts?status=paid&limit=10'));
+    for (const payout of history.data.filter(item => item.automatic && item.status === 'paid' && item.currency === 'usd')) {
+      const details = payoutTransactions.parse(await seller.call('balance_transactions?' + new URLSearchParams({ payout: payout.id, source: captured.id, limit: '2' })));
+      if (details.data.some(item => item.id === balance.id && item.source === captured.id)) return { state: 'paid-out', ...amounts, payoutRef: payout.id };
+    }
+    return { state: 'available', ...amounts };
+  }
+
+  async function canSell(order: MarketplaceOrder) {
+    const observed = await status();
+    const { offer } = order.quote;
+    return order.quote.sellerTeamId === teamId && offer.kind === 'release' && observed.state === 'ready' &&
+      isDeepStrictEqual(offer.connectedSeller, observed.merchant);
+  }
+
+  return { teamId, provider, status, onboard, canSell, settlement, refundFee };
+}
+
+export type StripeConnect = NonNullable<ReturnType<typeof stripeConnect>>;

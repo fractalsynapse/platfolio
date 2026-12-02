@@ -126,7 +126,11 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }
   saveMarketplaceOfferRevision(...args: Parameters<Store['saveMarketplaceOfferRevision']>) { return this.inner.saveMarketplaceOfferRevision(...args); }
   listMarketplaceOffers(...args: Parameters<Store['listMarketplaceOffers']>) { return this.inner.listMarketplaceOffers(...args); }
+  getMarketplaceSellerScope(...args: Parameters<Store['getMarketplaceSellerScope']>) { return this.inner.getMarketplaceSellerScope(...args); }
+  setMarketplaceSellerScope(...args: Parameters<Store['setMarketplaceSellerScope']>) { return this.inner.setMarketplaceSellerScope(...args); }
+  listMarketplaceSellerOrders(...args: Parameters<Store['listMarketplaceSellerOrders']>) { return this.inner.listMarketplaceSellerOrders(...args); }
   beginMarketplaceCheckout(...args: Parameters<Store['beginMarketplaceCheckout']>) { return this.inner.beginMarketplaceCheckout(...args); }
+  beginMarketplaceCheckoutWithSeller(...args: Parameters<Store['beginMarketplaceCheckoutWithSeller']>) { return this.inner.beginMarketplaceCheckoutWithSeller(...args); }
   getDevelopmentSubscription(...args: Parameters<Store['getDevelopmentSubscription']>) { return this.inner.getDevelopmentSubscription(...args); }
   findDevelopmentSubscription(...args: Parameters<Store['findDevelopmentSubscription']>) { return this.inner.findDevelopmentSubscription(...args); }
   recordDevelopmentSubscription(...args: Parameters<Store['recordDevelopmentSubscription']>) { return this.inner.recordDevelopmentSubscription(...args); }

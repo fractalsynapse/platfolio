@@ -8,12 +8,27 @@ const terms = {
   available: z.boolean(),
 };
 
+export const MarketplaceMerchantSchema = z.object({
+  name: z.string().min(1).max(160),
+  supportUrl: z.string().url().refine(value => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  }),
+}).strict();
+
+export const MarketplaceSellerSchema = z.object({
+  state: z.enum(['not-connected', 'onboarding', 'ready', 'restricted', 'disconnected']),
+  requirements: z.array(z.string()), merchant: MarketplaceMerchantSchema.optional(),
+}).strict();
+
 export const MarketplaceOfferInputSchema = z.discriminatedUnion('kind', [
   z.object({
     ...terms,
     kind: z.literal('release'),
     release: MarketplacePlatformAcquisitionInputSchema,
     maintenanceDays: z.number().int().min(1).max(3650),
+    connectedSeller: MarketplaceMerchantSchema.optional(),
   }).strict(),
   z.object({
     ...terms,
@@ -37,6 +52,10 @@ export function marketplaceOfferTarget(offer: MarketplaceOfferInput) {
   return offer.kind === 'release'
     ? { kind: offer.kind, release: offer.release }
     : { kind: offer.kind, projectId: offer.projectId, service: offer.service };
+}
+
+export function marketplaceOfferAnchor(offer: MarketplaceOfferInput) {
+  return { ...marketplaceOfferTarget(offer), ...(offer.kind === 'release' && offer.connectedSeller ? { connectedSeller: offer.connectedSeller } : {}) };
 }
 
 export function marketplaceOfferRevisionAudit(actorRef: string, { id, sellerTeamId, revision }: MarketplaceOfferRevision): Omit<AuditEntry, 'id' | 'at'> {

@@ -631,6 +631,18 @@ variables:
     environments: all
     deployedTo: github:environment-secret
     note: "Signing secret for this hub endpoint, or the Stripe CLI listener secret during local development."
+  - name: PLATFOLIO_STRIPE_CONNECT_PILOT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: github:environment-variable
+    note: "Optional sandbox hub JSON with approved seller teamId, connected account, and public HTTPS supportUrl."
+  - name: PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: github:environment-secret
+    note: "Separate Stripe sandbox signing secret for events sent by the connected account."
   - name: PLATFOLIO_REGISTRY_ORIGIN
     kind: value
     secret: false

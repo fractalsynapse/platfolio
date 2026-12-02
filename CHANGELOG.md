@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Stripe Connect sandbox seller pilot (#288)
+
+An approved staging seller can onboard through Stripe, publish a connected-account release
+offer, and review sales and settlement from its team workspace. New orders retain the seller
+account and the application fee for reconciliation and refunds.
+
 ### Fixed — Refresh the feedback iframe after a deployment (#288)
 
 The feedback page revalidates its HTML before loading the current version of the tracker.

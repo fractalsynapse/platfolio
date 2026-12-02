@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.30.0";
+var CONTRACT_VERSION = "8.31.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28736,12 +28736,26 @@ var terms = {
   price: external_exports.object({ amountMinor: external_exports.number().int().min(1).max(99999999), currency: external_exports.string().regex(/^[A-Z]{3}$/) }).strict(),
   available: external_exports.boolean()
 };
+var MarketplaceMerchantSchema = external_exports.object({
+  name: external_exports.string().min(1).max(160),
+  supportUrl: external_exports.string().url().refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url3 = new URL(value);
+    return url3.protocol === "https:" && !url3.username && !url3.password;
+  })
+}).strict();
+var MarketplaceSellerSchema = external_exports.object({
+  state: external_exports.enum(["not-connected", "onboarding", "ready", "restricted", "disconnected"]),
+  requirements: external_exports.array(external_exports.string()),
+  merchant: MarketplaceMerchantSchema.optional()
+}).strict();
 var MarketplaceOfferInputSchema = external_exports.discriminatedUnion("kind", [
   external_exports.object({
     ...terms,
     kind: external_exports.literal("release"),
     release: MarketplacePlatformAcquisitionInputSchema,
-    maintenanceDays: external_exports.number().int().min(1).max(3650)
+    maintenanceDays: external_exports.number().int().min(1).max(3650),
+    connectedSeller: MarketplaceMerchantSchema.optional()
   }).strict(),
   external_exports.object({
     ...terms,
@@ -28779,7 +28793,30 @@ var MarketplaceOrderSchema = external_exports.object({
   createdAt: external_exports.iso.datetime(),
   payment: external_exports.enum(["awaiting-payment", "failed", "expired", "paid", "refund-pending", "partially-refunded", "refunded"]),
   paidAt: external_exports.iso.datetime().optional(),
-  fulfillment: FulfillmentSchema
+  fulfillment: FulfillmentSchema,
+  connectFeeMinor: external_exports.number().int().positive().optional()
+}).strict();
+var MarketplaceSellerSaleSchema = external_exports.object({
+  id: MarketplaceOrderSchema.shape.id,
+  title: external_exports.string(),
+  createdAt: MarketplaceOrderSchema.shape.createdAt,
+  amountMinor: external_exports.number().int().positive(),
+  currency: external_exports.literal("USD"),
+  feeMinor: external_exports.number().int().positive(),
+  payment: MarketplaceOrderSchema.shape.payment,
+  settlement: external_exports.object({
+    state: external_exports.enum(["pending", "available", "paid-out", "unavailable"]),
+    stripeFeeMinor: external_exports.number().int().optional(),
+    sellerNetMinor: external_exports.number().int().optional(),
+    refundedMinor: external_exports.number().int().nonnegative().optional(),
+    returnedFeeMinor: external_exports.number().int().nonnegative().optional(),
+    payoutRef: external_exports.string().optional(),
+    disputed: external_exports.boolean().optional(),
+    chargeRef: external_exports.string().optional(),
+    balanceRef: external_exports.string().optional(),
+    applicationFeeRef: external_exports.string().optional(),
+    applicationFeeRefundRefs: external_exports.array(external_exports.string()).optional()
+  }).strict().optional()
 }).strict();
 var MarketplaceCheckoutSchema = external_exports.discriminatedUnion("state", [
   external_exports.object({ state: external_exports.literal("order"), order: MarketplaceOrderSchema, checkoutUrl: external_exports.string().url().optional() }).strict(),
@@ -28797,7 +28834,8 @@ var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("s
     paymentRef: marketplacePaymentRef,
     paidAt: external_exports.iso.datetime(),
     amountMinor: external_exports.number().int().positive(),
-    currency: external_exports.string().regex(/^[A-Z]{3}$/)
+    currency: external_exports.string().regex(/^[A-Z]{3}$/),
+    refundedMinor: external_exports.number().int().nonnegative().optional()
   }).strict()
 ]);
 
