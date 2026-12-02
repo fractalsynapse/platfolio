@@ -44,10 +44,18 @@ export const SupportReportSchema = SupportSubmissionSchema.extend({
   history: z.array(SupportEntrySchema),
   proposalId: z.uuid().optional(),
 });
+export const SupportMaintainerReportSchema = SupportReportSchema.extend({
+  issueNumber: z.number().int().positive().optional(),
+  agentEnabled: z.literal(true).optional(),
+});
 export const SupportProposalTextSchema = z.object({
   title: z.string().min(1).max(160),
   summary: z.string().min(1).max(2000),
 }).strict();
+export const SupportProposalApprovalSchema = SupportProposalTextSchema.extend({
+  issueNumber: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  distinct: z.literal(true).optional(),
+});
 export const SupportProposalSchema = SupportProposalTextSchema.extend({
   id: z.uuid(),
   status: z.enum(['proposed']),
@@ -78,6 +86,18 @@ export interface SupportGrant {
 
 export type SupportProposal = z.infer<typeof SupportProposalSchema>;
 
+export interface SupportCase {
+  projectId: string;
+  id: string;
+  repositoryId: number;
+  marker: string;
+  type: SupportReportRecord['type'];
+  terms: string[];
+  approved: z.infer<typeof SupportProposalTextSchema>;
+  issue: { state: 'unstarted' | 'creating' } | { state: 'linked'; number: number };
+  publishedAt?: string;
+}
+
 export interface SupportStore {
   saveSupportGrant(grant: SupportGrant, now: string): Promise<void>;
   readSupportGrant(scope: Pick<SupportGrant, 'digest' | 'projectId' | 'purpose'>, now: string,
@@ -87,4 +107,10 @@ export interface SupportStore {
   listSupportReports(projectId: string, reporter?: string): Promise<SupportReportRecord[]>;
   saveSupportProposal(projectId: string, proposal: SupportProposal): Promise<SupportProposal>;
   listSupportProposals(projectId: string): Promise<SupportProposal[]>;
+}
+
+export interface SupportAgentStore extends SupportStore {
+  listSupportCases(projectId: string): Promise<SupportCase[]>;
+  saveSupportCase(record: SupportCase): Promise<void>;
+  withSupportExecution<T>(projectId: string, execute: () => Promise<T>): Promise<T | undefined>;
 }

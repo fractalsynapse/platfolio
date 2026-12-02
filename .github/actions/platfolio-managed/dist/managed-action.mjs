@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.26.0";
+var CONTRACT_VERSION = "8.27.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28936,14 +28936,37 @@ var SupportReportSchema = SupportSubmissionSchema.extend({
   history: external_exports.array(SupportEntrySchema),
   proposalId: external_exports.uuid().optional()
 });
+var SupportMaintainerReportSchema = SupportReportSchema.extend({
+  issueNumber: external_exports.number().int().positive().optional(),
+  agentEnabled: external_exports.literal(true).optional()
+});
 var SupportProposalTextSchema = external_exports.object({
   title: external_exports.string().min(1).max(160),
   summary: external_exports.string().min(1).max(2e3)
 }).strict();
+var SupportProposalApprovalSchema = SupportProposalTextSchema.extend({
+  issueNumber: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  distinct: external_exports.literal(true).optional()
+});
 var SupportProposalSchema = SupportProposalTextSchema.extend({
   id: external_exports.uuid(),
   status: external_exports.enum(["proposed"]),
   publishedAt: external_exports.iso.datetime({ offset: true })
+});
+
+// packages/contracts/src/support-issues.ts
+var GitHubSupportIssuesConfigSchema = external_exports.object({
+  appId: external_exports.number().int().positive(),
+  installationId: external_exports.number().int().positive(),
+  repositoryId: external_exports.number().int().positive(),
+  repository: external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/)
+}).strict();
+var issueSchema = external_exports.object({
+  number: external_exports.number().int().positive(),
+  title: external_exports.string(),
+  body: external_exports.string().nullable(),
+  state: external_exports.enum(["open", "closed"]),
+  pull_request: external_exports.unknown().optional()
 });
 
 // apps/managed-action/src/runner.ts

@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/1e700ea4825b0d91
+ * Input digest: sha256/cb5985cde290bc69
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1448,6 +1448,32 @@ export interface SupportHandoff {
   projectId: string;
 }
 
+export interface SupportMaintainerReport {
+  id: string;
+  type: 'idea' | 'issue' | 'question' | 'general-feedback';
+  message: string;
+  path: string;
+  attachments: Array<{
+    name: string;
+    type: 'image/png' | 'image/jpeg' | 'text/plain';
+  }>;
+  site: string;
+  submittedAt: string;
+  status: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+  history: Array<{
+    id: string;
+    by: 'submitter' | 'maintainer';
+    at: string;
+    status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+    message?: string;
+  }>;
+  proposalId?: string;
+  /** Available only to an owner reading the publisher spoke inbox. */
+  issueNumber?: number;
+  /** The publisher spoke has an issue repository configured. */
+  agentEnabled?: true;
+}
+
 export interface SupportProject {
   id: string;
   role: 'hub' | 'private';
@@ -1463,6 +1489,15 @@ export interface SupportProposal {
   id: string;
   status: 'proposed';
   publishedAt: string;
+}
+
+export interface SupportProposalApproval {
+  title: string;
+  summary: string;
+  /** Use this existing issue in the configured repository. */
+  issueNumber?: number;
+  /** Confirm distinct work when the suggested match is ambiguous. */
+  distinct?: true;
 }
 
 export interface SupportProposalText {
@@ -2426,7 +2461,7 @@ export interface ApiRequestBodies {
   /** POST /api/v1/teams/{teamId}/marketplace/releases */
   publishMarketplaceRelease: MarketplaceReleasePublication;
   /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
-  publishSupportProposal: SupportProposalText;
+  publishSupportProposal: SupportProposalApproval;
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: {
     action: 'preview' | 'publish' | 'withdraw';
@@ -3580,7 +3615,7 @@ export interface ApiResponses {
   };
   /** GET /api/v1/teams/{teamId}/support/reports */
   listTeamSupportReports: {
-    '200': SupportReport[];
+    '200': SupportMaintainerReport[];
     '401': Error;
     '403': Error;
     '404': Error;
@@ -3722,7 +3757,7 @@ export interface ApiResponses {
   };
   /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
   publishSupportProposal: {
-    '200': SupportReport;
+    '200': SupportMaintainerReport;
     '400': Error;
     '401': Error;
     '403': Error;

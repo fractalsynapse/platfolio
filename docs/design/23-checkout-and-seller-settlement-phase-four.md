@@ -281,6 +281,13 @@ publishing a proposal.
    agent’s issue operations to its project. Maintainer and CI permissions govern review, merge,
    and release. Apply the same custody to public repositories and review public issue content
    for disclosure before submission.
+
+   The first agent matches locally using report and issue text. An owner approves the title
+   and summary before any GitHub write. An unambiguous match reuses the tracked issue and
+   proposal. When matches overlap, the owner can select the existing issue number or
+   confirm that the work is distinct. The spoke serializes issue creation for the project,
+   saves a marker before the GitHub request, and uses it to reconcile a lost response.
+   If GitHub cannot confirm the result, the spoke keeps the operation pending for review.
 4. The spoke stores the issue and proposal mapping and submits the approved proposal under its
    enrolled publisher team’s project-scoped authority. Send the hub a stable proposal reference,
    sanitized title and summary, and publishable status. The hub can show a GitHub link when the publisher marks

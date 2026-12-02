@@ -1,10 +1,10 @@
 import * as React from 'react';
-import type { SupportReport } from '@platfolio/api-contract/generated/types';
+import type { SupportMaintainerReport } from '@platfolio/api-contract/generated/types';
 import { useCommand } from '../sdk/use-operation.ts';
 import { feedbackStatuses, feedbackTypes } from './support-labels.ts';
 import { SupportBrowserContext } from './support-browser.ts';
 
-export function Report({ report, teamId, hubOrigin, reload }: { report: SupportReport; teamId?: string; hubOrigin?: string; reload: () => void }) {
+export function Report({ report, teamId, hubOrigin, reload }: { report: SupportMaintainerReport; teamId?: string; hubOrigin?: string; reload: () => void }) {
   const browser = React.useContext(SupportBrowserContext)!;
   const reply = useCommand('replyToSupportReport');
   const review = useCommand('reviewSupportReport');
@@ -15,6 +15,8 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportR
   const [status, setStatus] = React.useState<'under-review' | 'needs-clarification' | 'closed' | 'received'>('under-review');
   const [title, setTitle] = React.useState('');
   const [summary, setSummary] = React.useState('');
+  const [issueChoice, setIssueChoice] = React.useState('automatic');
+  const [issueNumber, setIssueNumber] = React.useState('');
   const [problem, setProblem] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const actionId = React.useRef<string | undefined>(undefined);
@@ -41,7 +43,10 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportR
     if (!teamId || pending) return;
     setPending(true);
     setProblem('');
-    const result = await publish({ params: { teamId, reportId }, body: { title, summary } });
+    const result = await publish({ params: { teamId, reportId }, body: { title, summary,
+      ...(issueChoice === 'existing' ? { issueNumber: Number(issueNumber) } : {}),
+      ...(issueChoice === 'distinct' ? { distinct: true as const } : {}),
+    } });
     setPending(false);
     if (!result.ok) return setProblem(result.error.message);
     reload();
@@ -91,11 +96,27 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportR
     {teamId && !report.proposalId && report.type !== 'general-feedback' && report.status !== 'closed' &&
       <form className="ui-support-form" onSubmit={publishProposal}>
         <h3>Publish a proposal</h3>
-        <p>Share only the title and summary you enter here.</p>
+        <p>{report.agentEnabled
+          ? 'Approve a title and summary for GitHub and the hub. Related feedback uses the existing issue and proposal.'
+          : 'Share only the title and summary you enter here.'}</p>
         <label>Public title<input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} /></label>
         <label>Public summary<textarea required maxLength={2000} value={summary} onChange={event => setSummary(event.target.value)} /></label>
-        <button disabled={pending} type="submit">Publish to hub</button>
+        {report.agentEnabled && <>
+          <label>GitHub issue
+            <select value={issueChoice} onChange={event => setIssueChoice(event.target.value)}>
+              <option value="automatic">Match automatically</option>
+              <option value="existing">Use an existing issue</option>
+              <option value="distinct">Confirm distinct work</option>
+            </select>
+          </label>
+          {issueChoice === 'existing' && <label>Existing issue number
+            <input required type="number" step={1} min={1} max={Number.MAX_SAFE_INTEGER}
+              value={issueNumber} onChange={event => setIssueNumber(event.target.value)} />
+          </label>}
+        </>}
+        <button disabled={pending} type="submit">{report.agentEnabled ? 'Approve issue and proposal' : 'Publish to hub'}</button>
       </form>}
+    {teamId && report.issueNumber && <p>GitHub issue #{report.issueNumber}</p>}
     {report.proposalId && <p>{hubOrigin
       ? <a href={new URL('/proposals#proposal-' + report.proposalId, hubOrigin).href} target="_blank" rel="noopener noreferrer">View proposal</a>
       : 'Proposal published.'}</p>}

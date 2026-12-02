@@ -529,6 +529,18 @@ variables:
     environments: all
     deployedTo: tenant:to-supply
     note: "Scoped support connection key on the publisher spoke and its SHA-256 digest on the hub."
+  - name: PLATFOLIO_SUPPORT_GITHUB
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Publisher spoke API only. JSON with appId, installationId, repositoryId, and repository for its support issues."
+  - name: PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Publisher spoke API only. RSA PEM for the dedicated repository-scoped support GitHub App."
   - name: PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS
     kind: value
     secret: false

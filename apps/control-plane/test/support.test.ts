@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
-import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken } from '@platfolio/contracts';
-import type { SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
+import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken, type SupportIssue,
+  type SupportIssueRepository } from '@platfolio/contracts';
+import type { RequestBodyOf, SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
-import { supportConfigFromEnv, type SupportConfig } from '../src/support-config.ts';
+import { supportConfigFromEnv, supportIssuesFromEnv, type SupportConfig } from '../src/support-config.ts';
 
 const dbUrl = process.env.PLATFOLIO_DB_URL;
 const build = { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() };
@@ -18,14 +19,16 @@ const publisherKey = randomBytes(32).toString('base64url');
 const publisherDigest = createHash('sha256').update(publisherKey).digest('hex');
 const supportApi = '/api/v1/support';
 
-async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 'postgres', clock: () => Date) {
+async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 'postgres', clock: () => Date,
+  supportIssues?: SupportIssueRepository) {
   const raw = createIdentityFixture();
   const identity = { ...raw, issuer: site[support.role] + '/identity' };
   const schema = 'support_' + randomUUID().replaceAll('-', '');
   const ctx = await createKernel({
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(identity), identityKeys: [identity.jwk],
-    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37] } : { driver },
-    server: { port: 0 }, extensions: capabilitiesForRole({ support, build, now: clock }, support.role),
+    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38] } : { driver },
+    server: { port: 0 }, extensions: capabilitiesForRole({ support, build, now: clock,
+      ...(supportIssues ? { supportIssues } : {}) }, support.role),
     requiredServices: ['identity', 'server', 'store', 'extensions'],
   });
   t.after(async () => {
@@ -53,6 +56,112 @@ async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 
 }
 
 for (const driver of ['memory', 'postgres'] as const) {
+  test(`the spoke agent reconciles a lost GitHub response and groups related reports (${driver})`,
+    { skip: driver === 'postgres' && !dbUrl }, async t => {
+      const clock = () => new Date('2027-01-05T12:00:00.000Z');
+      const github = new Map<number, SupportIssue>([[4, { number: 4, title: 'Export invoices as spreadsheet',
+        body: 'Finance operators export invoices as spreadsheet', open: true }]]);
+      const writes: { title: string; summary: string; marker: string }[] = [];
+      let begun!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>(resolve => { begun = resolve; });
+      const responded = new Promise<void>(resolve => { release = resolve; });
+      t.after(() => release());
+      const tracker: SupportIssueRepository = { id: 7, use: action => action({
+        list: async () => [...github.values()],
+        get: async number => github.get(number),
+        async create({ title, summary }, marker) {
+          writes.push({ title, summary, marker });
+          const row = { number: 42, title, body: summary + '\n' + marker, open: true };
+          github.set(row.number, row);
+          begun();
+          await responded;
+          throw new Error('response was lost after GitHub committed the issue');
+        },
+      }) };
+      const hub = await serve(t, { ...config, role: 'hub', hubApiOrigin: site.hub, publisherDigest }, driver, clock);
+      const spoke = await serve(t, { ...config, role: 'private', hubApiOrigin: hub.base, publisherKey }, driver, clock, tracker);
+      const owner = spoke.user('owner');
+      const teamId = await spoke.team(config.team, 'owner');
+      const queue = '/api/v1/teams/' + teamId + '/support/reports';
+      const submitters = async (subject: string) => {
+        const handoff = await hub.call<{ code: string }>(supportApi + '/handoffs', hub.user(subject), { origin: site.hub });
+        const session = await spoke.call<{ sessionCredential: string }>(supportApi + '/session', handoff.value.code,
+          { issuer: 'hub', origin: site.hub });
+        assert.equal(session.status, 200);
+        return session.value.sessionCredential;
+      };
+      const alice = await submitters('alice');
+      const bob = await submitters('bob');
+      const episode = (message: string) => ({
+        id: randomUUID(), type: 'issue', message, path: '/private-customer-path', attachments: [],
+      });
+      const first = episode('Deployment checkout discards selected sidebar settings PRIVATE-FEEDBACK-A');
+      const second = episode('Selected deployment sidebar settings checkout discards PRIVATE-FEEDBACK-B');
+      const endpoint = supportApi + '/reports';
+      assert.equal((await spoke.call(endpoint, alice, first)).status, 200);
+      assert.equal((await spoke.call(endpoint, bob, second)).status, 200);
+      const text = { title: 'Keep deployment sidebar settings', summary: 'Preserve the settings when checkout opens.' };
+      const approve = (id: string, data: RequestBodyOf<'publishSupportProposal'> = text) =>
+        spoke.call<SupportMaintainerReport>(queue + '/' + id + '/proposal', owner, data, 'PUT');
+      const creating = approve(first.id);
+      await started;
+      assert.equal((await approve(second.id)).status, 409);
+      release();
+      assert.equal((await creating).status, 409);
+      assert.equal((await hub.call<SupportProposal[]>(supportApi + '/proposals')).value.length, 0);
+      const justCreated = github.get(42)!;
+      github.delete(42);
+      assert.equal((await approve(second.id)).status, 409);
+      assert.equal(writes.length, 1);
+      github.set(42, justCreated);
+
+      const recovered = await approve(second.id);
+      assert.equal(recovered.status, 200, JSON.stringify(recovered.value));
+      const completed = await approve(first.id);
+      assert.equal(completed.status, 200);
+      assert.equal(completed.value.proposalId, recovered.value.proposalId);
+      assert.equal(recovered.value.issueNumber, 42);
+      assert.equal(writes.length, 1);
+      assert.deepEqual({ title: writes[0]?.title, summary: writes[0]?.summary }, text);
+      assert.ok(!writes[0]?.marker.includes(recovered.value.proposalId!));
+      const projections = await hub.call<SupportProposal[]>(supportApi + '/proposals');
+      assert.deepEqual(projections.value, [{ ...text, id: recovered.value.proposalId, status: 'proposed', publishedAt: clock().toISOString() }]);
+      const mine = await spoke.call<SupportReport[]>(endpoint, alice);
+      assert.deepEqual(mine.value.map(report => [report.id, report.proposalId]), [[first.id, recovered.value.proposalId]]);
+      assert.equal('issueNumber' in mine.value[0]!, false);
+      assert.ok(!JSON.stringify(projections.value).includes('PRIVATE-FEEDBACK'));
+
+      const later = episode('Checkout discards selected deployment sidebar settings');
+      const laterReceipt = await spoke.call<SupportReport>(endpoint, bob, later);
+      assert.equal(laterReceipt.value.proposalId, recovered.value.proposalId);
+      assert.equal('issueNumber' in laterReceipt.value, false);
+      assert.equal(writes.length, 1);
+
+      const independent = episode('Our project needs to export finance records');
+      assert.equal((await spoke.call(endpoint, alice, independent)).status, 200);
+      const existing = await approve(independent.id, { title: 'Export invoices as spreadsheet',
+        summary: 'Allow finance operators to export invoices.' });
+      assert.equal(existing.status, 200);
+      assert.equal(existing.value.issueNumber, 4);
+      assert.equal(writes.length, 1);
+      assert.notEqual(existing.value.proposalId, recovered.value.proposalId);
+
+      github.set(5, { ...github.get(4)!, number: 5 });
+      const uncertain = episode('The accounting reconciliation needs an additional format');
+      assert.equal((await spoke.call(endpoint, alice, uncertain)).status, 200);
+      const sameTitle = { title: 'Export invoices as spreadsheet', summary: 'Consider an alternate format.' };
+      // The approved title matches a local canonical issue, so explicit selection is how the maintainer
+      // associates this separate request with issue 5.
+      const chosen = await approve(uncertain.id, { ...sameTitle, issueNumber: 5 });
+      assert.equal(chosen.value.issueNumber, 5);
+      assert.equal(writes.length, 1);
+      const ambiguous = episode('There is a third accounting workflow to consider');
+      assert.equal((await spoke.call(endpoint, alice, ambiguous)).status, 200);
+      assert.equal((await approve(ambiguous.id, sameTitle)).status, 409);
+      assert.equal(writes.length, 1);
+    });
+
   test(`Platfolio feedback uses a spoke-only inbox and projects approved proposals to the hub (${driver})`,
     { skip: driver === 'postgres' && !dbUrl }, async t => {
       let at = new Date('2027-01-05T12:00:00.000Z');
@@ -156,6 +265,7 @@ test('support configuration is explicit and scoped to HTTPS or loopback origins'
   const env = { PLATFOLIO_SUPPORT_PROJECT: JSON.stringify(project), PLATFOLIO_SUPPORT_PUBLISHER: publisherDigest };
   assert.equal(supportConfigFromEnv(env, 'hub')?.id, config.id);
   assert.throws(() => supportConfigFromEnv(env, 'private'), /scoped publisher credential/);
+  assert.throws(() => supportIssuesFromEnv({ PLATFOLIO_SUPPORT_GITHUB: '{}' }, supportConfigFromEnv(env, 'hub')), /publisher spoke/);
   assert.throws(() => supportConfigFromEnv({ ...env, PLATFOLIO_SUPPORT_PROJECT: JSON.stringify({
     ...project, hubApiOrigin: 'https://hub.example.test/another-path', }) }, 'hub'), /approved origins/);
 });

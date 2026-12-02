@@ -1,4 +1,4 @@
-import type { SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
+import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
@@ -107,6 +107,7 @@ export class MemoryStore implements Store {
   private readonly supportGrants = new Map<string, SupportGrant>();
   private readonly supportReports = new Map<string, SupportReportRecord>();
   private readonly supportProposals = new Map<string, Map<string, SupportProposal>>();
+  private readonly supportCases = new Map<string, SupportCase>();
 
   async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
     for (const [digest, prior] of this.supportGrants) {
@@ -136,6 +137,24 @@ export class MemoryStore implements Store {
   async getSupportReport(projectId: string, reportId: string) {
     const report = this.supportReports.get(JSON.stringify([projectId, reportId]));
     return report && copy(report);
+  }
+
+  async listSupportCases(projectId: string) {
+    return [...this.supportCases.values()].filter(record => record.projectId === projectId).map(copy);
+  }
+
+  async saveSupportCase(record: SupportCase) {
+    const issue = record.issue;
+    if (issue.state === 'linked' && [...this.supportCases.values()].some(current => current.id !== record.id &&
+      current.projectId === record.projectId && current.repositoryId === record.repositoryId &&
+      current.issue.state === 'linked' && current.issue.number === issue.number)) {
+      throw new Error('This support issue is already linked');
+    }
+    this.supportCases.set(JSON.stringify([record.projectId, record.id]), copy(record));
+  }
+
+  withSupportExecution<T>(projectId: string, execute: () => Promise<T>) {
+    return this.withMarketplaceReleaseExecution('support:' + projectId, execute);
   }
 
   async listSupportReports(projectId: string, reporter?: string) {

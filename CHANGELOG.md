@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Spoke support issue matching (#288)
+
+- The publisher spoke matches related reports to one GitHub issue and hub proposal after
+  maintainer approval. Private report text and attachments stay on the spoke.
+- The agent reuses existing issues and reconciles uncertain creates before retrying.
+  Maintainers resolve ambiguous matches from the private feedback inbox.
+
 ### Added — Opt-in Platfolio feedback pilot (#288)
 
 A publisher spoke can collect categorized feedback and attachments in the shared iframe.

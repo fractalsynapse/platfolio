@@ -1,12 +1,13 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
-import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
-import type { SupportGrant, SupportReportRecord } from '@platfolio/contracts';
+import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportMaintainerReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
+import type { SupportCase, SupportGrant, SupportIssueRepository, SupportReportRecord } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
 import type { SupportConfig } from './support-config.ts';
+import { approveSupportCase, linkPublishedSupportCase } from './support-agent.ts';
 
 type Admission = (
   context: KernelContext, request: Request
@@ -34,11 +35,14 @@ function privateResponse(operation: string, value: unknown): HttpResponse {
   return { ...send(operation, 200, value), headers: { 'cache-control': 'no-store' } };
 }
 
-function reportView(record: SupportReportRecord): SupportReport {
+function reportView(record: SupportReportRecord, agent?: { cases: readonly SupportCase[] }): SupportMaintainerReport {
   const { id, type, message, path, site, submittedAt, status, history, attachments } = record;
+  const issue = agent?.cases.find(item => item.id === record.proposalRef)?.issue;
   return { id, type, message, path, site, submittedAt, status,
     history: history.map(({ status, message, ...entry }) => ({ ...entry, ...(status ? { status } : {}), ...(message ? { message } : {}) })),
     attachments: attachments.map(({ name, type }) => ({ name, type })),
+    ...(agent ? { agentEnabled: true } : {}),
+    ...(issue?.state === 'linked' ? { issueNumber: issue.number } : {}),
     ...(record.published ? { proposalId: record.proposalRef } : {}) };
 }
 
@@ -53,9 +57,11 @@ function validAttachment({ type, data }: SupportAttachment): boolean {
 export function supportFeedback(
   owner: typeof scoped, config: SupportConfig | undefined, admit: Admission, fetchImpl: typeof fetch = fetch,
   now: () => Date = () => new Date(),
+  supportIssues?: SupportIssueRepository,
 ): ExtensionDescriptor {
   const timestamp = () => now().toISOString();
   const role = config?.role;
+  const tracker = role === 'private' ? supportIssues : undefined;
   const visible = config && { id: config.id, role: config.role, title: config.title, intakeOrigin: config.intakeOrigin,
     hubOrigin: config.hubOrigin, allowedOrigins: config.allowedOrigins };
   const plain = (method: string, path: string, operationId: string, handle: RouteDefinition['handle']): RouteDefinition =>
@@ -88,6 +94,19 @@ export function supportFeedback(
     } catch {
       return;
     }
+  }
+
+  async function projectProposal(id: string, approved: RequestBodyOf<'receiveSupportProposal'>) {
+    const result = await toHub(proposalsPath + '/' + id, 'PUT', approved);
+    const projection: unknown = result?.ok ? await result.json().catch(() => undefined) : undefined;
+    if (!validateResponse(spec(), 'receiveSupportProposal', 200, projection).ok) return;
+    const published = projection as SupportProposal;
+    if (published.id === id && published.title === approved.title && published.summary === approved.summary) return published;
+  }
+
+  async function teamView(context: KernelContext, records: SupportReportRecord[]) {
+    const agent = tracker ? { cases: await context.store.listSupportCases(config!.id) } : undefined;
+    return records.map(record => reportView(record, agent));
   }
 
   async function session(context: KernelContext, request: Request) {
@@ -170,7 +189,7 @@ export function supportFeedback(
       if (role !== 'private') return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
-      return privateResponse('listMySupportReports', (await context.store.listSupportReports(config!.id, current.reporter)).map(reportView));
+      return privateResponse('listMySupportReports', (await context.store.listSupportReports(config!.id, current.reporter)).map(record => reportView(record)));
     }),
     plain('POST', reportsPath, 'submitSupportReport', async (request, _params, context) => {
       if (role !== 'private') return missing();
@@ -184,7 +203,11 @@ export function supportFeedback(
       const record: SupportReportRecord = { ...submission, projectId: config!.id, reporter: current.reporter, site: current.origin,
         submittedAt: at, status: 'received', revision: 0, proposalRef: randomUUID(),
         history: [{ id: randomUUID(), by: 'submitter', at, status: 'received' }] };
-      if (await context.store.saveSupportReport(record, null)) return privateResponse('submitSupportReport', reportView(record));
+      if (await context.store.saveSupportReport(record, null)) {
+        const linked = tracker ? await linkPublishedSupportCase(context.store, record,
+          await context.store.listSupportCases(config!.id), tracker.id) : record;
+        return privateResponse('submitSupportReport', reportView(linked));
+      }
       const prior = await report(context, record.id, current.reporter);
       if (!prior) return missing();
       const { id, type, message, path, attachments } = prior;
@@ -213,7 +236,7 @@ export function supportFeedback(
     }),
     owner('GET', queuePath, 'listTeamSupportReports', 'support.manage', async ({ context, teamId }) =>
       await isMaintainer(context, teamId) ?
-        privateResponse('listTeamSupportReports', (await context.store.listSupportReports(config!.id)).map(reportView)) : missing(), true),
+        privateResponse('listTeamSupportReports', await teamView(context, await context.store.listSupportReports(config!.id))) : missing(), true),
     owner('GET', queuePath + attachmentPath, 'getTeamSupportAttachment', 'support.manage', async ({ context, teamId }, _request, params) => {
       if (!await isMaintainer(context, teamId)) return missing();
       const file = (await report(context, params.reportId))?.attachments[Number(params.index)];
@@ -232,6 +255,36 @@ export function supportFeedback(
       if (!await isMaintainer(context, teamId)) return missing();
       const input = body('publishSupportProposal', request);
       if (!input?.title.trim() || !input.summary.trim()) return badRequest('Enter the approved public title and summary.');
+      if (input.issueNumber && input.distinct) return badRequest('Choose an existing issue or confirm that the work is distinct.');
+      if (!tracker && (input.issueNumber || input.distinct)) return badRequest('Connect a GitHub App on this spoke before selecting an issue.');
+      if (tracker) {
+        try {
+          const result = await context.store.withSupportExecution(config!.id, async () => {
+            const prior = await report(context, params.reportId);
+            if (!prior) return missing();
+            if (prior.type === 'general-feedback' || prior.status === 'closed') return conflict();
+            if (prior.published) return privateResponse('publishSupportProposal', (await teamView(context, [prior]))[0]);
+            const decision = await approveSupportCase(context.store, tracker, prior, input,
+              canonical => projectProposal(canonical.id, canonical.approved));
+            if ('reason' in decision) {
+              const messages = {
+                review: 'Related reports or issues need review. Enter the existing issue number, or confirm the work is distinct.',
+                'issue-missing': 'That issue was not found in the configured repository. Check the issue number.',
+                'issue-pending': 'GitHub has not confirmed issue creation. Check the repository, then retry so Platfolio can recover the existing issue.',
+                'repository-changed': 'This report belongs to the previous support repository. Restore that repository connection to continue.',
+              };
+              return { status: 409, body: { error: decision.reason, message: messages[decision.reason] } };
+            }
+            const saved = await report(context, prior.id);
+            if (!saved?.published) return conflict();
+            return privateResponse('publishSupportProposal', reportView(saved, { cases: [decision.case] }));
+          });
+          return result ?? { status: 409, body: { error: 'support-busy', message: 'Another report is being linked. Retry in a moment.' } };
+        } catch {
+          return { status: 503, body: { error: 'support-unavailable',
+            message: 'Couldn’t confirm the issue or proposal. Check the spoke’s GitHub and hub connections, then retry.' } };
+        }
+      }
       const candidate = { title: input.title.trim(), summary: input.summary.trim() };
       let prior = await report(context, params.reportId);
       if (!prior) return missing();

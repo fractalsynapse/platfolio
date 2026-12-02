@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { createPrivateKey } from 'node:crypto';
+import { GitHubSupportIssuesConfigSchema } from '@platfolio/contracts';
 import type { SupportProject } from '@platfolio/api-contract/generated/types';
 
 const origin = z.string().refine(value => {
@@ -42,4 +44,18 @@ export function supportConfigFromEnv(env: NodeJS.ProcessEnv, role: SupportProjec
     // Boot errors deliberately omit the configuration contents.
   }
   throw new Error('Feedback requires a valid project, approved origins, and a scoped publisher credential.');
+}
+
+export function supportIssuesFromEnv(env: NodeJS.ProcessEnv, support: SupportConfig | undefined) {
+  const settings = env.PLATFOLIO_SUPPORT_GITHUB;
+  const privateKeyPem = env.PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY;
+  if (!settings && !privateKeyPem) return;
+  if (support?.role !== 'private') throw new Error('The support GitHub App can be configured only on a publisher spoke');
+  try {
+    const config = GitHubSupportIssuesConfigSchema.parse(JSON.parse(settings ?? ''));
+    if (privateKeyPem && createPrivateKey(privateKeyPem).asymmetricKeyType === 'rsa') return { ...config, privateKeyPem };
+  } catch {
+    // Never echo the credentials or GitHub configuration on startup.
+  }
+  throw new Error('The support agent requires a repository-scoped GitHub App installation and its RSA private key');
 }

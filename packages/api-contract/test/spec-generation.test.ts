@@ -87,8 +87,8 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
     'MarketplaceRecoveryCheckpoint', 'MarketplaceRecoveryInput', 'MarketplaceRecoveryStatus', 'MarketplaceRelease', 'MarketplaceReleasePublication',
     'MarketplaceReleaseSelection', 'MarketplaceReleaseUpdate', 'MarketplaceReleaseUpdateStatus', 'MarketplaceRestoreReleaseInput',
     'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot',
-    'SupportAttachment', 'SupportAttachmentSummary', 'SupportEntry', 'SupportHandoff', 'SupportProject',
-    'SupportProposal', 'SupportProposalText', 'SupportReport', 'SupportSubmission', 'TeamDevelopmentSubscription',
+    'SupportAttachment', 'SupportAttachmentSummary', 'SupportEntry', 'SupportHandoff', 'SupportMaintainerReport', 'SupportProject',
+    'SupportProposal', 'SupportProposalApproval', 'SupportProposalText', 'SupportReport', 'SupportSubmission', 'TeamDevelopmentSubscription',
   ], 'the generated set is the matched set plus the composed response -- stated, so an addition is a decision');
   // The hand-written half is envelopes and operational shapes: no code-side definition shares their name.
   for (const hand of ['HubInstallationJournal', 'HubInstallationLaunch', 'Slug', 'TeamWithRole', 'CurrentPerson', 'Health', 'Ready', 'ReadinessCheck', 'Version', 'Whoami', 'Error']) {

@@ -568,6 +568,23 @@ To turn off the pilot, remove both support settings from the API services and re
 the project setting from the spoke site. Keep the database migration applied so the
 maintainer retains existing reports for a later restart.
 
+To enable issue matching, install a dedicated GitHub App on the publisher's selected
+repository with Issues read and write access. Set `PLATFOLIO_SUPPORT_GITHUB` on the spoke
+API to a JSON object with its numeric `appId`, `installationId`, and `repositoryId`, and
+the full `repository` name in `owner/name` form. Set
+`PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY` to the App's RSA PEM in the spoke's secret
+configuration. Apply migration 038 before enabling the agent. The hub and site do not
+need the App configuration. Each approval uses a short-lived token scoped to the
+configured repository ID and the Issues permission.
+
+Open a report in the private inbox and approve the title and summary. The agent
+compares related feedback locally and reuses a distinct match. If it needs a decision,
+review the repository and select an existing issue or confirm that the work is distinct.
+If a GitHub create times out, retry the approval to recover the previously created
+issue. If the issue cannot be found, the operation stays pending for manual review
+instead of risking a duplicate. A published proposal's ID stays the same when new
+related reports arrive.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

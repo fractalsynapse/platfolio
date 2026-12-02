@@ -3,7 +3,7 @@ import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kern
 import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
-import { EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
+import { EndpointKeySource, IdentityConfigSchema, githubSupportIssues, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
 import { ROUTE_MANIFEST, capabilitiesForRole, type InstallationRole } from './routes.ts';
 import { describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 import type { StarterLaunch } from './starter-launch.ts';
@@ -14,7 +14,7 @@ import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifa
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
-import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
+import { supportConfigFromEnv, supportIssuesFromEnv, type SupportConfig } from './support-config.ts';
 import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
@@ -28,6 +28,7 @@ export interface BootConfig {
   marketplaceEnabled?: boolean;
   stripeCheckout?: StripeCheckoutConfig;
   support?: SupportConfig;
+  supportIssues?: NonNullable<ReturnType<typeof supportIssuesFromEnv>>;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: { configuration: RailwayInstallationConfig; returnTo: string };
@@ -80,6 +81,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
   }
   const marketplaceEnabled = role ? role === 'hub' : env.PLATFOLIO_MARKETPLACE_ENABLED === 'true';
   const support = supportConfigFromEnv(env, role);
+  const supportIssues = supportIssuesFromEnv(env, support);
   const stripe = stripeCheckoutConfig(env, allowedOrigins[0]);
   if (stripe && !marketplaceEnabled) throw new Error('Stripe Checkout is available only on the marketplace hub.');
   const launcher = customerLaunchConfig(env, allowedOrigins);
@@ -139,6 +141,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     marketplaceEnabled,
     ...(stripe ? { stripeCheckout: stripe } : {}),
     ...(support ? { support } : {}),
+    ...(supportIssues ? { supportIssues } : {}),
     ...(artifacts ? { artifacts } : {}),
     ...(env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM ? { marketplacePublisherTeam: env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM } : {}),
     ...(launcher ? { customerLaunch: launcher } : {}),
@@ -283,7 +286,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   // because the cause was a missing line of configuration rather than a missing plugin. The container that
   // CI builds has no database, and this is what made that visible.
   const storeConfig = storeUrl
-    ? { driver: 'postgres' as const, connectionString: storeUrl, ...(config.support ? { expectedMigrations: [1, 37] } : {}), ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
+    ? { driver: 'postgres' as const, connectionString: storeUrl,
+      ...(config.support ? { expectedMigrations: config.supportIssues ? [1, 37, 38] : [1, 37] } : {}),
+      ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
     : { driver: 'memory' as const };
   if (!storeUrl) {
     process.emitWarning('PLATFOLIO_DB_URL is not set: running on the in-memory store. Nothing survives a restart -- this is development, not a deployment.');
@@ -366,6 +371,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         build: config.build,
         marketplaceEnabled,
         ...(config.support ? { support: config.support } : {}),
+        ...(config.role === 'private' && config.supportIssues ? { supportIssues: githubSupportIssues(config.supportIssues, fetchImpl) } : {}),
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
