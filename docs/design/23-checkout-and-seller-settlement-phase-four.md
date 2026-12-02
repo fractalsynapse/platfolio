@@ -282,20 +282,28 @@ publishing a proposal.
    and release. Apply the same custody to public repositories and review public issue content
    for disclosure before submission.
 
-   Run the first agent as a separate spoke service supervising Codex App Server over
-   stdio. The feedback request persists the report and returns. The worker checks for
-   new submitter entries and repository changes on a ten-minute cadence. One leased
-   worker per project processes bounded batches. The spoke database records processed
-   inputs, review drafts, approvals, and publication progress. Model turns receive
-   the project's versioned instructions and minimized context through scoped MCP tools.
-   The spoke owner connects the model account through device-code authentication.
+   Run a shared Cordis worker on the spoke. The runner, Codex App Server adapter,
+   journal, input sources, and MCP tools are server-side capabilities. Support is the
+   first agent definition. Owners configure the persona, objectives, success measures,
+   constraints, schedule, sources, and tool selection in the UI or YAML. Another agent
+   can use registered capabilities without a build. The model chooses which granted
+   tools to call and in what order. The worker controls the Codex session, tool scope,
+   persistence, and time limits. The spoke owner connects Codex by device code.
+
+   The worker polls independently of feedback HTTP requests. It admits three active
+   runs by default, with durable run claims shared across worker replicas. Each run has
+   its own thread, authorized MCP catalog, and input batch. Overlapping input claims
+   wait. Support reconciles publication under its project lock and checks feedback
+   revisions before saving decisions from concurrent turns.
 
    The worker gathers related reports and issues, recommends severity, and saves separate
    issue and proposal drafts for review. It can request clarification in the private thread
    when the spoke enables that action. An owner approves the exact draft before public
    publication. The worker performs that publication separately and reconciles a lost GitHub
    response using a stored marker. Repo template improvements use versioned, reviewable
-   drafts. Start with one agent, one team, one spoke, and one repository.
+   drafts. Prove the first definition on the staging maintainer spoke, then add a narrower
+   Bug Triage definition with configuration alone. Exercise three simultaneous turns and
+   a fourth waiting, then confirm approved related feedback still publishes once.
 4. The spoke stores the issue and proposal mapping and submits the approved proposal under its
    enrolled publisher team’s project-scoped authority. Send the hub a stable proposal reference,
    sanitized title and summary, and publishable status. The hub can show a GitHub link when the publisher marks

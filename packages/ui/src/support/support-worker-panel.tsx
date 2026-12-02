@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { SupportWorkerLogin } from '@platfolio/api-contract/generated/types';
 import { useCommand, useOperation } from '../sdk/use-operation.ts';
+import { AgentConfiguration } from './agent-configuration.tsx';
 
 export function SupportWorkerPanel({ teamId }: { teamId: string }) {
   const params = React.useMemo(() => ({ teamId }), [teamId]);
@@ -34,6 +35,7 @@ export function SupportWorkerPanel({ teamId }: { teamId: string }) {
       {device && <p>Open <a href={device.verificationUrl} target="_blank" rel="noopener noreferrer">OpenAI device authorization</a> and enter <code>{device.userCode}</code>.</p>}
     </>}
     {problem && <p role="alert">{problem}</p>}
+    <AgentConfiguration key={teamId} teamId={teamId} />
     {status?.repositoryReviews && status.repositoryReviews.length > 0 && <details>
       <summary>GitHub issue triage</summary>
       <ul>{status.repositoryReviews.map(issue => <li key={issue.issueNumber}>

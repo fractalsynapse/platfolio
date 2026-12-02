@@ -9,8 +9,7 @@ import { supportTools } from './workflow.ts';
 const cwd = await mkdtemp(join(tmpdir(), 'platfolio-support-smoke-'));
 const home = join(cwd, 'codex');
 await mkdir(home, { mode: 0o700 });
-const mcp = await startAgentMcp();
-mcp.expose(supportTools([], [], []).tools);
+const mcp = await startAgentMcp(supportTools([], [], []).tools);
 const app = new CodexAppServer({ executable: 'codex', home, cwd,
   mcpUrl: mcp.url, mcpCredential: mcp.credential });
 try {

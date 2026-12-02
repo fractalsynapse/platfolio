@@ -571,7 +571,8 @@ maintainer retains existing reports for a later restart.
 #### Hosted support worker
 
 Enable the worker only on the publisher spoke. Install a GitHub App with Issues read and
-write on the selected repository. Apply migration 039 before starting the worker. In Railway,
+write on the selected repository. Apply migration 040 through the spoke API upgrade before
+starting the worker. In Railway,
 name the service `support-worker-<environment>` and use the `support-sha-<commit>` image
 with its digest from the staging candidate's Image workflow summary. In-place updates preserve
 this optional service when its pinned image comes from the spoke API image repository.
@@ -600,19 +601,35 @@ Setting `PLATFOLIO_SUPPORT_MODEL_CONTEXT=redacted-text` permits the worker to se
 minimized feedback text and issue excerpts to the connected Codex account. It masks
 common credential and address patterns. The original records, attachments, and identity
 metadata remain on the spoke. Review the project data policy before enabling this setting.
-Use `PLATFOLIO_SUPPORT_INSTRUCTIONS` for maintainer-authored project guidance and
+Use `PLATFOLIO_SUPPORT_INSTRUCTIONS` for guidance in the initial Support definition and
 `PLATFOLIO_SUPPORT_APPROVED_ANSWERS` for optional approved reply text by answer ID.
 
 In the spoke team's Connections page, open **Support inbox** and select **Connect
 Codex**. Complete the displayed device-code sign-in using your account. The worker
-checks for feedback and repository changes immediately on startup and then about every
-ten minutes. It records issue priorities and can draft changes to issue and PR templates
-for maintainers to review and apply using their normal repository workflow.
+checks for work at startup and polls about once a minute. By default it retries an unchanged
+input batch after ten minutes and admits up to three active runs. Run claims and outcomes are
+stored in the spoke database. Each turn has a separate MCP catalog. The worker records issue
+priorities and drafts changes to issue and PR templates for maintainer review.
+
+Open **Support inbox → Agent configuration** to edit the YAML, see registered sources and
+tools, or review recent outcomes. The owner-saved version takes precedence over the initial
+`PLATFOLIO_AGENT_DEFINITIONS` YAML, which defaults to the built-in Support definition. Keep
+credentials and private report contents out of definitions. List a narrower definition above a
+general one if both should listen to the same source. An active input batch can belong to one
+run at a time. A version conflict requires reloading the current settings before saving.
+
+To add a bug triage agent, copy the existing Support definition in the editor and give the
+copy a new ID. Use the `feedback` source with its `issue` filter and select the relevant read,
+clarification, and draft tools from the catalog. Save the document and look for the new agent ID
+in **Recent agent runs**. This uses the worker's existing build and Codex connection. Disabling a
+definition prevents new runs. A running turn keeps its original definition and tool grant.
 
 Verify two related reports produce one private draft before approval. Verify a question
 appears in a third report, then reply and watch for a new draft. Approve the matching
 draft's GitHub body and public proposal text and wait for worker reconciliation. The
 hub shows the approved proposal and the spoke keeps the issue number and private history.
+To check concurrency, queue four independent batches and inspect their run timestamps. Three
+can overlap. The fourth starts once a slot is free and the worker checks for work again.
 If publication has an uncertain outcome, the worker checks for the existing issue on
 its next pass. Local Compose can run this service with the `support` profile.
 

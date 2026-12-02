@@ -558,7 +558,7 @@ variables:
     secret: true
     environments: all
     deployedTo: runtime:child-process
-    note: "Generated for each worker process. Passed directly to its Codex App Server child for the loopback MCP connection."
+    note: "Generated for each Codex App Server session. Passed directly to that child for its loopback MCP connection."
   - name: PLATFOLIO_SUPPORT_MODEL_CONTEXT
     kind: value
     secret: false
@@ -583,6 +583,12 @@ variables:
     environments: all
     deployedTo: tenant:to-supply
     note: "Optional maintainer-authored project instructions for the spoke support worker."
+  - name: PLATFOLIO_AGENT_DEFINITIONS
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Optional initial agent configuration YAML for a private worker. An owner-saved configuration takes precedence."
   - name: PLATFOLIO_SUPPORT_APPROVED_ANSWERS
     kind: value
     secret: false

@@ -79,7 +79,7 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
   const names = specComponentNames(specText);
   const generated = generatedComponentNames(names, side.all);
   assert.deepEqual(generated, [
-    'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
+    'AgentConfigurationInput', 'AgentConfigurationView', 'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
     'CapabilityShare', 'DeleteResult', 'DevelopmentContributorCard', 'DevelopmentContributorProfile', 'DevelopmentPlan', 'DevelopmentProgram', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey', 'IssuedSpokeCiRegistryKey',
     'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCheckout', 'MarketplaceCheckoutInput', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput',
     'MarketplaceOfferInput', 'MarketplaceOfferRevision', 'MarketplaceOrder', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',

@@ -1,4 +1,4 @@
-import { SupportWorkerLoginSchema, SupportWorkerStatusSchema } from '@platfolio/contracts';
+import { AgentConfigurationViewSchema, SupportWorkerLoginSchema, SupportWorkerStatusSchema } from '@platfolio/contracts';
 
 export type SupportWorkerConnection = { origin: string; credential: string };
 
@@ -21,13 +21,20 @@ export function supportWorkerFromEnv(env: NodeJS.ProcessEnv, role?: 'hub' | 'pri
 }
 
 export function supportWorkerClient(connection: SupportWorkerConnection, request: typeof fetch = fetch) {
-  async function call(path: string, method: string) {
+  async function call(path: string, method: string, input?: unknown) {
     const response = await request(connection.origin + path, { method, redirect: 'error',
-      headers: { authorization: 'Bearer ' + connection.credential }, signal: AbortSignal.timeout(5000) });
+      headers: { authorization: 'Bearer ' + connection.credential, ...(input ? { 'content-type': 'application/json' } : {}) },
+      ...(input ? { body: JSON.stringify(input) } : {}), signal: AbortSignal.timeout(5000) });
+    if (input && (response.status === 400 || response.status === 409)) return response.status;
     if (!response.ok) throw new Error('The support worker could not complete the request');
     return await response.json() as unknown;
   }
   return {
+    async configuration() { return AgentConfigurationViewSchema.parse(await call('/configuration', 'GET')); },
+    async saveConfiguration(input: { revision: number; yaml: string }) {
+      const result = await call('/configuration', 'PUT', input);
+      return result === 400 || result === 409 ? result : AgentConfigurationViewSchema.parse(result);
+    },
     async status() { return SupportWorkerStatusSchema.parse(await call('/status', 'GET')); },
     async connect() {
       const login = SupportWorkerLoginSchema.parse(await call('/connect', 'POST'));

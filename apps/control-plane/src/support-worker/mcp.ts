@@ -2,15 +2,14 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { z } from 'zod';
 
-export interface AgentTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-  call(input: unknown): unknown;
-}
+import type { AgentTool } from '@platfolio/contracts';
 
 export function agentTool<T>(name: string, description: string, schema: z.ZodType<T>, call: (input: T) => unknown): AgentTool {
-  return { name, description, inputSchema: z.toJSONSchema(schema), call: input => call(schema.parse(input)) };
+  return { name, description, effect: 'read', inputSchema: z.toJSONSchema(schema), call: input => call(schema.parse(input)) };
+}
+
+export function stageTool<T>(name: string, description: string, schema: z.ZodType<T>, call: (input: T) => unknown): AgentTool {
+  return { ...agentTool(name, description, schema, call), effect: 'stage' };
 }
 
 export function matchesCredential(header: string | undefined, secret: string) {
@@ -25,9 +24,8 @@ const requestSchema = z.object({
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 /** Stateless, JSON-only Streamable HTTP. A turn owns the project-scoped tool catalog and arguments. */
-export async function startAgentMcp() {
+export async function startAgentMcp(tools: readonly AgentTool[]) {
   const credential = randomBytes(32).toString('base64url');
-  let active: readonly AgentTool[] = [];
   const server = createServer(async (request, response) => {
     if (request.url !== '/mcp') return response.writeHead(404).end();
     if (request.headers.origin) return response.writeHead(403).end();
@@ -56,13 +54,13 @@ export async function startAgentMcp() {
         capabilities: { tools: {} }, serverInfo: { name: 'platfolio-spoke', version: '1.0.0' } } });
     }
     if (message.method === 'ping') return send({ result: {} });
-    if (message.method === 'tools/list') return send({ result: { tools: active.map(({ name, description, inputSchema }) => ({
+    if (message.method === 'tools/list') return send({ result: { tools: tools.map(({ name, description, inputSchema, effect }) => ({
       name, description, inputSchema,
       // These loopback tools read project context or stage an in-memory intent for the spoke to validate.
-      annotations: { destructiveHint: false, openWorldHint: false },
+      annotations: { destructiveHint: false, openWorldHint: false, readOnlyHint: effect === 'read' },
     })) } });
     if (message.method !== 'tools/call') return send({ error: { code: -32601, message: 'Unknown method' } });
-    const tool = active.find(candidate => candidate.name === message.params?.name);
+    const tool = tools.find(candidate => candidate.name === message.params?.name);
     try {
       if (!tool) throw new Error();
       const result = await tool.call(message.params?.arguments ?? {});
@@ -78,7 +76,6 @@ export async function startAgentMcp() {
   if (!address || typeof address === 'string') throw new Error('Could not bind private MCP transport');
   return {
     url: 'http://127.0.0.1:' + address.port + '/mcp', credential,
-    expose(tools: readonly AgentTool[]) { active = tools; },
     close() { server.closeAllConnections(); server.close(); },
   };
 }
