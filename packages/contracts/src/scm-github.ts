@@ -345,6 +345,8 @@ export interface InstallationTokenRequest {
   installationId: number;
   /** Restrict to these repository names. Omit to accept the installation's own selection. */
   repositories?: string[];
+  /** Numeric IDs survive renames and protect a newly created repository with the old name. */
+  repositoryIds?: number[];
   /** Narrow the permissions to what one operation needs; GitHub clamps to the installation's grants. */
   permissions?: Record<string, 'read' | 'write'>;
   fetch?: typeof globalThis.fetch;
@@ -360,6 +362,7 @@ export async function createInstallationAccessToken(request: InstallationTokenRe
   const fetchImpl = request.fetch ?? globalThis.fetch;
   const body: Record<string, unknown> = {};
   if (request.repositories) body.repository_names = request.repositories;
+  if (request.repositoryIds) body.repository_ids = request.repositoryIds;
   if (request.permissions) body.permissions = request.permissions;
   const response = await fetchImpl(`https://api.github.com/app/installations/${String(request.installationId)}/access_tokens`, {
     method: 'POST',

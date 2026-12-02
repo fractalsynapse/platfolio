@@ -1,4 +1,4 @@
-import type { SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
+import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord, SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust, Identity } from './persistence.ts';
@@ -147,6 +147,57 @@ export class PostgresStore implements Store {
     const result = await this.pool.query<{ report_record: SupportReportRecord }>(
       `SELECT report_record FROM ${this.q('support_reports')} WHERE project_id = $1 AND id = $2`, [projectId, reportId]);
     return result.rows[0]?.report_record;
+  }
+
+  async listSupportCases(projectId: string) {
+    const result = await this.pool.query<{ record: SupportCase }>(
+      `SELECT record FROM ${this.q('support_cases')} WHERE project_id = $1`, [projectId]);
+    return result.rows.map(({ record }) => record);
+  }
+
+  async saveSupportCase(record: SupportCase) {
+    await this.pool.query(`INSERT INTO ${this.q('support_cases')} (project_id, id, repository_id, issue_number, record)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (project_id, id) DO UPDATE SET issue_number = EXCLUDED.issue_number, record = EXCLUDED.record`,
+    [record.projectId, record.id, record.repositoryId, record.issue.state === 'linked' ? record.issue.number : null, record]);
+  }
+
+  withSupportExecution<T>(projectId: string, execute: () => Promise<T>) {
+    return this.withExecution('support/' + projectId, execute);
+  }
+
+  async listSupportWork(projectId: string) {
+    const result = await this.pool.query<{ record: SupportWork }>(
+      `SELECT record FROM ${this.q('support_agent_work')} WHERE project_id = $1`, [projectId]);
+    return result.rows.map(({ record }) => record);
+  }
+
+  async saveSupportWork(work: SupportWork, previousRevision: number | null) {
+    const table = this.q('support_agent_work');
+    const columns = [work.projectId, work.id, work.revision, work];
+    const result = previousRevision === null ? await this.pool.query(
+      `INSERT INTO ${table} (project_id, id, revision, record) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, columns)
+      : await this.pool.query(`UPDATE ${table} SET revision=$3, record=$4 WHERE project_id=$1 AND id=$2 AND revision=$5`,
+        [...columns, previousRevision]);
+    return result.rowCount === 1;
+  }
+
+  async listSupportInputs(projectId: string) {
+    const result = await this.pool.query<{ report_record: SupportReportRecord }>(
+      `SELECT r.report_record FROM ${this.q('support_reports')} r
+        CROSS JOIN LATERAL (
+          SELECT item ->> 'id' AS id
+            FROM jsonb_array_elements(r.report_record -> 'history') WITH ORDINALITY AS entries(item, position)
+            WHERE item ->> 'by' = 'submitter' ORDER BY position DESC LIMIT 1
+        ) AS last_input
+        WHERE r.project_id = $1 AND r.report_record ->> 'status' IN ('received', 'under-review')
+          AND COALESCE(r.report_record ->> 'published', 'false') = 'false'
+          AND NOT EXISTS (
+            SELECT 1 FROM ${this.q('support_agent_work')} w WHERE w.project_id = r.project_id
+              AND w.record -> 'inputs' @> jsonb_build_array(jsonb_build_object('reportId', r.id, 'entryId', last_input.id))
+          )
+        ORDER BY r.submitted_at, r.id LIMIT 20`, [projectId]);
+    return result.rows.map(({ report_record }) => report_record);
   }
 
   async listSupportReports(projectId: string, reporter?: string) {
@@ -886,7 +937,7 @@ export class PostgresStore implements Store {
   }
 
   withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
-    return this.withMarketplaceExecution('marketplace-release/' + instanceId, execute);
+    return this.withExecution('marketplace-release/' + instanceId, execute);
   }
 
   async getDevelopmentSubscription(teamId: string, projectId: string) {
@@ -1017,10 +1068,10 @@ export class PostgresStore implements Store {
   }
 
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined> {
-    return this.withMarketplaceExecution('marketplace-payment/' + orderId, execute);
+    return this.withExecution('marketplace-payment/' + orderId, execute);
   }
 
-  private async withMarketplaceExecution<T>(key: string, execute: () => Promise<T>): Promise<T | undefined> {
+  private async withExecution<T>(key: string, execute: () => Promise<T>): Promise<T | undefined> {
     const client = await this.releaseExecutionPool.connect();
     let discard = false;
     try {

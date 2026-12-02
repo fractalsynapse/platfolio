@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/1e700ea4825b0d91
+ * Input digest: sha256/a34a6bae2b70e68e
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1435,9 +1435,26 @@ export interface SupportAttachmentSummary {
   type: 'image/png' | 'image/jpeg' | 'text/plain';
 }
 
+export interface SupportDraft {
+  id: string;
+  revision: number;
+  state: 'review' | 'approved' | 'publishing' | 'published' | 'blocked';
+  kind: 'bug' | 'feature' | 'refactor';
+  priority: 'urgent' | 'high' | 'normal' | 'low';
+  rationale: string;
+  title: string;
+  summary: string;
+  issueTitle: string;
+  issueBody: string;
+  issueNumber?: number;
+  relatedCount: number;
+  problem?: string;
+}
+
 export interface SupportEntry {
   id: string;
   by: 'submitter' | 'maintainer';
+  automated?: true;
   at: string;
   status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
   message?: string;
@@ -1446,6 +1463,48 @@ export interface SupportEntry {
 export interface SupportHandoff {
   origin: string;
   projectId: string;
+}
+
+export interface SupportMaintainerReport {
+  id: string;
+  type: 'idea' | 'issue' | 'question' | 'general-feedback';
+  message: string;
+  path: string;
+  attachments: Array<{
+    name: string;
+    type: 'image/png' | 'image/jpeg' | 'text/plain';
+  }>;
+  site: string;
+  submittedAt: string;
+  status: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+  history: Array<{
+    id: string;
+    by: 'submitter' | 'maintainer';
+    automated?: true;
+    at: string;
+    status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+    message?: string;
+  }>;
+  proposalId?: string;
+  /** Available only to an owner reading the publisher spoke inbox. */
+  issueNumber?: number;
+  /** The publisher spoke has an issue repository configured. */
+  agentEnabled?: true;
+  draft?: {
+    id: string;
+    revision: number;
+    state: 'review' | 'approved' | 'publishing' | 'published' | 'blocked';
+    kind: 'bug' | 'feature' | 'refactor';
+    priority: 'urgent' | 'high' | 'normal' | 'low';
+    rationale: string;
+    title: string;
+    summary: string;
+    issueTitle: string;
+    issueBody: string;
+    issueNumber?: number;
+    relatedCount: number;
+    problem?: string;
+  };
 }
 
 export interface SupportProject {
@@ -1463,6 +1522,19 @@ export interface SupportProposal {
   id: string;
   status: 'proposed';
   publishedAt: string;
+}
+
+export interface SupportProposalApproval {
+  title: string;
+  summary: string;
+  /** Use this existing issue in the configured repository. */
+  issueNumber?: number;
+  /** Confirm distinct work when the suggested match is ambiguous. */
+  distinct?: true;
+  draftId?: string;
+  draftRevision?: number;
+  issueTitle?: string;
+  issueBody?: string;
 }
 
 export interface SupportProposalText {
@@ -1485,11 +1557,20 @@ export interface SupportReport {
   history: Array<{
     id: string;
     by: 'submitter' | 'maintainer';
+    automated?: true;
     at: string;
     status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
     message?: string;
   }>;
   proposalId?: string;
+}
+
+export interface SupportRepositoryReview {
+  issueNumber: number;
+  title: string;
+  open: boolean;
+  priority: 'urgent' | 'high' | 'normal' | 'low';
+  rationale: string;
 }
 
 export interface SupportSubmission {
@@ -1501,6 +1582,34 @@ export interface SupportSubmission {
     name: string;
     type: 'image/png' | 'image/jpeg' | 'text/plain';
     data: string;
+  }>;
+}
+
+export interface SupportTemplateDraft {
+  kind: 'issue' | 'pull-request';
+  reason: string;
+  markdown: string;
+}
+
+export interface SupportWorkerLogin {
+  verificationUrl: string;
+  userCode: string;
+}
+
+export interface SupportWorkerStatus {
+  state: 'disconnected' | 'idle' | 'working' | 'degraded';
+  lastRunAt?: string;
+  repositoryReviews?: Array<{
+    issueNumber: number;
+    title: string;
+    open: boolean;
+    priority: 'urgent' | 'high' | 'normal' | 'low';
+    rationale: string;
+  }>;
+  templateDrafts?: Array<{
+    kind: 'issue' | 'pull-request';
+    reason: string;
+    markdown: string;
   }>;
 }
 
@@ -1667,6 +1776,10 @@ export interface ApiParameters {
   connectMarketplaceInstallation: {
     teamId: string;
     installationId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/support/agent */
+  connectTeamSupportWorker: {
+    teamId: string;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
@@ -1864,6 +1977,10 @@ export interface ApiParameters {
     teamId: string;
     reportId: string;
     index: string;
+  };
+  /** GET /api/v1/teams/{teamId}/support/agent */
+  getTeamSupportWorker: {
+    teamId: string;
   };
   /** GET /version */
   getVersion: Record<string, never>;
@@ -2426,7 +2543,7 @@ export interface ApiRequestBodies {
   /** POST /api/v1/teams/{teamId}/marketplace/releases */
   publishMarketplaceRelease: MarketplaceReleasePublication;
   /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
-  publishSupportProposal: SupportProposalText;
+  publishSupportProposal: SupportProposalApproval;
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: {
     action: 'preview' | 'publish' | 'withdraw';
@@ -2801,6 +2918,14 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/support/agent */
+  connectTeamSupportWorker: {
+    '200': SupportWorkerLogin;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
@@ -3320,6 +3445,14 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** GET /api/v1/teams/{teamId}/support/agent */
+  getTeamSupportWorker: {
+    '200': SupportWorkerStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /version */
   getVersion: {
     '200': Version;
@@ -3580,7 +3713,7 @@ export interface ApiResponses {
   };
   /** GET /api/v1/teams/{teamId}/support/reports */
   listTeamSupportReports: {
-    '200': SupportReport[];
+    '200': SupportMaintainerReport[];
     '401': Error;
     '403': Error;
     '404': Error;
@@ -3722,7 +3855,7 @@ export interface ApiResponses {
   };
   /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
   publishSupportProposal: {
-    '200': SupportReport;
+    '200': SupportMaintainerReport;
     '400': Error;
     '401': Error;
     '403': Error;
@@ -4374,6 +4507,8 @@ export const ENDPOINTS = {
   configurePrivateSmtp: { method: 'put', path: '/api/v1/teams/{teamId}/setup/smtp' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
+  /** POST /api/v1/teams/{teamId}/support/agent */
+  connectTeamSupportWorker: { method: 'post', path: '/api/v1/teams/{teamId}/support/agent' },
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: { method: 'post', path: '/api/v1/instances/{instanceId}/dispatches' },
   /** POST /api/v1/instances */
@@ -4480,6 +4615,8 @@ export const ENDPOINTS = {
   getTeamHubSignIn: { method: 'get', path: '/api/v1/teams/{teamId}/hub-sign-in' },
   /** GET /api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index} */
   getTeamSupportAttachment: { method: 'get', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index}' },
+  /** GET /api/v1/teams/{teamId}/support/agent */
+  getTeamSupportWorker: { method: 'get', path: '/api/v1/teams/{teamId}/support/agent' },
   /** GET /version */
   getVersion: { method: 'get', path: '/version' },
   /** GET /api/v1/whoami */

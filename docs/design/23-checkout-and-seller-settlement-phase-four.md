@@ -281,6 +281,21 @@ publishing a proposal.
    agent’s issue operations to its project. Maintainer and CI permissions govern review, merge,
    and release. Apply the same custody to public repositories and review public issue content
    for disclosure before submission.
+
+   Run the first agent as a separate spoke service supervising Codex App Server over
+   stdio. The feedback request persists the report and returns. The worker checks for
+   new submitter entries and repository changes on a ten-minute cadence. One leased
+   worker per project processes bounded batches. The spoke database records processed
+   inputs, review drafts, approvals, and publication progress. Model turns receive
+   the project's versioned instructions and minimized context through scoped MCP tools.
+   The spoke owner connects the model account through device-code authentication.
+
+   The worker gathers related reports and issues, recommends severity, and saves separate
+   issue and proposal drafts for review. It can request clarification in the private thread
+   when the spoke enables that action. An owner approves the exact draft before public
+   publication. The worker performs that publication separately and reconciles a lost GitHub
+   response using a stored marker. Repo template improvements use versioned, reviewable
+   drafts. Start with one agent, one team, one spoke, and one repository.
 4. The spoke stores the issue and proposal mapping and submits the approved proposal under its
    enrolled publisher team’s project-scoped authority. Send the hub a stable proposal reference,
    sanitized title and summary, and publishable status. The hub can show a GitHub link when the publisher marks

@@ -568,6 +568,43 @@ To turn off the pilot, remove both support settings from the API services and re
 the project setting from the spoke site. Keep the database migration applied so the
 maintainer retains existing reports for a later restart.
 
+#### Hosted support worker
+
+Enable the worker only on the publisher spoke. Install a GitHub App with Issues read and
+write on the selected repository. Apply migration 039 and use the support worker image
+from the staging candidate's Image workflow summary. Pin the worker at its reported
+digest. Attach a private volume at `/var/lib/platfolio/codex` for App Server credentials.
+Connect the worker to the spoke database. Give it a private address and a health check
+at `/healthz`.
+
+Put `PLATFOLIO_SUPPORT_PROJECT`, `PLATFOLIO_SUPPORT_PUBLISHER`, and the worker's
+database connection on the worker. Set `PLATFOLIO_SUPPORT_GITHUB` to JSON containing
+the numeric `appId`, `installationId`, and `repositoryId`, plus the `repository`
+name in `owner/name` form. Store its RSA PEM as `PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY`
+in the worker's infrastructure. Set the same scoped `PLATFOLIO_SUPPORT_WORKER_KEY`
+on the worker and spoke API. Set `PLATFOLIO_SUPPORT_WORKER_URL` on the API to the
+worker's private origin.
+
+Setting `PLATFOLIO_SUPPORT_MODEL_CONTEXT=redacted-text` permits the worker to send
+minimized feedback text and issue excerpts to the connected Codex account. It masks
+common credential and address patterns. The original records, attachments, and identity
+metadata remain on the spoke. Review the project data policy before enabling this setting.
+Use `PLATFOLIO_SUPPORT_INSTRUCTIONS` for maintainer-authored project guidance and
+`PLATFOLIO_SUPPORT_APPROVED_ANSWERS` for optional approved reply text by answer ID.
+
+In the spoke team's Connections page, open **Support inbox** and select **Connect
+Codex**. Complete the displayed device-code sign-in using your account. The worker
+checks for feedback and repository changes immediately on startup and then about every
+ten minutes. It records issue priorities and can draft changes to issue and PR templates
+for maintainers to review and apply using their normal repository workflow.
+
+Verify two related reports produce one private draft before approval. Verify a question
+appears in a third report, then reply and watch for a new draft. Approve the matching
+draft's GitHub body and public proposal text and wait for worker reconciliation. The
+hub shows the approved proposal and the spoke keeps the issue number and private history.
+If publication has an uncertain outcome, the worker checks for the existing issue on
+its next pass. Local Compose can run this service with the `support` profile.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

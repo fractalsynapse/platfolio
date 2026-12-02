@@ -1,20 +1,18 @@
 import * as React from 'react';
-import type { SupportReport } from '@platfolio/api-contract/generated/types';
+import type { SupportMaintainerReport } from '@platfolio/api-contract/generated/types';
 import { useCommand } from '../sdk/use-operation.ts';
 import { feedbackStatuses, feedbackTypes } from './support-labels.ts';
+import { SupportProposalDraft } from './support-proposal-draft.tsx';
 import { SupportBrowserContext } from './support-browser.ts';
 
-export function Report({ report, teamId, hubOrigin, reload }: { report: SupportReport; teamId?: string; hubOrigin?: string; reload: () => void }) {
+export function Report({ report, teamId, hubOrigin, reload }: { report: SupportMaintainerReport; teamId?: string; hubOrigin?: string; reload: () => void }) {
   const browser = React.useContext(SupportBrowserContext)!;
   const reply = useCommand('replyToSupportReport');
   const review = useCommand('reviewSupportReport');
-  const publish = useCommand('publishSupportProposal');
   const getMine = useCommand('getMySupportAttachment');
   const getTeam = useCommand('getTeamSupportAttachment');
   const [message, setMessage] = React.useState('');
   const [status, setStatus] = React.useState<'under-review' | 'needs-clarification' | 'closed' | 'received'>('under-review');
-  const [title, setTitle] = React.useState('');
-  const [summary, setSummary] = React.useState('');
   const [problem, setProblem] = React.useState('');
   const [pending, setPending] = React.useState(false);
   const actionId = React.useRef<string | undefined>(undefined);
@@ -36,17 +34,6 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportR
     reload();
   }
 
-  async function publishProposal(event: React.FormEvent) {
-    event.preventDefault();
-    if (!teamId || pending) return;
-    setPending(true);
-    setProblem('');
-    const result = await publish({ params: { teamId, reportId }, body: { title, summary } });
-    setPending(false);
-    if (!result.ok) return setProblem(result.error.message);
-    reload();
-  }
-
   async function attachment(at: number) {
     const index = String(at);
     const result = teamId ? await getTeam({ params: { teamId, reportId, index } }) :
@@ -63,7 +50,7 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportR
       <li key={index}><button type="button" onClick={() => void attachment(index)}>{file.name}</button></li>)}</ul>
     <h3>Conversation and status</h3>
     <ol className="ui-support-history">{report.history.map(entry => <li key={entry.id}>
-      <strong>{entry.by === 'submitter' ? teamId ? 'Submitter' : 'You' : 'Maintainer'}</strong>
+      <strong>{entry.automated ? 'Support agent' : entry.by === 'submitter' ? teamId ? 'Submitter' : 'You' : 'Maintainer'}</strong>
       {' · '}<time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time>
       {entry.status && <span>{' · '}{feedbackStatuses[entry.status]}</span>}
       {entry.message && <p className="ui-support-message">{entry.message}</p>}
@@ -89,13 +76,10 @@ export function Report({ report, teamId, hubOrigin, reload }: { report: SupportR
       <button disabled={pending} type="submit">{teamId ? 'Save review' : 'Send reply'}</button>
     </form>}
     {teamId && !report.proposalId && report.type !== 'general-feedback' && report.status !== 'closed' &&
-      <form className="ui-support-form" onSubmit={publishProposal}>
-        <h3>Publish a proposal</h3>
-        <p>Share only the title and summary you enter here.</p>
-        <label>Public title<input required maxLength={160} value={title} onChange={event => setTitle(event.target.value)} /></label>
-        <label>Public summary<textarea required maxLength={2000} value={summary} onChange={event => setSummary(event.target.value)} /></label>
-        <button disabled={pending} type="submit">Publish to hub</button>
-      </form>}
+      (report.agentEnabled && !report.draft ? <p>Waiting for the support worker to draft a proposal.</p> :
+        <SupportProposalDraft key={report.draft ? report.draft.id + ':' + report.draft.revision : 'manual'}
+          teamId={teamId} reportId={reportId} {...(report.draft ? { draft: report.draft } : {})} reload={reload} />)}
+    {teamId && report.issueNumber && <p>GitHub issue #{report.issueNumber}</p>}
     {report.proposalId && <p>{hubOrigin
       ? <a href={new URL('/proposals#proposal-' + report.proposalId, hubOrigin).href} target="_blank" rel="noopener noreferrer">View proposal</a>
       : 'Proposal published.'}</p>}

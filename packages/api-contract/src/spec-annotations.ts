@@ -70,6 +70,18 @@ export interface PropertyAnnotation {
 }
 
 export const SPEC_ANNOTATIONS: Record<string, ComponentAnnotation> = {
+  SupportMaintainerReport: {
+    properties: {
+      issueNumber: { description: 'Available only to an owner reading the publisher spoke inbox.' },
+      agentEnabled: { description: 'The publisher spoke has an issue repository configured.' },
+    },
+  },
+  SupportProposalApproval: {
+    properties: {
+      issueNumber: { description: 'Use this existing issue in the configured repository.' },
+      distinct: { description: 'Confirm distinct work when the suggested match is ambiguous.' },
+    },
+  },
   Instance: {
     properties: {
       name: {

@@ -1,4 +1,4 @@
-import type { SupportStore } from '@platfolio/contracts';
+import type { SupportAgentStore, SupportStore } from '@platfolio/contracts';
 import { Context, Service } from 'cordis';
 import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult } from '@platfolio/contracts';
 import { z } from 'zod';
@@ -30,7 +30,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   static Config = StoreConfigSchema;
 
   readonly inner: Store;
-  private readonly feedback: Store & SupportStore;
+  private readonly feedback: Store & SupportAgentStore;
   readonly config: z.infer<typeof StoreConfigSchema>;
 
   constructor(ctx: Context, config: z.infer<typeof StoreConfigSchema>) {
@@ -69,6 +69,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listSupportReports(...args: Parameters<SupportStore['listSupportReports']>) { return this.feedback.listSupportReports(...args); }
   saveSupportProposal(...args: Parameters<SupportStore['saveSupportProposal']>) { return this.feedback.saveSupportProposal(...args); }
   listSupportProposals(...args: Parameters<SupportStore['listSupportProposals']>) { return this.feedback.listSupportProposals(...args); }
+  listSupportCases(...args: Parameters<SupportAgentStore['listSupportCases']>) { return this.feedback.listSupportCases(...args); }
+  saveSupportCase(...args: Parameters<SupportAgentStore['saveSupportCase']>) { return this.feedback.saveSupportCase(...args); }
+  withSupportExecution<T>(projectId: string, execute: () => Promise<T>) { return this.feedback.withSupportExecution(projectId, execute); }
+  listSupportWork(...args: Parameters<SupportAgentStore['listSupportWork']>) { return this.feedback.listSupportWork(...args); }
+  saveSupportWork(...args: Parameters<SupportAgentStore['saveSupportWork']>) { return this.feedback.saveSupportWork(...args); }
+  listSupportInputs(...args: Parameters<SupportAgentStore['listSupportInputs']>) { return this.feedback.listSupportInputs(...args); }
   listInstallationJournals(...args: Parameters<Store['listInstallationJournals']>) { return this.inner.listInstallationJournals(...args); }
   getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
   saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }

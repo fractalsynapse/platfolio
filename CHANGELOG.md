@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Spoke support issue matching (#288)
+
+- The optional spoke worker runs Codex App Server in the background and triages new feedback
+  and changed GitHub issues through scoped MCP tools. It prepares private issue and proposal
+  drafts and sends templated clarification questions or maintainer-approved answers.
+- Owners review and approve the draft in the spoke inbox. The worker links related reports to
+  one GitHub issue and hub proposal and can reconcile an uncertain issue create after restart.
+
 ### Added — Opt-in Platfolio feedback pilot (#288)
 
 A publisher spoke can collect categorized feedback and attachments in the shared iframe.

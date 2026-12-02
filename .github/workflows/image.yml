@@ -72,6 +72,12 @@ jobs:
           docker compose build --build-arg PLATFOLIO_COMMIT="$GITHUB_SHA" site
           echo "image=$SITE_IMAGE" >> "$GITHUB_OUTPUT"
 
+      - name: Build and smoke-test the spoke support worker
+        run: |
+          docker build --file apps/control-plane/Dockerfile --target support-worker \
+            --build-arg PLATFOLIO_COMMIT="$GITHUB_SHA" --tag platfolio-support-worker:build .
+          docker run --rm --network none --entrypoint node platfolio-support-worker:build apps/control-plane/src/support-worker/smoke.ts
+
       - name: Smoke test the site image
         env:
           SITE_IMAGE: ${{ steps.site.outputs.image }}
@@ -331,6 +337,14 @@ jobs:
           publish api platfolio-control-plane:build "$REGISTRY/$IMAGE_NAME"
           publish site "$SITE_IMAGE" "$SITE_IMAGE"
           publish identity "$IDENTITY_IMAGE" "$IDENTITY_IMAGE"
+          if [ "$GITHUB_REF" = refs/heads/staging ]; then
+            WORKER_IMAGE="$REGISTRY/$IMAGE_NAME:support-$COMMIT_TAG"
+            docker tag platfolio-support-worker:build "$WORKER_IMAGE"
+            pushed=$(docker push "$WORKER_IMAGE")
+            digest=$(printf '%s\n' "$pushed" | sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' | head -1)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf -- '- support worker: `%s@%s`\n' "$WORKER_IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Record the release candidate
         if: steps.publish.outcome == 'success'

@@ -529,6 +529,66 @@ variables:
     environments: all
     deployedTo: tenant:to-supply
     note: "Scoped support connection key on the publisher spoke and its SHA-256 digest on the hub."
+  - name: PLATFOLIO_SUPPORT_GITHUB
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Publisher spoke support worker only. JSON with appId, installationId, repositoryId, and repository for its support issues."
+  - name: PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Publisher spoke support worker only. RSA PEM for the dedicated repository-scoped support GitHub App."
+  - name: PLATFOLIO_SUPPORT_WORKER_URL
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Private origin of the spoke's support worker. No public domain is required."
+  - name: PLATFOLIO_SUPPORT_WORKER_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Scoped 32-byte base64url key shared by the spoke API and its support worker for owner device authorization and status."
+  - name: PLATFOLIO_AGENT_MCP_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: runtime:child-process
+    note: "Generated for each worker process. Passed directly to its Codex App Server child for the loopback MCP connection."
+  - name: PLATFOLIO_SUPPORT_MODEL_CONTEXT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Set redacted-text on the worker to permit hosted Codex processing of minimized support context."
+  - name: PLATFOLIO_SUPPORT_CODEX_HOME
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Private persistent volume path for the support worker's Codex account."
+  - name: PLATFOLIO_SUPPORT_CODEX_BINARY
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: local:shell
+    note: "Optional local Codex App Server binary for development and testing."
+  - name: PLATFOLIO_SUPPORT_INSTRUCTIONS
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Optional maintainer-authored project instructions for the spoke support worker."
+  - name: PLATFOLIO_SUPPORT_APPROVED_ANSWERS
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: tenant:to-supply
+    note: "Optional JSON object of approved answer IDs and private reply text the worker may quote."
   - name: PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS
     kind: value
     secret: false

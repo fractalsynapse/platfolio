@@ -205,3 +205,9 @@ export * from './development-subscription.ts';
 export { SupportAttachmentSchema, SupportAttachmentSummarySchema, SupportCodeSchema, SupportEntrySchema, SupportHandoffSchema,
   SupportProjectSchema, SupportProposalSchema, SupportProposalTextSchema, SupportReportSchema, SupportStatusSchema, SupportSubmissionSchema,
   type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportStore } from './support.ts';
+export { SupportMaintainerReportSchema, SupportProposalApprovalSchema, type SupportAgentStore, type SupportCase } from './support.ts';
+export { SupportDraftSchema, SupportWorkerLoginSchema, SupportWorkerStatusSchema, type SupportWork, type SupportWorkInput } from './support.ts';
+export { SupportRepositoryReviewSchema, SupportTemplateDraftSchema } from './support.ts';
+export { supportInputId } from './support.ts';
+export { githubSupportIssues, GitHubSupportIssuesConfigSchema, SupportIssueRequestError,
+  type SupportIssue, type SupportIssueRepository } from './support-issues.ts';

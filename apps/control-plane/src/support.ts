@@ -1,12 +1,14 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
-import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
-import type { SupportGrant, SupportReportRecord } from '@platfolio/contracts';
+import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportMaintainerReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
+import type { SupportCase, SupportGrant, SupportReportRecord, SupportWork } from '@platfolio/contracts';
+import { supportInputId } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
 import type { SupportConfig } from './support-config.ts';
+import type { supportWorkerClient } from './support-worker-client.ts';
 
 type Admission = (
   context: KernelContext, request: Request
@@ -34,11 +36,21 @@ function privateResponse(operation: string, value: unknown): HttpResponse {
   return { ...send(operation, 200, value), headers: { 'cache-control': 'no-store' } };
 }
 
-function reportView(record: SupportReportRecord): SupportReport {
+function reportView(record: SupportReportRecord, agent?: { cases: readonly SupportCase[]; work: readonly SupportWork[] }): SupportMaintainerReport {
   const { id, type, message, path, site, submittedAt, status, history, attachments } = record;
+  const work = agent?.work.find(item => item.draft && item.inputs.some(input => input.reportId === id));
+  const draft = work?.draft && (({ issueNumber, problem, ...fields }) => ({
+    ...fields, ...(issueNumber ? { issueNumber } : {}), ...(problem ? { problem } : {}),
+  }))(work.draft);
+  const issue = agent?.cases.find(item => item.id === record.proposalRef)?.issue;
   return { id, type, message, path, site, submittedAt, status,
-    history: history.map(({ status, message, ...entry }) => ({ ...entry, ...(status ? { status } : {}), ...(message ? { message } : {}) })),
+    history: history.map(({ status, message, automated, ...entry }) => ({
+      ...entry, ...(status ? { status } : {}), ...(message ? { message } : {}), ...(automated ? { automated } : {}),
+    })),
     attachments: attachments.map(({ name, type }) => ({ name, type })),
+    ...(agent ? { agentEnabled: true } : {}),
+    ...(work && draft ? { draft: { ...draft, id: work.id, revision: work.revision, relatedCount: work.inputs.length } } : {}),
+    ...(issue?.state === 'linked' ? { issueNumber: issue.number } : {}),
     ...(record.published ? { proposalId: record.proposalRef } : {}) };
 }
 
@@ -53,9 +65,11 @@ function validAttachment({ type, data }: SupportAttachment): boolean {
 export function supportFeedback(
   owner: typeof scoped, config: SupportConfig | undefined, admit: Admission, fetchImpl: typeof fetch = fetch,
   now: () => Date = () => new Date(),
+  supportWorker?: ReturnType<typeof supportWorkerClient>,
 ): ExtensionDescriptor {
   const timestamp = () => now().toISOString();
   const role = config?.role;
+  const worker = role === 'private' ? supportWorker : undefined;
   const visible = config && { id: config.id, role: config.role, title: config.title, intakeOrigin: config.intakeOrigin,
     hubOrigin: config.hubOrigin, allowedOrigins: config.allowedOrigins };
   const plain = (method: string, path: string, operationId: string, handle: RouteDefinition['handle']): RouteDefinition =>
@@ -88,6 +102,11 @@ export function supportFeedback(
     } catch {
       return;
     }
+  }
+
+  async function teamView(context: KernelContext, records: SupportReportRecord[]) {
+    const agent = worker ? { cases: await context.store.listSupportCases(config!.id), work: await context.store.listSupportWork(config!.id) } : undefined;
+    return records.map(record => reportView(record, agent));
   }
 
   async function session(context: KernelContext, request: Request) {
@@ -170,7 +189,7 @@ export function supportFeedback(
       if (role !== 'private') return missing();
       const current = await session(context, request);
       if (!current) return unauthorized('feedback-session');
-      return privateResponse('listMySupportReports', (await context.store.listSupportReports(config!.id, current.reporter)).map(reportView));
+      return privateResponse('listMySupportReports', (await context.store.listSupportReports(config!.id, current.reporter)).map(record => reportView(record)));
     }),
     plain('POST', reportsPath, 'submitSupportReport', async (request, _params, context) => {
       if (role !== 'private') return missing();
@@ -213,7 +232,7 @@ export function supportFeedback(
     }),
     owner('GET', queuePath, 'listTeamSupportReports', 'support.manage', async ({ context, teamId }) =>
       await isMaintainer(context, teamId) ?
-        privateResponse('listTeamSupportReports', (await context.store.listSupportReports(config!.id)).map(reportView)) : missing(), true),
+        privateResponse('listTeamSupportReports', await teamView(context, await context.store.listSupportReports(config!.id))) : missing(), true),
     owner('GET', queuePath + attachmentPath, 'getTeamSupportAttachment', 'support.manage', async ({ context, teamId }, _request, params) => {
       if (!await isMaintainer(context, teamId)) return missing();
       const file = (await report(context, params.reportId))?.attachments[Number(params.index)];
@@ -228,10 +247,58 @@ export function supportFeedback(
       return append(context, prior, { id: input.id.toLowerCase(), at: timestamp(), by: 'maintainer', status: input.status,
         ...(input.message?.trim() ? { message: input.message.trim() } : {}) }, 'reviewSupportReport');
     }, true),
-    owner('PUT', queuePath + '/{reportId}/proposal', 'publishSupportProposal', 'support.manage', async ({ context, teamId }, request, params) => {
+    ...(['GET', 'POST'] as const).map(method => {
+      const operation = method === 'GET' ? 'getTeamSupportWorker' : 'connectTeamSupportWorker';
+      return owner(method, '/api/v1/teams/{teamId}/support/agent', operation, 'support.manage', async ({ context, teamId }) => {
+        if (!worker || !await isMaintainer(context, teamId)) return missing();
+        try {
+          if (method === 'POST') return privateResponse(operation, await worker.connect());
+          const status = await worker.status();
+          const work = await context.store.listSupportWork(config!.id);
+          const repositoryReviews = work.flatMap(item => item.repositoryReview ? [item.repositoryReview.review] : [])
+            .sort((a, b) => Number(b.open) - Number(a.open) || b.issueNumber - a.issueNumber).slice(0, 20);
+          const templateDrafts = work.flatMap(item => item.templateDraft ? [item.templateDraft] : []).slice(0, 2);
+          return privateResponse(operation, { ...status, repositoryReviews, templateDrafts });
+        } catch {
+          return unavailable();
+        }
+      }, true);
+    }),
+    owner('PUT', queuePath + '/{reportId}/proposal', 'publishSupportProposal', 'support.manage', async ({ context, teamId, personId }, request, params) => {
       if (!await isMaintainer(context, teamId)) return missing();
       const input = body('publishSupportProposal', request);
       if (!input?.title.trim() || !input.summary.trim()) return badRequest('Enter the approved public title and summary.');
+      if (input.issueNumber && input.distinct) return badRequest('Choose an existing issue or confirm that the work is distinct.');
+      const selectedFields = input.issueNumber || input.distinct || input.draftId || input.draftRevision !== undefined || input.issueTitle || input.issueBody;
+      if (!worker && selectedFields) return badRequest('Connect a support worker before approving a draft.');
+      if (worker) {
+        const prior = await report(context, params.reportId);
+        if (!prior) return missing();
+        if (prior.type === 'general-feedback' || prior.status === 'closed') return conflict();
+        if (prior.published) return privateResponse('publishSupportProposal', (await teamView(context, [prior]))[0]);
+        const work = (await context.store.listSupportWork(config!.id))
+          .find(item => item.draft && item.inputs.some(member => member.reportId === prior.id));
+        if (!work?.draft || work.id !== input.draftId || work.revision !== input.draftRevision) return conflict();
+        if (work.draft.state !== 'review' && work.draft.state !== 'blocked') return conflict();
+        if (!input.issueTitle?.trim() || !input.issueBody?.trim()) return badRequest('Review and approve the GitHub issue title and body.');
+        const current = await Promise.all(work.inputs.map(async member => {
+          const source = await report(context, member.reportId);
+          return source && source.status !== 'closed' && supportInputId(source) === member.entryId;
+        }));
+        if (!current.every(Boolean)) return { status: 409, body: {
+          error: 'feedback-changed', message: 'The feedback changed after the draft was prepared. Review the next draft before approving.',
+        } };
+        const { issueNumber: _priorIssue, problem: _priorProblem, ...draft } = work.draft;
+        const { distinct: _priorDistinct, ...workRecord } = work;
+        const next: SupportWork = { ...workRecord, revision: work.revision + 1,
+          approval: { personId, at: timestamp(), draftRevision: work.revision },
+          ...(input.distinct ? { distinct: true as const } : {}), draft: { ...draft, state: 'approved',
+          title: input.title.trim(), summary: input.summary.trim(), issueTitle: input.issueTitle.trim(), issueBody: input.issueBody.trim(),
+          ...(input.issueNumber ? { issueNumber: input.issueNumber } : {}),
+        } };
+        if (!await context.store.saveSupportWork(next, work.revision)) return conflict();
+        return privateResponse('publishSupportProposal', (await teamView(context, [prior]))[0]);
+      }
       const candidate = { title: input.title.trim(), summary: input.summary.trim() };
       let prior = await report(context, params.reportId);
       if (!prior) return missing();

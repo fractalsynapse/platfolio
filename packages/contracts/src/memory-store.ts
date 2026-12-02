@@ -1,4 +1,4 @@
-import type { SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
+import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
@@ -107,6 +107,8 @@ export class MemoryStore implements Store {
   private readonly supportGrants = new Map<string, SupportGrant>();
   private readonly supportReports = new Map<string, SupportReportRecord>();
   private readonly supportProposals = new Map<string, Map<string, SupportProposal>>();
+  private readonly supportCases = new Map<string, SupportCase>();
+  private readonly supportWork = new Map<string, SupportWork>();
 
   async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
     for (const [digest, prior] of this.supportGrants) {
@@ -136,6 +138,44 @@ export class MemoryStore implements Store {
   async getSupportReport(projectId: string, reportId: string) {
     const report = this.supportReports.get(JSON.stringify([projectId, reportId]));
     return report && copy(report);
+  }
+
+  async listSupportCases(projectId: string) {
+    return [...this.supportCases.values()].filter(record => record.projectId === projectId).map(copy);
+  }
+
+  async saveSupportCase(record: SupportCase) {
+    const issue = record.issue;
+    if (issue.state === 'linked' && [...this.supportCases.values()].some(current => current.id !== record.id &&
+      current.projectId === record.projectId && current.repositoryId === record.repositoryId &&
+      current.issue.state === 'linked' && current.issue.number === issue.number)) {
+      throw new Error('This support issue is already linked');
+    }
+    this.supportCases.set(JSON.stringify([record.projectId, record.id]), copy(record));
+  }
+
+  withSupportExecution<T>(projectId: string, execute: () => Promise<T>) {
+    return this.withMarketplaceReleaseExecution('support:' + projectId, execute);
+  }
+
+  async listSupportWork(projectId: string) {
+    return [...this.supportWork.values()].filter(value => value.projectId === projectId).map(copy);
+  }
+
+  async saveSupportWork(work: SupportWork, previousRevision: number | null) {
+    const key = JSON.stringify([work.projectId, work.id]);
+    if ((this.supportWork.get(key)?.revision ?? null) !== previousRevision) return false;
+    this.supportWork.set(key, copy(work));
+    return true;
+  }
+
+  async listSupportInputs(projectId: string) {
+    const handled = new Set((await this.listSupportWork(projectId))
+      .flatMap(work => work.inputs.map(input => input.entryId)));
+    return [...this.supportReports.values()].filter(report => report.projectId === projectId &&
+      ['received', 'under-review'].includes(report.status) && !report.published &&
+      supportInputId(report) && !handled.has(supportInputId(report)!))
+      .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
   }
 
   async listSupportReports(projectId: string, reporter?: string) {

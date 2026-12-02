@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
-import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken } from '@platfolio/contracts';
-import type { SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
+import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken, type SupportIssue,
+  type SupportIssueRepository, SupportProposalSchema } from '@platfolio/contracts';
+import type { SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
-import { supportConfigFromEnv, type SupportConfig } from '../src/support-config.ts';
+import { supportWorkflow } from '../src/support-worker/workflow.ts';
+import type { supportWorkerClient } from '../src/support-worker-client.ts';
+import { supportConfigFromEnv, supportIssuesFromEnv, type SupportConfig } from '../src/support-config.ts';
 
 const dbUrl = process.env.PLATFOLIO_DB_URL;
 const build = { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() };
@@ -18,14 +21,16 @@ const publisherKey = randomBytes(32).toString('base64url');
 const publisherDigest = createHash('sha256').update(publisherKey).digest('hex');
 const supportApi = '/api/v1/support';
 
-async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 'postgres', clock: () => Date) {
+async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 'postgres', clock: () => Date,
+  supportWorker?: ReturnType<typeof supportWorkerClient>) {
   const raw = createIdentityFixture();
   const identity = { ...raw, issuer: site[support.role] + '/identity' };
   const schema = 'support_' + randomUUID().replaceAll('-', '');
   const ctx = await createKernel({
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(identity), identityKeys: [identity.jwk],
-    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37] } : { driver },
-    server: { port: 0 }, extensions: capabilitiesForRole({ support, build, now: clock }, support.role),
+    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38, 39] } : { driver },
+    server: { port: 0 }, extensions: capabilitiesForRole({ support, build, now: clock,
+      ...(supportWorker ? { supportWorker } : {}) }, support.role),
     requiredServices: ['identity', 'server', 'store', 'extensions'],
   });
   t.after(async () => {
@@ -53,6 +58,130 @@ async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 
 }
 
 for (const driver of ['memory', 'postgres'] as const) {
+  test(`the spoke worker drafts and clarifies before approval and resumes publication after restart (${driver})`,
+    { skip: driver === 'postgres' && !dbUrl }, async t => {
+      const clock = () => new Date('2027-01-05T12:00:00.000Z');
+      const github = new Map<number, SupportIssue>();
+      let writes = 0;
+      let turns = 0;
+      const tracker: SupportIssueRepository = { id: 7, use: action => action({
+        list: async () => [...github.values()],
+        get: async number => github.get(number),
+        async create({ title, summary }, marker) {
+          writes++;
+          assert.equal(title, 'Checkout overwrites selected sidebar preferences');
+          assert.equal(summary, 'Approved issue reproduction and acceptance criteria.');
+          github.set(42, { number: 42, title, body: summary + '\n' + marker, open: true });
+          throw new Error('response was lost after GitHub committed the issue');
+        },
+      }) };
+      const hub = await serve(t, { ...config, role: 'hub', hubApiOrigin: site.hub, publisherDigest }, driver, clock);
+      const spoke = await serve(t, { ...config, role: 'private', hubApiOrigin: hub.base, publisherKey }, driver, clock, {
+        status: async () => ({ state: 'idle' }),
+        connect: async () => ({ verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'fixture-only' }),
+      });
+      const owner = spoke.user('owner');
+      const teamId = await spoke.team(config.team, 'owner');
+      const queue = '/api/v1/teams/' + teamId + '/support/reports';
+      const endpoint = supportApi + '/reports';
+      const submitter = async (subject: string) => {
+        const issued = await hub.call<{ code: string }>(supportApi + '/handoffs', hub.user(subject), { origin: site.hub });
+        const session = await spoke.call<{ sessionCredential: string }>(supportApi + '/session', issued.value.code,
+          { issuer: 'hub', origin: site.hub });
+        assert.equal(session.status, 200);
+        return session.value.sessionCredential;
+      };
+      const alice = await submitter('alice');
+      const bob = await submitter('bob');
+      const report = (message: string) => ({ id: randomUUID(), type: 'issue', message, path: '/private-customer-path', attachments: [] });
+      const first = report('Deployment checkout discards selected sidebar settings. Contact alice@example.test.');
+      const second = report('Selected deployment sidebar settings disappear on checkout.');
+      const third = report('Something failed for me.');
+      for (const [token, input] of [[alice, first], [bob, second], [alice, third]] as const) {
+        assert.equal((await spoke.call(endpoint, token, input)).status, 200);
+      }
+      const text = { title: 'Keep deployment sidebar settings', summary: 'Preserve the settings when checkout opens.' };
+      const worker = () => supportWorkflow({
+        store: spoke.ctx.store, projectId: config.id, issues: tracker,
+        publish: async record => {
+          const response = await hub.call(supportApi + '/proposals/' + record.id, publisherKey, record.approved, 'PUT');
+          assert.equal(response.status, 200);
+          return SupportProposalSchema.parse(response.value);
+        },
+        agent: { async run(_, tools) {
+          turns++;
+          const call = (name: string, input: object) => tools.find(tool => tool.name === name)!.call(input);
+          const feedback = JSON.stringify(call('read_support_feedback', {}));
+          assert.ok(!feedback.includes('alice@example.test') && !feedback.includes('/private-customer-path'));
+          if (turns === 1) {
+            assert.throws(() => call('ask_support_question', { reportId: randomUUID(), question: 'steps' }));
+            call('draft_support_case', { ...text, issueTitle: 'Checkout overwrites selected sidebar preferences',
+              issueBody: 'Describe the reproduction and expected behavior.',
+              kind: 'bug', priority: 'high', rationale: 'Two reports confirm the behavior', reportIds: [first.id, second.id] });
+            call('ask_support_question', { reportId: third.id, question: 'steps' });
+          } else if (turns === 2) {
+            assert.ok(feedback.includes('I saw the staging banner'));
+            call('draft_support_case', { title: 'Clarify staging status', summary: 'Show what a staging warning means.',
+              issueTitle: 'Document the staging warning',
+              issueBody: 'Document the staging warning.', kind: 'bug', priority: 'normal',
+              rationale: 'Submitter provided reproduction steps', reportIds: [third.id] });
+          } else {
+            const changes = call('read_repository_changes', {}) as { number: number }[];
+            assert.deepEqual(changes.map(issue => issue.number), [42]);
+            call('review_repository_issue', { issueNumber: 42, priority: 'high', rationale: 'Two reports confirm the impact.' });
+            call('draft_repository_template', { kind: 'issue', reason: 'Capture the affected stage.', markdown: '## Affected environment' });
+          }
+        } },
+      });
+      await worker()(true);
+      assert.equal(writes, 0);
+      const reports = await spoke.call<SupportMaintainerReport[]>(queue, owner);
+      const original = reports.value.find(item => item.id === first.id)!;
+      assert.equal(original.draft?.state, 'review');
+      assert.equal(reports.value.find(item => item.id === second.id)?.draft?.id, original.draft?.id);
+      const clarifying = (await spoke.call<SupportReport[]>(endpoint, alice)).value.find(item => item.id === third.id)!;
+      assert.equal(clarifying.status, 'needs-clarification');
+      assert.ok(clarifying.history.at(-1)?.automated);
+      await worker()(true);
+      assert.equal(turns, 1);
+      assert.equal((await spoke.call(endpoint + '/' + third.id + '/reply', alice, { id: randomUUID(), message: 'I saw the staging banner.' })).status, 200);
+      await worker()(true);
+      assert.equal(turns, 2);
+
+      const stale = await spoke.call(queue + '/' + first.id + '/proposal', owner, {
+        ...text, issueBody: 'Stale approval', draftId: randomUUID(), draftRevision: original.draft?.revision,
+      }, 'PUT');
+      assert.equal(stale.status, 409);
+
+      const approve = await spoke.call<SupportMaintainerReport>(queue + '/' + first.id + '/proposal', owner,
+        { ...text, issueTitle: 'Checkout overwrites selected sidebar preferences', issueBody: 'Approved issue reproduction and acceptance criteria.',
+          draftId: original.draft?.id, draftRevision: original.draft?.revision }, 'PUT');
+      assert.equal(approve.status, 200);
+      assert.equal(approve.value.draft?.state, 'approved');
+      assert.equal(writes, 0, 'approval is a database write, not a provider request');
+      await worker()(false);
+      assert.equal(writes, 1);
+      assert.equal((await hub.call<SupportProposal[]>(supportApi + '/proposals')).value.length, 0);
+      await worker()(false);
+      assert.equal(writes, 1);
+      const projected = (await hub.call<SupportProposal[]>(supportApi + '/proposals')).value;
+      assert.equal(projected.length, 1);
+      assert.deepEqual({ title: projected[0]?.title, summary: projected[0]?.summary }, text);
+      const complete = (await spoke.call<SupportMaintainerReport[]>(queue, owner)).value;
+      for (const id of [first.id, second.id]) {
+        const linked = complete.find(item => item.id === id)!;
+        assert.equal(linked.proposalId, projected[0]?.id);
+        assert.equal(linked.issueNumber, 42);
+      }
+      await worker()(true);
+      await worker()(true);
+      assert.equal(turns, 3, 'repository-only changes are triaged once');
+      const status = await spoke.call<{ repositoryReviews: { issueNumber: number }[]; templateDrafts: { kind: string }[] }>(
+        '/api/v1/teams/' + teamId + '/support/agent', owner);
+      assert.equal(status.value.repositoryReviews[0]?.issueNumber, 42);
+      assert.equal(status.value.templateDrafts[0]?.kind, 'issue');
+    });
+
   test(`Platfolio feedback uses a spoke-only inbox and projects approved proposals to the hub (${driver})`,
     { skip: driver === 'postgres' && !dbUrl }, async t => {
       let at = new Date('2027-01-05T12:00:00.000Z');
@@ -156,6 +285,7 @@ test('support configuration is explicit and scoped to HTTPS or loopback origins'
   const env = { PLATFOLIO_SUPPORT_PROJECT: JSON.stringify(project), PLATFOLIO_SUPPORT_PUBLISHER: publisherDigest };
   assert.equal(supportConfigFromEnv(env, 'hub')?.id, config.id);
   assert.throws(() => supportConfigFromEnv(env, 'private'), /scoped publisher credential/);
+  assert.throws(() => supportIssuesFromEnv({ PLATFOLIO_SUPPORT_GITHUB: '{}' }, supportConfigFromEnv(env, 'hub')), /publisher spoke/);
   assert.throws(() => supportConfigFromEnv({ ...env, PLATFOLIO_SUPPORT_PROJECT: JSON.stringify({
     ...project, hubApiOrigin: 'https://hub.example.test/another-path', }) }, 'hub'), /approved origins/);
 });

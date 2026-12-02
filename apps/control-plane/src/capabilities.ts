@@ -29,6 +29,7 @@ import type { SupportConfig } from './support-config.ts';
 import { developmentSubscriptions } from './development-subscriptions.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
 import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
+import type { supportWorkerClient } from './support-worker-client.ts';
 import { privateMarketplaceInstall } from './private-marketplace-install.ts';
 import { privateReleaseUpdates } from './private-release-updates.ts';
 import { privateRecoveryCheckpoints } from './private-recovery-checkpoints.ts';
@@ -61,6 +62,7 @@ export interface CapabilityDeps {
   marketplaceCheckout?: MarketplaceCheckoutProvider;
   developmentSubscriptions?: StripeDevelopment;
   support?: SupportConfig;
+  supportWorker?: ReturnType<typeof supportWorkerClient>;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: Parameters<typeof installationLaunch>[1];
@@ -1809,7 +1811,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
       const resolved = await authorizedPerson(context, auth);
       return resolved.ok ? { ok: true, personId: resolved.value.person.id } :
         { ok: false, response: { status: 503, body: { error: 'principal-unresolved', message: 'Could not check your account. Try again.' } } };
-    }, deps.hubIdentityFetch, deps.now),
+    }, deps.hubIdentityFetch, deps.now, deps.supportWorker),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
     accountProfile(authorizeLocal, deps.accountIssuer),
