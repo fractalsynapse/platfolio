@@ -109,6 +109,8 @@ jobs:
           test "$status" = '{"status":"ok"}'
           curl --fail --silent "$origin/version.json" > site-version.json
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' site-version.json
+          curl --fail --silent --show-error --head "$origin/support/" > site-support-headers.txt
+          grep -Eiq '^cache-control: no-cache[[:space:]]*$' site-support-headers.txt
           curl --fail --silent "$origin/" > site-landing.html
           grep -Eq 'data-anonymous-session(="true")? hidden' site-landing.html
           test "$(grep -o '>Sign in</a>' site-landing.html | wc -l)" -eq 1

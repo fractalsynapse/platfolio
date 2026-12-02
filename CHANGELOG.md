@@ -5,6 +5,10 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Refresh the feedback iframe after a deployment (#288)
+
+The feedback page revalidates its HTML before loading the current version of the tracker.
+
 ### Added — Feedback priority credits and proposal delivery (#288)
 
 Submitters can reserve priority credits for feedback. The hub applies them when the spoke
