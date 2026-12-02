@@ -76,6 +76,13 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
         await beginSignIn(destination);
         return;
       }
+      if (status === 'no-handoff' && !hubCallback && params.get('code') &&
+          params.get('iss') === endpoints.issuerBaseUrl && !params.has('error')) {
+        // An email action can open this callback in a different tab. Discard its code and
+        // start a new, tab-local PKCE exchange using the issuer session if it is available.
+        await beginSignIn(destination);
+        return;
+      }
       if (status !== 'signed-in') {
         setProblem('Sign-in could not finish.');
         return;
@@ -91,7 +98,7 @@ export default function DashboardIsland({ config, callback }: DashboardIslandPro
       setLocation(workspaceLocation());
       setProblem('Sign-in could not finish.');
     });
-  }, [beginSignIn, shell, callback]);
+  }, [beginSignIn, shell, callback, endpoints.issuerBaseUrl]);
 
   if (!signedIn) return <WorkspaceEntry problem={problem} />;
 

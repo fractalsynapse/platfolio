@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Email verification opened in a new tab (#288)
+
+A verification return without the original tab's sign-in state starts a fresh sign-in and
+uses the existing identity session when available.
+
+
 ### Changed — publish OCI releases from spoke CI (#288)
 
 Hub team owners approve a single release from a reviewed GitHub workflow and spoke registry
