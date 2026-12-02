@@ -129,8 +129,10 @@ export class PostgresStore implements Store {
   }
 
   async listAgentRuns(projectId: string) {
-    const { rows } = await this.pool.query<{ record: AgentRun }>(`SELECT record FROM ${this.q('agent_runs')}
-      WHERE project_id = $1 ORDER BY started_at DESC, id DESC LIMIT 20`, [projectId]);
+    const { rows } = await this.pool.query<{ record: AgentRun }>(`SELECT
+      CASE WHEN finished_at IS NULL AND started_at <= clock_timestamp() - interval '5 minutes'
+        THEN record || '{"status":"interrupted"}'::jsonb ELSE record END AS record
+      FROM ${this.q('agent_runs')} WHERE project_id = $1 ORDER BY started_at DESC, id DESC LIMIT 20`, [projectId]);
     return rows.map(row => row.record);
   }
 

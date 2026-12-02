@@ -59,7 +59,7 @@ export function defaultAgentYaml(tools: readonly { name: string }[], guidance?: 
       constraints: [
         'Draft GitHub and hub proposal text separately. Exclude customer identifiers, credentials, and private details.',
         'Avoid guessing. Leave ambiguous matches for maintainers to decide.',
-        ...(guidance?.match(/[\s\S]{1,1000}/g)?.slice(0, 6) ?? []),
+        ...(guidance?.match(/[\s\S]{1,1000}/g)?.map(part => part.trim()).filter(Boolean).slice(0, 6) ?? []),
       ],
       sources: [{ name: 'feedback' }, { name: 'repository' }],
       tools: tools.map(tool => tool.name),
