@@ -2,7 +2,7 @@ import * as React from 'react';
 import type { ProposalReviewInput, ProposalReviewQueue as Queue } from '@platfolio/api-contract/generated/types';
 import { ageLabel, useClock } from '../components/freshness.ts';
 import { useCommand, useOperation } from '../sdk/use-operation.ts';
-import { proposalDecisionLabels } from './proposal-voting.tsx';
+import { priorityCreditLabel, proposalDecisionLabels, proposalSupporterLabel } from './proposal-voting.tsx';
 
 type Row = Queue['proposals'][number];
 const reviewFields = { feasibility: 'Feasibility', cost: 'Cost', risk: 'Risk', scope: 'Scope' } as const;
@@ -59,9 +59,9 @@ export function ProposalReviewQueue({ teamId }: { teamId: string }) {
         const waiting = !!prior && prior.revision > (proposal.reviewStatus?.revision ?? 0);
         const decision = prior?.decision ?? proposal.reviewStatus?.decision;
         return <details className="ui-support-report" key={proposal.id}>
-          <summary>{index + 1}. {proposal.title} · {proposal.credits} credits · {proposal.supporters} supporters · {decision ? proposalDecisionLabels[decision] : 'Awaiting review'}</summary>
+          <summary>{index + 1}. {proposal.title} · {priorityCreditLabel(proposal.credits)} · {proposalSupporterLabel(proposal.supporters)} · {decision ? proposalDecisionLabels[decision] : 'Awaiting review'}</summary>
           <p className="ui-support-message">{proposal.summary}</p>
-          {prior && <p>Last review considered rank {prior.snapshot.rank}, {prior.snapshot.credits} credits and {prior.snapshot.supporters} supporters
+          {prior && <p>Last review considered rank {prior.snapshot.rank}, {priorityCreditLabel(prior.snapshot.credits)} and {proposalSupporterLabel(prior.snapshot.supporters)}
             {' '}in the month starting {prior.snapshot.cycleStart.slice(0, 10)} UTC.</p>}
           {waiting && <p>Public status pending. <button type="button" disabled={!!pending} onClick={() => void retry(proposal)}>Retry publishing status</button></p>}
           <form key={prior?.revision ?? 0} className="ui-support-form" onSubmit={event => void submit(event, proposal, cycleStart, index + 1)}>

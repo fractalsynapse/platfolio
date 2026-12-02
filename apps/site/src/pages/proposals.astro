@@ -4,7 +4,7 @@ import SupportIsland from '../islands/support-island.tsx';
 import { publicConfigOf, resolveSiteConfig } from '../lib/site-config.ts';
 const config = publicConfigOf(resolveSiteConfig(process.env));
 ---
-<Page title="Platfolio proposals">
+<Page title="Platfolio proposals" sessionIsland>
   <h1>Feedback proposals</h1>
   <SupportIsland client:only="react" config={config} proposals />
 </Page>

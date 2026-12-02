@@ -14,10 +14,13 @@ export const proposalDecisionLabels: Record<Decision, string> = {
   'changes-requested': 'Changes requested',
 };
 
-export function ProposalVoting() {
+export const priorityCreditLabel = (total: number) => `${total} ${total === 1 ? 'credit' : 'credits'}`;
+export const proposalSupporterLabel = (total: number) => `${total} ${total === 1 ? 'supporter' : 'supporters'}`;
+
+export function ProposalVoting({ canVote }: { canVote: boolean }) {
   const ranking = useOperation('listProposalRanking', { params: noParams, anonymous: true });
-  const personal = useOperation('getPersonalProposalBallot', { params: noParams });
-  const teams = useOperation('listTeams', { params: noParams });
+  const personal = useOperation('getPersonalProposalBallot', { params: noParams, enabled: canVote });
+  const teams = useOperation('listTeams', { params: noParams, enabled: canVote });
   const [actingTeam, setActingTeam] = React.useState('');
   const teamParams = React.useMemo(() => ({ teamId: actingTeam }), [actingTeam]);
   const team = useOperation('getTeamProposalBallot', { params: teamParams, enabled: !!actingTeam });
@@ -64,7 +67,7 @@ export function ProposalVoting() {
     {ranking.state.status === 'failed' && <p>Couldn’t load the ranking. <button type="button" onClick={ranking.reload}>Try again</button></p>}
     {ranking.state.status === 'loaded' && <>
       <small>{ageLabel(ranking.state.freshness, clock().toISOString()).text}</small>
-      {personal.state.status === 'failed' && personal.state.error.status === 401 && <p><a href="/sign-in">Sign in</a> to use your monthly vote.</p>}
+      {canVote && !actingTeam && personal.state.status === 'failed' && <p>Couldn’t load your ballot. <button type="button" onClick={personal.reload}>Try again</button></p>}
       {teams.state.status === 'loaded' && teams.state.data.some(item => item.role === 'owner') &&
         <label>Voting as
           <select value={actingTeam} disabled={pending} onChange={event => { setActingTeam(event.currentTarget.value); setDraft(undefined); setMessage(''); }}>
@@ -83,7 +86,7 @@ export function ProposalVoting() {
           return <article key={proposal.id} id={'proposal-' + proposal.id} className="ui-support-report">
             <h4>{proposal.title}</h4>
             <p className="ui-support-message">{proposal.summary}</p>
-            <p>{closed ? '' : `Rank ${index + 1} · `}{proposal.credits} credits · {proposal.supporters} supporters · {decision ? proposalDecisionLabels[decision] : 'Proposed'}</p>
+            <p>{closed ? '' : `Rank ${index + 1} · `}{priorityCreditLabel(proposal.credits)} · {proposalSupporterLabel(proposal.supporters)} · {decision ? proposalDecisionLabels[decision] : 'Proposed'}</p>
             {proposal.reviewStatus?.explanation && <p className="ui-support-message">{proposal.reviewStatus.explanation}</p>}
             {!!current?.capacity && (!closed || selected(proposal.id) > 0) && <label>Credits for {proposal.title}
               <input type="number" min={0} max={closed ? stored.find(row => row.proposalId === proposal.id)?.credits ?? 0 : current.capacity}
