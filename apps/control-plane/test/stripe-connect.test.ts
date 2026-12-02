@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { z } from 'zod';
 import { createIdentityFixture, defaultIdentityConfig, MarketplaceCheckoutSchema, MarketplaceOrderSchema,
-  MarketplaceSellerSaleSchema, MarketplaceSellerSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
+  MarketplaceOfferRevisionSchema, MarketplaceSellerSaleSchema, MarketplaceSellerSchema, marketplacePlatformDescriptorDigest,
+  signToken } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
 import { stripeCheckout, stripeCheckoutConfig } from '../src/stripe-checkout.ts';
@@ -133,11 +135,16 @@ test('sandbox Connect scopes checkout and webhooks to the seller, then reconcile
   cards = 'active';
   assert.equal((await request(seller, offerPath, 'PUT', { ...offer, connectedSeller: { ...merchant, name: 'Other Merchant' } })).status, 409);
   assert.equal((await request(seller, offerPath, 'PUT', offer)).status, 200);
-  const publicOffers = await (await fetch(api + `/marketplace/projects/${platform.value.id}/offers`)).json();
-  assert.deepEqual(publicOffers[0]?.offer?.connectedSeller, merchant);
-  const spokeOffers = await (await fetch(api + `/marketplace/platforms/${platform.value.id}/purchase`)).json();
+  const publicOffers = MarketplaceOfferRevisionSchema.array().parse(await (await fetch(api + `/marketplace/projects/${platform.value.id}/offers`)).json());
+  const publicOffer = publicOffers[0]?.offer;
+  assert.ok(publicOffer?.kind === 'release');
+  assert.deepEqual(publicOffer.connectedSeller, merchant);
+  const spokeOffers = z.object({ offers: MarketplaceOfferRevisionSchema.array() }).parse(
+    await (await fetch(api + `/marketplace/platforms/${platform.value.id}/purchase`)).json());
   assert.equal(spokeOffers.offers[0]?.id, offerId);
-  assert.equal(spokeOffers.offers[0]?.offer?.connectedSeller, undefined, 'older spokes follow the same offer to the hub');
+  const spokeOffer = spokeOffers.offers[0]?.offer;
+  assert.ok(spokeOffer?.kind === 'release');
+  assert.equal(spokeOffer.connectedSeller, undefined, 'older spokes follow the same offer to the hub');
   const begin = (token: string, team: string, requestId = randomUUID()) => request(token, `/teams/${team}/marketplace/checkout`, 'POST',
     { requestId, offerId, revision: 1, purpose: 'purchase' });
   const requestId = randomUUID();
