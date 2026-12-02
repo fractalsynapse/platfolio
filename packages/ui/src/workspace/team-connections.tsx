@@ -1,3 +1,5 @@
+import { SupportHubPanel } from '../support/support-hub-panel.tsx';
+import { SupportSpokePanel } from '../support/support-spoke-panel.tsx';
 import { WorkspaceAction } from './workspace-action.tsx';
 import { Stack } from '../layout/index.ts';
 import * as React from 'react';
@@ -21,12 +23,14 @@ export function TeamConnections({ teamId, teamName, owner, hub }: {
   const clock = useClock();
   if (hub || (setup.state.status === 'failed' && setup.state.error.status === 404)) return <section aria-label="Private installations and marketplace connections">
     <Stack>
+      {hub ? <SupportHubPanel /> : owner && <SupportSpokePanel teamId={teamId} />}
       <HubInstallationLaunch key={`offer-${teamId}`} teamId={teamId} />
       <HubMarketplaceInstallations key={teamId} teamId={teamId} />
       {owner && <GitHubMarketplace key={`github-${teamId}`} teamId={teamId} />}
     </Stack>
   </section>;
   return <section aria-label="Private installation connections"><Stack>
+    {owner && <SupportSpokePanel teamId={teamId} />}
     {setup.state.status === 'pending' && <p role="status">Checking installation connections…</p>}
     {setup.state.status === 'failed' && <p role="status">Couldn’t check the installation connection.{' '}
         <WorkspaceAction type="button" onClick={setup.reload}>Try again</WorkspaceAction>

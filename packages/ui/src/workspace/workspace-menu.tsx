@@ -1,3 +1,4 @@
+import { SupportHostContext } from '../support/support-host-state.ts';
 import { WorkspaceAction } from './workspace-action.tsx';
 import * as React from 'react';
 
@@ -12,6 +13,7 @@ interface WorkspaceMenuProps {
 
 /** A disclosure contains ordinary links, so Tab works without a menu-role keyboard model. */
 export function WorkspaceMenu({ label, trigger, children, align, hover, kind }: WorkspaceMenuProps) {
+  const support = React.useContext(SupportHostContext);
   const id = React.useId();
   const [open, setOpen] = React.useState(false);
   const button = React.useRef<HTMLButtonElement>(null);
@@ -19,8 +21,9 @@ export function WorkspaceMenu({ label, trigger, children, align, hover, kind }: 
   const pointerInside = React.useRef(false);
   const close = () => { pinned.current = false; setOpen(false); };
 
-  return <div className="ui-workspace-menu"
+  return <div className="ui-workspace-menu" inert={support?.open}
     onBlur={(event) => {
+      if (support?.frozen.current || event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-feedback-toggle]')) return;
       // Some pointer clicks blur the trigger without focusing the clicked action before it runs.
       if (!event.currentTarget.contains(event.relatedTarget) && (event.relatedTarget || !pointerInside.current)) close();
     }}
@@ -30,6 +33,7 @@ export function WorkspaceMenu({ label, trigger, children, align, hover, kind }: 
     }}
     onPointerLeave={(event) => {
       pointerInside.current = false;
+      if (support?.frozen.current || event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-feedback-toggle]')) return;
       if (hover && event.pointerType === 'mouse' && !pinned.current && !event.currentTarget.matches(':focus-within')) close();
     }}
     onKeyDown={(event) => {

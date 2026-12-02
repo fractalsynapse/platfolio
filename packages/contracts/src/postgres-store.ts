@@ -1,3 +1,4 @@
+import type { SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust, Identity } from './persistence.ts';
@@ -110,6 +111,65 @@ export class PostgresStore implements Store {
 
   private q(table: string): string {
     return `${this.schema}.${table}`;
+  }
+
+  async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
+    const table = this.q('support_grants');
+    await this.pool.query(`DELETE FROM ${table} WHERE expires_at <= $1`, [now]);
+    await this.pool.query(`INSERT INTO ${table} (digest, project_id, purpose, origin, expires_at, grant_record)
+      VALUES ($1, $2, $3, $4, $5, $6)`, [grant.digest, grant.projectId, grant.purpose, grant.origin, grant.expiresAt, grant]);
+  }
+
+  async readSupportGrant(scope: Pick<SupportGrant, 'digest' | 'projectId' | 'purpose'>, now: string, consumeFromOrigin?: string) {
+    const table = this.q('support_grants');
+    const params = [scope.digest, scope.projectId, scope.purpose, now];
+    const where = 'digest = $1 AND project_id = $2 AND purpose = $3 AND expires_at > $4';
+    const result = consumeFromOrigin === undefined
+      ? await this.pool.query<{ grant_record: SupportGrant }>(`SELECT grant_record FROM ${table} WHERE ${where}`, params)
+      : await this.pool.query<{ grant_record: SupportGrant }>(
+        `DELETE FROM ${table} WHERE ${where} AND origin = $5 RETURNING grant_record`, [...params, consumeFromOrigin]);
+    return result.rows[0]?.grant_record;
+  }
+
+  async saveSupportReport(report: SupportReportRecord, previousRevision: number | null) {
+    const table = this.q('support_reports');
+    const result = previousRevision === null
+      ? await this.pool.query(`INSERT INTO ${table}
+          (project_id, id, reporter, submitted_at, revision, report_record) VALUES ($1, $2, $3, $4, $5, $6)
+          ON CONFLICT DO NOTHING`, [report.projectId, report.id, report.reporter, report.submittedAt, report.revision, report])
+      : await this.pool.query(`UPDATE ${table} SET revision = $3, report_record = $4
+          WHERE project_id = $1 AND id = $2 AND revision = $5 AND reporter = $6`,
+        [report.projectId, report.id, report.revision, report, previousRevision, report.reporter]);
+    return result.rowCount === 1;
+  }
+
+  async getSupportReport(projectId: string, reportId: string) {
+    const result = await this.pool.query<{ report_record: SupportReportRecord }>(
+      `SELECT report_record FROM ${this.q('support_reports')} WHERE project_id = $1 AND id = $2`, [projectId, reportId]);
+    return result.rows[0]?.report_record;
+  }
+
+  async listSupportReports(projectId: string, reporter?: string) {
+    const result = await this.pool.query<{ report_record: SupportReportRecord }>(
+      `SELECT report_record FROM ${this.q('support_reports')} WHERE project_id = $1
+        AND ($2::text IS NULL OR reporter = $2) ORDER BY submitted_at DESC, id LIMIT 50`, [projectId, reporter ?? null]);
+    return result.rows.map(({ report_record }) => report_record);
+  }
+
+  async saveSupportProposal(projectId: string, proposal: SupportProposal) {
+    const table = this.q('support_proposals');
+    await this.pool.query(`INSERT INTO ${table} (project_id, id, published_at, proposal_record)
+      VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [projectId, proposal.id, proposal.publishedAt, proposal]);
+    const result = await this.pool.query<{ proposal_record: SupportProposal }>(
+      `SELECT proposal_record FROM ${table} WHERE project_id = $1 AND id = $2`, [projectId, proposal.id]);
+    return result.rows[0]!.proposal_record;
+  }
+
+  async listSupportProposals(projectId: string) {
+    const result = await this.pool.query<{ proposal_record: SupportProposal }>(
+      `SELECT proposal_record FROM ${this.q('support_proposals')} WHERE project_id = $1
+        ORDER BY published_at DESC, id LIMIT 50`, [projectId]);
+    return result.rows.map(({ proposal_record }) => proposal_record);
   }
 
   async listInstallationJournals(teamId: string, personId: string) {

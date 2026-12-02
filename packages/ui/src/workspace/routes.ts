@@ -15,6 +15,8 @@ export const environmentTabs = {
 } as const;
 export type EnvironmentTab = keyof typeof environmentTabs;
 
+export const supportConnectPath = '/dashboard/support/connect';
+
 export const workspacePaths = {
   home: '/dashboard',
   createTeam: '/dashboard/create-team',
@@ -191,6 +193,7 @@ export function railwayReturnResult(search: string): 'connected' | 'retry' | und
 /** OAuth return destinations are local workspace paths, with an optional Railway outcome on setup pages. */
 export function workspaceReturnPath(path: string | undefined): string | undefined {
   if (!path || path.length > 480) return undefined;
+  if (path === supportConnectPath) return path;
   const query = path.indexOf('?');
   const pathname = query === -1 ? path : path.slice(0, query);
   if (/[^a-z0-9./-]/.test(pathname)) return undefined;

@@ -155,7 +155,7 @@ export {
 export { StarterLaunchScreen } from './screens/starter-launch.tsx';
 
 export { Workspace } from './workspace/workspace.tsx';
-export { railwayReturnResult, workspacePaths, workspaceReturnPath } from './workspace/routes.ts';
+export { railwayReturnResult, workspacePaths, workspaceReturnPath, supportConnectPath } from './workspace/routes.ts';
 export { WorkspaceEntry } from './workspace/workspace-entry.tsx';
 export { PublicHeader } from './workspace/public-header.tsx';
 export { Breadcrumbs } from './workspace/breadcrumbs.tsx';
@@ -167,3 +167,11 @@ export { MainContext } from './layout/main-context.tsx';
 export { PrivateSetupGate } from './workspace/private-setup-gate.tsx';
 
 export { DevelopmentContributors } from './workspace/development-contributors.tsx';
+
+export { SupportFrame } from './support/support-frame.tsx';
+export { SupportConnect } from './support/support-connect.tsx';
+export { parseFeedbackMessage, supportFrameSandbox, supportFrameUrl } from './support/bridge.ts';
+export { captureRedactedPreview } from './support/redacted-preview.ts';
+export { SupportBrowserContext, type SupportBrowser } from './support/support-browser.ts';
+export { readPublicSupportProject } from './sdk/poll.ts';
+export { SupportHubPanel } from './support/support-hub-panel.tsx';

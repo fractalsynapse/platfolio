@@ -201,3 +201,7 @@ export {
 } from './marketplace-order.ts';
 
 export * from './development-subscription.ts';
+
+export { SupportAttachmentSchema, SupportAttachmentSummarySchema, SupportCodeSchema, SupportEntrySchema, SupportHandoffSchema,
+  SupportProjectSchema, SupportProposalSchema, SupportProposalTextSchema, SupportReportSchema, SupportStatusSchema, SupportSubmissionSchema,
+  type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportStore } from './support.ts';

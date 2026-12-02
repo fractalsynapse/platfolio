@@ -66,6 +66,8 @@ services:
       # has no environments.
       PLATFOLIO_ALLOWED_ORIGINS: &development-site-origin http://localhost:5173
       PLATFOLIO_INSTALLATION_ROLE:
+      PLATFOLIO_SUPPORT_PROJECT:
+      PLATFOLIO_SUPPORT_PUBLISHER:
       PLATFOLIO_STRIPE_MODE:
       PLATFOLIO_STRIPE_ACCOUNT:
       PLATFOLIO_STRIPE_KEY:

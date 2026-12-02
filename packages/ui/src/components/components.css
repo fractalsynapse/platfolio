@@ -3,7 +3,7 @@
  * packages/ui/src/components/style.ts and it is the only one.
  *
  * Source: packages/ui/src/components/style.ts
- * Input digest: sha256/47d9f4929044f4df
+ * Input digest: sha256/023f9a828d88f2a2
  *
  * Reproduce with `pnpm run ui:css`; `pnpm run ui:css:check` fails when this stops matching the module. The
  * numbers in here are not literals: they reference the custom properties in ../tokens.css, which is what makes
@@ -11,6 +11,167 @@
  * appears in this file -- a threshold belongs to a layout primitive's `@container` rule, and gate §9.3 audits
  * both sheets for the difference.
  */
+
+/* Reserve the width of the fixed iframe rail when the popout layout has room to dock. */
+.ui-feedback-layout[data-feedback-open] {
+  grid-template-columns: minmax(0, 1fr) 25rem;
+}
+
+/* Keep the header and contents together when the feedback sidebar reserves a track. */
+.ui-feedback-site {
+  min-inline-size: 0;
+  min-block-size: 100dvh;
+}
+
+/* The feedback frame has its own scroll and input surface. */
+.ui-feedback-sidebar {
+  position: fixed;
+  z-index: 25;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: min(100%, 25rem);
+  block-size: 100dvh;
+  background: var(--ui-color-surface);
+  border-inline-start: 1px solid var(--ui-color-border);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Hide the frame without dropping a draft on an accidental close. */
+.ui-feedback-sidebar[hidden], .ui-workspace-trigger[data-public-feedback][hidden] {
+  display: none;
+}
+
+/* The iframe fills the support sidebar below its controls. */
+.ui-feedback-sidebar iframe {
+  display: block;
+  inline-size: 100%;
+  flex: 1;
+  border: 0;
+}
+
+/* Keep feedback controls available beside the current title. */
+.ui-feedback-sidebar-tools, .ui-feedback-dialog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-2) var(--ui-space-4);
+}
+
+/* A simple unlabelled speech-bubble icon with a separate accessible label on the button. */
+.ui-feedback-icon {
+  display: block;
+  position: relative;
+  inline-size: 1.1rem;
+  block-size: 0.82rem;
+  border: 2px solid currentColor;
+  border-radius: 0.25rem;
+}
+
+/* Complete the speech bubble with a small tail. */
+.ui-feedback-icon::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 0.15rem;
+  inset-block-end: -0.32rem;
+  inline-size: 0.34rem;
+  block-size: 0.34rem;
+  border-inline-end: 2px solid currentColor;
+  transform: skewY(-38deg);
+}
+
+/* Retain the dialog backdrop while the feedback frame has focus. */
+.ui-feedback-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  background: color-mix(in srgb, var(--ui-color-text) 48%, transparent);
+}
+
+/* Keep the open dialog visible while transferring input to feedback. */
+.ui-workspace-dialog[data-feedback-paused] {
+  position: fixed;
+  inset: 0;
+  inset-inline-end: min(25rem, 50vi);
+  z-index: 19;
+}
+
+/* Use a compact, readable support document independent of the host application. */
+.ui-support-frame {
+  padding: var(--ui-space-4);
+  margin-inline: auto;
+  max-inline-size: 40rem;
+  font-family: var(--ui-font-family-system);
+}
+
+/* Keep field names and forms usable within a narrow iframe. */
+.ui-support-form, .ui-support-form label {
+  display: grid;
+  gap: var(--ui-space-2);
+  min-inline-size: 0;
+}
+
+/* Shared field treatment for feedback and maintainer review. */
+.ui-support-form input, .ui-support-form textarea, .ui-support-form select {
+  font: inherit;
+  inline-size: 100%;
+  color: var(--ui-color-text);
+  background: var(--ui-color-surface);
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-space-2);
+}
+
+/* Make feedback actions reachable with a full touch target. */
+.ui-support-frame button, .ui-support-form button, .ui-feedback-sidebar-tools button {
+  font: inherit;
+  min-block-size: var(--ui-target-primary);
+  border-radius: var(--ui-space-2);
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-color-border);
+  color: var(--ui-color-text);
+  background: var(--ui-color-surface);
+}
+
+/* Place submission and tracking controls together without overflowing the frame. */
+.ui-support-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+  margin-block-end: var(--ui-space-4);
+}
+
+/* Show the active feedback section. */
+.ui-support-tabs [aria-pressed="true"] {
+  border-color: var(--ui-color-accent);
+  font-weight: bold;
+}
+
+/* Make each report and proposal distinct. */
+.ui-support-report {
+  padding: var(--ui-space-3);
+  margin-block: var(--ui-space-2);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-space-2);
+}
+
+/* Render supplied text as text and keep long values inside their pane. */
+.ui-support-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Review the redacted layout at the frame width before attaching it. */
+.ui-support-form img {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+/* Recover an expired feedback session without losing the draft. */
+.ui-support-reconnect {
+  margin-block-start: var(--ui-space-4);
+}
 
 /* Keep the connection cards in setup order at every width. */
 .ui-setup-steps {

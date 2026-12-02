@@ -4787,8 +4787,352 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': *release-update-unavailable
 
+
+  /api/v1/support/project:
+    get:
+      operationId: getSupportProject
+      x-platfolio-role: shared
+      summary: Read the configured feedback project and iframe destination
+      security: []
+      responses:
+        '200':
+          description: Configuration for the feedback frame, without credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportProject' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/support/handoffs:
+    post:
+      operationId: issueSupportHandoff
+      x-platfolio-role: shared
+      summary: Issue one short-lived feedback handoff for a signed-in person
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [origin]
+              properties:
+                origin: { type: string, format: uri, maxLength: 256 }
+      responses:
+        '200':
+          description: A single-use code scoped to this project and embed origin.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [code]
+                properties:
+                  code: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/handoffs/redeem:
+    post:
+      operationId: redeemSupportHandoff
+      x-platfolio-role: hub
+      summary: Consume a hub feedback handoff from the configured spoke
+      security: [{ supportPublisher: [], supportHandoffHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportHandoff' }
+      responses:
+        '200':
+          description: The project-scoped submitter reference.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [reporter]
+                properties:
+                  reporter: { type: string, pattern: '^[a-f0-9]{64}$' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/support/session:
+    post:
+      operationId: exchangeSupportHandoff
+      x-platfolio-role: private
+      summary: Exchange one feedback handoff for an intake-only session
+      security: [{ supportHandoffBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [origin, issuer]
+              properties:
+                origin: { type: string, format: uri, maxLength: 256 }
+                issuer: { enum: [hub, private] }
+      responses:
+        '200':
+          description: Short-lived bearer credential for the submitter's feedback only.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sessionCredential, expiresAt]
+                properties:
+                  sessionCredential: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+                  expiresAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/reports:
+    get:
+      operationId: listMySupportReports
+      x-platfolio-role: private
+      summary: Read the signed-in submitter's recent feedback and conversations
+      security: [{ supportSession: [] }]
+      responses:
+        '200':
+          description: Feedback and status history scoped to the submitter.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SupportReport' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: submitSupportReport
+      x-platfolio-role: private
+      summary: Submit typed feedback with user-approved context
+      security: [{ supportSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportSubmission' }
+      responses:
+        '200':
+          description: A durable receipt. A retry with the same report ID returns the same receipt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/support/reports/{reportId}/reply:
+    parameters:
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: replyToSupportReport
+      x-platfolio-role: private
+      summary: Reply to a maintainer on your own feedback
+      security: [{ supportSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, message]
+              properties:
+                id: { type: string, format: uuid }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200':
+          description: Updated feedback thread.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/support/reports:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listTeamSupportReports
+      x-platfolio-role: private
+      summary: Read the maintainer team's feedback queue
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: Recent feedback and status history on the publisher's spoke.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SupportReport' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/teams/{teamId}/support/reports/{reportId}/review:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reviewSupportReport
+      x-platfolio-role: private
+      summary: Record a maintainer decision or ask the submitter for clarification
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, status]
+              properties:
+                id: { type: string, format: uuid }
+                status: { enum: [received, under-review, needs-clarification, closed] }
+                message: { type: string, minLength: 1, maxLength: 4000 }
+      responses:
+        '200':
+          description: Updated feedback report and conversation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/teams/{teamId}/support/reports/{reportId}/proposal:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: publishSupportProposal
+      x-platfolio-role: private
+      summary: Publish approved fields from a submission as a hub proposal
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportProposalText' }
+      responses:
+        '200':
+          description: The spoke report with its published proposal reference.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportReport' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/proposals:
+    get:
+      operationId: listSupportProposals
+      x-platfolio-role: hub
+      summary: Read approved public proposals for the feedback project
+      security: []
+      responses:
+        '200':
+          description: Public proposal records only.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/SupportProposal' } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/support/proposals/{proposalId}:
+    parameters:
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: receiveSupportProposal
+      x-platfolio-role: hub
+      summary: Accept only approved proposal fields from the project publisher
+      security: [{ supportPublisher: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportProposalText' }
+      responses:
+        '200':
+          description: The stored public projection.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportProposal' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/support/reports/{reportId}/attachments/{index}:
+    parameters:
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: index, in: path, required: true, schema: { type: string, pattern: '^[01]$' } }
+    get:
+      operationId: getMySupportAttachment
+      x-platfolio-role: private
+      summary: Read a private support attachment
+      security: [{ supportSession: [] }]
+      responses:
+        '200':
+          description: File bytes for local download.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportAttachment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: index, in: path, required: true, schema: { type: string, pattern: '^[01]$' } }
+    get:
+      operationId: getTeamSupportAttachment
+      x-platfolio-role: private
+      summary: Read a private support attachment
+      security: [{ bearerJwt: [] }]
+      responses:
+        '200':
+          description: File bytes for local download.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportAttachment' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
+    supportHandoffBearer:
+      type: http
+      scheme: bearer
+      description: A one-use feedback authorization code submitted by the iframe.
+    supportHandoffHeader:
+      type: apiKey
+      in: header
+      name: X-Platfolio-Support-Handoff
+      description: The one-use feedback code passed to the hub by the authenticated publisher spoke.
+    supportSession:
+      type: http
+      scheme: bearer
+      description: An expiring project-scoped token for the submitter's own feedback.
+    supportPublisher:
+      type: http
+      scheme: bearer
+      description: A publisher-spoke credential scoped to this support project.
     marketplacePaymentSignature:
       type: apiKey
       in: header
@@ -4822,6 +5166,11 @@ components:
         attacker's header claims (algorithm-confusion is the reason the allowed set is checked, not assumed).
 
   responses:
+    ServiceUnavailable:
+      description: A required service is temporarily unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     Forbidden:
       description: |
         The caller is a member of the team and can see the resource, but the action needs a higher role (#178).
@@ -4867,6 +5216,164 @@ components:
           example: 'Bearer realm="platfolio", error="invalid_token"'
 
   schemas:
+    SupportProject:
+      # GENERATED by scripts/gen-api-spec.ts from SupportProjectSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, role, title, intakeOrigin, hubOrigin, allowedOrigins]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$' }
+        role: { type: string, enum: [hub, private] }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        intakeOrigin: { type: string, format: uri }
+        hubOrigin: { type: string, format: uri }
+        allowedOrigins:
+          type: array
+          minItems: 1
+          maxItems: 24
+          items: { type: string, format: uri }
+      additionalProperties: false
+    SupportHandoff:
+      # GENERATED by scripts/gen-api-spec.ts from SupportHandoffSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [origin, projectId]
+      properties:
+        origin: { type: string, format: uri, maxLength: 256 }
+        projectId: { type: string, minLength: 1, maxLength: 63 }
+      additionalProperties: false
+    SupportAttachment:
+      # GENERATED by scripts/gen-api-spec.ts from SupportAttachmentSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [name, type, data]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        type: { type: string, enum: [image/png, image/jpeg, text/plain] }
+        data: { type: string, pattern: '^[A-Za-z0-9+/]+={0,2}$', minLength: 4, maxLength: 393216 }
+      additionalProperties: false
+    SupportAttachmentSummary:
+      # GENERATED by scripts/gen-api-spec.ts from SupportAttachmentSummarySchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        type: { type: string, enum: [image/png, image/jpeg, text/plain] }
+      additionalProperties: false
+    SupportSubmission:
+      # GENERATED by scripts/gen-api-spec.ts from SupportSubmissionSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, type, message, path, attachments]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        type: { type: string, enum: [idea, issue, question, general-feedback] }
+        message: { type: string, minLength: 1, maxLength: 8000 }
+        path: { type: string, pattern: '^\/[^?#]*$', minLength: 1, maxLength: 512 }
+        attachments:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            required: [name, type, data]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 100 }
+              type: { type: string, enum: [image/png, image/jpeg, text/plain] }
+              data: { type: string, pattern: '^[A-Za-z0-9+/]+={0,2}$', minLength: 4, maxLength: 393216 }
+            additionalProperties: false
+      additionalProperties: false
+    SupportEntry:
+      # GENERATED by scripts/gen-api-spec.ts from SupportEntrySchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, by, at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        by: { type: string, enum: [submitter, maintainer] }
+        at:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$'
+        status: { type: string, enum: [received, under-review, needs-clarification, proposed, closed] }
+        message: { type: string, minLength: 1, maxLength: 4000 }
+      additionalProperties: false
+    SupportReport:
+      # GENERATED by scripts/gen-api-spec.ts from SupportReportSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, type, message, path, attachments, site, submittedAt, status, history]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        type: { type: string, enum: [idea, issue, question, general-feedback] }
+        message: { type: string, minLength: 1, maxLength: 8000 }
+        path: { type: string, pattern: '^\/[^?#]*$', minLength: 1, maxLength: 512 }
+        attachments:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            required: [name, type]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 100 }
+              type: { type: string, enum: [image/png, image/jpeg, text/plain] }
+            additionalProperties: false
+        site: { type: string, format: uri }
+        submittedAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$'
+        status: { type: string, enum: [received, under-review, needs-clarification, proposed, closed] }
+        history:
+          type: array
+          items:
+            type: object
+            required: [id, by, at]
+            properties:
+              id:
+                type: string
+                format: uuid
+                pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+              by: { type: string, enum: [submitter, maintainer] }
+              at:
+                type: string
+                format: date-time
+                pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$'
+              status: { type: string, enum: [received, under-review, needs-clarification, proposed, closed] }
+              message: { type: string, minLength: 1, maxLength: 4000 }
+            additionalProperties: false
+        proposalId:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+      additionalProperties: false
+    SupportProposalText:
+      # GENERATED by scripts/gen-api-spec.ts from SupportProposalTextSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [title, summary]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        summary: { type: string, minLength: 1, maxLength: 2000 }
+      additionalProperties: false
+    SupportProposal:
+      # GENERATED by scripts/gen-api-spec.ts from SupportProposalSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [title, summary, id, status, publishedAt]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 160 }
+        summary: { type: string, minLength: 1, maxLength: 2000 }
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        status: { type: string, enum: [proposed] }
+        publishedAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$'
+      additionalProperties: false
     MarketplaceCheckoutInput:
       # GENERATED by scripts/gen-api-spec.ts from MarketplaceCheckoutInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
       type: object

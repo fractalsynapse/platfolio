@@ -13,6 +13,8 @@
 	}
 	header /config.js Cache-Control "no-store"
 	header /version.json Cache-Control "no-store"
+	@feedback path /support /support/ /support/index.html
+	header @feedback Content-Security-Policy "frame-ancestors 'self' {$platfolio_feedback_ancestors}"
 	@workspace path /dashboard/*
 	rewrite @workspace /dashboard/index.html
 	file_server {

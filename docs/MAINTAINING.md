@@ -544,6 +544,30 @@ also needs read access for Prices, Invoices, and Invoice Payments and write acce
 Subscriptions. Exercise one calendar month in the sandbox, including replay and full refund,
 before offering the program publicly.
 
+### Platfolio feedback pilot
+
+Configure feedback on one environment pair at a time. Use the existing `fractalsynapse`
+team on the hub and the maintainer spoke. In each API service, set `PLATFOLIO_SUPPORT_PROJECT`
+to the same project configuration. Its `id` is `platfolio`, its `title` is `Platfolio`,
+and its `team` is the local maintainer team slug. Set `hubOrigin`, `hubApiOrigin`, and
+`intakeOrigin` to the exact hub site, hub API, and spoke site origins. Include the hub
+and spoke site origins in `allowedOrigins`. Add a Starter Web origin only when it
+will embed the iframe.
+
+The operator stores one random 32-byte base64url publisher key in the spoke API's secret
+configuration. Set `PLATFOLIO_SUPPORT_PUBLISHER` to that key on the spoke and to its
+lowercase SHA-256 digest on the hub. The spoke site also needs `PLATFOLIO_SUPPORT_PROJECT`
+so its runtime can generate the iframe's allowed ancestor policy. The site receives the
+project configuration only. Migration 037 adds the feedback tables without changing
+existing acquisitions or pin tables.
+
+Open the hub team's Connections page to copy the iframe markup. Open the maintainer
+team's Connections page on the spoke for the private support inbox. Verify a report,
+clarification and reply, and approved proposal through the UI before adding more origins.
+To turn off the pilot, remove both support settings from the API services and remove
+the project setting from the spoke site. Keep the database migration applied so the
+maintainer retains existing reports for a later restart.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

@@ -14,6 +14,7 @@ import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifa
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
+import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
 import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
@@ -26,6 +27,7 @@ export interface BootConfig {
   role?: InstallationRole;
   marketplaceEnabled?: boolean;
   stripeCheckout?: StripeCheckoutConfig;
+  support?: SupportConfig;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: { configuration: RailwayInstallationConfig; returnTo: string };
@@ -77,6 +79,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     throw new Error('The hub cannot use a private deployment worker');
   }
   const marketplaceEnabled = role ? role === 'hub' : env.PLATFOLIO_MARKETPLACE_ENABLED === 'true';
+  const support = supportConfigFromEnv(env, role);
   const stripe = stripeCheckoutConfig(env, allowedOrigins[0]);
   if (stripe && !marketplaceEnabled) throw new Error('Stripe Checkout is available only on the marketplace hub.');
   const launcher = customerLaunchConfig(env, allowedOrigins);
@@ -135,6 +138,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     ...(role ? { role } : {}),
     marketplaceEnabled,
     ...(stripe ? { stripeCheckout: stripe } : {}),
+    ...(support ? { support } : {}),
     ...(artifacts ? { artifacts } : {}),
     ...(env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM ? { marketplacePublisherTeam: env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM } : {}),
     ...(launcher ? { customerLaunch: launcher } : {}),
@@ -269,6 +273,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     throw new Error('Private installations cannot provide hub launch or artifact services');
   }
   const storeUrl = process.env.PLATFOLIO_DB_URL;
+  if (config.support && (config.support.role !== config.role || !storeUrl)) {
+    throw new Error('Project feedback requires its configured installation role and persistent storage.');
+  }
   if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service
@@ -276,7 +283,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   // because the cause was a missing line of configuration rather than a missing plugin. The container that
   // CI builds has no database, and this is what made that visible.
   const storeConfig = storeUrl
-    ? { driver: 'postgres' as const, connectionString: storeUrl, ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
+    ? { driver: 'postgres' as const, connectionString: storeUrl, ...(config.support ? { expectedMigrations: [1, 37] } : {}), ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
     : { driver: 'memory' as const };
   if (!storeUrl) {
     process.emitWarning('PLATFOLIO_DB_URL is not set: running on the in-memory store. Nothing survives a restart -- this is development, not a deployment.');
@@ -358,6 +365,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
       ...capabilitiesForRole({
         build: config.build,
         marketplaceEnabled,
+        ...(config.support ? { support: config.support } : {}),
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
