@@ -19,6 +19,10 @@ on:
         description: Deploy this reviewed branch to the isolated hub preview
         type: boolean
         default: false
+      deploy_staging:
+        description: Retry the staging hub deployment from the staging branch
+        type: boolean
+        default: false
 
 # Publishing needs packages: write. Declaring it only on the publish step is invalid when the workflow
 # level does not grant it, and that failure kills the run before any log exists -- which is how a
@@ -42,6 +46,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Verify the requested staging retry
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_staging
+        env:
+          PREVIEW_REQUESTED: ${{ inputs.deploy_preview }}
+          STAGING_ENABLED: ${{ vars.PLATFOLIO_HUB_DEPLOY_ENABLED }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/staging ] || [ "$PREVIEW_REQUESTED" = true ] || [ "$STAGING_ENABLED" != true ]; then
+            echo "::error::Select only deploy_staging on the staging branch with staging deployment enabled."
+            exit 1
+          fi
 
       # A build that cannot produce the lockfile-pinned dependency set is not the same artifact CI just
       # tested, so the frozen install inside the image is load-bearing rather than cosmetic.
@@ -307,7 +322,10 @@ jobs:
       # PR builds have no publish step. Preview publication is an explicit branch dispatch.
       - name: Publish
         id: publish
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
+        if: >-
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging' && inputs.deploy_staging) ||
+          (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
         env:
           REGISTRY: ghcr.io
           CR_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -371,15 +389,16 @@ jobs:
           if-no-files-found: error
 
   deploy-hub:
-    name: Deploy ${{ github.event_name == 'workflow_dispatch' && 'isolated hub preview' || 'platfolio-hub staging' }}
+    name: Deploy ${{ inputs.deploy_preview && 'isolated hub preview' || 'platfolio-hub staging' }}
     needs: build
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true') ||
+      (github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true' &&
+       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_staging && !inputs.deploy_preview))) ||
       (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'workflow_dispatch' && 'preview-hub' || 'staging-hub' }}
+    environment: ${{ inputs.deploy_preview && 'preview-hub' || 'staging-hub' }}
     concurrency:
-      group: deploy-platfolio-hub-${{ github.event_name == 'workflow_dispatch' && 'preview' || 'staging' }}
+      group: deploy-platfolio-hub-${{ inputs.deploy_preview && 'preview' || 'staging' }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -390,9 +409,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/platfolio-hub-deploy
         with:
-          target: ${{ github.event_name == 'workflow_dispatch' && 'preview' || 'staging' }}
+          target: ${{ inputs.deploy_preview && 'preview' || 'staging' }}
           artifact-id: ${{ needs.build.outputs.candidate-artifact }}
-          railway-token: ${{ github.event_name == 'workflow_dispatch' && secrets.PLATFOLIO_PREVIEW_RAILWAY_TOKEN || github.event_name == 'push' && secrets.RAILWAY_TOKEN || '' }}
+          railway-token: ${{ inputs.deploy_preview && secrets.PLATFOLIO_PREVIEW_RAILWAY_TOKEN || !inputs.deploy_preview && secrets.RAILWAY_TOKEN || '' }}
           owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
         env:
@@ -400,16 +419,16 @@ jobs:
           PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
           PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
           PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
-          PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ github.event_name == 'push' && vars.PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
-          PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ github.event_name == 'push' && vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
-          PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ github.event_name == 'push' && secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID || '' }}
-          PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ github.event_name == 'push' && secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY || '' }}
-          PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ github.event_name == 'push' && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
-          PLATFOLIO_STRIPE_MODE: ${{ github.event_name == 'push' && vars.PLATFOLIO_STRIPE_MODE || 'off' }}
-          PLATFOLIO_STRIPE_ACCOUNT: ${{ github.event_name == 'push' && vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
-          PLATFOLIO_STRIPE_KEY: ${{ github.event_name == 'push' && secrets.PLATFOLIO_STRIPE_KEY || '' }}
-          PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ github.event_name == 'push' && secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET || '' }}
-          PLATFOLIO_HUB_ARTIFACT_HOST: ${{ github.event_name == 'push' && vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
+          PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ !inputs.deploy_preview && vars.PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
+          PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ !inputs.deploy_preview && vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
+          PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID || '' }}
+          PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY || '' }}
+          PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ !inputs.deploy_preview && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
+          PLATFOLIO_STRIPE_MODE: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_MODE || 'off' }}
+          PLATFOLIO_STRIPE_ACCOUNT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
+          PLATFOLIO_STRIPE_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_KEY || '' }}
+          PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET || '' }}
+          PLATFOLIO_HUB_ARTIFACT_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
           PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
           PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
           PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
