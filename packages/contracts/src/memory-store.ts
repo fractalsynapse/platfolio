@@ -1,3 +1,4 @@
+import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
@@ -109,6 +110,81 @@ export class MemoryStore implements Store {
   private readonly supportProposals = new Map<string, Map<string, SupportProposal>>();
   private readonly supportCases = new Map<string, SupportCase>();
   private readonly supportWork = new Map<string, SupportWork>();
+
+  private readonly proposalBallots = new Map<string, { projectId: string; actor: ProposalBallotActor; input: ProposalBallotInput }>();
+  private readonly proposalStatuses = new Map<string, ProposalStatus>();
+  private readonly proposalReviews = new Map<string, ProposalReview[]>();
+
+  private proposalBallotKey(projectId: string, actor: ProposalBallotActor, cycleStart: string) {
+    return JSON.stringify([projectId, actor.kind, actor.id, cycleStart]);
+  }
+
+  private proposalBallotValue(projectId: string, actor: ProposalBallotActor, now: string) {
+    const cycle = developmentCycle(new Date(now));
+    const prior = this.proposalBallots.get(this.proposalBallotKey(projectId, actor, cycle.cycleStart))?.input;
+    if (actor.kind === 'person') return ballotValue(cycle, 1, 0, prior);
+    const period = this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycle.cycleStart]));
+    if (period?.payment !== 'paid') return ballotValue(cycle, 0, 0, prior);
+    const other = this.developmentAllocations.get(JSON.stringify([period.scope, period.invoiceRef]));
+    return ballotValue(cycle, period.price.plan.monthlyCredits, [...(other?.values() ?? [])].reduce((sum, row) => sum + row.credits, 0), prior);
+  }
+
+  async getProposalBallot(projectId: string, actor: ProposalBallotActor, now: string) {
+    return copy(this.proposalBallotValue(projectId, actor, now));
+  }
+
+  async putProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput) {
+    const current = this.proposalBallotValue(projectId, actor, now);
+    const result = checkProposalBallot(input, current, this.proposalRanking(projectId, current.cycleStart));
+    if (result.ok && result.value.revision !== current.revision) {
+      const { cycleStart, revision, allocations } = result.value;
+      this.proposalBallots.set(this.proposalBallotKey(projectId, actor, cycleStart), copy({ projectId, actor, input: { cycleStart, revision, allocations } }));
+    }
+    return copy(result);
+  }
+
+  private proposalRanking(projectId: string, cycleStart: string): RankedProposal[] {
+    const totals = new Map<string, { credits: number; supporters: number }>();
+    for (const { projectId: project, actor, input } of this.proposalBallots.values()) {
+      if (project !== projectId || input.cycleStart !== cycleStart) continue;
+      if (actor.kind === 'team' && this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycleStart]))?.payment !== 'paid') continue;
+      for (const row of input.allocations) {
+        const total = totals.get(row.proposalId) ?? { credits: 0, supporters: 0 };
+        totals.set(row.proposalId, { credits: total.credits + row.credits, supporters: total.supporters + 1 });
+      }
+    }
+    return sortProposals([...(this.supportProposals.get(projectId)?.values() ?? [])].map(proposal => {
+      const reviewStatus = this.proposalStatuses.get(JSON.stringify([projectId, proposal.id]));
+      return { ...proposal, ...(totals.get(proposal.id) ?? { credits: 0, supporters: 0 }), ...(reviewStatus ? { reviewStatus } : {}) };
+    }));
+  }
+
+  async listProposalRanking(projectId: string, cycleStart: string) {
+    return copy(this.proposalRanking(projectId, cycleStart));
+  }
+
+  async projectProposalStatus(projectId: string, proposalId: string, status: ProposalStatus): Promise<StoreResult<ProposalStatus>> {
+    if (!this.supportProposals.get(projectId)?.has(proposalId)) return err({ code: 'not-found', what: 'proposal', id: proposalId });
+    const key = JSON.stringify([projectId, proposalId]);
+    const prior = this.proposalStatuses.get(key);
+    if (isDeepStrictEqual(prior, status)) return ok(copy(status));
+    if (status.revision !== (prior?.revision ?? 0) + 1) return err({ code: 'conflict', reason: 'This proposal has a different review revision.' });
+    this.proposalStatuses.set(key, copy(status));
+    return ok(copy(status));
+  }
+
+  async getProposalReview(projectId: string, proposalId: string) {
+    return copy(this.proposalReviews.get(JSON.stringify([projectId, proposalId]))?.at(-1));
+  }
+
+  async saveProposalReview(projectId: string, proposalId: string, _actorId: string, review: ProposalReview) {
+    const key = JSON.stringify([projectId, proposalId]);
+    const history = this.proposalReviews.get(key) ?? [];
+    if (review.revision !== history.length + 1) return false;
+    history.push(copy(review));
+    this.proposalReviews.set(key, history);
+    return true;
+  }
 
   async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
     for (const [digest, prior] of this.supportGrants) {
@@ -778,7 +854,15 @@ export class MemoryStore implements Store {
 
   async getDevelopmentAllocatedCredits(scope: string, invoiceRef: string) {
     const budget = this.developmentAllocations.get(JSON.stringify([scope, invoiceRef]));
-    return [...(budget?.values() ?? [])].reduce((total, current) => total + current.credits, 0);
+    return [...(budget?.values() ?? [])].reduce((total, current) => total + current.credits, this.paidProposalCredits(scope, invoiceRef));
+  }
+
+  private paidProposalCredits(scope: string, invoiceRef: string) {
+    const period = [...this.developmentPeriods.entries()].find(([, row]) => row.scope === scope && row.invoiceRef === invoiceRef);
+    if (!period) return 0;
+    const [teamId, projectId, cycleStart] = JSON.parse(period[0]) as [string, string, string];
+    const ballot = this.proposalBallots.get(this.proposalBallotKey(projectId, { kind: 'team', id: teamId }, cycleStart));
+    return ballot?.input.allocations.reduce((sum, row) => sum + row.credits, 0) ?? 0;
   }
 
   async putDevelopmentAllocation(teamId: string, projectId: string, now: string, input: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>> {
@@ -793,7 +877,7 @@ export class MemoryStore implements Store {
       return err({ code: 'conflict', reason: 'A recorded allocation cannot be changed.' });
     }
     const total = [...ledger.values()].filter(({ id }) => id !== allocation.id).reduce((sum, row) => sum + row.credits, allocation.credits);
-    if (total > period.price.plan.monthlyCredits) return err({ code: 'conflict', reason: 'This cycle has insufficient credits.' });
+    if (total + this.paidProposalCredits(period.scope, period.invoiceRef) > period.price.plan.monthlyCredits) return err({ code: 'conflict', reason: 'This cycle has insufficient credits.' });
     ledger.set(allocation.id, allocation);
     this.developmentAllocations.set(key, ledger);
     return ok(copy(allocation));

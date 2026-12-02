@@ -289,7 +289,7 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   // CI builds has no database, and this is what made that visible.
   const storeConfig = storeUrl
     ? { driver: 'postgres' as const, connectionString: storeUrl,
-      ...(config.support ? { expectedMigrations: config.supportWorker ? [1, 37, 38, 39] : [1, 37] } : {}),
+      ...(config.support ? { expectedMigrations: config.supportWorker ? [1, 37, 38, 39, 41] : [1, 37, 41] } : {}),
       ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
     : { driver: 'memory' as const };
   if (!storeUrl) {

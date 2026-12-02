@@ -1,10 +1,10 @@
-import type { AgentTool } from '@platfolio/contracts';
+import type { AgentTool, DevelopmentPeriod } from '@platfolio/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken, type SupportIssue,
   type SupportIssueRepository, SupportProposalSchema } from '@platfolio/contracts';
-import type { SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
+import type { ProposalBallot, ProposalRanking, ProposalReviewQueue, SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
 import { supportWorkflow } from '../src/support-worker/workflow.ts';
@@ -23,15 +23,15 @@ const publisherDigest = createHash('sha256').update(publisherKey).digest('hex');
 const supportApi = '/api/v1/support';
 
 async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 'postgres', clock: () => Date,
-  supportWorker?: ReturnType<typeof supportWorkerClient>) {
+  supportWorker?: ReturnType<typeof supportWorkerClient>, hubIdentityFetch?: typeof fetch) {
   const raw = createIdentityFixture();
   const identity = { ...raw, issuer: site[support.role] + '/identity' };
   const schema = 'support_' + randomUUID().replaceAll('-', '');
   const ctx = await createKernel({
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(identity), identityKeys: [identity.jwk],
-    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38, 39] } : { driver },
+    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38, 39, 41] } : { driver },
     server: { port: 0 }, extensions: capabilitiesForRole({ support, build, now: clock,
-      ...(supportWorker ? { supportWorker } : {}) }, support.role),
+      ...(supportWorker ? { supportWorker } : {}), ...(hubIdentityFetch ? { hubIdentityFetch } : {}) }, support.role),
     requiredServices: ['identity', 'server', 'store', 'extensions'],
   });
   t.after(async () => {
@@ -313,3 +313,106 @@ test('support configuration is explicit and scoped to HTTPS or loopback origins'
   assert.throws(() => supportConfigFromEnv({ ...env, PLATFOLIO_SUPPORT_PROJECT: JSON.stringify({
     ...project, hubApiOrigin: 'https://hub.example.test/another-path', }) }, 'hub'), /approved origins/);
 });
+
+for (const driver of ['memory', 'postgres'] as const) {
+  test(`monthly proposal voting and private review use the same published ranking (${driver})`,
+    { skip: driver === 'postgres' && !dbUrl }, async t => {
+      let today = '2027-01-05T12:00:00.000Z';
+      const clock = () => new Date(today);
+      const cycleStart = '2027-01-01T00:00:00.000Z';
+      const cycleEnd = '2027-02-01T00:00:00.000Z';
+      const hub = await serve(t, { ...config, role: 'hub', hubApiOrigin: site.hub, publisherDigest }, driver, clock);
+      let hubAcceptsReview = false;
+      const spoke = await serve(t, { ...config, role: 'private', hubApiOrigin: hub.base, publisherKey }, driver, clock, undefined,
+        async (url, init) => !hubAcceptsReview && init?.method === 'PUT' && String(url).endsWith('/status')
+          ? new Response(null, { status: 503 }) : fetch(url, init));
+      const firstId = randomUUID();
+      const secondId = randomUUID();
+      for (const [id, title] of [[firstId, 'Improve feedback navigation'], [secondId, 'Show deployment notes']]) {
+        assert.equal((await hub.call(supportApi + '/proposals/' + id, publisherKey, { title, summary: title }, 'PUT')).status, 200);
+      }
+      assert.equal((await hub.call(supportApi + '/votes')).status, 401);
+      const votePath = supportApi + '/votes';
+      const alice = hub.user('alice');
+      const bob = hub.user('bob');
+      const vote = (id: string, credits = 1) => ({ proposalId: id, credits });
+      const ballot = (revision: number, ...allocations: ReturnType<typeof vote>[]) => ({ cycleStart, revision, allocations });
+      const rank = () => hub.call<ProposalRanking>(supportApi + '/ranking');
+      assert.equal((await hub.call(votePath, alice, ballot(0, vote(firstId), vote(firstId)), 'PUT')).status, 400);
+      assert.equal((await hub.call(votePath, alice, ballot(0, vote(firstId, 2)), 'PUT')).status, 409);
+      const concurrent = await Promise.all([firstId, secondId].map(id => hub.call<ProposalBallot>(votePath, alice, ballot(0, vote(id)), 'PUT')));
+      assert.deepEqual(concurrent.map(result => result.status).sort(), [200, 409]);
+      const personal = (await hub.call<ProposalBallot>(votePath, alice)).value;
+      const winning = personal.allocations[0]!.proposalId;
+      assert.equal((await hub.call(votePath, alice, ballot(0, vote(winning)), 'PUT')).status, 200);
+      assert.equal((await hub.call(votePath, alice, ballot(1, vote(firstId)), 'PUT')).status, 200);
+      assert.equal((await hub.call(votePath, bob, ballot(0, vote(firstId)), 'PUT')).status, 200);
+      assert.deepEqual((await rank()).value.proposals.map(row => [row.id, row.credits, row.supporters]), [[firstId, 2, 2], [secondId, 0, 0]]);
+
+      const payingTeam = await hub.team('sponsor', 'alice');
+      const teamVote = '/api/v1/teams/' + payingTeam + '/support/votes';
+      assert.equal((await hub.call(teamVote, bob)).status, 404);
+      assert.equal((await hub.call(teamVote, alice, ballot(0, vote(secondId, 4)), 'PUT')).status, 409);
+
+      const price = { stripePriceId: 'price_fixture', plan: { id: 'fixture', title: 'Fixture',
+        amountMinor: 100, currency: 'USD' as const, monthlyCredits: 6 } };
+      const period: DevelopmentPeriod = { subscriptionId: randomUUID(), scope: 'sandbox:fixture', invoiceRef: 'in_fixture', cycleStart,
+        cycleEnd, payment: 'paid', price };
+      await hub.ctx.store.recordDevelopmentSubscription({ id: period.subscriptionId, projectId: config.id, teamId: payingTeam,
+        scope: period.scope, createdAt: today, startsAt: today, status: 'active', renews: true, next: price });
+      await hub.ctx.store.recordDevelopmentPeriod(period);
+      const reservation = { id: randomUUID(), credits: 2, state: 'active' as const };
+      assert.ok((await hub.ctx.store.putDevelopmentAllocation(payingTeam, config.id, today, reservation)).ok);
+      assert.equal((await hub.call(teamVote, alice, ballot(0, vote(secondId, 5)), 'PUT')).status, 409);
+      const paid = await hub.call<ProposalBallot>(teamVote, alice, ballot(0, vote(secondId, 4)), 'PUT');
+      assert.equal(paid.status, 200);
+      assert.equal(paid.value.available, 0);
+      assert.equal(await hub.ctx.store.getDevelopmentAllocatedCredits(period.scope, period.invoiceRef), 6);
+      assert.ok(!(await hub.ctx.store.putDevelopmentAllocation(payingTeam, config.id, today, { ...reservation, credits: 3 })).ok);
+      assert.equal((await hub.call(teamVote, alice, ballot(1, vote(secondId, 3), vote(firstId)), 'PUT')).status, 200);
+
+      const owner = spoke.user('maintainer');
+      const localTeam = await spoke.team(config.team, 'maintainer');
+      const member = await spoke.ctx.store.resolvePerson({ issuer: spoke.identity.issuer, subject: 'member' });
+      assert.ok(member.ok);
+      assert.ok((await spoke.ctx.store.putTeamMember({ teamId: localTeam, personId: member.value.person.id, role: 'member' })).ok);
+      const reviewQueue = '/api/v1/teams/' + localTeam + '/support/reviews';
+      assert.equal((await spoke.call(reviewQueue, spoke.user('member'))).status, 403);
+      assert.equal((await spoke.call(reviewQueue, alice)).status, 401);
+      const queue = await spoke.call<ProposalReviewQueue>(reviewQueue, owner);
+      // Equal credits put the proposal with three distinct supporters ahead of the sponsored proposal.
+      assert.deepEqual(queue.value.proposals.map(row => [row.id, row.credits, row.supporters]), [[firstId, 3, 3], [secondId, 3, 1]]);
+      const review = { revision: 0, decision: 'changes-requested', feasibility: 'internal feasibility fixture',
+        cost: 'private estimate', risk: 'private risk', scope: 'private scope', explanation: 'Needs a narrower rollout.',
+        snapshot: { cycleStart, credits: 3, supporters: 1, rank: 2 } };
+      const reviewPath = reviewQueue + '/' + secondId;
+      assert.equal((await spoke.call(reviewPath, spoke.user('member'), review, 'PUT')).status, 403);
+      assert.equal((await spoke.call(reviewPath, owner, { ...review, snapshot: { ...review.snapshot, rank: 1 } }, 'PUT')).status, 409);
+      const saved = await spoke.call<ProposalReviewQueue>(reviewPath, owner, review, 'PUT');
+      assert.equal(saved.status, 200);
+      assert.equal(saved.value.proposals[1]?.localReview?.feasibility, review.feasibility);
+      assert.equal((await rank()).value.proposals[1]?.reviewStatus, undefined);
+      hubAcceptsReview = true;
+      assert.equal((await spoke.call(reviewPath + '/sync', owner, undefined, 'POST')).status, 200);
+      assert.equal((await spoke.call(reviewPath, owner, review, 'PUT')).status, 200);
+      const projected = (await rank()).value.proposals[1]!;
+      assert.deepEqual(projected.reviewStatus, { revision: 1, decision: review.decision, explanation: review.explanation });
+      assert.ok(!JSON.stringify(projected).includes('private estimate'));
+      const statusPath = supportApi + '/proposals/' + secondId + '/status';
+      assert.equal((await hub.call(statusPath, alice, { revision: 2, decision: 'accepted' }, 'PUT')).status, 401);
+      assert.equal((await hub.call(statusPath, publisherKey, { revision: 3, decision: 'accepted' }, 'PUT')).status, 409);
+      assert.equal((await hub.call(statusPath, publisherKey, { revision: 2, decision: 'accepted', cost: 'prohibited' }, 'PUT')).status, 400);
+      assert.equal((await hub.call(statusPath, publisherKey, { revision: 2, decision: 'accepted' }, 'PUT')).status, 200);
+      assert.equal((await hub.call(statusPath, publisherKey, { revision: 1, decision: 'deferred' }, 'PUT')).status, 409);
+      assert.equal((await hub.call(votePath, hub.user('third'), ballot(0, vote(secondId)), 'PUT')).status, 409);
+
+      await hub.ctx.store.recordDevelopmentPeriod({ ...period, payment: 'refunded' });
+      assert.equal((await hub.call<ProposalBallot>(teamVote, alice)).value.capacity, 0);
+      assert.deepEqual((await rank()).value.proposals.map(row => row.credits), [2, 0]);
+      today = cycleEnd;
+      assert.equal((await hub.call(votePath, bob, ballot(1, vote(firstId)), 'PUT')).status, 409);
+      const next = (await hub.call<ProposalBallot>(votePath, bob)).value;
+      assert.deepEqual([next.capacity, next.available, next.allocations.length], [1, 1, 0]);
+      assert.deepEqual((await rank()).value.proposals.map(row => row.credits), [0, 0]);
+    });
+}

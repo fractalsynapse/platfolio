@@ -633,6 +633,27 @@ can overlap. The fourth starts once a slot is free and the worker checks for wor
 If publication has an uncertain outcome, the worker checks for the existing issue on
 its next pass. Local Compose can run this service with the `support` profile.
 
+#### Proposal voting and review
+
+Apply migration 041 in both installations before using the voting and review screens.
+On the hub, open **Feedback proposals**, sign in, allocate your personal monthly credit,
+and select **Save votes**. Team owners can switch **Voting as** to a team with a paid
+development budget and divide its available credits among proposals. Reallocation applies
+as one change. The hub counts supporters by voting account or team. A refunded invoice
+stops contributing to the ranking. The month rolls over at midnight UTC on its first day.
+
+On the publisher spoke, open **Connections → Support inbox → Technical review queue**.
+Open a proposal and record the decision, feasibility, cost, risk, and scope. The spoke checks
+the current ranking against the reviewed snapshot before saving. Use the separate public
+explanation field for any text you want to appear on the hub. The published update consists
+of the decision, revision, and that explanation. Use **Retry publishing status** if the spoke
+saved the review while the hub could not accept the update.
+
+For staging acceptance, check that a personal vote moves the ranking, reallocate the vote,
+and verify a paid team's contribution using a current sandbox budget. Confirm the same vote
+totals and rank on the spoke. Save a review with identifiable private fixture notes and an
+approved public explanation, then confirm the hub shows the decision and explanation.
+
 ## Change workflow
 
 - Track changes in an issue with **observable acceptance**. Read-only analysis or a documentation

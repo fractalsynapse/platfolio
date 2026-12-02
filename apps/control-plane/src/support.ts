@@ -10,6 +10,8 @@ import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpR
 import type { SupportConfig } from './support-config.ts';
 import type { supportWorkerClient } from './support-worker-client.ts';
 
+import { proposalVoting } from './support-voting.ts';
+
 type Admission = (
   context: KernelContext, request: Request
 ) => Promise<{ ok: true; personId: string } | { ok: false; response: HttpResponse }>;
@@ -92,13 +94,13 @@ export function supportFeedback(
       timingSafeEqual(Buffer.from(digest(key), 'hex'), Buffer.from(config.publisherDigest, 'hex')));
   }
 
-  async function toHub(path: string, method: string, data: unknown, code?: string): Promise<Response | undefined> {
+  async function toHub(path: string, method: string, data?: unknown, code?: string): Promise<Response | undefined> {
     if (config?.role !== 'private') return;
     try {
       return await fetchImpl(new URL(path, config.hubApiOrigin), { method, redirect: 'error',
         headers: { authorization: 'Bearer ' + config.publisherKey, 'content-type': 'application/json',
           ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }) },
-        body: JSON.stringify(data), signal: AbortSignal.timeout(8000) });
+        ...(data === undefined ? {} : { body: JSON.stringify(data) }), signal: AbortSignal.timeout(8000) });
     } catch {
       return;
     }
@@ -138,6 +140,7 @@ export function supportFeedback(
   }
 
   return { id: 'project-feedback', requires: ['store', 'identity'], routes: [
+    ...proposalVoting({ config, scoped: owner, now, admit, maintainer: isMaintainer, publisher: matchesPublisher, toHub }),
     plain('GET', projectPath, 'getSupportProject', async () =>
       visible ? privateResponse('getSupportProject', visible) : missing()),
     plain('POST', handoffPath, 'issueSupportHandoff', async (request, _params, context) => {

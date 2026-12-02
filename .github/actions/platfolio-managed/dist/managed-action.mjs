@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.28.0";
+var CONTRACT_VERSION = "8.29.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28524,6 +28524,65 @@ var SupportWorkerStatusSchema = external_exports.object({
 var SupportWorkerLoginSchema = external_exports.object({
   verificationUrl: external_exports.url(),
   userCode: external_exports.string().min(1)
+}).strict();
+
+// packages/contracts/src/proposal-voting.ts
+var credits = external_exports.number().int().min(0).max(2147483647);
+var revision = external_exports.number().int().min(0).max(2147483647);
+var allocation = external_exports.object({ proposalId: external_exports.uuid(), credits: credits.min(1) }).strict();
+var ProposalBallotInputSchema = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  revision,
+  allocations: external_exports.array(allocation).max(100)
+}).strict().refine(
+  (value) => new Set(value.allocations.map((item) => item.proposalId.toLowerCase())).size === value.allocations.length,
+  "List each proposal once"
+);
+var ProposalBallotSchema = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  revision,
+  allocations: external_exports.array(allocation).max(100),
+  capacity: credits,
+  available: credits
+}).strict();
+var ProposalStatusSchema = external_exports.object({
+  revision: revision.min(1),
+  decision: external_exports.enum(["clarification-requested", "accepted", "deferred", "declined", "changes-requested"]),
+  explanation: external_exports.string().trim().min(1).max(500).optional()
+}).strict();
+var RankedProposalSchema = SupportProposalSchema.extend({
+  credits: external_exports.number().int().nonnegative(),
+  supporters: external_exports.number().int().nonnegative(),
+  reviewStatus: ProposalStatusSchema.optional()
+}).strict();
+var ProposalRankingSchema = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  proposals: external_exports.array(RankedProposalSchema)
+}).strict();
+var note = external_exports.string().trim().min(1).max(2e3);
+var reviewSnapshot = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  credits: RankedProposalSchema.shape.credits,
+  supporters: RankedProposalSchema.shape.supporters,
+  rank: external_exports.number().int().positive()
+}).strict();
+var ProposalReviewInputSchema = external_exports.object({
+  revision,
+  decision: ProposalStatusSchema.shape.decision,
+  explanation: ProposalStatusSchema.shape.explanation,
+  feasibility: note,
+  cost: note,
+  risk: note,
+  scope: note,
+  snapshot: reviewSnapshot
+}).strict();
+var ProposalReviewSchema = ProposalReviewInputSchema.extend({
+  reviewedAt: external_exports.iso.datetime()
+}).strict();
+var ProposalReviewQueueSchema = ProposalRankingSchema.extend({
+  proposals: external_exports.array(RankedProposalSchema.extend({ localReview: ProposalReviewSchema.optional() }))
 }).strict();
 
 // packages/contracts/src/development-subscription.ts
