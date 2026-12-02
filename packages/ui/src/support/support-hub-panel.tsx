@@ -5,7 +5,7 @@ import { SupportBrowserContext } from './support-browser.ts';
 import { ProposalVoting } from './proposal-voting.tsx';
 
 const params = {};
-export function SupportHubPanel({ publicPage = false }: { publicPage?: boolean } = {}) {
+export function SupportHubPanel({ publicPage = false, canVote = true }: { publicPage?: boolean; canVote?: boolean } = {}) {
   const browser = React.useContext(SupportBrowserContext);
   const project = useOperation('getSupportProject', { params, anonymous: true });
   const [origin, setOrigin] = React.useState('');
@@ -31,6 +31,6 @@ export function SupportHubPanel({ publicPage = false }: { publicPage?: boolean }
     <button type="button" onClick={copy}>Copy iframe code</button>
     {message && <p role="status">{message}</p>}
     <h3>Proposals</h3></>}
-    <ProposalVoting />
+    <ProposalVoting canVote={canVote} />
   </section>;
 }
