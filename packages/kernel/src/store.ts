@@ -72,6 +72,9 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listSupportCases(...args: Parameters<SupportAgentStore['listSupportCases']>) { return this.feedback.listSupportCases(...args); }
   saveSupportCase(...args: Parameters<SupportAgentStore['saveSupportCase']>) { return this.feedback.saveSupportCase(...args); }
   withSupportExecution<T>(projectId: string, execute: () => Promise<T>) { return this.feedback.withSupportExecution(projectId, execute); }
+  listSupportWork(...args: Parameters<SupportAgentStore['listSupportWork']>) { return this.feedback.listSupportWork(...args); }
+  saveSupportWork(...args: Parameters<SupportAgentStore['saveSupportWork']>) { return this.feedback.saveSupportWork(...args); }
+  listSupportInputs(...args: Parameters<SupportAgentStore['listSupportInputs']>) { return this.feedback.listSupportInputs(...args); }
   listInstallationJournals(...args: Parameters<Store['listInstallationJournals']>) { return this.inner.listInstallationJournals(...args); }
   getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
   saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }

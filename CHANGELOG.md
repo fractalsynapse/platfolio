@@ -7,10 +7,11 @@ change; entries describe merged intent, not aspirations.
 
 ### Added — Spoke support issue matching (#288)
 
-- The publisher spoke matches related reports to one GitHub issue and hub proposal after
-  maintainer approval. Private report text and attachments stay on the spoke.
-- The agent reuses existing issues and reconciles uncertain creates before retrying.
-  Maintainers resolve ambiguous matches from the private feedback inbox.
+- The optional spoke worker runs Codex App Server in the background and triages new feedback
+  and changed GitHub issues through scoped MCP tools. It prepares private issue and proposal
+  drafts and sends templated clarification questions or maintainer-approved answers.
+- Owners review and approve the draft in the spoke inbox. The worker links related reports to
+  one GitHub issue and hub proposal and can reconcile an uncertain issue create after restart.
 
 ### Added — Opt-in Platfolio feedback pilot (#288)
 

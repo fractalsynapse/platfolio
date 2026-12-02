@@ -1,4 +1,4 @@
-import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord } from './support.ts';
+import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord, SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust, Identity } from './persistence.ts';
@@ -164,6 +164,40 @@ export class PostgresStore implements Store {
 
   withSupportExecution<T>(projectId: string, execute: () => Promise<T>) {
     return this.withExecution('support/' + projectId, execute);
+  }
+
+  async listSupportWork(projectId: string) {
+    const result = await this.pool.query<{ record: SupportWork }>(
+      `SELECT record FROM ${this.q('support_agent_work')} WHERE project_id = $1`, [projectId]);
+    return result.rows.map(({ record }) => record);
+  }
+
+  async saveSupportWork(work: SupportWork, previousRevision: number | null) {
+    const table = this.q('support_agent_work');
+    const columns = [work.projectId, work.id, work.revision, work];
+    const result = previousRevision === null ? await this.pool.query(
+      `INSERT INTO ${table} (project_id, id, revision, record) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, columns)
+      : await this.pool.query(`UPDATE ${table} SET revision=$3, record=$4 WHERE project_id=$1 AND id=$2 AND revision=$5`,
+        [...columns, previousRevision]);
+    return result.rowCount === 1;
+  }
+
+  async listSupportInputs(projectId: string) {
+    const result = await this.pool.query<{ report_record: SupportReportRecord }>(
+      `SELECT r.report_record FROM ${this.q('support_reports')} r
+        CROSS JOIN LATERAL (
+          SELECT item ->> 'id' AS id
+            FROM jsonb_array_elements(r.report_record -> 'history') WITH ORDINALITY AS entries(item, position)
+            WHERE item ->> 'by' = 'submitter' ORDER BY position DESC LIMIT 1
+        ) AS last_input
+        WHERE r.project_id = $1 AND r.report_record ->> 'status' IN ('received', 'under-review')
+          AND COALESCE(r.report_record ->> 'published', 'false') = 'false'
+          AND NOT EXISTS (
+            SELECT 1 FROM ${this.q('support_agent_work')} w WHERE w.project_id = r.project_id
+              AND w.record -> 'inputs' @> jsonb_build_array(jsonb_build_object('reportId', r.id, 'entryId', last_input.id))
+          )
+        ORDER BY r.submitted_at, r.id LIMIT 20`, [projectId]);
+    return result.rows.map(({ report_record }) => report_record);
   }
 
   async listSupportReports(projectId: string, reporter?: string) {

@@ -14,6 +14,7 @@ export interface SupportIssue {
   title: string;
   body: string;
   open: boolean;
+  updatedAt?: string;
 }
 
 export interface SupportIssueRepository {
@@ -36,12 +37,13 @@ export class SupportIssueRequestError extends Error {
 
 const issueSchema = z.object({
   number: z.number().int().positive(), title: z.string(), body: z.string().nullable(),
-  state: z.enum(['open', 'closed']), pull_request: z.unknown().optional(),
+  state: z.enum(['open', 'closed']), pull_request: z.unknown().optional(), updated_at: z.string().optional(),
 });
 
 function issue(value: z.infer<typeof issueSchema>): SupportIssue | undefined {
   if (value.pull_request) return;
-  return { number: value.number, title: value.title, body: value.body ?? '', open: value.state === 'open' };
+  return { number: value.number, title: value.title, body: value.body ?? '', open: value.state === 'open',
+    ...(value.updated_at ? { updatedAt: value.updated_at } : {}) };
 }
 
 export function githubSupportIssues(

@@ -25,6 +25,7 @@ export const SupportAttachmentSchema = SupportAttachmentSummarySchema.extend({
 export const SupportEntrySchema = z.object({
   id: z.uuid(),
   by: z.enum(['submitter', 'maintainer']),
+  automated: z.literal(true).optional(),
   at: z.iso.datetime({ offset: true }),
   status: SupportStatusSchema.optional(),
   message: z.string().min(1).max(4000).optional(),
@@ -44,9 +45,25 @@ export const SupportReportSchema = SupportSubmissionSchema.extend({
   history: z.array(SupportEntrySchema),
   proposalId: z.uuid().optional(),
 });
+export const SupportDraftSchema = z.object({
+  id: z.uuid(),
+  revision: z.number().int().nonnegative(),
+  state: z.enum(['review', 'approved', 'publishing', 'published', 'blocked']),
+  kind: z.enum(['bug', 'feature', 'refactor']),
+  priority: z.enum(['urgent', 'high', 'normal', 'low']),
+  rationale: z.string().min(1).max(1000),
+  title: z.string().min(1).max(160),
+  summary: z.string().min(1).max(2000),
+  issueTitle: z.string().min(1).max(160),
+  issueBody: z.string().min(1).max(4000),
+  issueNumber: z.number().int().positive().optional(),
+  relatedCount: z.number().int().positive(),
+  problem: z.string().max(400).optional(),
+}).strict();
 export const SupportMaintainerReportSchema = SupportReportSchema.extend({
   issueNumber: z.number().int().positive().optional(),
   agentEnabled: z.literal(true).optional(),
+  draft: SupportDraftSchema.optional(),
 });
 export const SupportProposalTextSchema = z.object({
   title: z.string().min(1).max(160),
@@ -55,6 +72,10 @@ export const SupportProposalTextSchema = z.object({
 export const SupportProposalApprovalSchema = SupportProposalTextSchema.extend({
   issueNumber: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   distinct: z.literal(true).optional(),
+  draftId: z.uuid().optional(),
+  draftRevision: z.number().int().nonnegative().optional(),
+  issueTitle: z.string().min(1).max(160).optional(),
+  issueBody: z.string().min(1).max(4000).optional(),
 });
 export const SupportProposalSchema = SupportProposalTextSchema.extend({
   id: z.uuid(),
@@ -86,6 +107,51 @@ export interface SupportGrant {
 
 export type SupportProposal = z.infer<typeof SupportProposalSchema>;
 
+export const SupportRepositoryReviewSchema = z.object({
+  issueNumber: z.number().int().positive(),
+  title: z.string().min(1).max(180),
+  open: z.boolean(),
+  priority: z.enum(['urgent', 'high', 'normal', 'low']),
+  rationale: z.string().min(1).max(1000),
+}).strict();
+export const SupportTemplateDraftSchema = z.object({
+  kind: z.enum(['issue', 'pull-request']),
+  reason: z.string().min(1).max(1000),
+  markdown: z.string().min(1).max(5000),
+}).strict();
+export const SupportWorkerStatusSchema = z.object({
+  state: z.enum(['disconnected', 'idle', 'working', 'degraded']),
+  lastRunAt: z.iso.datetime({ offset: true }).optional(),
+  repositoryReviews: z.array(SupportRepositoryReviewSchema).max(20).optional(),
+  templateDrafts: z.array(SupportTemplateDraftSchema).max(2).optional(),
+}).strict();
+export const SupportWorkerLoginSchema = z.object({
+  verificationUrl: z.url(),
+  userCode: z.string().min(1),
+}).strict();
+
+export interface SupportWorkInput {
+  reportId: string;
+  entryId: string;
+}
+
+export interface SupportWork {
+  projectId: string;
+  id: string;
+  revision: number;
+  inputs: SupportWorkInput[];
+  distinct?: true;
+  approval?: { personId: string; at: string; draftRevision: number };
+  draft?: Omit<z.infer<typeof SupportDraftSchema>, 'id' | 'revision' | 'relatedCount'>;
+  conversation?: { id: string; reportId: string; message: string; question: boolean; at: string };
+  repositoryReview?: { fingerprint: string; repositoryId: number; review: z.infer<typeof SupportRepositoryReviewSchema> };
+  templateDraft?: z.infer<typeof SupportTemplateDraftSchema>;
+}
+
+export function supportInputId(report: SupportReportRecord) {
+  return report.history.findLast(entry => entry.by === 'submitter')?.id;
+}
+
 export interface SupportCase {
   projectId: string;
   id: string;
@@ -94,6 +160,8 @@ export interface SupportCase {
   type: SupportReportRecord['type'];
   terms: string[];
   approved: z.infer<typeof SupportProposalTextSchema>;
+  issueTitle?: string;
+  issueBody?: string;
   issue: { state: 'unstarted' | 'creating' } | { state: 'linked'; number: number };
   publishedAt?: string;
 }
@@ -113,4 +181,7 @@ export interface SupportAgentStore extends SupportStore {
   listSupportCases(projectId: string): Promise<SupportCase[]>;
   saveSupportCase(record: SupportCase): Promise<void>;
   withSupportExecution<T>(projectId: string, execute: () => Promise<T>): Promise<T | undefined>;
+  listSupportWork(projectId: string): Promise<SupportWork[]>;
+  saveSupportWork(work: SupportWork, previousRevision: number | null): Promise<boolean>;
+  listSupportInputs(projectId: string): Promise<SupportReportRecord[]>;
 }

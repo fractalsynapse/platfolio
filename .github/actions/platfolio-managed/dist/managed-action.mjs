@@ -28421,6 +28421,111 @@ var IdentityConfigSchema = external_exports.object({
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
 
+// packages/contracts/src/support.ts
+var SupportCodeSchema = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
+var SupportStatusSchema = external_exports.enum(["received", "under-review", "needs-clarification", "proposed", "closed"]);
+var SupportProjectSchema = external_exports.object({
+  id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  role: external_exports.enum(["hub", "private"]),
+  title: external_exports.string().min(1).max(100),
+  intakeOrigin: external_exports.url(),
+  hubOrigin: external_exports.url(),
+  allowedOrigins: external_exports.array(external_exports.url()).min(1).max(24)
+}).strict();
+var SupportHandoffSchema = external_exports.object({
+  origin: external_exports.url().max(256),
+  projectId: external_exports.string().min(1).max(63)
+}).strict();
+var SupportAttachmentSummarySchema = external_exports.object({
+  name: external_exports.string().min(1).max(100),
+  type: external_exports.enum(["image/png", "image/jpeg", "text/plain"])
+}).strict();
+var SupportAttachmentSchema = SupportAttachmentSummarySchema.extend({
+  data: external_exports.string().min(4).max(393216).regex(/^[A-Za-z0-9+/]+={0,2}$/)
+});
+var SupportEntrySchema = external_exports.object({
+  id: external_exports.uuid(),
+  by: external_exports.enum(["submitter", "maintainer"]),
+  automated: external_exports.literal(true).optional(),
+  at: external_exports.iso.datetime({ offset: true }),
+  status: SupportStatusSchema.optional(),
+  message: external_exports.string().min(1).max(4e3).optional()
+}).strict();
+var SupportSubmissionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  type: external_exports.enum(["idea", "issue", "question", "general-feedback"]),
+  message: external_exports.string().min(1).max(8e3),
+  path: external_exports.string().min(1).max(512).regex(/^\/[^?#]*$/),
+  attachments: external_exports.array(SupportAttachmentSchema).max(2)
+}).strict();
+var SupportReportSchema = SupportSubmissionSchema.extend({
+  attachments: external_exports.array(SupportAttachmentSummarySchema).max(2),
+  site: external_exports.url(),
+  submittedAt: external_exports.iso.datetime({ offset: true }),
+  status: SupportStatusSchema,
+  history: external_exports.array(SupportEntrySchema),
+  proposalId: external_exports.uuid().optional()
+});
+var SupportDraftSchema = external_exports.object({
+  id: external_exports.uuid(),
+  revision: external_exports.number().int().nonnegative(),
+  state: external_exports.enum(["review", "approved", "publishing", "published", "blocked"]),
+  kind: external_exports.enum(["bug", "feature", "refactor"]),
+  priority: external_exports.enum(["urgent", "high", "normal", "low"]),
+  rationale: external_exports.string().min(1).max(1e3),
+  title: external_exports.string().min(1).max(160),
+  summary: external_exports.string().min(1).max(2e3),
+  issueTitle: external_exports.string().min(1).max(160),
+  issueBody: external_exports.string().min(1).max(4e3),
+  issueNumber: external_exports.number().int().positive().optional(),
+  relatedCount: external_exports.number().int().positive(),
+  problem: external_exports.string().max(400).optional()
+}).strict();
+var SupportMaintainerReportSchema = SupportReportSchema.extend({
+  issueNumber: external_exports.number().int().positive().optional(),
+  agentEnabled: external_exports.literal(true).optional(),
+  draft: SupportDraftSchema.optional()
+});
+var SupportProposalTextSchema = external_exports.object({
+  title: external_exports.string().min(1).max(160),
+  summary: external_exports.string().min(1).max(2e3)
+}).strict();
+var SupportProposalApprovalSchema = SupportProposalTextSchema.extend({
+  issueNumber: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  distinct: external_exports.literal(true).optional(),
+  draftId: external_exports.uuid().optional(),
+  draftRevision: external_exports.number().int().nonnegative().optional(),
+  issueTitle: external_exports.string().min(1).max(160).optional(),
+  issueBody: external_exports.string().min(1).max(4e3).optional()
+});
+var SupportProposalSchema = SupportProposalTextSchema.extend({
+  id: external_exports.uuid(),
+  status: external_exports.enum(["proposed"]),
+  publishedAt: external_exports.iso.datetime({ offset: true })
+});
+var SupportRepositoryReviewSchema = external_exports.object({
+  issueNumber: external_exports.number().int().positive(),
+  title: external_exports.string().min(1).max(180),
+  open: external_exports.boolean(),
+  priority: external_exports.enum(["urgent", "high", "normal", "low"]),
+  rationale: external_exports.string().min(1).max(1e3)
+}).strict();
+var SupportTemplateDraftSchema = external_exports.object({
+  kind: external_exports.enum(["issue", "pull-request"]),
+  reason: external_exports.string().min(1).max(1e3),
+  markdown: external_exports.string().min(1).max(5e3)
+}).strict();
+var SupportWorkerStatusSchema = external_exports.object({
+  state: external_exports.enum(["disconnected", "idle", "working", "degraded"]),
+  lastRunAt: external_exports.iso.datetime({ offset: true }).optional(),
+  repositoryReviews: external_exports.array(SupportRepositoryReviewSchema).max(20).optional(),
+  templateDrafts: external_exports.array(SupportTemplateDraftSchema).max(2).optional()
+}).strict();
+var SupportWorkerLoginSchema = external_exports.object({
+  verificationUrl: external_exports.url(),
+  userCode: external_exports.string().min(1)
+}).strict();
+
 // packages/contracts/src/development-subscription.ts
 var DevelopmentPlanSchema = external_exports.object({
   id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/),
@@ -28892,68 +28997,6 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
   };
 }
 
-// packages/contracts/src/support.ts
-var SupportCodeSchema = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
-var SupportStatusSchema = external_exports.enum(["received", "under-review", "needs-clarification", "proposed", "closed"]);
-var SupportProjectSchema = external_exports.object({
-  id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
-  role: external_exports.enum(["hub", "private"]),
-  title: external_exports.string().min(1).max(100),
-  intakeOrigin: external_exports.url(),
-  hubOrigin: external_exports.url(),
-  allowedOrigins: external_exports.array(external_exports.url()).min(1).max(24)
-}).strict();
-var SupportHandoffSchema = external_exports.object({
-  origin: external_exports.url().max(256),
-  projectId: external_exports.string().min(1).max(63)
-}).strict();
-var SupportAttachmentSummarySchema = external_exports.object({
-  name: external_exports.string().min(1).max(100),
-  type: external_exports.enum(["image/png", "image/jpeg", "text/plain"])
-}).strict();
-var SupportAttachmentSchema = SupportAttachmentSummarySchema.extend({
-  data: external_exports.string().min(4).max(393216).regex(/^[A-Za-z0-9+/]+={0,2}$/)
-});
-var SupportEntrySchema = external_exports.object({
-  id: external_exports.uuid(),
-  by: external_exports.enum(["submitter", "maintainer"]),
-  at: external_exports.iso.datetime({ offset: true }),
-  status: SupportStatusSchema.optional(),
-  message: external_exports.string().min(1).max(4e3).optional()
-}).strict();
-var SupportSubmissionSchema = external_exports.object({
-  id: external_exports.uuid(),
-  type: external_exports.enum(["idea", "issue", "question", "general-feedback"]),
-  message: external_exports.string().min(1).max(8e3),
-  path: external_exports.string().min(1).max(512).regex(/^\/[^?#]*$/),
-  attachments: external_exports.array(SupportAttachmentSchema).max(2)
-}).strict();
-var SupportReportSchema = SupportSubmissionSchema.extend({
-  attachments: external_exports.array(SupportAttachmentSummarySchema).max(2),
-  site: external_exports.url(),
-  submittedAt: external_exports.iso.datetime({ offset: true }),
-  status: SupportStatusSchema,
-  history: external_exports.array(SupportEntrySchema),
-  proposalId: external_exports.uuid().optional()
-});
-var SupportMaintainerReportSchema = SupportReportSchema.extend({
-  issueNumber: external_exports.number().int().positive().optional(),
-  agentEnabled: external_exports.literal(true).optional()
-});
-var SupportProposalTextSchema = external_exports.object({
-  title: external_exports.string().min(1).max(160),
-  summary: external_exports.string().min(1).max(2e3)
-}).strict();
-var SupportProposalApprovalSchema = SupportProposalTextSchema.extend({
-  issueNumber: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
-  distinct: external_exports.literal(true).optional()
-});
-var SupportProposalSchema = SupportProposalTextSchema.extend({
-  id: external_exports.uuid(),
-  status: external_exports.enum(["proposed"]),
-  publishedAt: external_exports.iso.datetime({ offset: true })
-});
-
 // packages/contracts/src/support-issues.ts
 var GitHubSupportIssuesConfigSchema = external_exports.object({
   appId: external_exports.number().int().positive(),
@@ -28966,7 +29009,8 @@ var issueSchema = external_exports.object({
   title: external_exports.string(),
   body: external_exports.string().nullable(),
   state: external_exports.enum(["open", "closed"]),
-  pull_request: external_exports.unknown().optional()
+  pull_request: external_exports.unknown().optional(),
+  updated_at: external_exports.string().optional()
 });
 
 // apps/managed-action/src/runner.ts

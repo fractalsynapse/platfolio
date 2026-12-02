@@ -47,7 +47,7 @@ export async function linkPublishedSupportCase(store: SupportAgentStore, report:
   return await linkReport(store, report, match);
 }
 
-async function linkReport(store: SupportAgentStore, report: SupportReportRecord, canonical: SupportCase) {
+export async function linkReport(store: SupportAgentStore, report: SupportReportRecord, canonical: SupportCase) {
   if (report.published || (report.proposalRef === canonical.id && report.proposal && !canonical.publishedAt)) return report;
   const lastChange = report.history.at(-1)?.at ?? report.submittedAt;
   const linked: SupportReportRecord = { ...report, proposalRef: canonical.id, proposal: canonical.approved,
@@ -92,8 +92,9 @@ export async function approveSupportCase(store: SupportAgentStore, tracker: Supp
         const chosen = input.issueNumber ? await issues.get(input.issueNumber) : undefined;
         if (input.issueNumber && !chosen) return { reason: 'issue-missing' } as const;
         const found = chosen ? { match: chosen, ambiguous: false } : choose((await issues.list()).filter(item => item.open),
-          item => Math.max(similarity(terms(approved.title), terms(item.title)),
-            similarity(terms(approved.title + ' ' + approved.summary), terms(item.title + ' ' + item.body.slice(0, 4000)))));
+          item => Math.max(similarity(terms(input.issueTitle ?? approved.title), terms(item.title)),
+            similarity(terms((input.issueTitle ?? approved.title) + ' ' + (input.issueBody ?? approved.summary)),
+              terms(item.title + ' ' + item.body.slice(0, 4000)))));
         if (!found.match && !input.distinct && found.ambiguous) return { reason: 'review' } as const;
         const mapped = found.match && byIssueNumber(found.match.number);
         if (mapped) return { case: mapped };
@@ -107,6 +108,8 @@ export async function approveSupportCase(store: SupportAgentStore, tracker: Supp
         }
         canonical = { projectId: report.projectId, id: report.proposalRef, repositoryId: tracker.id,
           marker: randomUUID(), type: report.type, terms: terms(report.message), approved,
+          ...(input.issueTitle ? { issueTitle: input.issueTitle } : {}),
+          ...(input.issueBody ? { issueBody: input.issueBody } : {}),
           issue: found.match ? { state: 'linked', number: found.match.number } : { state: 'unstarted' } };
         await store.saveSupportCase(canonical);
       }
@@ -121,7 +124,10 @@ export async function approveSupportCase(store: SupportAgentStore, tracker: Supp
         const prepared: SupportCase = { ...canonical, issue: { state: 'creating' } };
         await store.saveSupportCase(prepared);
         try {
-          const created = await issues.create(prepared.approved, marker);
+          const created = await issues.create({
+            title: prepared.issueTitle ?? prepared.approved.title,
+            summary: prepared.issueBody ?? prepared.approved.summary,
+          }, marker);
           verified = await issues.get(created.number);
         } catch (error) {
           if (error instanceof SupportIssueRequestError && error.definitelyRejected) {
@@ -148,10 +154,5 @@ export async function approveSupportCase(store: SupportAgentStore, tracker: Supp
     await store.saveSupportCase(canonical);
   }
   await linkReport(store, stagedReport, canonical);
-  const canonicalId = canonical.id;
-  const complete = [...cases.filter(record => record.id !== canonicalId), canonical];
-  for (const other of await store.listSupportReports(report.projectId)) {
-    if (other.id !== report.id) await linkPublishedSupportCase(store, other, complete, tracker.id);
-  }
   return { case: canonical };
 }
