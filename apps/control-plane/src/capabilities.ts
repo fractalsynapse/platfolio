@@ -1813,7 +1813,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
       return resolved.ok ? { ok: true, personId: resolved.value.person.id, issuer: auth.claims.issuer } :
         { ok: false, response: { status: 503, body: { error: 'principal-unresolved', message: 'Could not check your account. Try again.' } } };
     }, deps.hubIdentityFetch, deps.now, deps.supportWorker, deps.notificationDirectory,
-      deps.spokeSignInRegistration?.trust.issuer ?? deps.hubIdentity?.issuer),
+      deps.spokeSignInRegistration?.trust.issuer ?? deps.hubIdentity?.issuer, deps.developmentSubscriptions),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
     accountProfile(authorizeLocal, deps.accountIssuer),

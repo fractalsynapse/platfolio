@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Rehearse paid proposal voting with a Stripe test clock (#288)
+
+One configured sandbox team can use the paid credit period from its Stripe simulation
+to rehearse voting. Public rankings and other teams continue using the hub calendar.
+
 ### Fixed — Open Stripe Connect seller onboarding (#288)
 
 The hub uses Stripe's current Accounts v2 request format and opens the Stripe-hosted seller

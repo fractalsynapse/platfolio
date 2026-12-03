@@ -547,6 +547,15 @@ also needs read access for Prices, Invoices, and Invoice Payments and write acce
 Subscriptions. Exercise one calendar month in the sandbox, including replay and full refund,
 before offering the program publicly.
 
+To rehearse voting before the calendar turns, add `testClockTeamId` to the staging
+program's JSON with the ID of one dedicated sandbox team. Grant the staging Stripe key
+Test Clocks read access and start a simulation on that team's existing subscription.
+The team owner's balance and ballot use the time
+from that subscription's ready test clock and the corresponding paid invoice. The
+public ranking and all other voters follow the hub's UTC calendar. Withdraw rehearsal
+votes through the voting form before turning off the simulation or removing the setting.
+[Stripe simulation guide](https://docs.stripe.com/billing/testing#simulate-subscriptions)
+
 ### Platfolio feedback pilot
 
 Configure feedback on one environment pair at a time. Use the existing `fractalsynapse`

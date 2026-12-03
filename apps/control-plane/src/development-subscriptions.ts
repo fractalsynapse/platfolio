@@ -82,9 +82,10 @@ export function developmentSubscriptions(owner: typeof scoped, deps: CapabilityD
   const provider = deps.developmentSubscriptions;
   const now = () => deps.now?.() ?? new Date();
 
-  async function view(store: BillingStore, teamId: string, record?: DevelopmentSubscription, checkoutUrl?: string): Promise<SuccessOf<'getTeamDevelopmentSubscription'>> {
+  async function view(store: BillingStore, teamId: string, record?: DevelopmentSubscription, checkoutUrl?: string,
+    at = now()): Promise<SuccessOf<'getTeamDevelopmentSubscription'>> {
     const projectId = provider!.config.projectId;
-    const { cycleStart } = developmentCycle(now());
+    const { cycleStart } = developmentCycle(at);
     const [period, profile] = await Promise.all([
       store.getDevelopmentPeriod(teamId, projectId, cycleStart),
       store.getDevelopmentContributor(teamId, projectId),
@@ -111,7 +112,9 @@ export function developmentSubscriptions(owner: typeof scoped, deps: CapabilityD
     owner('GET', teamPath, 'getTeamDevelopmentSubscription', 'marketplace.manage', async ({ context: { store }, teamId }) => {
       if (!provider) return disabled();
       const record = await store.getDevelopmentSubscription(teamId, provider.config.projectId);
-      return send('getTeamDevelopmentSubscription', 200, await view(store, teamId, record));
+      const simulated = record && await provider.testClockTime(record).catch(() => null);
+      if (simulated === null) return unavailable();
+      return send('getTeamDevelopmentSubscription', 200, await view(store, teamId, record, undefined, simulated));
     }),
     owner('POST', teamPath, 'beginDevelopmentSubscription', 'marketplace.manage', async ({ context: { store }, teamId }, request) => {
       if (!provider) return disabled();

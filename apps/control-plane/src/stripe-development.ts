@@ -12,6 +12,10 @@ const metadata = z.object({
   platfolio_scope: z.string(),
 });
 const allowed = z.literal(false);
+const testClockSchema = z.object({
+  id: reference('clock'), object: z.literal('test_helpers.test_clock'), livemode: allowed,
+  frozen_time: z.number().int().min(1).max(253402300799), status: z.literal('ready'),
+});
 const priceSchema = z.object({
   id: reference('price'), active: z.boolean(), livemode: allowed, currency: z.literal('usd'),
   unit_amount: z.number().int().positive(), billing_scheme: z.literal('per_unit'),
@@ -24,6 +28,7 @@ const sessionSchema = z.object({
 });
 const subscriptionSchema = z.object({
   id: reference('sub'), livemode: allowed, metadata,
+  test_clock: z.unknown().optional(),
   cancel_at_period_end: z.boolean(), status: z.enum(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused']),
   items: z.object({ has_more: z.literal(false), data: z.array(z.object({
     id: reference('si'), current_period_end: z.number().int().positive(),
@@ -51,11 +56,21 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
   const { call, verifyAccount } = stripeConnection(config, fetchImpl);
   const scope = 'stripe:sandbox:' + config.account;
 
-  async function retrieveSubscription(ref: string, id?: string) {
-    const parsed = subscriptionSchema.parse(await call('subscriptions/' + reference('sub').parse(ref)));
+  async function retrieveSubscription(ref: string, id?: string, expandTestClock = false) {
+    const query = expandTestClock ? '?expand%5B%5D=test_clock' : '';
+    const parsed = subscriptionSchema.parse(await call('subscriptions/' + reference('sub').parse(ref) + query));
     if (parsed.id !== ref || parsed.metadata.platfolio_scope !== scope ||
         (id && parsed.metadata.platfolio_development !== id)) throw new Error('Stripe subscription coordinates differ.');
     return parsed;
+  }
+
+  async function testClockTime(record: DevelopmentSubscription) {
+    if (record.teamId !== config.development!.testClockTeamId || record.projectId !== config.development!.projectId ||
+        record.scope !== scope || !record.subscriptionRef) return;
+    await verifyAccount();
+    const { test_clock } = await retrieveSubscription(record.subscriptionRef, record.id, true);
+    if (test_clock == null) return;
+    return toDate(testClockSchema.parse(test_clock).frozen_time);
   }
 
   async function verifyPrice(price: DevelopmentPrice) {
@@ -204,7 +219,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
       >= invoice.amount_paid ? 'refunded' : 'paid';
   }
 
-  return { scope, config: config.development, start, change, resolve, retrieveSubscription, invoicePayment };
+  return { scope, config: config.development, start, change, resolve, retrieveSubscription, invoicePayment, testClockTime };
 }
 
 export function developmentInvoiceLine(invoice: z.infer<typeof invoiceSchema>, subscription: DevelopmentSubscription) {

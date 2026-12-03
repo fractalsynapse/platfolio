@@ -21,6 +21,7 @@ const project = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,127}$/);
 const configSchema = z.object({
   projectId: project,
   prices: z.array(DevelopmentPriceSchema).min(1).max(20),
+  testClockTeamId: z.string().regex(/^[\w-]{1,128}$/).optional(),
 }).strict();
 type DevelopmentConfig = z.infer<typeof configSchema>;
 

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import {
   createIdentityFixture, defaultIdentityConfig, developmentContributorCards, DevelopmentContributorCardSchema,
-  DevelopmentProgramSchema, signToken, TeamDevelopmentSubscriptionSchema, type DevelopmentPrice,
+  DevelopmentProgramSchema, ProposalBallotSchema, ProposalRankingSchema, signToken, TeamDevelopmentSubscriptionSchema, type DevelopmentPrice,
 } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
@@ -19,9 +19,10 @@ const tiers = [plan(10), plan(50)];
 
 test('signed invoices fund one scoped cycle, while renewal changes, refunds and cancellation preserve other cycles', async (t) => {
   const fixture = createIdentityFixture();
+  const teamId = randomUUID();
   const config: StripeCheckoutConfig = {
     account: 'acct_Fixture', mode: 'sandbox', apiKey: 'sk_test_Fixture', webhookSecret: 'whsec_Fixture',
-    siteOrigin: 'http://127.0.0.1:4321', development: { projectId: 'platfolio', prices: tiers },
+    siteOrigin: 'http://127.0.0.1:4321', development: { projectId: 'platfolio', prices: tiers, testClockTeamId: teamId },
   };
   const scope = 'stripe:sandbox:' + config.account;
   let current = new Date('2027-01-13T00:00:00.000Z');
@@ -38,6 +39,9 @@ test('signed invoices fund one scoped cycle, while renewal changes, refunds and 
   let cancel = false;
   let processorPrice = tiers[0]!;
   let processorStatus = 'active';
+  let frozenTime: number | undefined;
+  let clockStatus = 'ready';
+  let clockReads = 0;
   const invoiceData = new Map<string, { price: DevelopmentPrice; start: string; end: string; paid: boolean; refunded: boolean }>();
   const stripePrice = (price: DevelopmentPrice) => ({
     id: price.stripePriceId, active: true, livemode: false, currency: 'usd', unit_amount: price.plan.amountMinor,
@@ -75,6 +79,12 @@ test('signed invoices fund one scoped cycle, while renewal changes, refunds and 
     if (url.pathname === '/v1/checkout/sessions/cs_test_Fixture') return Response.json(session());
     if (url.pathname === '/v1/checkout/sessions') return Response.json({ has_more: false, data: [] });
     if (url.pathname === '/v1/subscriptions/sub_Fixture') {
+      if (url.searchParams.get('expand[]') === 'test_clock') {
+        clockReads++;
+        return Response.json({ ...subscription(), test_clock: frozenTime === undefined ? null : {
+          id: 'clock_Fixture', object: 'test_helpers.test_clock', livemode: false, frozen_time: frozenTime, status: clockStatus,
+        } });
+      }
       if (form) {
         assert.equal(form.get('proration_behavior'), 'none');
         cancel = form.get('cancel_at_period_end') === 'true';
@@ -131,9 +141,10 @@ test('signed invoices fund one scoped cycle, while renewal changes, refunds and 
       build: { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() },
       now: () => current, marketplaceEnabled: true, marketplaceCheckout: stripeCheckout(config, api, clock),
       developmentSubscriptions: stripeDevelopment(config, api, clock),
+      support: { role: 'hub', id: 'platfolio', title: 'Platfolio', team: 'dev-team', hubOrigin: config.siteOrigin,
+        hubApiOrigin: config.siteOrigin, intakeOrigin: config.siteOrigin, allowedOrigins: [config.siteOrigin], publisherDigest: '0'.repeat(64) },
     }, 'hub') });
   t.after(() => disposeKernel(hub));
-  const teamId = randomUUID();
   async function actor(subject: string, role?: 'member' | 'owner') {
     const person = await hub.store.resolvePerson({ issuer: fixture.issuer, subject });
     assert.ok(person.ok);
@@ -189,7 +200,7 @@ test('signed invoices fund one scoped cycle, while renewal changes, refunds and 
   assert.equal((await listen('checkout.session.completed', { id: 'cs_test_Fixture' }, 'Checkout')).status, 204);
   await until(state, (record) => record.status === 'scheduled');
   assert.equal((await state()).paidCapacity, 0);
-  current = new Date('2027-02-01T01:00:00.000Z');
+  frozenTime = instant('2027-02-01T01:00:00.000Z');
   invoiceData.set('February', { price: tiers[0]!, start: feb, end: mar, paid: true, refunded: false });
   const event = () => listen('invoice.paid', { id: 'in_February' }, 'February');
   assert.equal((await listen('invoice.paid', { id: 'in_February' }, 'Unsigned', false)).status, 401);
@@ -197,6 +208,43 @@ test('signed invoices fund one scoped cycle, while renewal changes, refunds and 
   assert.deepEqual((await Promise.all([event(), event(), event()])).map(({ status }) => status), [204, 204, 204]);
   await until(state, (record) => record.paidCapacity === 10);
   assert.equal((await hub.store.getDevelopmentPeriod(teamId, 'platfolio', feb))?.invoiceRef, 'in_February');
+
+  const proposalId = randomUUID();
+  await hub.store.saveSupportProposal('platfolio', {
+    id: proposalId, title: 'Rehearse a proposal vote', summary: 'Use the paid sandbox invoice.',
+    status: 'proposed', publishedAt: current.toISOString(),
+  });
+  const teamVotes = '/teams/' + teamId + '/support/votes';
+  const jan = '2027-01-01T00:00:00.000Z';
+  const readsBeforeDenied = clockReads;
+  assert.equal((await call(member, teamVotes)).status, 403);
+  assert.equal((await call(outsider, teamVotes)).status, 404);
+  assert.equal(clockReads, readsBeforeDenied);
+  const personal = ProposalBallotSchema.parse(await (await call(owner, '/support/votes')).json());
+  assert.equal(personal.cycleStart, jan);
+  const otherTeamId = randomUUID();
+  const person = await hub.store.resolvePerson({ issuer: fixture.issuer, subject: 'owner' });
+  assert.ok(person.ok);
+  assert.ok((await hub.store.seedInstallationTeam({ id: otherTeamId, name: 'other-team', personId: person.value.person.id })).ok);
+  assert.equal(ProposalBallotSchema.parse(await (await call(owner, '/teams/' + otherTeamId + '/support/votes')).json()).cycleStart, jan);
+  assert.equal(clockReads, readsBeforeDenied);
+  const simulatedBallot = ProposalBallotSchema.parse(await (await call(owner, teamVotes)).json());
+  assert.equal(simulatedBallot.cycleStart, feb);
+  assert.equal(simulatedBallot.available, 10);
+  const vote = { cycleStart: feb, revision: simulatedBallot.revision, allocations: [{ proposalId, credits: 10 }] };
+  clockStatus = 'advancing';
+  assert.equal((await call(owner, teamVotes, 'PUT', vote)).status, 503);
+  clockStatus = 'ready';
+  assert.equal((await call(owner, teamVotes, 'PUT', { ...vote, cycleStart: jan })).status, 409);
+  assert.equal(ProposalBallotSchema.parse(await (await call(owner, teamVotes, 'PUT', vote)).json()).available, 0);
+  assert.equal((await state()).allocatedCredits, 10);
+  assert.equal(await hub.store.getDevelopmentAllocatedCredits(scope, 'in_February'), 10);
+  const ranking = ProposalRankingSchema.parse(await (await call('', '/support/ranking')).json());
+  assert.equal(ranking.cycleStart, jan);
+  assert.equal(ranking.proposals[0]?.credits, 0);
+  assert.equal(ProposalBallotSchema.parse(await (await call(owner, teamVotes, 'PUT', { ...vote, revision: 1, allocations: [] })).json()).available, 10);
+  current = new Date('2027-02-01T01:00:00.000Z');
+  frozenTime = undefined;
 
   const profile = { description: 'A staging test studio' };
   const preview = await call(owner, path + '/contributor', 'PUT', { action: 'preview', profile });
