@@ -36,6 +36,8 @@ export function ProposalVoting({ canVote }: { canVote: boolean }) {
     ? ballot.state.data : undefined;
   const available = current?.available ?? 0;
   const stored = current?.allocations ?? [];
+  const teamCycleDiffers = !!actingTeam && current && ranking.state.status === 'loaded' &&
+    current.cycleStart !== ranking.state.data.cycleStart;
   const editing = draft?.allocations ?? stored;
   const selected = (id: string) => editing.find(item => item.proposalId === id)?.credits ?? 0;
   const balance = available + stored.reduce((sum, item) => sum + item.credits, 0) - editing.reduce((sum, item) => sum + item.credits, 0);
@@ -78,6 +80,7 @@ export function ProposalVoting({ canVote }: { canVote: boolean }) {
         </label>}
       {current && <p>{current.capacity === 0 ? 'This team has no paid credits this month.' :
         <>Credits remaining <strong>{balance}</strong> · Month ends <time dateTime={current.cycleEnd}>{current.cycleEnd.slice(0, 10)} UTC</time></>}</p>}
+      {teamCycleDiffers && <p>This ballot starts on {current.cycleStart.slice(0, 10)} UTC. The totals below show only this team's saved votes for that month.</p>}
       {actingTeam && ballot.state.status === 'failed' && <p>Couldn’t load the team ballot. <button type="button" onClick={ballot.reload}>Try again</button></p>}
       {ranking.state.data.proposals.length === 0 && <p>No proposals have been published yet.</p>}
       <form className="ui-support-form" onSubmit={event => { event.preventDefault(); void save(); }}>
@@ -87,8 +90,10 @@ export function ProposalVoting({ canVote }: { canVote: boolean }) {
           return <article key={proposal.id} id={'proposal-' + proposal.id} className="ui-support-report">
             <h4>{proposal.title}</h4>
             <p className="ui-support-message">{proposal.summary}</p>
-            <p>{closed ? '' : `Rank ${index + 1} · `}{priorityCreditLabel(proposal.credits)} · {proposalSupporterLabel(proposal.supporters)} · {decision ? proposalDecisionLabels[decision] : 'Proposed'}</p>
-            {!!proposal.feedbackCredits && <p>{priorityCreditLabel(proposal.feedbackCredits)} from feedback</p>}
+            {teamCycleDiffers
+              ? <p>Team vote · {priorityCreditLabel(stored.find(row => row.proposalId === proposal.id)?.credits ?? 0)} · {decision ? proposalDecisionLabels[decision] : 'Proposed'}</p>
+              : <p>{closed ? '' : `Rank ${index + 1} · `}{priorityCreditLabel(proposal.credits)} · {proposalSupporterLabel(proposal.supporters)} · {decision ? proposalDecisionLabels[decision] : 'Proposed'}</p>}
+            {!teamCycleDiffers && !!proposal.feedbackCredits && <p>{priorityCreditLabel(proposal.feedbackCredits)} from feedback</p>}
             {proposal.milestone && <ProposalMilestone milestone={proposal.milestone} />}
             {proposal.reviewStatus?.explanation && <p className="ui-support-message">{proposal.reviewStatus.explanation}</p>}
             {!!current?.capacity && (!closed || selected(proposal.id) > 0) && <label>Credits for {proposal.title}

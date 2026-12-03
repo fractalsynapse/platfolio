@@ -7,6 +7,7 @@ import { publicMilestone, supportInputId } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
+import type { StripeDevelopment } from './stripe-development.ts';
 import type { SupportConfig } from './support-config.ts';
 import type { supportWorkerClient } from './support-worker-client.ts';
 
@@ -72,6 +73,7 @@ export function supportFeedback(
   supportWorker?: ReturnType<typeof supportWorkerClient>,
   directory?: NotificationDirectory,
   hubIssuer?: string,
+  development?: StripeDevelopment,
 ): ExtensionDescriptor {
   const timestamp = () => now().toISOString();
   const role = config?.role;
@@ -166,7 +168,7 @@ export function supportFeedback(
     publisher: matchesPublisher, session, report, toHub, ...(directory ? { directory } : {}) });
   return { id: 'project-feedback', requires: ['store', 'identity', 'email'],
     onBoot: delivery.onBoot, routes: [
-    ...proposalVoting({ config, scoped: owner, now, async admit(context, request) {
+    ...proposalVoting({ config, scoped: owner, now, ...(development ? { development } : {}), async admit(context, request) {
       const auth = await admit(context, request);
       if (auth.ok && role === 'hub') await registerContact(context, auth.personId, auth.issuer);
       return auth;

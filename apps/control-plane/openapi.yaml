@@ -3549,6 +3549,7 @@ paths:
       operationId: getTeamDevelopmentSubscription
       x-platfolio-role: hub
       summary: View the team's paid credit budget and next billing terms
+      description: A configured sandbox team's credit budget follows its Stripe subscription's test clock.
       security: [{ bearerJwt: [] }]
       responses:
         '200':
@@ -3559,6 +3560,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     post:
       operationId: beginDevelopmentSubscription
       x-platfolio-role: hub
@@ -5414,6 +5416,7 @@ paths:
       operationId: getTeamProposalBallot
       x-platfolio-role: hub
       summary: Read the team’s paid proposal ballot
+      description: A configured sandbox team's ballot follows its Stripe subscription's test clock.
       security: [{ bearerJwt: [] }]
       responses:
         '200':
@@ -5424,10 +5427,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
     put:
       operationId: putTeamProposalBallot
       x-platfolio-role: hub
       summary: Replace the team’s paid proposal ballot atomically
+      description: A configured sandbox team's ballot uses the paid period for its Stripe subscription's test clock.
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -5445,6 +5450,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
 
   /api/v1/support/proposals/{proposalId}/status:
     parameters:

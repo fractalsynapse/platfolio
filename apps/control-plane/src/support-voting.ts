@@ -6,6 +6,7 @@ import { developmentCycle, ProposalRankingSchema, ProposalStatusSchema, sortProp
 import type { KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
+import type { StripeDevelopment } from './stripe-development.ts';
 import type { SupportConfig } from './support-config.ts';
 
 const rankingPath = '/api/v1/support/ranking';
@@ -18,6 +19,7 @@ type Access = {
   config: SupportConfig | undefined;
   scoped: typeof scoped;
   now: () => Date;
+  development?: StripeDevelopment;
   admit: (context: KernelContext, request: Request) => Promise<{ ok: true; personId: string } | { ok: false; response: HttpResponse }>;
   maintainer: (context: KernelContext, teamId: string) => Promise<boolean>;
   publisher: (request: Request) => boolean;
@@ -38,16 +40,28 @@ function input<K extends keyof ApiRequestBodies>(operation: K, request: Request)
 }
 
 export function proposalVoting(access: Access): RouteDefinition[] {
-  const { config, scoped: scope, now } = access;
+  const { config, scoped: scope, now, development } = access;
 
   async function vote(context: KernelContext, request: Request, actor: ProposalBallotActor, method: 'GET' | 'PUT', personId: string) {
-    const at = now().toISOString();
+    const team = actor.kind === 'team';
+    const operation = team
+      ? (method === 'GET' ? 'getTeamProposalBallot' : 'putTeamProposalBallot')
+      : (method === 'GET' ? 'getPersonalProposalBallot' : 'putPersonalProposalBallot');
+    let time: Date | undefined;
+    if (team && development?.config.testClockTeamId === actor.id && development.config.projectId === config!.id) {
+      try {
+        const record = await context.store.getDevelopmentSubscription(actor.id, config!.id);
+        if (record) time = await development.testClockTime(record);
+      } catch {
+        return send(operation, 503, { error: 'test-clock-unavailable',
+          message: 'The Stripe test clock is unavailable or still advancing. Retry when the simulation is ready.' });
+      }
+    }
+    const at = (time ?? now()).toISOString();
     if (method === 'GET') {
-      const operation = actor.kind === 'person' ? 'getPersonalProposalBallot' : 'getTeamProposalBallot';
       return reply(operation, await context.store.getProposalBallot(config!.id, actor, at));
     }
-    const operation = actor.kind === 'person' ? 'putPersonalProposalBallot' : 'putTeamProposalBallot';
-    const ballot = input(operation, request);
+    const ballot = input(team ? 'putTeamProposalBallot' : 'putPersonalProposalBallot', request);
     if (!ballot || new Set(ballot.allocations.map(row => row.proposalId.toLowerCase())).size !== ballot.allocations.length) {
       return badRequest('Enter a valid ballot and list each proposal once.');
     }
