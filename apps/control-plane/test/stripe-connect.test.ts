@@ -51,16 +51,22 @@ test('sandbox Connect scopes checkout and webhooks to the seller, then reconcile
     const onPlatform = path === '/v1/account' || path.startsWith('/v2/') || path.startsWith('/v1/application_fees');
     assert.equal(headers.get('stripe-account'), onPlatform ? null : connectedAccount, path);
     if (path === '/v1/account') return Response.json({ id: platformAccount });
-    if (path === '/v2/core/accounts/' + connectedAccount) return Response.json({ id: connectedAccount, livemode: false,
-      dashboard: 'full', identity: { country: 'US' }, display_name: merchant.name, defaults: { currency: 'usd',
-        responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe', requirements_collector: 'stripe' } },
-      configuration: { merchant: { capabilities: { card_payments: { status: cards }, stripe_balance: { payouts: { status: 'active' } } } } },
-    });
+    if (path === '/v2/core/accounts/' + connectedAccount) {
+      assert.deepEqual([...url.searchParams], [
+        ['include[0]', 'defaults'], ['include[1]', 'identity'], ['include[2]', 'configuration.merchant'],
+      ]);
+      return Response.json({ id: connectedAccount, livemode: false,
+        dashboard: 'full', identity: { country: 'US' }, display_name: merchant.name, defaults: { currency: 'usd',
+          responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe', requirements_collector: 'stripe' } },
+        configuration: { merchant: { capabilities: { card_payments: { status: cards }, stripe_balance: { payouts: { status: 'active' } } } } },
+      });
+    }
     if (path === '/v2/core/account_links') {
       const request = JSON.parse(String(init?.body));
-      assert.equal(request.account, connectedAccount);
-      assert.equal(request.use_case.account_onboarding.return_url, 'http://localhost:5173/dashboard/teams/seller/connections');
-      return Response.json({ account: connectedAccount, livemode: false, url: 'https://accounts.stripe.com/r/acct_seller#fixture' });
+      const returnUrl = 'http://localhost:5173/dashboard/teams/seller/connections';
+      assert.deepEqual(request, { account: connectedAccount, use_case: { type: 'account_onboarding',
+        account_onboarding: { return_url: returnUrl, refresh_url: returnUrl } } });
+      return Response.json({ account: connectedAccount, livemode: false, url: 'https://connect.stripe.com/setup/s/fixture' });
     }
     if (path === '/v1/checkout/sessions' && init?.method === 'POST') {
       sessionRequests++;

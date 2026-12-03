@@ -44,7 +44,9 @@ export function MarketplaceSellerPanel({ teamId }: { readonly teamId: string }) 
         const result = await onboard({ params });
         if (!result.ok) { setProblem(result.error.message); return; }
         const url = new URL(result.value.url);
-        if (url.origin !== 'https://accounts.stripe.com' || url.username || url.password) {
+        const stripeLink = (url.origin === 'https://accounts.stripe.com' && url.pathname.startsWith('/r/')) ||
+          (url.origin === 'https://connect.stripe.com' && url.pathname.startsWith('/setup/s/'));
+        if (!stripeLink || url.username || url.password) {
           setProblem('Couldn’t open Stripe onboarding. Try again.');
           return;
         }
