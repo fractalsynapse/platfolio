@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.9.0]
+
+This release runs production with Stripe off. Paid checkout, recurring billing and seller settlement
+stay out of the production rollout while the interface and local hosting foundation are redesigned.
+
 ### Added — Limit the first production Checkout pilot (#288)
 
 The hub can pause new Checkout sessions while settling in-flight orders. Opening live Checkout requires
