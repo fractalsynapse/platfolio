@@ -151,6 +151,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   claimMarketplacePaymentEvent(...args: Parameters<Store['claimMarketplacePaymentEvent']>) { return this.inner.claimMarketplacePaymentEvent(...args); }
   finishMarketplacePaymentEvent(...args: Parameters<Store['finishMarketplacePaymentEvent']>) { return this.inner.finishMarketplacePaymentEvent(...args); }
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>) { return this.inner.withMarketplacePaymentExecution(orderId, execute); }
+  reserveMarketplacePilotOrder(scope: string, orderId: string) { return this.inner.reserveMarketplacePilotOrder(scope, orderId); }
   setMarketplaceMaintenance(...args: Parameters<Store['setMarketplaceMaintenance']>) { return this.inner.setMarketplaceMaintenance(...args); }
   listMarketplaceReleases() { return this.inner.listMarketplaceReleases(); }
   publishMarketplaceRelease(...args: Parameters<Store['publishMarketplaceRelease']>) { return this.inner.publishMarketplaceRelease(...args); }

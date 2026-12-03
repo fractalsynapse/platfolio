@@ -8,6 +8,7 @@ import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import type { CapabilityDeps, scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 import { developmentInvoiceLine, type StripeDevelopment } from './stripe-development.ts';
+import { checkoutPaused } from './marketplace-checkout-policy.ts';
 
 type BillingStore = Pick<Store,
   'findDevelopmentSubscription' | 'recordDevelopmentSubscription' | 'rememberDevelopmentPrice' |
@@ -80,6 +81,7 @@ export async function reconcileDevelopmentEvent(store: BillingStore, provider: S
 export function developmentSubscriptions(owner: typeof scoped, deps: CapabilityDeps,
   authorize: ProgramAuthorizer): ExtensionDescriptor {
   const provider = deps.developmentSubscriptions;
+  const checkoutRestricted = deps.marketplaceCheckoutPolicy?.paused || deps.marketplaceCheckoutPolicy?.pilot;
   const now = () => deps.now?.() ?? new Date();
 
   async function view(store: BillingStore, teamId: string, record?: DevelopmentSubscription, checkoutUrl?: string,
@@ -118,6 +120,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: CapabilityD
     }),
     owner('POST', teamPath, 'beginDevelopmentSubscription', 'marketplace.manage', async ({ context: { store }, teamId }, request) => {
       if (!provider) return disabled();
+      if (checkoutRestricted) return checkoutPaused();
       const operation = 'beginDevelopmentSubscription';
       const input = startInput.safeParse(request.body);
       if (!input.success) return badRequest('Select a reviewed monthly plan and provide a request ID.');
@@ -161,6 +164,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: CapabilityD
       const operation = 'updateDevelopmentSubscription';
       const input = changeInput.safeParse(request.body);
       if (!input.success) return badRequest('Select a plan change or stop renewal.');
+      if (checkoutRestricted && input.data.action === 'change-plan') return checkoutPaused();
       const next = input.data.action === 'change-plan' ? planFor(input.data.planId) : undefined;
       if (input.data.action === 'change-plan' && !next) return notFound('available development plan', '');
       const projectId = provider.config.projectId;

@@ -8,10 +8,11 @@ import { reconcileDevelopmentEvent } from './development-subscriptions.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
 import type { scoped } from './capabilities.ts';
 import type { StripeConnect } from './stripe-connect.ts';
+import { checkoutPaused, type MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
 import { badRequest, notFound, send } from './respond.ts';
 
 type OrderWriter = Pick<Store, 'getMarketplaceOrder' | 'recordMarketplaceCheckoutSession' | 'recordMarketplacePayment' |
-  'fulfillMarketplaceOrder' | 'withMarketplacePaymentExecution' | 'getMarketplaceSellerScope'>;
+  'fulfillMarketplaceOrder' | 'withMarketplacePaymentExecution' | 'getMarketplaceSellerScope' | 'reserveMarketplacePilotOrder'>;
 
 const unavailable = (): Response_ => ({ status: 503, body: { error: 'checkout-unavailable',
   message: 'Checkout is unavailable. Retry the same request when the payment connection is ready.' } });
@@ -21,18 +22,34 @@ function refuse(operation: string, error: StoreError) {
 }
 
 export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, provider?: MarketplaceCheckoutProvider,
-  development?: StripeDevelopment, now = () => new Date(), connect?: StripeConnect): ExtensionDescriptor {
+  development?: StripeDevelopment, now = () => new Date(), connect?: StripeConnect,
+  policy: MarketplaceCheckoutPolicy = { paused: false }): ExtensionDescriptor {
   const base = '/api/v1/teams/{teamId}/marketplace';
   const orderPath = base + '/orders/{orderId}';
   const sellerPath = base + '/seller';
   const accountProviders = [provider, connect?.provider].filter((entry): entry is MarketplaceCheckoutProvider => !!entry);
   const providerFor = (scope?: string) => accountProviders.find(entry => entry.scope === scope);
   const pilot = enabled && connect ? { teamId: connect.teamId, scope: connect.provider.scope } : undefined;
+  const approval = policy.pilot;
+  const limited = (): Response_ => ({ status: 503, body: { error: 'checkout-limited',
+    message: 'This purchase is unavailable during the limited checkout pilot.' } });
 
-  async function start(store: OrderWriter, record: MarketplaceOrderRecord) {
+  async function start(store: OrderWriter, record: MarketplaceOrderRecord): Promise<
+    { blocked: Response_ } | { saved: Awaited<ReturnType<Store['recordMarketplaceCheckoutSession']>>; url?: string }
+  > {
+    if (policy.paused) return { blocked: checkoutPaused() };
     const { order, sessionRef, providerScope } = record;
     const processor = providerFor(providerScope);
     if (!processor) throw new Error('The original processor account is unavailable.');
+    if (approval) {
+      const { quote } = order;
+      if (processor !== provider || order.buyerTeamId !== approval.buyerTeamId || quote.sellerTeamId !== approval.sellerTeamId ||
+          quote.id !== approval.offerId || quote.revision !== approval.revision || order.purpose !== 'purchase' ||
+          quote.offer.kind !== 'release' || quote.offer.price.currency !== 'USD' || quote.offer.price.amountMinor !== approval.amountMinor ||
+          order.connectFeeMinor !== undefined || !await store.reserveMarketplacePilotOrder(processor.scope, order.id)) {
+        return { blocked: limited() };
+      }
+    }
     if (connect && processor === connect.provider && !sessionRef) {
       const binding = await store.getMarketplaceSellerScope(order.quote.sellerTeamId);
       if (!binding?.enabled || binding.scope !== processor.scope || !await connect.canSell(order)) {
@@ -43,7 +60,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     const url = session.url ? new URL(session.url) : undefined;
     if (url && (url.protocol !== 'https:' || url.username || url.password)) throw new Error('Invalid checkout destination');
     const saved = await store.recordMarketplaceCheckoutSession(order.buyerTeamId, order.id, session.sessionRef);
-    return { saved, url: url?.href };
+    return { saved, ...(url ? { url: url.href } : {}) };
   }
 
   async function reconcile(store: OrderWriter, buyerTeamId: string, id: string, operation: string,
@@ -56,7 +73,9 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       }
       let session = record.sessionRef ?? expectedSession;
       if (!session) {
-        const { saved } = await start(store, record);
+        const result = await start(store, record);
+        if ('blocked' in result) return result.blocked;
+        const { saved } = result;
         if (!saved.ok) return refuse(operation, saved);
         session = saved.value.sessionRef;
       }
@@ -122,6 +141,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
                   : processor !== provider || !development || await reconcileDevelopmentEvent(context.store, development, work, now());
               } catch { /* The durable work row records a bounded retry reason. */ }
               await context.store.finishMarketplacePaymentEvent(work, success);
+              if (!success && work.attempts === 3) context.logger.warn('A marketplace payment event still needs reconciliation.');
             }
           }));
           if (done.some(result => result.status === 'rejected')) context.logger.warn('Marketplace payment reconciliation could not access its queue.');
@@ -177,8 +197,11 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     }),
     owner('POST', base + '/checkout', 'beginMarketplaceCheckout', 'marketplace.manage', async ({ context: { store }, teamId, personId }, request) => {
       if (!enabled || !provider) return unavailable();
+      if (policy.paused) return checkoutPaused();
       const input = MarketplaceCheckoutInputSchema.safeParse(request.body);
       if (request.bodyError || !input.success) return badRequest('Supply the offer revision, checkout purpose, and a request ID.');
+      if (approval && (teamId !== approval.buyerTeamId || input.data.offerId.toLowerCase() !== approval.offerId ||
+          input.data.revision !== approval.revision || input.data.purpose !== 'purchase')) return limited();
       const operation = 'beginMarketplaceCheckout';
       try {
         const selected = await store.beginMarketplaceCheckoutWithSeller(teamId, input.data, personId, provider.scope, pilot);
@@ -188,7 +211,9 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         const record = await store.getMarketplaceOrder(teamId, checkout.order.id);
         if (!record || !providerFor(record.providerScope)) return unavailable();
         if (record.order.payment !== 'awaiting-payment') return send(operation, 200, { state: 'order', order: record.order });
-        const { saved, url } = await start(store, record);
+        const result = await start(store, record);
+        if ('blocked' in result) return result.blocked;
+        const { saved, url } = result;
         if (!saved.ok) return refuse(operation, saved);
         const order = saved.value.order;
         return send(operation, 200, { state: 'order', order, ...(order.payment === 'awaiting-payment' && url ? { checkoutUrl: url } : {}) });

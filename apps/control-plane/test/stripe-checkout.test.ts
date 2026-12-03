@@ -91,3 +91,18 @@ test('an uncertain Stripe checkout past the idempotency window is never posted a
     PLATFOLIO_STRIPE_KEY: config.apiKey, PLATFOLIO_STRIPE_WEBHOOK_SECRET: config.webhookSecret,
   }, 'https://example.test'), /mode-matched/);
 });
+
+test('live mode stays paused by default and only opens a restricted, bounded release pilot', () => {
+  const site = 'https://example.test';
+  const env = { PLATFOLIO_STRIPE_MODE: 'live', PLATFOLIO_STRIPE_ACCOUNT: config.account,
+    PLATFOLIO_STRIPE_KEY: 'rk_live_fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: config.webhookSecret };
+  assert.deepEqual(stripeCheckoutConfig(env, site)?.checkout, { paused: true });
+  assert.throws(() => stripeCheckoutConfig({ ...env, PLATFOLIO_STRIPE_KEY: 'sk_live_fixture' }, site), /restricted key/);
+  const open = { ...env, PLATFOLIO_STRIPE_CHECKOUT: 'open' };
+  assert.throws(() => stripeCheckoutConfig(open, site), /approved release pilot/);
+  const approval = { buyerTeamId: 'buyer', sellerTeamId: 'seller', offerId: order.quote.id, revision: 1, amountMinor: 100 };
+  assert.throws(() => stripeCheckoutConfig({ ...open,
+    PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...approval, amountMinor: 101 }) }, site), /valid Stripe release pilot/);
+  assert.deepEqual(stripeCheckoutConfig({ ...open, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(approval) }, site)?.checkout,
+    { paused: false, pilot: approval });
+});

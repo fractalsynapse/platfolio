@@ -653,6 +653,7 @@ export class MemoryStore implements Store {
 
   private readonly marketplaceMaintenance = new Map<string, string>();
   private readonly marketplaceOrders = new Map<string, MarketplaceOrderRecord>();
+  private readonly marketplacePilotOrders = new Map<string, string>();
   private readonly marketplaceCheckoutRequests = new Map<string, { input: MarketplaceCheckoutInput; orderId: string }>();
   private readonly marketplacePaymentEvents = new Map<string, { work: MarketplacePaymentWork; availableAt: number; complete: boolean }>();
   private readonly marketplaceSellers = new Map<string, MarketplaceSellerBinding>();
@@ -770,6 +771,14 @@ export class MemoryStore implements Store {
     if (!item || item.complete || item.work.attempts !== work.attempts) return;
     item.complete = success;
     item.availableAt = Date.parse(this.clock()) + Math.min(300, 2 * work.attempts) * 1000;
+  }
+
+  async reserveMarketplacePilotOrder(scope: string, orderId: string) {
+    if (this.marketplaceOrders.get(orderId)?.providerScope !== scope) return false;
+    const reserved = this.marketplacePilotOrders.get(scope);
+    if (reserved) return reserved === orderId;
+    this.marketplacePilotOrders.set(scope, orderId);
+    return true;
   }
 
   async recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string) {

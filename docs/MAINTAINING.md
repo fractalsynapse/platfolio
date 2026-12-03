@@ -502,10 +502,9 @@ Subscribe to Checkout completion, asynchronous success and failure, expiry, char
 and refund creation, updates, and failures as listed by the [listener adapter](../apps/control-plane/src/stripe-checkout.ts).
 The destination's signing secret is different from the local CLI listener secret.
 
-For the production release, repeat the configuration with the live account and its
-own HTTPS destination in `production-hub`, then explicitly select `live`. Preview leaves
-Checkout disabled. When rotating existing credentials, update the hub API's preserved
-variables in Railway as well as the corresponding CI environment secrets.
+Use the [production commerce rollout](design/24-production-commerce-rollout.md) before connecting
+a live account. Preview leaves Checkout disabled. When rotating existing credentials, update the
+hub API's preserved variables in Railway as well as the corresponding CI environment secrets.
 
 Signed deliveries are acknowledged after their event IDs are saved. The hub retries failed
 read-back and fulfillment from Postgres. A purchasing team owner can also click **Check

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Limit the first production Checkout pilot (#288)
+
+The hub can pause new Checkout sessions while settling in-flight orders. Opening live Checkout requires
+a restricted key and an approved release purchase. Postgres allows one order per Stripe account and mode.
+Production CI can configure an isolated R2-backed release registry and its approved publisher team.
+
 ### Added — Rehearse paid proposal voting with a Stripe test clock (#288)
 
 One configured sandbox team can use the paid credit period from its Stripe simulation

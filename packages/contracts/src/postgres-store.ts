@@ -1028,6 +1028,13 @@ export class PostgresStore implements Store {
       WHERE scope = $1 AND event_id = $2 AND attempts = $3 AND completed_at IS NULL`, [work.scope, work.eventId, work.attempts, success]);
   }
 
+  async reserveMarketplacePilotOrder(scope: string, orderId: string) {
+    const saved = await this.pool.query(`INSERT INTO ${this.q('marketplace_pilot_orders')} AS pilot (scope, order_id)
+      SELECT provider_scope, id FROM ${this.q('marketplace_orders')} WHERE id = $2 AND provider_scope = $1
+      ON CONFLICT (scope) DO UPDATE SET order_id = EXCLUDED.order_id WHERE pilot.order_id = EXCLUDED.order_id`, [scope, orderId]);
+    return saved.rowCount === 1;
+  }
+
   async recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string) {
     try {
       return await this.withMarketplaceBuyer(teamId, async (client) => {

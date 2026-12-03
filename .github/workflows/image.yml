@@ -427,12 +427,15 @@ jobs:
           PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY || '' }}
           PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ !inputs.deploy_preview && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
           PLATFOLIO_STRIPE_MODE: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_MODE || 'off' }}
+          PLATFOLIO_STRIPE_CHECKOUT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_CHECKOUT || '' }}
+          PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_RELEASE_PILOT || '' }}
           PLATFOLIO_STRIPE_ACCOUNT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
           PLATFOLIO_STRIPE_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_KEY || '' }}
           PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET || '' }}
           PLATFOLIO_STRIPE_CONNECT_PILOT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_CONNECT_PILOT || '' }}
           PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET || '' }}
           PLATFOLIO_HUB_ARTIFACT_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
+          PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ !inputs.deploy_preview && vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
           PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
           PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
           PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}

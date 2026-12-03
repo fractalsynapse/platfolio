@@ -47,7 +47,7 @@ function hostname(value: string) {
 export function hubPlan(target: HubTarget, resolveArtifact: (service: string) => string, hosts: {
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
-stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect'>) {
+stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connect' | 'checkout'>, publisherTeam?: string) {
   const { project, environment, instance } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision customer spokes.');
   if (stripe && (target === 'preview' || stripe.mode !== (target === 'production' ? 'live' : 'sandbox'))) {
@@ -57,8 +57,12 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
   const api = hostname(hosts.api);
   const identity = hostname(hosts.identity);
   const artifacts = hosts.artifacts && hostname(hosts.artifacts);
-  if (r2 && !artifacts) throw new Error('Configure the staging artifact hostname before selecting R2 storage.');
-  if (artifacts && target !== 'staging') throw new Error('The OCI gateway is currently enabled only on staging.');
+  if (r2 && !artifacts) throw new Error('Configure the hub artifact hostname before selecting R2 storage.');
+  if (artifacts && target === 'preview') throw new Error('Preview does not expose an OCI gateway.');
+  if (artifacts && target === 'production' && (!r2 || !publisherTeam)) {
+    throw new Error('The production OCI gateway requires its own R2 storage and an approved publisher team.');
+  }
+  if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
   const publicHosts = [site, api, identity, ...(artifacts ? [artifacts] : [])];
   if (new Set(publicHosts).size !== publicHosts.length) throw new Error('Use distinct hostnames for the public hub services.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error('Set an initial Keycloak owner email.');
@@ -130,7 +134,7 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
       PLATFOLIO_ARTIFACT_BACKEND: `http://${physicalServiceName('artifact-backend', environment)}.railway.internal:${backend.port}`,
     };
     gateway.domains = [artifacts];
-    gateway.environmentDomains = { staging: [artifacts] };
+    gateway.environmentDomains = environment === 'staging' ? { staging: [artifacts] } : {};
     gateway.env = { ...registry, ...(r2 ? {
       PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin, PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket,
     } : {}), PORT: String(gateway.port), HOST: '::' };
@@ -150,6 +154,9 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
       PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
+      PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
+      PLATFOLIO_STRIPE_RELEASE_PILOT: stripe?.checkout?.pilot ? JSON.stringify(stripe.checkout.pilot) : '',
+      ...(publisherTeam ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam } : {}),
       PLATFOLIO_STRIPE_CONNECT_PILOT: environment === 'staging' && stripe?.connect ? JSON.stringify({
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
@@ -275,7 +282,7 @@ async function main() {
   const r2 = artifactR2Config(process.env);
   const r2AccessKey = process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID;
   const r2SecretKey = process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY;
-  if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set the staging R2 bucket credentials in CI.');
+  if (r2 && values.apply && (!r2AccessKey || !r2SecretKey)) throw new Error('Set this hub’s R2 bucket credentials in CI.');
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hostname(site));
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
@@ -285,7 +292,8 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA: installer.configDigest,
     // Railway must not interpolate the spoke's service references or generated secrets in the hub.
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
-  }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe);
+  }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
+  process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM);
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;

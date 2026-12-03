@@ -43,8 +43,10 @@ test('checkout recovers a lost session response and signed events retry paid ful
     async resolveEvent(event) { return { buyerTeamId, orderId: event.reference.slice('session-'.length), sessionRef: event.reference }; },
   };
   const build = { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() };
+  const policy = { paused: false };
   const hub = await createKernel({ provider: 'fake', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
-    store: { driver: 'memory' }, server: { port: 0 }, extensions: capabilitiesForRole({ build, marketplaceEnabled: true, marketplaceCheckout: provider }, 'hub') });
+    store: { driver: 'memory' }, server: { port: 0 }, extensions: capabilitiesForRole({ build, marketplaceEnabled: true,
+      marketplaceCheckout: provider, marketplaceCheckoutPolicy: policy }, 'hub') });
   t.after(() => disposeKernel(hub));
   async function seedOwner(id: string, subject: string) {
     const person = await hub.store.resolvePerson({ issuer: fixture.issuer, subject });
@@ -68,10 +70,22 @@ test('checkout recovers a lost session response and signed events retry paid ful
     ...(payload ? { body: JSON.stringify(payload) } : {}),
   });
   const checkoutPath = market(buyerTeamId) + '/checkout';
-  const input = { requestId: randomUUID(), offerId, revision: 1, purpose: 'purchase' };
+  const input = { requestId: randomUUID(), offerId, revision: 1, purpose: 'purchase' as const };
   assert.equal((await call(seller, checkoutPath, 'POST', input)).status, 404);
   assert.equal((await call(buyer, checkoutPath, 'POST', { ...input, amountMinor: 1 })).status, 400);
   assert.equal((await call(buyer, checkoutPath, 'POST', input)).status, 503);
+  policy.paused = true;
+  const pending = await hub.store.beginMarketplaceCheckout(buyerTeamId, input, 'buyer', scope);
+  assert.ok(pending.ok && pending.value.state === 'order');
+  const stalledOrder = market(buyerTeamId) + '/orders/' + pending.value.order.id;
+  for (const [path, payload] of [[checkoutPath, input], [stalledOrder + '/reconcile', undefined]] as const) {
+    const denied = await call(buyer, path, 'POST', payload);
+    assert.equal(denied.status, 503);
+    assert.deepEqual(await denied.json(), { error: 'checkout-paused',
+      message: 'New payments are paused. If you already paid, you can still check the status of your order.' });
+  }
+  assert.equal((await hub.store.getMarketplaceOrder(buyerTeamId, pending.value.order.id))?.sessionRef, undefined);
+  policy.paused = false;
   const retry = await Promise.all([call(buyer, checkoutPath, 'POST', input),
     call(buyer, checkoutPath, 'POST', { ...input, requestId: randomUUID() })]);
   const parsed = await Promise.all(retry.map(async (response) => {
@@ -81,6 +95,7 @@ test('checkout recovers a lost session response and signed events retry paid ful
   const checkout = parsed[0];
   assert.ok(checkout?.state === 'order' && parsed[1]?.state === 'order');
   const { order } = checkout;
+  policy.paused = true;
   assert.deepEqual(checkout, parsed[1]);
   assert.equal(sessions.size, 1);
   const sessionRef = sessions.get(order.id)!.sessionRef;
@@ -114,14 +129,73 @@ test('checkout recovers a lost session response and signed events retry paid ful
   const paidNotice = JSON.stringify({ eventId: 'paid', sessionRef });
   const settled = await Promise.all([receive(paidNotice), receive(paidNotice), receive(paidNotice)]);
   assert.deepEqual(settled.map(({ status }) => status), [204, 204, 204]);
-  const pending = await until(readOrder, ({ payment }) => payment === 'paid');
-  assert.deepEqual(pending.fulfillment, { state: 'pending' });
+  const paid = await until(readOrder, ({ payment }) => payment === 'paid');
+  assert.deepEqual(paid.fulfillment, { state: 'pending' });
   hub.store.fulfillMarketplaceOrder = fulfill;
   const delivered = await until(readOrder, ({ fulfillment }) => fulfillment.state === 'fulfilled');
   assert.equal(delivered.fulfillment.state, 'fulfilled');
   assert.equal(observations, 3);
   assert.equal((await hub.store.recentAuditForTargets([order.id], 15)).filter(({ action }) => action === 'marketplace.order.fulfilled').length, 1);
+  assert.equal((await call(buyer, orderPath + '/reconcile', 'POST')).status, 200);
+  policy.paused = false;
   const entitled = MarketplaceCheckoutSchema.parse(await (await call(buyer, checkoutPath, 'POST', { ...input, requestId: randomUUID() })).json());
   assert.equal(entitled.state, 'entitled');
   assert.equal(sessions.size, 1);
+});
+
+test('only the approved release quote can reach Stripe and an expired pilot order cannot be replaced', async t => {
+  const fixture = createIdentityFixture();
+  const approval = { buyerTeamId: randomUUID(), sellerTeamId: randomUUID(), offerId: randomUUID(), revision: 1, amountMinor: 100 };
+  const started = new Set<string>();
+  const scope = 'fixture:bounded-pilot';
+  const provider: MarketplaceCheckoutProvider = {
+    scope,
+    async start(order) {
+      started.add(order.id);
+      return { sessionRef: `session-${order.id}`, url: 'https://checkout.example.test/' + order.id };
+    },
+    async read() { assert.fail('Unexpected Stripe read'); },
+    async verifyEvent() { return undefined; },
+    async resolveEvent() { return undefined; },
+  };
+  const build = { version: null, commit: '0'.repeat(40), buildTime: new Date(0).toISOString() };
+  const hub = await createKernel({ provider: 'fake', identity: defaultIdentityConfig(fixture), identityKeys: [fixture.jwk],
+    store: { driver: 'memory' }, server: { port: 0 }, extensions: capabilitiesForRole({ build, marketplaceEnabled: true,
+      marketplaceCheckout: provider, marketplaceCheckoutPolicy: { paused: false, pilot: approval } }, 'hub') });
+  t.after(() => disposeKernel(hub));
+  for (const [id, subject] of [[approval.buyerTeamId, 'buyer'], [approval.sellerTeamId, 'seller']] as const) {
+    const person = await hub.store.resolvePerson({ issuer: fixture.issuer, subject });
+    assert.ok(person.ok);
+    assert.ok((await hub.store.seedInstallationTeam({ id, name: subject, personId: person.value.person.id })).ok);
+  }
+  const platform = await hub.store.createMarketplacePlatform(approval.sellerTeamId, {
+    slug: 'paid-release', title: 'Paid release', variant: 'shared-service',
+  });
+  assert.ok(platform.ok);
+  assert.ok((await hub.store.saveMarketplaceOfferRevision({ id: approval.offerId, sellerTeamId: approval.sellerTeamId, revision: 1,
+    offer: { kind: 'release', title: 'Paid release', available: true, price: { amountMinor: 100, currency: 'USD' }, maintenanceDays: 30,
+      release: { platformId: platform.value.id, version: '1.0.0', descriptorDigest: 'a'.repeat(64) } } }, 'seller')).ok);
+
+  const checkout = (teamId: string, subject: string, revision = 1) => fetch(
+    `http://127.0.0.1:${hub.server.address.port}/api/v1/teams/${teamId}/marketplace/checkout`, {
+      method: 'POST', headers: { authorization: 'Bearer ' + signToken(fixture, { scope: 'platfolio.user', subject }),
+        'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: randomUUID(), offerId: approval.offerId, revision, purpose: 'purchase' }),
+    });
+  assert.equal((await checkout(approval.sellerTeamId, 'seller')).status, 503);
+  assert.equal((await checkout(approval.buyerTeamId, 'buyer', 2)).status, 503);
+  assert.equal(started.size, 0);
+  const responses = await Promise.all([checkout(approval.buyerTeamId, 'buyer'), checkout(approval.buyerTeamId, 'buyer')]);
+  const [first, repeated] = await Promise.all(responses.map(async response => {
+    assert.equal(response.status, 200, await response.clone().text());
+    return MarketplaceCheckoutSchema.parse(await response.json());
+  }));
+  assert.ok(first?.state === 'order');
+  assert.deepEqual(repeated, first);
+  assert.equal(started.size, 1);
+  assert.ok((await hub.store.recordMarketplacePayment(approval.buyerTeamId, first.order.id, {
+    orderId: first.order.id, sessionRef: `session-${first.order.id}`, status: 'expired',
+  })).ok);
+  assert.equal((await checkout(approval.buyerTeamId, 'buyer')).status, 503);
+  assert.equal(started.size, 1);
 });

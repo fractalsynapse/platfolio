@@ -590,6 +590,8 @@ export interface Store {
   listDevelopmentContributorCapacity(projectId: string, cycleStart: string): Promise<DevelopmentContributorCapacity[]>;
   getMarketplaceOrder(teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined>;
   recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string): Promise<StoreResult<MarketplaceOrderRecord>>;
+  /** Bind the provider scope to one existing order. The same order can recover after a lost response. */
+  reserveMarketplacePilotOrder(scope: string, orderId: string): Promise<boolean>;
   recordMarketplacePayment(teamId: string, orderId: string, evidence: MarketplacePaymentObservation): Promise<StoreResult<MarketplaceOrderRecord>>;
   fulfillMarketplaceOrder(teamId: string, orderId: string): Promise<StoreResult<MarketplaceOrder>>;
   enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent): Promise<void>;

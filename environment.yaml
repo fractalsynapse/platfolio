@@ -613,6 +613,19 @@ variables:
     environments: all
     deployedTo: github:environment-variable
     note: "Optional hub Checkout mode. Use sandbox locally and on staging, and live only in the production hub."
+  - name: PLATFOLIO_STRIPE_CHECKOUT
+    kind: value
+    secret: false
+    environments: all
+    enum: [open, paused]
+    deployedTo: github:environment-variable
+    note: "Independent switch for starting checkout. Live defaults to paused. Signed webhooks and read-back continue while paused."
+  - name: PLATFOLIO_STRIPE_RELEASE_PILOT
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: github:environment-variable
+    note: "Required to open live checkout. JSON with buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100. One lifetime order per Stripe account and mode."
   - name: PLATFOLIO_STRIPE_ACCOUNT
     kind: value
     secret: false
@@ -764,81 +777,81 @@ variables:
   - name: PLATFOLIO_HUB_ARTIFACT_HOST
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: github:environment-variable
-    note: "Optional staging hub OCI gateway hostname. CI publishes its Railway DNS requirements."
+    note: "Optional hub OCI gateway hostname. CI publishes its Railway DNS requirements. Production requires its own R2 bucket and approved publisher team."
   - name: PLATFOLIO_ARTIFACT_R2_ORIGIN
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: github:environment-variable
-    note: "S3 API origin for the optional staging marketplace storage bucket. Passed to the registry and gateway."
+    note: "S3 API origin for this hub's marketplace storage bucket. Passed to the registry and gateway."
   - name: PLATFOLIO_ARTIFACT_R2_BUCKET
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: github:environment-variable
     note: "Private R2 bucket holding marketplace registry objects."
   - name: PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID
     kind: secret
     secret: true
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: github:environment-secret
-    note: "Bucket-scoped access key ID for the staging registry."
+    note: "Bucket-scoped access key ID for this hub's registry."
   - name: PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY
     kind: secret
     secret: true
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: github:environment-secret
-    note: "Bucket-scoped secret access key for the staging registry."
+    note: "Bucket-scoped secret access key for this hub's registry."
   - name: REGISTRY_STORAGE
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
-    note: "Distribution storage driver override when the staging hub uses R2."
+    note: "Distribution storage driver override when the hub uses R2."
   - name: REGISTRY_STORAGE_S3_BUCKET
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
     note: "Distribution bucket name in the R2 S3 driver."
   - name: REGISTRY_STORAGE_S3_REGION
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
     note: "Distribution S3 signing region for R2."
   - name: REGISTRY_STORAGE_S3_REGIONENDPOINT
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
     note: "Private registry S3-compatible endpoint."
   - name: REGISTRY_STORAGE_S3_FORCEPATHSTYLE
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
     note: "Use path-style S3 requests at the configured custom endpoint."
   - name: REGISTRY_STORAGE_S3_ROOTDIRECTORY
     kind: value
     secret: false
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: host:shell
-    note: "Isolated R2 object prefix used by the staging CI registry preflight."
+    note: "Isolated R2 object prefix used by the hub CI registry preflight."
   - name: REGISTRY_STORAGE_S3_ACCESSKEY
     kind: secret
     secret: true
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
-    note: "Bucket-scoped R2 access key ID delivered to the registry by staging CI."
+    note: "Bucket-scoped R2 access key ID delivered to the registry by hub CI."
   - name: REGISTRY_STORAGE_S3_SECRETKEY
     kind: secret
     secret: true
-    environments: [staging]
+    environments: [staging, production]
     deployedTo: railway:variable
-    note: "Bucket-scoped R2 secret access key delivered to the registry by staging CI."
+    note: "Bucket-scoped R2 secret access key delivered to the registry by hub CI."
   - name: PLATFOLIO_RETAINED_REGISTRY
     kind: value
     secret: false
