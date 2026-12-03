@@ -115,7 +115,10 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     const hosts = { site: `${target}.example.com`, api: `api-${target}.example.com`, identity: `auth-${target}.example.com` };
     const release = target === 'production' ? '1.2.3' : undefined;
     const mode = target === 'production' ? 'live' : 'sandbox';
-    const stripe = target === 'preview' ? undefined : { mode, account: 'acct_' + target } as const;
+    const seller = target === 'staging' ? { teamId: 'team-fixture', account: 'acct_fixtureseller',
+      supportUrl: 'https://support.example.com/' } : undefined;
+    const stripe = target === 'preview' ? undefined : { mode, account: 'acct_' + target,
+      ...(seller ? { connect: { ...seller, webhookSecret: 'whsec_fixtureconnect' } } : {}) } as const;
     const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release, undefined, stripe);
     assert.equal(plan.instanceId, instanceId);
     assert.equal(plan.manifestRef.template, project);
@@ -136,9 +139,13 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_ACCOUNT')?.literal, stripe?.account);
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CONNECT_PILOT')?.literal, seller ? JSON.stringify(seller) : '');
+    assert.ok(!JSON.stringify(plan).includes('whsec_fixtureconnect'));
     for (const service of placement.services) {
       const paymentSecrets = service.secrets.filter(({ name }) => name.startsWith('PLATFOLIO_STRIPE_')).map(({ name }) => name).sort();
-      assert.deepEqual(paymentSecrets, stripe && service.name === 'api' ? ['PLATFOLIO_STRIPE_KEY', 'PLATFOLIO_STRIPE_WEBHOOK_SECRET'] : []);
+      assert.deepEqual(paymentSecrets, stripe && service.name === 'api' ? [
+        ...(seller ? ['PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET'] : []), 'PLATFOLIO_STRIPE_KEY', 'PLATFOLIO_STRIPE_WEBHOOK_SECRET',
+      ] : []);
     }
     for (const service of placement.services.filter(({ name }) => name !== 'openbao')) {
       assert.equal(`${service.image}@${service.digest}`, resolve(service.name));
