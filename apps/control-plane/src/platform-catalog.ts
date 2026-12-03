@@ -2,6 +2,7 @@ import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import {
   MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformCreationSchema, MarketplacePlatformPublicationSchema,
   MarketplaceArtifactVersionSchema, MarketplaceBundlePublicationSchema, MarketplaceMaintenanceInputSchema,
+  MarketplaceOfferInputSchema, MarketplaceOfferRevisionSchema,
   marketplacePlatformDescriptorDigest, reasonOf, type MarketplacePlatformDescriptor, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
@@ -10,6 +11,7 @@ import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGrap
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 import type { customerLaunch } from './customer-launch.ts';
+import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
 
 type Platform = SuccessOf<'listMarketplacePlatforms'>[number];
 type Release = SuccessOf<'listMarketplacePlatformReleases'>[number];
@@ -22,7 +24,10 @@ function summarize(descriptor: MarketplacePlatformDescriptor, publicCoordinates:
   return {
     platformId, version, installer,
     ...(publicCoordinates && source ? { source } : {}),
-    ...(publicCoordinates && bundle ? { bundle } : {}),
+    ...(publicCoordinates && bundle ? { bundle: {
+      compose: bundle.compose, inventory: bundle.inventory, offer: bundle.offer,
+      ...(bundle.deployment ? { deployment: bundle.deployment } : {}),
+    } } : {}),
     ...(!publicCoordinates && bundle ? { offer: bundle.offer } : {}),
     images: publicCoordinates ? images : [],
     descriptorDigest: marketplacePlatformDescriptorDigest(descriptor),
@@ -79,8 +84,39 @@ const unavailable = () => ({
   body: { error: 'marketplace-unavailable', message: 'The platform catalog is unavailable. Check the hub catalog and release pins.' },
 });
 
+export async function publishArtifactBundle(operation: string, store: Pick<Store, 'publishMarketplacePlatformRelease' | 'appendAudit'>,
+  platform: { id: string; variant: Platform['variant'] }, teamId: string, personId: string,
+  artifacts: ArtifactConfig, input: ReturnType<typeof MarketplaceBundlePublicationSchema.parse>) {
+  const descriptor = {
+    platformId: platform.id, version: input.version, installer: 'compose-bundle@1',
+    bundle: input.bundle, images: [...input.images].sort(),
+  };
+  let images: ReturnType<typeof artifactImages>;
+  try {
+    if (platform.variant === 'starter-template') return badRequest('Publish the source commit for a starter template.');
+    marketplaceBundleManifest(descriptor.bundle, descriptor.images, platform.variant, descriptor.version);
+    images = artifactImages(artifacts, artifactNamespace(platform.id, descriptor.version), descriptor.images);
+  } catch {
+    return badRequest('Verify the deployment recipe, secret declarations and exact pins in this release namespace.');
+  }
+  try {
+    await Promise.all(images.map((image) => readArtifactGraph(artifacts.backend, image)));
+  } catch {
+    return badRequest('Push every pinned image and its layers to the marketplace registry before publishing.');
+  }
+  const result = await store.publishMarketplacePlatformRelease(teamId, descriptor);
+  if (result === 'not-found') return notFound('platform', '');
+  if (result === 'conflict') return send(operation, 409, {
+    error: 'release-already-published', message: 'This version has a different pin. Publish a new version.',
+  });
+  if (result === 'created') await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.platform.publish',
+    target: `${platform.id}@${descriptor.version}`, detail: { teamId } });
+  return send(operation, 200, summarize(descriptor, false));
+}
+
 export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped, registryRoute: RegistryRoute,
-  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>): ExtensionDescriptor {
+  artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string, siteOrigin?: string,
+  connect?: import('./stripe-connect.ts').StripeConnect): ExtensionDescriptor {
   const publishing = '/api/v1/teams/{teamId}/marketplace/platforms';
   function acquire(operation: 'acquireMarketplacePlatformRelease' | 'acquireMarketplaceArtifactRelease') {
     return registryRoute(operation === 'acquireMarketplacePlatformRelease' ? '/acquisitions' : '/bundle-acquisitions', operation,
@@ -117,6 +153,71 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
     id: 'platform-catalog',
     requires: ['store', 'identity'],
     routes: [{
+      method: 'GET', path: '/api/v1/marketplace/platforms/{platformId}/purchase', operationId: 'getMarketplacePurchaseOptions',
+      async handle(_request, { platformId }, { store }) {
+        if (!platformId || !/^[a-z0-9][a-z0-9.-]{0,127}$/.test(platformId)) return notFound('marketplace listing', '');
+        if (!enabled) {
+          if (!customer) return notFound('marketplace listing', '');
+          const result = await customer.call('marketplace-purchase-options', { platformId });
+          if (!result.ok) return result.status === 404 ? notFound('marketplace listing', '') : unavailable();
+          return { ...send('getMarketplacePurchaseOptions', 200, result.body), headers: { 'cache-control': 'no-store' } };
+        }
+        if (!siteOrigin) return notFound('marketplace listing', '');
+        try {
+          const listingUrl = new URL(workspacePaths.marketplacePlatform(platformId), siteOrigin).href;
+          // The spoke directs purchases to the hub. Keep its discovery payload readable by older installers.
+          const offers = (await store.listMarketplaceOffers(platformId)).map(revision => {
+            const { offer } = revision;
+            if (offer.kind !== 'release' || !offer.connectedSeller) return revision;
+            const { connectedSeller: _seller, ...terms } = offer;
+            return { ...revision, offer: terms };
+          });
+          return { ...send('getMarketplacePurchaseOptions', 200, { listingUrl, offers }), headers: { 'cache-control': 'no-store' } };
+        } catch { return unavailable(); }
+      },
+    }, {
+      method: 'GET', path: '/api/v1/marketplace/projects/{projectId}/offers', operationId: 'listMarketplaceOffers',
+      async handle(_request, { projectId }, { store }) {
+        if (!enabled) return notFound('marketplace', '');
+        if (!projectId || projectId.length > 128) return badRequest('Supply a marketplace project ID.');
+        try { return send('listMarketplaceOffers', 200, await store.listMarketplaceOffers(projectId)); }
+        catch { return unavailable(); }
+      },
+    }, publisherRoute('PUT', '/api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}',
+      'putMarketplaceOfferRevision', 'marketplace.manage', async ({ context: { store }, teamId, personId }, request, params) => {
+        if (!enabled) return notFound('marketplace', '');
+        const input = MarketplaceOfferInputSchema.safeParse(request.body);
+        if (request.bodyError || !input.success || !/^\d+$/.test(params.revision ?? '')) return badRequest('Supply valid offer terms and a revision.');
+        const revision = MarketplaceOfferRevisionSchema.safeParse({ id: params.offerId, sellerTeamId: teamId,
+          revision: Number(params.revision), offer: input.data });
+        if (!revision.success) return badRequest('Supply a valid offer ID and revision number.');
+        const offer = revision.data.offer;
+        const operation = 'putMarketplaceOfferRevision';
+        try {
+          if (offer.kind === 'release') {
+            if (offer.available && offer.connectedSeller) {
+              const binding = await store.getMarketplaceSellerScope(teamId);
+              const seller = connect && connect.teamId === teamId && binding?.enabled && binding.scope === connect.provider.scope
+                ? await connect.status() : undefined;
+              if (seller?.state !== 'ready' || seller.merchant?.name !== offer.connectedSeller.name ||
+                  seller.merchant.supportUrl !== offer.connectedSeller.supportUrl || offer.price.currency !== 'USD' || offer.price.amountMinor < 50) {
+                return send(operation, 409, { error: 'conflict', message: 'Finish sandbox seller onboarding and publish in USD with the verified business details.' });
+              }
+            }
+            const { platformId, version, descriptorDigest } = offer.release;
+            const descriptor = await store.getMarketplacePublisherRelease(teamId, platformId, version);
+            if (!descriptor) return notFound('marketplace release', '');
+            if (descriptor.bundle?.offer !== 'maintenance' || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
+              return send(operation, 409, { error: 'conflict', message: 'Choose the exact digest of a published maintenance release.' });
+            }
+          } else if (offer.projectId === 'platfolio' ? teamId !== firstPartyPublisherTeam
+            : !await store.getMarketplacePublisherPlatform(teamId, offer.projectId)) return notFound('marketplace project', '');
+          const result = await store.saveMarketplaceOfferRevision(revision.data, personId);
+          if (!result.ok) return result.code === 'not-found' ? notFound('marketplace offer', '')
+            : send(operation, 409, { error: 'conflict', message: reasonOf(result) });
+          return send(operation, 200, result.value);
+        } catch { return unavailable(); }
+      }), {
       method: 'GET', path: '/api/v1/marketplace/platforms', operationId: 'listMarketplacePlatforms',
       async handle(_request, _params, { store }) {
         if (!enabled) {
@@ -199,30 +300,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         if (!artifacts) return unavailable();
         const input = MarketplaceBundlePublicationSchema.safeParse(request.body);
         if (request.bodyError || !input.success) return badRequest('Supply the release recipe and all pinned image references.');
-        const descriptor = {
-          platformId: platform.id, version: input.data.version, installer: 'compose-bundle@1',
-          bundle: input.data.bundle, images: [...input.data.images].sort(),
-        };
-        let images: ReturnType<typeof artifactImages>;
-        try {
-          marketplaceBundleManifest(descriptor.bundle, descriptor.images, platform.variant);
-          images = artifactImages(artifacts, artifactNamespace(platform.id, descriptor.version), descriptor.images);
-        } catch {
-          return badRequest('Verify the deployment recipe, secret declarations and exact pins in this release namespace.');
-        }
-        try {
-          await Promise.all(images.map((image) => readArtifactGraph(artifacts.backend, image)));
-        } catch {
-          return badRequest('Push every pinned image and its layers to the marketplace registry before publishing.');
-        }
-        const result = await store.publishMarketplacePlatformRelease(teamId, descriptor);
-        if (result === 'not-found') return notFound('platform', '');
-        if (result === 'conflict') return send('publishMarketplaceArtifactBundle', 409, {
-          error: 'release-already-published', message: 'This version has a different pin. Publish a new version.',
-        });
-        if (result === 'created') await store.appendAudit({ actorKind: 'user', actorRef: personId, action: 'marketplace.platform.publish',
-          target: `${platform.id}@${descriptor.version}`, detail: { teamId } });
-        return send('publishMarketplaceArtifactBundle', 200, summarize(descriptor, false));
+        return publishArtifactBundle('publishMarketplaceArtifactBundle', store, platform, teamId, personId, artifacts, input.data);
       }), publisherRoute('PUT', publishing + '/{platformId}/maintenance', 'setMarketplaceMaintenance', 'marketplace.manage',
       async ({ context, teamId, personId }, request, { platformId }) => {
         if (!enabled) return notFound('marketplace', '');

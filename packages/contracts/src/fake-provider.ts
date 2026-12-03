@@ -1,4 +1,4 @@
-import { CONTRACT_VERSION, KEEP_DATA_FEATURE, OPERATIONS, planIssues, ProviderUnsupported, type CapabilityInfo, type Operation, type ApplyResult, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider, type RedeployResult, type SecretPresence, type SecretWriteResult, type Issue, type StateSnapshot } from './infra.ts';
+import { CONTRACT_VERSION, HostingProjectNotFound, KEEP_DATA_FEATURE, OPERATIONS, planIssues, ProviderUnsupported, type CapabilityInfo, type Operation, type ApplyResult, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider, type RedeployResult, type SecretPresence, type SecretWriteResult, type Issue, type StateSnapshot } from './infra.ts';
 import { samplePlan } from './conformance.ts';
 
 export interface FakeOptions {
@@ -140,7 +140,7 @@ export class FakeInfraProvider implements InfraProvider {
   }
 
   async readState(instanceId: string): Promise<StateSnapshot> {
-    if (!this.instances.has(instanceId)) throw new Error(`unknown instance ${instanceId}`);
+    if (!this.instances.has(instanceId)) throw new HostingProjectNotFound(instanceId);
     return this.readStateSync(instanceId);
   }
 

@@ -8,7 +8,7 @@
 #
 # No secret is read at build time and none is baked in: a platfolio container that could hold a tenant
 # credential would defeat the custody model.
-FROM node:22-bookworm-slim
+FROM node:22-bookworm-slim AS control-plane-runtime
 
 # git is a RUNTIME dependency of the source-control seam, not a build nicety: the `git` driver (D50) shells out
 # to the binary. Without it the driver fails with ENOENT inside a container, which is exactly what happened on
@@ -47,7 +47,7 @@ COPY apps/control-plane ./apps/control-plane
 COPY apps/identity/src/operator-profile.ts ./apps/identity/src/operator-profile.ts
 COPY scripts/customer-installation-worker.ts scripts/customer-launch-run.ts scripts/customer-openbao.ts scripts/customer-railway-oauth.ts scripts/customer-railway.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts ./scripts/
 COPY scripts/customer-marketplace-connection.ts scripts/customer-installation-topology.ts scripts/customer-shared-identity.ts ./scripts/
-COPY scripts/customer-marketplace-install.ts scripts/marketplace-image-verification.ts ./scripts/
+COPY scripts/customer-marketplace-install.ts scripts/customer-marketplace-retention.ts scripts/customer-marketplace-copy.ts scripts/customer-registry-keys.ts scripts/marketplace-image-verification.ts ./scripts/
 # CI records the commit and build time; a verified release tag is supplied at deployment.
 # Defaults that satisfy the published schema. The inherited values here were `unknown`, copied from the
 # status-api Dockerfile, and the OpenAPI spec for /version requires a hex commit and a date-time build time --
@@ -66,3 +66,15 @@ USER node
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:8080/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "apps/control-plane/src/index.ts"]
+
+FROM control-plane-runtime AS support-worker
+USER root
+RUN npm install --global --ignore-scripts --no-audit --no-fund @openai/codex@0.173.0 \
+    && codex --version \
+    && install -d -o node -g node -m 0700 /var/lib/platfolio/codex
+USER node
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "apps/control-plane/src/support-worker/index.ts"]
+
+FROM control-plane-runtime AS control-plane

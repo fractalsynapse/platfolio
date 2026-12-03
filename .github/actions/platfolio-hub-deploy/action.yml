@@ -63,6 +63,11 @@ runs:
           .runId == $run and .runAttempt == $attempt and .sourceCommit == $sha
         ' "$RUNNER_TEMP/hub-candidate/release-candidate.json" > /dev/null
 
+    - name: Verify private R2 artifact delivery
+      if: inputs.target != 'preview'
+      shell: bash
+      run: pnpm exec tsx scripts/check-r2-registry.ts
+
     - name: Render and deploy the selected hub
       env:
         HUB_TARGET: ${{ inputs.target }}

@@ -3,11 +3,14 @@ import { z } from 'zod';
 import type { OperationId } from '@platfolio/api-contract/generated/types';
 import { defineComponent } from '../contract.ts';
 import type { ScreenDocument } from '../screens/screen.ts';
+import { DevelopmentPage } from './development-page.tsx';
 import { AccountPage } from './account-page.tsx';
 import { ConnectionsPage } from './connections-page.tsx';
 import { CreateTeamPage } from './create-team-page.tsx';
 import { InvitationsPage } from './invitations-page.tsx';
 import { NotificationsPage } from './notifications-page.tsx';
+import { MarketplaceOrderPage } from './marketplace-order-page.tsx';
+import { MarketplacePage } from './marketplace-page.tsx';
 import { StarterSetupPage } from './starter-setup-page.tsx';
 import { TeamMembershipPage } from './team-membership-page.tsx';
 import { TeamWorkspace } from './team-workspace.tsx';
@@ -33,6 +36,11 @@ function page<const Id extends string>(id: Id, title: string, render: () => Reac
 
 export const workspacePages = {
   'workspace.home': page('workspace.home', 'Your teams', WorkspaceHomePage, instanceReads),
+  'workspace.order': page('workspace.order', 'Order status', MarketplaceOrderPage, ['getMarketplaceOrder', 'reconcileMarketplaceOrder'], true),
+  'workspace.marketplace': page('workspace.marketplace', 'Marketplace', MarketplacePage,
+    ['listMarketplacePlatforms', 'listMarketplacePlatformReleases', 'listMarketplaceOffers', 'putMarketplaceOfferRevision', 'beginMarketplaceCheckout', 'getDevelopmentProgram', 'getMarketplaceSeller']),
+  'workspace.development': page('workspace.development', 'Platfolio development', DevelopmentPage,
+    ['getDevelopmentProgram', 'getTeamDevelopmentSubscription', 'beginDevelopmentSubscription', 'updateDevelopmentSubscription', 'putDevelopmentContributor']),
   'workspace.create-team': page('workspace.create-team', 'Create a team', CreateTeamPage, ['createTeam']),
   'workspace.invitations': page('workspace.invitations', 'Invitations', InvitationsPage, ['acceptInvitation']),
   'workspace.notifications': page('workspace.notifications', 'Notifications', NotificationsPage,
@@ -46,7 +54,8 @@ export const workspacePages = {
     ['getMyNotificationEmail', 'updateMyNotificationEmail']),
   'workspace.account-administration': page('workspace.account-administration', 'Mail administration', AccountPage,
     ['getInstallationMail', 'configureInstallationMail']),
-  'workspace.templates': page('workspace.templates', 'Choose template', TemplatesPage, ['listInstallableTemplates'], true),
+  'workspace.templates': page('workspace.templates', 'Choose template', TemplatesPage, ['listInstallableTemplates', 'getPrivateMarketplaceConnection',
+    'listMarketplacePlatforms', 'listMarketplacePlatformReleases', 'getMarketplacePurchaseOptions', 'preparePrivateMarketplaceInstall'], true),
   'workspace.team-launch': page('workspace.team-launch', 'Set up a platform', StarterSetupPage, [...starterReads, ...setupReads, ...hubLaunchReads], true),
   'workspace.team-members': page('workspace.team-members', 'Team members', TeamMembershipPage,
     ['listTeamMembers', 'updateTeamMemberRole', 'removeTeamMember'], true),
@@ -54,15 +63,26 @@ export const workspacePages = {
     ['listInvitations', 'createInvitation', 'revokeInvitation'], true),
   'workspace.team-connections': page('workspace.team-connections', 'Connections', ConnectionsPage,
     [...setupReads, ...hubLaunchReads, 'listMarketplaceInstallations', 'issueMarketplaceEnrollment',
-      'disconnectMarketplaceInstallation', 'getPrivateMarketplaceConnection', 'enrollPrivateMarketplaceConnection'], true),
+      'disconnectMarketplaceInstallation', 'getPrivateMarketplaceConnection', 'enrollPrivateMarketplaceConnection',
+      'prepareSpokeMarketplaceRelease',
+      'getMarketplaceSeller', 'beginMarketplaceSellerOnboarding', 'disconnectMarketplaceSeller', 'listMarketplaceSellerOrders',
+      'listSpokeCiRegistryKeys', 'createSpokeCiRegistryKey', 'revokeSpokeCiRegistryKey'], true),
   'workspace.team': page('workspace.team', 'Team workspace', TeamWorkspace, [...instanceReads, 'listTeamActivity', 'listTeamMembers']),
   'workspace.team-activity': page('workspace.team-activity', 'Activity', TeamWorkspace, [...instanceReads, 'listTeamActivity']),
   'workspace.instance': page('workspace.instance', 'App overview', TeamWorkspace, instanceReads),
   'workspace.instance-status': page('workspace.instance-status', 'App status', TeamWorkspace, [...instanceReads, 'getHostedAppStatus']),
   'workspace.instance-setup': page('workspace.instance-setup', 'Manage app', TeamWorkspace, [...environmentReads, ...starterReads, ...setupReads,
-    'getInstanceHostingState', 'applyInstanceHostingPlan', 'removeInstanceHosting', 'redeployInstance'], true),
+    'getInstanceHostingState', 'applyInstanceHostingPlan', 'removeInstanceHosting', 'redeployInstance',
+    'getPrivateRegistryRelease', 'syncPrivateRegistryRelease', 'getPrivateMarketplaceCopy', 'keepPrivateMarketplaceCopy',
+    'listPrivateRegistryKeys', 'createPrivateRegistryKey', 'revokePrivateRegistryKey'], true),
   'workspace.environment-overview': page('workspace.environment-overview', 'Environment overview', TeamWorkspace, environmentReads),
-  'workspace.environment-deployments': page('workspace.environment-deployments', 'Deployments', TeamWorkspace, [...environmentReads, 'redeployHostedStarter']),
+  'workspace.environment-deployments': page('workspace.environment-deployments', 'Deployments', TeamWorkspace, [
+    ...environmentReads, 'redeployHostedStarter', 'readStagingMarketplaceRelease', 'listMarketplacePlatformReleases',
+    'stageMarketplaceRelease', 'applyStagingMarketplaceRelease', 'rollbackStagingMarketplaceRelease',
+    'promoteMarketplaceRelease', 'applyProductionMarketplaceRelease', 'cancelMarketplacePromotion',
+    'readStagingRecoveryCheckpoints', 'recordStagingRecoveryCheckpoint',
+    'restoreMarketplaceRelease', 'applyMarketplaceRecoveryRestore',
+  ]),
   'workspace.environment-configuration': page('workspace.environment-configuration', 'Configuration', TeamWorkspace,
     [...environmentReads, 'getHostedStarterBrand', 'updateHostedStarterBrand', 'listSecretPresence']),
   'workspace.environment-domains': page('workspace.environment-domains', 'Domains', TeamWorkspace,

@@ -114,7 +114,12 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   ] as const) {
     const hosts = { site: `${target}.example.com`, api: `api-${target}.example.com`, identity: `auth-${target}.example.com` };
     const release = target === 'production' ? '1.2.3' : undefined;
-    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release);
+    const mode = target === 'production' ? 'live' : 'sandbox';
+    const seller = target === 'staging' ? { teamId: 'team-fixture', account: 'acct_fixtureseller',
+      supportUrl: 'https://support.example.com/' } : undefined;
+    const stripe = target === 'preview' ? undefined : { mode, account: 'acct_' + target,
+      ...(seller ? { connect: { ...seller, webhookSecret: 'whsec_fixtureconnect' } } : {}) } as const;
+    const plan = hubPlan(target, resolve, hosts, 'owner@example.com', undefined, undefined, release, undefined, stripe);
     assert.equal(plan.instanceId, instanceId);
     assert.equal(plan.manifestRef.template, project);
     assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
@@ -132,6 +137,17 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     const api = placement.services.find(({ name }) => name === 'api');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CHECKOUT')?.literal, target === 'staging' ? 'open' : 'paused');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_ACCOUNT')?.literal, stripe?.account);
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CONNECT_PILOT')?.literal, seller ? JSON.stringify(seller) : '');
+    assert.ok(!JSON.stringify(plan).includes('whsec_fixtureconnect'));
+    for (const service of placement.services) {
+      const paymentSecrets = service.secrets.filter(({ name }) => name.startsWith('PLATFOLIO_STRIPE_')).map(({ name }) => name).sort();
+      assert.deepEqual(paymentSecrets, stripe && service.name === 'api' ? [
+        ...(seller ? ['PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET'] : []), 'PLATFOLIO_STRIPE_KEY', 'PLATFOLIO_STRIPE_WEBHOOK_SECRET',
+      ] : []);
+    }
     for (const service of placement.services.filter(({ name }) => name !== 'openbao')) {
       assert.equal(`${service.image}@${service.digest}`, resolve(service.name));
     }
@@ -142,11 +158,59 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
   }
   assert.throws(() => hubPlan('preview', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}), /Preview does not provision/);
+  assert.throws(() => hubPlan('staging', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
+    'owner@example.com', undefined, undefined, undefined, undefined, { account: 'acct_fixture', mode: 'live' }), /staging sandbox/);
   const launcherPlan = hubPlan('production', resolve, { site: 'site.example.com', api: 'api.example.com', identity: 'auth.example.com' },
     'owner@example.com', {}, undefined, '1.2.3');
   const launcherApi = launcherPlan.environments[0]!.services.find(({ name }) => name === 'api')!;
   assert.deepEqual(launcherApi.secrets.find(({ name }) => name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY'),
     { name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
+});
+
+test('staging hosts a pinned authenticated gateway with private persistent Distribution', async () => {
+  const { hubPlan } = await import('../../../scripts/deploy-hub.ts');
+  const pin = (name: string) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${'31e2a6a5f9fe7312'.repeat(4)}`;
+  const hosts = { site: 'preview.example.com', api: 'staging-api.example.com', identity: 'staging-auth.example.com',
+    artifacts: 'staging-registry.example.com' };
+  const plan = hubPlan('staging', pin, hosts, 'owner@example.com').environments[0]!;
+  const [backend, gateway] = plan.services;
+  const api = plan.services.find(({ name }) => name === 'api')!;
+  assert.equal(backend?.name, 'artifact-backend');
+  assert.equal(backend.healthPath, '/v2/');
+  assert.deepEqual(plan.volumes?.filter(({ service }) => service === backend.name),
+    [{ name: 'marketplace-artifacts', service: backend.name, mountPath: '/var/lib/registry' }]);
+  assert.equal(gateway?.name, 'artifact-gateway');
+  assert.equal(gateway.healthPath, '/status');
+  assert.equal(`${gateway.image}@${gateway.digest}`, pin('api'));
+  assert.ok(!plan.domains.some(({ service }) => service === backend.name));
+  assert.ok(plan.domains.some(({ service, host }) => service === gateway.name && host === hosts.artifacts));
+  for (const service of [api, gateway]) {
+    assert.deepEqual(service.secrets.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_KEY'),
+      { name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
+    assert.equal(service.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_ORIGIN')?.literal, `https://${hosts.artifacts}`);
+    assert.equal(service.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_BACKEND')?.literal,
+      'http://artifact-backend-staging.railway.internal:5000');
+  }
+  const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-releases' };
+  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2).environments[0]!;
+  const storage = r2Plan.services.find(({ name }) => name === 'artifact-backend')!;
+  assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE')?.literal, 's3');
+  assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE_S3_REGIONENDPOINT')?.literal, r2.origin);
+  assert.deepEqual(storage.secrets.map(({ name }) => name), ['REGISTRY_STORAGE_S3_ACCESSKEY', 'REGISTRY_STORAGE_S3_SECRETKEY']);
+  assert.ok(!r2Plan.volumes?.some(({ service }) => service === storage.name));
+  const r2Api = r2Plan.services.find(({ name }) => name === 'api')!;
+  assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
+  assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
+  assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);
+  const productionHosts = { ...hosts, artifacts: 'registry.example.com' };
+  const production = hubPlan('production', pin, productionHosts, 'owner@example.com', undefined, undefined, '1.2.3',
+    { ...r2, bucket: 'fixture-production-releases' }, undefined, 'team-publisher').environments[0]!;
+  const productionApi = production.services.find(({ name }) => name === 'api')!;
+  assert.equal(productionApi.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_BACKEND')?.literal,
+    'http://artifact-backend-production.railway.internal:5000');
+  assert.equal(productionApi.env.find(({ name }) => name === 'PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM')?.literal, 'team-publisher');
+  assert.ok(production.domains.some(({ host, service }) => host === productionHosts.artifacts && service === 'artifact-gateway'));
+  assert.ok(!production.domains.some(({ service }) => service === 'artifact-backend'));
 });
 
 test('hub apply allows only the CI event, ref, release, and source for the selected target', async () => {
@@ -156,6 +220,11 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   const preview = { ...staging, event: 'workflow_dispatch', ref: 'refs/heads/feat/test' };
   const production = { ...staging, ref: 'refs/tags/1.2.3' };
   verifyHubApplyTarget('staging', staging, commit, null);
+  const retry = { ...staging, event: 'workflow_dispatch', inputs: { deploy_staging: 'true', deploy_preview: 'false' } };
+  verifyHubApplyTarget('staging', retry, commit, null);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...retry, ref: 'refs/heads/main' }, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...retry, inputs: { deploy_staging: true, deploy_preview: true } }, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...retry, inputs: { deploy_staging: 'false' } }, commit, null), /cannot deploy/);
   verifyHubApplyTarget('preview', preview, commit, null);
   verifyHubApplyTarget('production', production, commit, '1.2.3');
   assert.throws(() => verifyHubApplyTarget('production', staging, commit, '1.2.3'), /cannot deploy/);

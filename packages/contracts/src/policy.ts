@@ -40,6 +40,7 @@ export const PolicyActionSchema = z.enum([
   'audit.read',
   'team.member.manage',
   'marketplace.manage',
+  'support.manage',
   'team.invite',
   'invitation.list',
   'invitation.revoke',
@@ -83,6 +84,7 @@ export const POLICY: Record<PolicyAction, TeamRole> = {
   'audit.read': 'member',
   'team.member.manage': 'owner',
   'marketplace.manage': 'owner',
+  'support.manage': 'owner',
   // D44: an invitation is a membership in waiting, so it is the same authority as granting one. Listing and
   // revoking are here too because a pending invitation carries an email address -- handing that to every member
   // would be a people-directory nobody asked for.

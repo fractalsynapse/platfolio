@@ -67,7 +67,7 @@ const EXTERNAL = new Set([
 const EXTERNAL_PREFIXES = ['INPUT_', 'GITHUB_', 'ACTIONS_'];
 
 /** The name shapes that are ours: our prefix, a provider we configure, or a credential-shaped suffix. */
-const OURS = /^(PLATFOLIO|RAILWAY|KEYCLOAK|KC_|MP_|MAILPIT|SESSION_|APP_|POSTGRES_|PGHOST|PGPORT|PGUSER|PGPASSWORD|PGDATABASE|PGDATA|LIVE_|CONTROL_PLANE_|DATABASE_URL$|CR_|BAO_)|(_TOKEN|_KEY|_SECRET|_PASSWORD|_URL)$/;
+const OURS = /^(PLATFOLIO|RAILWAY|KEYCLOAK|KC_|MP_|MAILPIT|SESSION_|APP_|POSTGRES_|PGHOST|PGPORT|PGUSER|PGPASSWORD|PGDATABASE|PGDATA|LIVE_|CONTROL_PLANE_|DATABASE_URL$|CR_|BAO_|REGISTRY_STORAGE)|(_TOKEN|_KEY|_SECRET|_PASSWORD|_URL)$/;
 
 /**
  * Where configuration lives: our code, our composition, our CI.
@@ -581,7 +581,7 @@ for (const e of entries) {
     if (ENVIRONMENTS.every((x) => list.includes(x))) problems.push(`${name}: list all three environments as \`environments: all\` -- the same set must not have two spellings`);
     if (new Set(list).size !== list.length) problems.push(`${name}: \`environments\` lists the same environment twice`);
   }
-  if (typeof e.deployedTo !== 'string' || e.deployedTo.length === 0) problems.push(`${name}: deployedTo must say where the value lives (railway:variable | railway:shared-variable | railway:reference | github:environment-secret | ci:secret | local:file | local:compose-overlay | host:shell)`);
+  if (typeof e.deployedTo !== 'string' || e.deployedTo.length === 0) problems.push(`${name}: deployedTo must say where the value lives (railway:variable | railway:shared-variable | railway:reference | github:environment-secret | ci:secret | local:file | local:compose-overlay | host:shell | runtime:child-process)`);
 
   if (e.secret === true) {
     /*
@@ -638,9 +638,9 @@ for (const e of entries) {
       const p = path.join(ROOT, f);
       return fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes(name);
     });
-    const delivered = /github:environment-secret|ci:secret|local:file|local:compose-overlay|railway:variable|railway:shared-variable|host:shell/.test(String(e.deployedTo ?? ''));
+    const delivered = e.deployedTo === 'runtime:child-process' || /github:environment-secret|ci:secret|local:file|local:compose-overlay|railway:variable|railway:shared-variable|host:shell/.test(String(e.deployedTo ?? ''));
     if (!declaredByComposition && !delivered) {
-      problems.push(`${name}: marked secret but nothing says where the value lives -- list it as a secrets name in a composition or set deployedTo to the github/ci/local/railway location that holds it`);
+      problems.push(`${name}: marked secret but nothing says where the value lives -- list it as a secrets name in a composition or set deployedTo to the location that holds it`);
     }
   }
 }

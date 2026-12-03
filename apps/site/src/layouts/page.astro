@@ -20,6 +20,7 @@ interface Props {
   title: string;
   description?: string;
   workspace?: boolean;
+  sessionIsland?: boolean;
   scriptSrc?: string;
 }
 
@@ -28,6 +29,7 @@ const {
   description = 'Managed hosting of standalone platforms on infrastructure the tenant owns.',
   scriptSrc,
   workspace = false,
+  sessionIsland = false,
 } = Astro.props;
 const origin = Astro.site ?? new URL(Astro.request.url).origin;
 const publicSession = workspace ? undefined : JSON.stringify(publicConfigOf(resolveSiteConfig(process.env)));
@@ -47,16 +49,38 @@ const configuration = scriptSrc ?? (publicSession ? '/config.js' : undefined);
   </head>
   <body>
     {workspace ? <slot /> : <>
-      <div data-public-session-config={publicSession}><PublicHeader signIn /></div>
-      <main class="ui-page ui-public-main">
-        <slot />
-      </main>
+      <div class="ui-page">
+        <div class="ui-feedback-layout">
+          <div id="public-feedback-site" class="ui-feedback-site">
+            <div data-public-session-config={publicSession} data-session-island={sessionIsland ? '' : undefined}><PublicHeader signIn /></div>
+            <main class="ui-page ui-public-main">
+              <slot />
+            </main>
+          </div>
+          <aside id="public-feedback" class="ui-feedback-sidebar" aria-label="Feedback" hidden>
+            <div class="ui-feedback-sidebar-tools">
+              <strong>Feedback</strong>
+              <button type="button" aria-label="Close feedback">×</button>
+            </div>
+            <iframe title="Platfolio feedback" referrerpolicy="no-referrer"></iframe>
+          </aside>
+        </div>
+      </div>
     </>}
   </body>
 </html>
 
 <script>
+  import { mountPublicFeedback } from '../lib/public-support-host.ts';
+  import { endpointsForIsland, runtimeConfigFrom } from '../lib/site-config.ts';
   import { updatePublicHeader } from '../lib/public-session.ts';
   const header = document.querySelector<HTMLElement>('[data-public-session-config]');
-  if (header?.dataset.publicSessionConfig) void updatePublicHeader(header, JSON.parse(header.dataset.publicSessionConfig));
+  if (header?.dataset.publicSessionConfig) {
+    const config = JSON.parse(header.dataset.publicSessionConfig);
+    if (!header.hasAttribute('data-session-island')) void updatePublicHeader(header, config);
+    const site = document.getElementById('public-feedback-site');
+    const sidebar = document.getElementById('public-feedback');
+    if (site && sidebar) void mountPublicFeedback(site, sidebar,
+      endpointsForIsland(config, runtimeConfigFrom(globalThis)).apiBaseUrl);
+  }
 </script>

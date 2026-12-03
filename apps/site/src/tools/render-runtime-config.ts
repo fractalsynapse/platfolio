@@ -37,6 +37,27 @@ import { SITE_VARIABLES, SiteConfigError, runtimeOverlayShape } from '../lib/sit
 const lines = process.argv.slice(2);
 const wantJson = lines.includes('--json');
 
+if (lines.includes('--feedback-ancestors')) {
+  try {
+    const setting = process.env.PLATFOLIO_SUPPORT_PROJECT;
+    if (!setting) process.exit(0);
+    const values: unknown = JSON.parse(setting).allowedOrigins;
+    if (!Array.isArray(values) || values.length < 1 || values.length > 24) throw new Error();
+    const origins = values.map((value: unknown) => {
+      if (typeof value !== 'string') throw new Error();
+      const url = new URL(value);
+      if (url.origin !== value || (url.protocol !== 'https:' &&
+          !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new Error();
+      return value;
+    });
+    process.stdout.write(origins.join(' '));
+    process.exit(0);
+  } catch {
+    process.stderr.write('render-runtime-config: feedback needs exact approved origins.\n');
+    process.exit(1);
+  }
+}
+
 if (lines.includes('--help')) {
   process.stdout.write(
     'usage: apps/site/src/tools/render-runtime-config.ts [--json]\n'

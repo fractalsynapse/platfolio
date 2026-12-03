@@ -3,7 +3,8 @@ import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { artifactConfigFromEnv, readArtifactGraph, verifyArtifactGrant, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { artifactBlobRedirect, artifactConfigFromEnv, readArtifactGraph, verifyArtifactGrant,
+  type ArtifactConfig, type ArtifactImage } from './marketplace-artifacts.ts';
 
 function registryError(response: ServerResponse, status: number, code: string) {
   response.writeHead(status, {
@@ -16,6 +17,16 @@ function registryError(response: ServerResponse, status: number, code: string) {
 }
 
 export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
+  return createRegistryGateway(config, (authorization) => verifyArtifactGrant(config, authorization, now()));
+}
+
+type RegistryAccess = { operation: 'push'; namespace: string } |
+  { operation: 'pull'; namespace: string; images: readonly ArtifactImage[] } |
+  { operation: 'ci'; repository: string };
+
+export function createRegistryGateway(config: Pick<ArtifactConfig, 'origin' | 'backend' | 'r2'> & { backendAuthorization?: string },
+  authorize: (authorization: string | undefined) => RegistryAccess | undefined | Promise<RegistryAccess | undefined>) {
+  const backendHeaders = new Headers(config.backendAuthorization ? { authorization: config.backendAuthorization } : {});
   const graphs = new Map<string, ReturnType<typeof readArtifactGraph>>();
   return createServer((request, response) => {
     void handle(request, response).catch(() => {
@@ -27,19 +38,28 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const url = new URL(request.url ?? '/', config.origin);
     if (url.origin !== config.origin) return registryError(response, 404, 'NAME_UNKNOWN');
-    const access = verifyArtifactGrant(config, request.headers.authorization, now());
+    if (request.method === 'GET' && url.pathname === '/status') {
+      const backend = await fetch(new URL('/v2/', config.backend), { headers: backendHeaders, redirect: 'error', signal: AbortSignal.timeout(3_000) });
+      await backend.body?.cancel();
+      response.writeHead(backend.ok ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      response.end(JSON.stringify({ status: backend.ok ? 'ok' : 'unavailable' }));
+      return;
+    }
+    const access = await authorize(request.headers.authorization);
     if (!access) return registryError(response, 401, 'UNAUTHORIZED');
     if (url.pathname === '/v2/' && (request.method === 'GET' || request.method === 'HEAD')) {
       response.writeHead(200, { 'docker-distribution-api-version': 'registry/2.0', 'content-type': 'application/json', 'cache-control': 'no-store' });
       response.end('{}');
       return;
     }
-    const match = /^\/v2\/(releases\/[a-z0-9-]+\/[0-9.]+\/[a-z0-9_-]+)\/(manifests|blobs)\/([A-Za-z0-9:_.-]+(?:\/[A-Za-z0-9-]*)?)$/.exec(url.pathname);
+    const match = /^\/v2\/((?:platfolio\/[a-f0-9]{64}\/)?releases\/[a-z0-9-]+\/[0-9.]+\/[a-z0-9_-]+|platfolio\/[a-f0-9]{64}\/projects\/[a-z0-9_-]+)\/(manifests|blobs)\/([A-Za-z0-9:_.-]+(?:\/[A-Za-z0-9-]*)?)$/.exec(url.pathname);
     if (!match) return registryError(response, 404, 'NAME_UNKNOWN');
     const repo = match[1]!;
     const kind = match[2] === 'manifests' ? 'manifests' : 'blobs';
     const reference = match[3]!;
-    if (!repo.startsWith(access.namespace + '/')) return registryError(response, 404, 'NAME_UNKNOWN');
+    if (access.operation === 'ci' ? repo !== access.repository : !repo.startsWith(access.namespace + '/')) {
+      return registryError(response, 404, 'NAME_UNKNOWN');
+    }
     const read = request.method === 'GET' || request.method === 'HEAD';
     if (access.operation === 'pull') {
       const image = access.images.find((candidate) => candidate.repo === repo);
@@ -50,13 +70,13 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
         let graph = graphs.get(key);
         if (!graph) {
           if (graphs.size >= 128) graphs.delete(graphs.keys().next().value!);
-          graph = readArtifactGraph(config.backend, image);
+          graph = readArtifactGraph(config.backend, image, fetch, backendHeaders);
           graphs.set(key, graph);
           void graph.catch(() => { if (graphs.get(key) === graph) graphs.delete(key); });
         }
         if (!(await graph)[kind].has(selected)) return registryError(response, 404, kind === 'manifests' ? 'MANIFEST_UNKNOWN' : 'BLOB_UNKNOWN');
       }
-      return proxy(request, response, new URL(`/v2/${repo}/${kind}/${selected}`, config.backend));
+      return proxy(request, response, new URL(`/v2/${repo}/${kind}/${selected}`, config.backend), kind === 'blobs' ? selected : undefined);
     }
 
     const upload = kind === 'blobs' && /^uploads\/[A-Za-z0-9-]*$/.test(reference);
@@ -70,18 +90,29 @@ export function createArtifactGateway(config: ArtifactConfig, now = Date.now) {
       const value = url.searchParams.get(parameter);
       if (value) target.searchParams.set(parameter, value);
     }
-    return proxy(request, response, target);
+    return proxy(request, response, target, read && kind === 'blobs' ? reference : undefined);
   }
 
-  function proxy(request: IncomingMessage, response: ServerResponse, target: URL) {
+  function proxy(request: IncomingMessage, response: ServerResponse, target: URL, blobDigest?: string) {
     const transport = target.protocol === 'https:' ? httpsRequest : httpRequest;
     const headers: RequestOptions['headers'] = {};
+    if (config.backendAuthorization) headers.authorization = config.backendAuthorization;
     for (const name of ['accept', 'content-type', 'content-length', 'content-range', 'range']) {
       const value = request.headers[name];
       if (value !== undefined) headers[name] = value;
     }
     return new Promise<void>((resolve, reject) => {
       const outgoing = transport(target, { method: request.method, headers }, (upstream) => {
+        if (upstream.statusCode === 307 && config.r2 && blobDigest) {
+          const download = artifactBlobRedirect(upstream.headers.location ?? null, blobDigest, config.r2);
+          if (download) {
+            upstream.resume();
+            response.writeHead(307, { location: download.href, 'cache-control': 'private, no-store' });
+            response.end();
+            resolve();
+            return;
+          }
+        }
         if (!upstream.statusCode || (upstream.statusCode >= 300 && upstream.statusCode < 400)) {
           upstream.resume();
           reject(new Error('The registry backend returned an unsupported redirect'));

@@ -40,6 +40,15 @@ base would be platfolio's regulated data. Keeping them apart also keeps the ejec
   two platforms in one team may share a realm only when the team opts in (that is exactly D7's
   "share the same user system"), and the default for a new instance is its own client.
 
+## Operator browser sessions
+
+The hub and private Platfolio operator realms use a 30-day Keycloak SSO session. The sign-in form
+defaults **Remember me** to on, so Keycloak can resume the session in the same browser after it closes.
+Uncheck it on a shared browser. Signing out ends the identity session. Existing realms pick up the
+policy on upgrade, and an older browser cookie becomes persistent at the next password sign-in.
+The application keeps its short-lived access and refresh tokens in memory. The Keycloak administration
+realm and hosted applications manage their own sessions.
+
 ## Why per-tenant identity is now affordable
 
 Earlier analysis found per-tenant Keycloak expensive — Keycloak's container docs say set the memory

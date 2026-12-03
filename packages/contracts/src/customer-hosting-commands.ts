@@ -1,12 +1,15 @@
 import { z } from 'zod';
-import { MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
+import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
+import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
+import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
 const artifact = z.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
   images: MarketplacePlatformReleaseSchema.shape.images,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional(),
 }).strict();
 export const HostingTargetSchema = z.object({
   id: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
@@ -33,6 +36,22 @@ const boundEnvironment = z.object({
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
 
+export const PrivateRegistryKeyInputSchema = z.object({ label: z.string().trim().min(1).max(80) }).strict();
+export const PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: z.uuid(), createdAt: z.iso.datetime() });
+export const IssuedPrivateRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  password: z.string().regex(/^[a-zA-Z0-9_-]{43}$/),
+});
+export const SpokeCiRegistryKeyInputSchema = PrivateRegistryKeyInputSchema.extend({
+  repository: z.string().max(80).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/),
+});
+export const SpokeCiRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  repository: SpokeCiRegistryKeyInputSchema.shape.repository,
+  image: z.string().min(1).max(512),
+});
+export const IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
+  password: IssuedPrivateRegistryKeySchema.shape.password,
+});
+
 export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('report', empty),
   command('setup', z.object({ identityPolicy: z.literal(true).optional() }).strict().optional()),
@@ -58,7 +77,24 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-public-catalog', empty),
   command('marketplace-platforms', empty),
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-verify-install', z.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
+  command('marketplace-copy-status', MarketplaceAcquisitionReceiptSchema),
+  command('marketplace-copy-start', MarketplaceAcquisitionReceiptSchema),
+  command('registry-release-status', MarketplaceAcquisitionReceiptSchema),
+  command('registry-release-sync', MarketplaceAcquisitionReceiptSchema),
+  command('registry-keys-list', MarketplaceAcquisitionReceiptSchema),
+  command('registry-key-create', z.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    input: PrivateRegistryKeyInputSchema,
+  }).strict()),
+  command('registry-key-revoke', z.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    keyId: PrivateRegistryKeySchema.shape.id,
+  }).strict()),
+  command('registry-ci-keys-list', empty),
+  command('registry-ci-key-create', SpokeCiRegistryKeyInputSchema),
+  command('registry-ci-key-revoke', z.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('domains-list', target),
   command('domain-attach', domain),
@@ -66,9 +102,50 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('brand-read', target),
   command('brand-apply', target.extend({ value: z.string().max(60) })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
-  command('hosting-observe', HostingTargetSchema),
+  command('hosting-staging-release', z.object({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
+    bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
+    recovery: z.object({ probe: MarketplaceRecoveryDeclarationSchema, checkpoint: MarketplaceRecoveryCheckpointSchema }).strict().optional(),
+  }).strict()),
+  command('hosting-promote-release', z.object({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
+    staged: MarketplaceReleasePinSchema,
+    bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
+    stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
+  }).strict()),
+  command('hosting-observe', HostingTargetSchema.extend({ settledOnly: z.literal(true).optional() })),
+  command('hosting-recovery-inventory', z.object({
+    target: HostingTargetSchema,
+    pin: MarketplaceRecoveryInputSchema.shape.expectedPin,
+    plan: InfraPlanSchema,
+    verifyImages: z.boolean(),
+    probe: MarketplaceRecoveryDeclarationSchema.optional(),
+  }).strict()),
+  command('hosting-recovery-apply', z.object({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
+    checkpoint: MarketplaceRecoveryCheckpointSchema, probe: MarketplaceRecoveryDeclarationSchema,
+    bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
+    sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional(),
+  }).strict()),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
 ]);
+
+export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.enum(['available', 'copying', 'failed']) }).strict(),
+  z.object({ state: z.literal('saved'), verifiedAt: z.iso.datetime() }).strict(),
+]);
+
+const registryImage = MarketplacePlatformReleaseSchema.shape.images.element;
+export const PrivateRegistryReleaseStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.enum(['unconfigured', 'available', 'syncing', 'failed']) }).strict(),
+  z.object({
+    state: z.literal('ready'),
+    registry: z.url(),
+    verifiedAt: z.iso.datetime(),
+    images: z.array(z.object({ published: registryImage, retained: registryImage }).strict()).min(1).max(24),
+  }).strict(),
+]);
+export type PrivateRegistryReleaseStatus = z.infer<typeof PrivateRegistryReleaseStatusSchema>;
 
 export type CustomerHostingCommand = z.infer<typeof CustomerHostingCommandSchema>;

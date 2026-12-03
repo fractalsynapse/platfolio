@@ -1,7 +1,7 @@
 {
   "name": "platfolio",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "type": "module",
   "description": "platfolio control plane. Design phase: this manifest exists to make repository tooling and CI gates reproducible, not to publish a package.",
   "packageManager": "pnpm@12.4.2",
@@ -42,6 +42,8 @@
     "identity:seed": "tsx scripts/seed-identity.ts",
     "identity:smoke": "tsx scripts/smoke-identity.ts",
     "identity:pkce:smoke": "tsx scripts/smoke-browser-auth.ts",
+    "marketplace:releases:smoke": "tsx scripts/smoke-marketplace-releases.ts",
+    "stripe:listen": "tsx scripts/stripe-listen.ts",
     "db:migrate": "tsx scripts/migrate-db.ts",
     "db:seed-dev": "tsx scripts/seed-dev-data.ts",
     "lifecycle:smoke": "tsx scripts/smoke-lifecycle.ts",

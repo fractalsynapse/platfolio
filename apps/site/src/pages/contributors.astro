@@ -1,0 +1,10 @@
+---
+import Page from '../layouts/page.astro';
+import DevelopmentContributorsIsland from '../islands/development-contributors-island.tsx';
+import { publicConfigOf, resolveSiteConfig } from '../lib/site-config.ts';
+const config = publicConfigOf(resolveSiteConfig(process.env));
+---
+<Page title="Platfolio contributors">
+  <h1>Platfolio contributors</h1>
+  <DevelopmentContributorsIsland client:only="react" config={config} />
+</Page>

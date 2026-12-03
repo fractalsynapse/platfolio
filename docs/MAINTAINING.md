@@ -202,6 +202,9 @@ One thing, one home (and the DNS/origin state both realms carry is recorded ther
 1. Open a feature PR against `staging`. The Image workflow builds and smoke-tests the API, site, and
    themed Keycloak containers. For browser testing of a reviewed branch, dispatch Image with
    `deploy_preview` selected. Preview uses its own hub project, DNS, and identity and skips spoke launch.
+   When a staging merge produces no Image run, dispatch Image on the `staging` branch with only
+   `deploy_staging` selected. It builds that commit and uses the same staging environment and
+   deployment settings as an automatic run.
 2. Merge the verified PR to `staging`. Image publishes the exact branch push candidate and passes it
    to the shared hub deploy job. Check its public origins and sign in through the staging UI. Verify a
    pinned spoke launch or update before deciding whether to release.
@@ -468,6 +471,244 @@ Two places ask where the control plane lives, and neither has a default any more
 `pnpm run check` rejects a generated Railway hostname anywhere in tracked files (`checkCommittedEndpoints`), so
 the endpoint cannot return as source. Synthetic sentinels and the provider's `.up.railway.app` suffix logic are
 allowed on purpose: the rule is about naming a deployment, not about the platform's vocabulary.
+
+## Stripe Checkout on a local hub
+
+Install the [Stripe CLI](https://docs.stripe.com/cli/install) and select a sandbox. Export
+`PLATFOLIO_STRIPE_MODE=sandbox`, `PLATFOLIO_INSTALLATION_ROLE=hub`, and the sandbox
+`PLATFOLIO_STRIPE_ACCOUNT`. Load `PLATFOLIO_STRIPE_KEY` from your sandbox secret store in
+the same shell. Keep the key out of shell history. Use a dedicated sandbox for Stripe work.
+
+```sh
+export PLATFOLIO_STRIPE_WEBHOOK_SECRET="$(pnpm --silent run stripe:listen --print-secret)"
+docker compose -f compose.yaml -f compose.dev.yaml up -d api site
+pnpm run stripe:listen
+```
+
+The listener forwards Stripe's signed requests to the local hub on port 8082. Pass
+`--port <port>` if the host publishes the API on another port. Keep the listener running
+while completing Checkout with a [Stripe test card](https://docs.stripe.com/testing#cards).
+For a release pilot, create an explicitly gated release offer and call the team-owner
+checkout operation with a fresh request ID. Retry with the same request ID after a lost
+response. The order status page reads the saved order after Stripe returns.
+[Checkout operations](../apps/control-plane/openapi.yaml)
+
+On the staging hub, configure `PLATFOLIO_STRIPE_MODE=sandbox` and an isolated Stripe
+sandbox in the `staging-hub` CI environment. Use the staging API's HTTPS
+`/api/v1/marketplace/payment-webhook` as a Stripe event destination. Set
+`PLATFOLIO_STRIPE_ACCOUNT` as a variable, and set the Stripe key and destination signing
+secret as environment secrets using the names in the [registry](../environment.yaml).
+Subscribe to Checkout completion, asynchronous success and failure, expiry, charge refunds,
+and refund creation, updates, and failures as listed by the [listener adapter](../apps/control-plane/src/stripe-checkout.ts).
+The destination's signing secret is different from the local CLI listener secret.
+
+Use the [production commerce rollout](design/24-production-commerce-rollout.md) before connecting
+a live account. Preview leaves Checkout disabled. When rotating existing credentials, update the
+hub API's preserved variables in Railway as well as the corresponding CI environment secrets.
+
+Signed deliveries are acknowledged after their event IDs are saved. The hub retries failed
+read-back and fulfillment from Postgres. A purchasing team owner can also click **Check
+payment** on the authenticated order status page. If a lost response lasts beyond Stripe's
+idempotency window and Checkout cannot be recovered, investigate the provider record before
+restarting the purchase. See [Stripe idempotent requests](https://docs.stripe.com/api/idempotent_requests).
+
+### Development subscription sandbox
+
+The recurring program is opt-in for the staging hub. Use Stripe sandbox monthly USD prices
+with automatic card collection, no prorations, and no discounted or prorated initial charge.
+Set `PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS` in `staging-hub` after 4C acceptance. Its
+JSON contains the project's ID and a list of reviewed price versions. For example, the
+following IDs and terms are illustrative.
+
+```json
+{
+  "projectId": "platfolio",
+  "prices": [
+    {
+      "stripePriceId": "price_Example",
+      "plan": {
+        "id": "credits-20-v1",
+        "title": "20 priority credits",
+        "currency": "USD",
+        "amountMinor": 1000,
+        "monthlyCredits": 20
+      }
+    }
+  ]
+}
+```
+
+Use a new plan ID and Stripe Price when the amount or capacity changes. Paid invoices retain
+the accepted terms even if the plan is later removed from the selection list. Add
+`invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and
+`customer.subscription.deleted` to the existing sandbox event destination. The sandbox key
+also needs read access for Prices, Invoices, and Invoice Payments and write access for
+Subscriptions. Exercise one calendar month in the sandbox, including replay and full refund,
+before offering the program publicly.
+
+To rehearse voting before the calendar turns, add `testClockTeamId` to the staging
+program's JSON with the ID of one dedicated sandbox team. Grant the staging Stripe key
+Test Clocks read access and start a simulation on that team's existing subscription.
+The team owner's balance and ballot use the time
+from that subscription's ready test clock and the corresponding paid invoice. The
+public ranking and all other voters follow the hub's UTC calendar. Withdraw rehearsal
+votes through the voting form before turning off the simulation or removing the setting.
+[Stripe simulation guide](https://docs.stripe.com/billing/testing#simulate-subscriptions)
+
+### Platfolio feedback pilot
+
+Configure feedback on one environment pair at a time. Use the existing `fractalsynapse`
+team on the hub and the maintainer spoke. In each API service, set `PLATFOLIO_SUPPORT_PROJECT`
+to the same project configuration. Its `id` is `platfolio`, its `title` is `Platfolio`,
+and its `team` is the local maintainer team slug. Set `hubOrigin`, `hubApiOrigin`, and
+`intakeOrigin` to the exact hub site, hub API, and spoke site origins. Include the hub
+and spoke site origins in `allowedOrigins`. Add a Starter Web origin only when it
+will embed the iframe.
+
+The operator stores one random 32-byte base64url publisher key in the spoke API's secret
+configuration. Set `PLATFOLIO_SUPPORT_PUBLISHER` to that key on the spoke and to its
+lowercase SHA-256 digest on the hub. The spoke site also needs `PLATFOLIO_SUPPORT_PROJECT`
+so its runtime can generate the iframe's allowed ancestor policy. The site receives the
+project configuration only. Migration 037 adds the feedback tables without changing
+existing acquisitions or pin tables.
+
+Open the hub team's Connections page to copy the iframe markup. Open the maintainer
+team's Connections page on the spoke for the private support inbox. Verify a report,
+clarification and reply, and approved proposal through the UI before adding more origins.
+To turn off the pilot, remove both support settings from the API services and remove
+the project setting from the spoke site. Keep the database migration applied so the
+maintainer retains existing reports for a later restart.
+
+#### Hosted support worker
+
+Enable the worker only on the publisher spoke. Install a GitHub App with Issues read and
+write on the selected repository. Apply migration 040 through the spoke API upgrade before
+starting the worker. In Railway,
+name the service `support-worker-<environment>` and use the `support-sha-<commit>` image
+with its digest from the staging candidate's Image workflow summary. In-place updates preserve
+this optional service when its pinned image comes from the spoke API image repository.
+Attach a private volume at `/var/lib/platfolio/codex` for App Server credentials and connect
+the worker to the spoke database. Give it a private address and a health check at `/healthz`.
+
+Railway mounts the volume as root. Set `RAILWAY_RUN_UID=0` for the volume setup, then
+drop privileges before starting the worker. Use this start command with the pinned image.
+[Railway volume permissions](https://docs.railway.com/volumes#permissions)
+
+```sh
+sh -ec 'install -d -o node -g node -m 0700 /var/lib/platfolio/codex/workspace;
+  chown node:node /var/lib/platfolio/codex; chmod 0700 /var/lib/platfolio/codex;
+  exec setpriv --reuid=node --regid=node --clear-groups --no-new-privs node apps/control-plane/src/support-worker/index.ts'
+```
+
+Put `PLATFOLIO_SUPPORT_PROJECT`, `PLATFOLIO_SUPPORT_PUBLISHER`, and the worker's
+database connection on the worker. Set `PLATFOLIO_SUPPORT_GITHUB` to JSON containing
+the numeric `appId`, `installationId`, and `repositoryId`, plus the `repository`
+name in `owner/name` form. Store its RSA PEM as `PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY`
+in the worker's infrastructure. Set the same scoped `PLATFOLIO_SUPPORT_WORKER_KEY`
+on the worker and spoke API. Set `PLATFOLIO_SUPPORT_WORKER_URL` on the API to the
+worker's private origin.
+
+Setting `PLATFOLIO_SUPPORT_MODEL_CONTEXT=redacted-text` permits the worker to send
+minimized feedback text and issue excerpts to the connected Codex account. It masks
+common credential and address patterns. The original records, attachments, and identity
+metadata remain on the spoke. Review the project data policy before enabling this setting.
+Use `PLATFOLIO_SUPPORT_INSTRUCTIONS` for guidance in the initial Support definition and
+`PLATFOLIO_SUPPORT_APPROVED_ANSWERS` for optional approved reply text by answer ID.
+
+In the spoke team's Connections page, open **Support inbox** and select **Connect
+Codex**. Complete the displayed device-code sign-in using your account. The worker
+checks for work at startup and polls about once a minute. By default it retries an unchanged
+input batch after ten minutes and admits up to three active runs. Run claims and outcomes are
+stored in the spoke database. Each turn has a separate MCP catalog. The worker records issue
+priorities and drafts changes to issue and PR templates for maintainer review.
+
+Open **Support inbox → Agent configuration** to edit the YAML, see registered sources and
+tools, or review recent outcomes. The owner-saved version takes precedence over the initial
+`PLATFOLIO_AGENT_DEFINITIONS` YAML, which defaults to the built-in Support definition. Keep
+credentials and private report contents out of definitions. List a narrower definition above a
+general one if both should listen to the same source. An active input batch can belong to one
+run at a time. A version conflict requires reloading the current settings before saving.
+
+To add a bug triage agent, copy the existing Support definition in the editor and give the
+copy a new ID. Use the `feedback` source with its `issue` filter and select the relevant read,
+clarification, and draft tools from the catalog. Save the document and look for the new agent ID
+in **Recent agent runs**. This uses the worker's existing build and Codex connection. Disabling a
+definition prevents new runs. A running turn keeps its original definition and tool grant.
+
+Verify two related reports produce one private draft before approval. Verify a question
+appears in a third report, then reply and watch for a new draft. Approve the matching
+draft's GitHub body and public proposal text and wait for worker reconciliation. The
+hub shows the approved proposal and the spoke keeps the issue number and private history.
+To check concurrency, queue four independent batches and inspect their run timestamps. Three
+can overlap. The fourth starts once a slot is free and the worker checks for work again.
+If publication has an uncertain outcome, the worker checks for the existing issue on
+its next pass. Local Compose can run this service with the `support` profile.
+
+#### Proposal voting and review
+
+Apply migration 041 in both installations before using the voting and review screens.
+On the hub, open **Feedback proposals**, sign in, allocate your personal monthly credit,
+and select **Save votes**. Team owners can switch **Voting as** to a team with a paid
+development budget and divide its available credits among proposals. Reallocation applies
+as one change. The hub counts supporters by voting account or team. A refunded invoice
+stops contributing to the ranking. The month rolls over at midnight UTC on its first day.
+
+On the publisher spoke, open **Connections → Support inbox → Technical review queue**.
+Open a proposal and record the decision, feasibility, cost, risk, and scope. The spoke checks
+the current ranking against the reviewed snapshot before saving. Use the separate public
+explanation field for any text you want to appear on the hub. The published update consists
+of the decision, revision, and that explanation. Use **Retry publishing status** if the spoke
+saved the review while the hub could not accept the update.
+
+For staging acceptance, check that a personal vote moves the ranking, reallocate the vote,
+and verify a paid team's contribution using a current sandbox budget. Confirm the same vote
+totals and rank on the spoke. Save a review with identifiable private fixture notes and an
+approved public explanation, then confirm the hub shows the decision and explanation.
+
+Apply migration 042 on the hub and publisher spoke for feedback credits and delivery history.
+Submit a report through the feedback iframe and open it under **Track my feedback**. Choose an
+eligible account and reserve credits. The reservation shares the monthly budget with direct
+votes. When the spoke links the report to a published proposal, the hub includes the credits
+in the ranking and shows the feedback subtotal. Closing an unlinked report returns the credits.
+Reservations expire at the end of the UTC month. A refunded invoice withdraws its credits from
+the active ranking.
+
+Accept the technical review and open **Implementation and release**. Record the related PR and
+its staging candidate, including the commit, image digest, and CI evidence. Request changes to a
+candidate or approve it. Each candidate and decision stays in the spoke’s history. When the
+approved release workflow publishes a release, record its version, commit, digest, publication
+evidence, and public notes. Keep the published digest alongside the staging digest so a production
+build on `main` can be identified independently. The repository’s own workflow authorizes and
+performs merges and releases.
+
+For a staging rehearsal, configure `PLATFOLIO_SUPPORT_REHEARSAL=true` on the staging hub and
+publisher spoke APIs. Record a **Staging rehearsal** using the approved staging commit and digest.
+The flag defaults to disabled. Check that a staging candidate alone triggers no delivery notice.
+The hub and feedback tracker label simulated publications as rehearsals. Delivery notices use
+the recipient’s existing notification email preference and verified primary address. The spoke
+keeps the feedback thread. A known linked hub account uses the hub’s notice for the same
+milestone, even when it participated as both a submitter and a voter.
+
+### Rehearse Stripe Connect seller settlement on staging
+
+Follow the [4G pilot responsibilities](design/23-checkout-and-seller-settlement-phase-four.md#seller-and-marketplace-responsibilities).
+Apply migration 043 to the staging hub. In its dedicated Stripe sandbox, prepare a US Accounts v2
+Merchant with the full Dashboard, Stripe fee and loss responsibility, and USD card payments and
+payouts. Set the staging environment variable `PLATFOLIO_STRIPE_CONNECT_PILOT` to the approved hub
+team ID, connected account ID, and public HTTPS support URL in `teamId`, `account`, and `supportUrl`.
+Use a restricted sandbox key with access to the connected account and onboarding links, Checkout,
+payment and refund evidence, application fees and their refunds, balances, and payouts.
+
+Register the connected-account event destination at `/api/v1/marketplace/connect-webhook` with its
+own `PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET`. Subscribe to Checkout completion and expiry, the
+refund lifecycle, and charge disputes. Keep the existing first-party webhook separate. For a local
+hub, use `pnpm run stripe:listen --connect` and obtain its signing secret with `--print-secret`.
+On the seller team's **Connections** page, open **Marketplace seller** and finish Stripe setup.
+Publish a separate OCI maintenance offer with Stripe seller payments selected. Reconcile the buyer
+order and the seller team's recent sales against the Stripe payout and fee records. Use a separate
+order for refunds. Pausing new sales through the seller panel retains prior order and receipt history.
+The [pilot acceptance](design/23-checkout-and-seller-settlement-phase-four.md#implementation-and-staging-evidence)
+includes provider read-back and the original Starter Web `0.1.0` pin.
 
 ## Change workflow
 

@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/dbe39eaff45440ad
+ * Input digest: sha256/0b51c7dea8362e9b
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -29,6 +29,37 @@ export interface AccountEmails {
   }>;
 }
 
+export interface AgentConfigurationInput {
+  revision: number;
+  yaml: string;
+}
+
+export interface AgentConfigurationView {
+  revision: number;
+  yaml: string;
+  concurrency: number;
+  tools: Array<{
+    name: string;
+    description: string;
+    effect: 'read' | 'stage';
+  }>;
+  sources: Array<{
+    name: string;
+    filters: string[];
+  }>;
+  runs: Array<{
+    id: string;
+    agent: string;
+    source: string;
+    version: string;
+    status: 'running' | 'saved' | 'no-decision' | 'retry' | 'failed' | 'interrupted';
+    startedAt: string;
+    finishedAt?: string;
+    calls: number;
+    decisions: number;
+  }>;
+}
+
 export interface ApplyResult {
   instanceId: string;
   planHash: string;
@@ -39,6 +70,8 @@ export interface ApplyResult {
     externalId: string;
     status: 'pending' | 'building' | 'deploying' | 'live' | 'stopped' | 'failed' | 'crashed' | 'sleeping' | 'awaiting-approval' | 'removed';
     rawStatus?: string;
+    deploymentId?: string;
+    deployedDigest?: string;
     image: string;
     numReplicas: number;
   }>;
@@ -195,6 +228,43 @@ export interface DeleteResult {
   retained?: string[];
 }
 
+export interface DevelopmentContributorCard {
+  name: string;
+  profile: {
+    description: string;
+    logoUrl?: string;
+  };
+  rank: number;
+  level: number;
+}
+
+export interface DevelopmentContributorProfile {
+  description: string;
+  logoUrl?: string;
+}
+
+export interface DevelopmentPlan {
+  id: string;
+  title: string;
+  currency: 'USD';
+  amountMinor: number;
+  monthlyCredits: number;
+}
+
+export interface DevelopmentProgram {
+  projectId: string;
+  cycleStart: string;
+  cycleEnd: string;
+  personalCredits: 1;
+  plans: Array<{
+    id: string;
+    title: string;
+    currency: 'USD';
+    amountMinor: number;
+    monthlyCredits: number;
+  }>;
+}
+
 export interface DispatchIntent {
   instanceId: string;
   teamId: string;
@@ -212,6 +282,30 @@ export interface Error {
   error: string;
   /** Human-readable, and credential-safe by construction: the server redacts credential-shaped text before writing it (the same `redactCredentialShaped` rule the managed action applies to attestation fields). */
   message: string;
+}
+
+export interface FeedbackCreditCommand {
+  action: 'inspect' | 'reserve' | 'convert' | 'release';
+  reporter: string;
+  credits?: number;
+  teamId?: string;
+  proposalId?: string;
+}
+
+export interface FeedbackCreditInput {
+  credits: number;
+  teamId?: string;
+}
+
+export interface FeedbackCreditView {
+  state: 'available' | 'unavailable' | 'reserved' | 'converted' | 'released' | 'expired';
+  credits?: number;
+  cycleStart?: string;
+  accounts?: Array<{
+    teamId?: string;
+    title: string;
+    available: number;
+  }>;
 }
 
 export interface Health {
@@ -369,6 +463,22 @@ export interface Invitation {
   emailError?: string;
 }
 
+export interface IssuedPrivateRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+  password: string;
+}
+
+export interface IssuedSpokeCiRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+  repository: string;
+  image: string;
+  password: string;
+}
+
 export interface MarketplaceArtifactAcquisition {
   id: string;
   teamId: string;
@@ -384,6 +494,10 @@ export interface MarketplaceArtifactAcquisition {
       compose: string;
       inventory: string;
       offer: 'free' | 'maintenance';
+      deployment?: {
+        configuration: string;
+        services: Record<string, string>;
+      };
     };
   };
 }
@@ -406,9 +520,106 @@ export interface MarketplaceBundlePublication {
     compose: string;
     inventory: string;
     offer: 'free' | 'maintenance';
+    deployment?: {
+      configuration: string;
+      services: Record<string, string>;
+    };
   };
   images: string[];
 }
+
+export type MarketplaceCheckout = {
+  state: 'order';
+  order: {
+    id: string;
+    buyerTeamId: string;
+    quote: {
+      id: string;
+      sellerTeamId: string;
+      revision: number;
+      offer: ({
+        title: string;
+        price: {
+          amountMinor: number;
+          currency: string;
+        };
+        available: boolean;
+        kind: 'release';
+        release: {
+          platformId: string;
+          version: string;
+          descriptorDigest: string;
+        };
+        maintenanceDays: number;
+        connectedSeller?: {
+          name: string;
+          supportUrl: string;
+        };
+      } | {
+        title: string;
+        price: {
+          amountMinor: number;
+          currency: string;
+        };
+        available: boolean;
+        kind: 'service';
+        projectId: string;
+        service: 'development-participation';
+        monthlyPriorityCredits: number;
+      });
+    };
+    purpose: 'purchase' | 'renew-maintenance';
+    createdAt: string;
+    payment: 'awaiting-payment' | 'failed' | 'expired' | 'paid' | 'refund-pending' | 'partially-refunded' | 'refunded';
+    paidAt?: string;
+    fulfillment: ({
+      state: 'pending';
+    } | {
+      state: 'withheld';
+    } | {
+      state: 'fulfilled';
+      through: string;
+      receipt?: {
+        id: string;
+        teamId: string;
+        acquiredAt: string;
+      };
+    });
+    connectFeeMinor?: number;
+  };
+  checkoutUrl?: string;
+} | {
+  state: 'acquired';
+  receipt: {
+    id: string;
+    teamId: string;
+    acquiredAt: string;
+  };
+} | {
+  state: 'covered';
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+} | {
+  state: 'entitled';
+  through: string;
+};
+
+export interface MarketplaceCheckoutInput {
+  requestId: string;
+  offerId: string;
+  revision: number;
+  purpose: 'purchase' | 'renew-maintenance';
+}
+
+export type MarketplaceCopyStatus = {
+  state: 'available' | 'copying' | 'failed';
+} | {
+  state: 'saved';
+  verifiedAt: string;
+};
 
 export interface MarketplaceInstall {
   instance: {
@@ -456,6 +667,136 @@ export interface MarketplaceMaintenanceInput {
   through: string;
 }
 
+export interface MarketplaceMerchant {
+  name: string;
+  supportUrl: string;
+}
+
+export type MarketplaceOfferInput = {
+  title: string;
+  price: {
+    amountMinor: number;
+    currency: string;
+  };
+  available: boolean;
+  kind: 'release';
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  maintenanceDays: number;
+  connectedSeller?: {
+    name: string;
+    supportUrl: string;
+  };
+} | {
+  title: string;
+  price: {
+    amountMinor: number;
+    currency: string;
+  };
+  available: boolean;
+  kind: 'service';
+  projectId: string;
+  service: 'development-participation';
+  monthlyPriorityCredits: number;
+};
+
+export interface MarketplaceOfferRevision {
+  id: string;
+  sellerTeamId: string;
+  revision: number;
+  offer: ({
+    title: string;
+    price: {
+      amountMinor: number;
+      currency: string;
+    };
+    available: boolean;
+    kind: 'release';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    maintenanceDays: number;
+    connectedSeller?: {
+      name: string;
+      supportUrl: string;
+    };
+  } | {
+    title: string;
+    price: {
+      amountMinor: number;
+      currency: string;
+    };
+    available: boolean;
+    kind: 'service';
+    projectId: string;
+    service: 'development-participation';
+    monthlyPriorityCredits: number;
+  });
+}
+
+export interface MarketplaceOrder {
+  id: string;
+  buyerTeamId: string;
+  quote: {
+    id: string;
+    sellerTeamId: string;
+    revision: number;
+    offer: ({
+      title: string;
+      price: {
+        amountMinor: number;
+        currency: string;
+      };
+      available: boolean;
+      kind: 'release';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      maintenanceDays: number;
+      connectedSeller?: {
+        name: string;
+        supportUrl: string;
+      };
+    } | {
+      title: string;
+      price: {
+        amountMinor: number;
+        currency: string;
+      };
+      available: boolean;
+      kind: 'service';
+      projectId: string;
+      service: 'development-participation';
+      monthlyPriorityCredits: number;
+    });
+  };
+  purpose: 'purchase' | 'renew-maintenance';
+  createdAt: string;
+  payment: 'awaiting-payment' | 'failed' | 'expired' | 'paid' | 'refund-pending' | 'partially-refunded' | 'refunded';
+  paidAt?: string;
+  fulfillment: ({
+    state: 'pending';
+  } | {
+    state: 'withheld';
+  } | {
+    state: 'fulfilled';
+    through: string;
+    receipt?: {
+      id: string;
+      teamId: string;
+      acquiredAt: string;
+    };
+  });
+  connectFeeMinor?: number;
+}
+
 export interface MarketplacePlatform {
   id: string;
   title: string;
@@ -476,6 +817,10 @@ export interface MarketplacePlatform {
       compose: string;
       inventory: string;
       offer: 'free' | 'maintenance';
+      deployment?: {
+        configuration: string;
+        services: Record<string, string>;
+      };
     };
     offer?: 'free' | 'maintenance';
   };
@@ -534,8 +879,22 @@ export interface MarketplacePlatformRelease {
     compose: string;
     inventory: string;
     offer: 'free' | 'maintenance';
+    deployment?: {
+      configuration: string;
+      services: Record<string, string>;
+    };
   };
   offer?: 'free' | 'maintenance';
+}
+
+export interface MarketplacePromoteReleaseInput {
+  idempotencyKey: string;
+  expectedRelease: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  stagingOperationId: string;
 }
 
 export interface MarketplacePublisherPlatform {
@@ -544,6 +903,165 @@ export interface MarketplacePublisherPlatform {
   variant: 'starter-template' | 'shared-service' | 'hosted-application';
   id: string;
   publisherTeamId: string;
+}
+
+export interface MarketplaceRecoveryCheckpoint {
+  id: string;
+  pin: {
+    environment: 'staging';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
+  };
+  target: {
+    projectId: string;
+    environmentId: string;
+    database: string;
+    databaseServiceId: string;
+    volumeId: string;
+    volumeInstanceId: string;
+    mountPath: string;
+  };
+  backup: {
+    id: string;
+    createdAt: string;
+    expiresAt?: string;
+  };
+  writeCutoff: string;
+  recordedAt: string;
+  recordedBy: string;
+  data?: {
+    schema: string;
+    recordDigest: string;
+  };
+}
+
+export interface MarketplaceRecoveryInput {
+  backupId: string;
+  expectedPin: {
+    environment: 'staging';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
+  };
+  writeCutoff: string;
+}
+
+export interface MarketplaceRecoveryStatus {
+  target: {
+    projectId: string;
+    environmentId: string;
+    database: string;
+    databaseServiceId: string;
+    volumeId: string;
+    volumeInstanceId: string;
+    mountPath: string;
+  };
+  backups: Array<{
+    id: string;
+    createdAt: string;
+    expiresAt?: string;
+  }>;
+  data?: {
+    schema: string;
+    recordDigest: string;
+  };
+  pin: {
+    environment: 'staging';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
+  };
+  checkpoints: Array<{
+    id: string;
+    pin: {
+      environment: 'staging';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
+    };
+    target: {
+      projectId: string;
+      environmentId: string;
+      database: string;
+      databaseServiceId: string;
+      volumeId: string;
+      volumeInstanceId: string;
+      mountPath: string;
+    };
+    backup: {
+      id: string;
+      createdAt: string;
+      expiresAt?: string;
+    };
+    writeCutoff: string;
+    recordedAt: string;
+    recordedBy: string;
+    data?: {
+      schema: string;
+      recordDigest: string;
+    };
+  }>;
 }
 
 export interface MarketplaceRelease {
@@ -570,6 +1088,173 @@ export interface MarketplaceReleaseSelection {
   revision: string;
 }
 
+export interface MarketplaceReleaseUpdate {
+  id: string;
+  instanceId: string;
+  environment: 'staging' | 'production';
+  action: 'stage' | 'promote' | 'restore';
+  state: 'recorded' | 'verified';
+  cancelledAt?: string;
+  requestedBy: string;
+  requestedAt: string;
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  receiptId: string;
+  stagingOperationId?: string;
+  checkpointId?: string;
+  restoreVolumeInstanceId?: string;
+  evidence?: {
+    environment: 'staging' | 'production';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
+  };
+}
+
+export interface MarketplaceReleaseUpdateStatus {
+  operation: {
+    id: string;
+    instanceId: string;
+    environment: 'staging' | 'production';
+    action: 'stage' | 'promote' | 'restore';
+    state: 'recorded' | 'verified';
+    cancelledAt?: string;
+    requestedBy: string;
+    requestedAt: string;
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    stagingOperationId?: string;
+    checkpointId?: string;
+    restoreVolumeInstanceId?: string;
+    evidence?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
+    };
+  };
+  active?: {
+    environment: 'staging' | 'production';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
+  };
+}
+
+export interface MarketplaceRestoreReleaseInput {
+  idempotencyKey: string;
+  expectedRelease: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  environment: 'staging' | 'production';
+  checkpointId: string;
+}
+
+export interface MarketplaceSeller {
+  state: 'not-connected' | 'onboarding' | 'ready' | 'restricted' | 'disconnected';
+  requirements: string[];
+  merchant?: {
+    name: string;
+    supportUrl: string;
+  };
+}
+
+export interface MarketplaceSellerSale {
+  id: string;
+  title: string;
+  createdAt: string;
+  amountMinor: number;
+  currency: 'USD';
+  feeMinor: number;
+  payment: 'awaiting-payment' | 'failed' | 'expired' | 'paid' | 'refund-pending' | 'partially-refunded' | 'refunded';
+  settlement?: {
+    state: 'pending' | 'available' | 'paid-out' | 'unavailable';
+    stripeFeeMinor?: number;
+    sellerNetMinor?: number;
+    refundedMinor?: number;
+    returnedFeeMinor?: number;
+    payoutRef?: string;
+    disputed?: boolean;
+    chargeRef?: string;
+    balanceRef?: string;
+    applicationFeeRef?: string;
+    applicationFeeRefundRefs?: string[];
+  };
+}
+
+export interface MarketplaceStageReleaseInput {
+  idempotencyKey: string;
+  expectedRelease: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  release: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+}
+
 export interface NotificationRule {
   id: string;
   instanceId: string;
@@ -577,6 +1262,218 @@ export interface NotificationRule {
   enabled: boolean;
   createdAt: string;
   environment?: string;
+}
+
+export interface PrivateRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+}
+
+export interface PrivateRegistryKeyInput {
+  label: string;
+}
+
+export type PrivateRegistryReleaseStatus = {
+  state: 'unconfigured' | 'available' | 'syncing' | 'failed';
+} | {
+  state: 'ready';
+  registry: string;
+  verifiedAt: string;
+  images: Array<{
+    published: string;
+    retained: string;
+  }>;
+};
+
+export interface ProposalBallot {
+  cycleStart: string;
+  cycleEnd: string;
+  revision: number;
+  allocations: Array<{
+    proposalId: string;
+    credits: number;
+  }>;
+  capacity: number;
+  available: number;
+}
+
+export interface ProposalBallotInput {
+  cycleStart: string;
+  revision: number;
+  allocations: Array<{
+    proposalId: string;
+    credits: number;
+  }>;
+}
+
+export interface ProposalDelivery {
+  revision: number;
+  issue?: number;
+  history: Array<{
+    revision: number;
+    id: string;
+    action: 'start' | 'stage' | 'request-changes' | 'approve' | 'publish';
+    pullRequest?: number;
+    candidate?: {
+      commit: string;
+      digest: string;
+      checks: string;
+      summary: string;
+    };
+    reason?: string;
+    release?: {
+      kind: 'published' | 'rehearsal';
+      version: string;
+      notesUrl: string;
+      commit: string;
+      digest: string;
+      evidenceUrl: string;
+    };
+    at: string;
+  }>;
+  syncedRevision: number;
+  rehearsalAllowed: boolean;
+}
+
+export interface ProposalDeliveryInput {
+  revision: number;
+  id: string;
+  action: 'start' | 'stage' | 'request-changes' | 'approve' | 'publish';
+  pullRequest?: number;
+  candidate?: {
+    commit: string;
+    digest: string;
+    checks: string;
+    summary: string;
+  };
+  reason?: string;
+  release?: {
+    kind: 'published' | 'rehearsal';
+    version: string;
+    notesUrl: string;
+    commit: string;
+    digest: string;
+    evidenceUrl: string;
+  };
+}
+
+export interface ProposalMilestone {
+  id: string;
+  state: 'in-progress' | 'delivered';
+  at: string;
+  release?: {
+    kind: 'published' | 'rehearsal';
+    version: string;
+    notesUrl: string;
+  };
+}
+
+export interface ProposalNoticeReceipt {
+  accepted: string[];
+}
+
+export interface ProposalNoticeRecipients {
+  milestoneId: string;
+  aliases: string[];
+}
+
+export interface ProposalRanking {
+  cycleStart: string;
+  cycleEnd: string;
+  proposals: Array<{
+    title: string;
+    summary: string;
+    id: string;
+    status: 'proposed';
+    publishedAt: string;
+    credits: number;
+    supporters: number;
+    reviewStatus?: {
+      revision: number;
+      decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
+      explanation?: string;
+    };
+    feedbackCredits?: number;
+    milestone?: {
+      id: string;
+      state: 'in-progress' | 'delivered';
+      at: string;
+      release?: {
+        kind: 'published' | 'rehearsal';
+        version: string;
+        notesUrl: string;
+      };
+    };
+  }>;
+}
+
+export interface ProposalReviewInput {
+  revision: number;
+  decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
+  explanation?: string;
+  feasibility: string;
+  cost: string;
+  risk: string;
+  scope: string;
+  snapshot: {
+    cycleStart: string;
+    credits: number;
+    supporters: number;
+    rank: number;
+  };
+}
+
+export interface ProposalReviewQueue {
+  cycleStart: string;
+  cycleEnd: string;
+  proposals: Array<{
+    title: string;
+    summary: string;
+    id: string;
+    status: 'proposed';
+    publishedAt: string;
+    credits: number;
+    supporters: number;
+    reviewStatus?: {
+      revision: number;
+      decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
+      explanation?: string;
+    };
+    feedbackCredits?: number;
+    milestone?: {
+      id: string;
+      state: 'in-progress' | 'delivered';
+      at: string;
+      release?: {
+        kind: 'published' | 'rehearsal';
+        version: string;
+        notesUrl: string;
+      };
+    };
+    localReview?: {
+      revision: number;
+      decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
+      explanation?: string;
+      feasibility: string;
+      cost: string;
+      risk: string;
+      scope: string;
+      snapshot: {
+        cycleStart: string;
+        credits: number;
+        supporters: number;
+        rank: number;
+      };
+      reviewedAt: string;
+    };
+  }>;
+}
+
+export interface ProposalStatus {
+  revision: number;
+  decision: 'clarification-requested' | 'accepted' | 'deferred' | 'declined' | 'changes-requested';
+  explanation?: string;
 }
 
 export interface ReadinessCheck {
@@ -595,6 +1492,196 @@ export interface Ready {
 /** Repository-style slug. Lowercase alphanumerics with interior hyphens -- it is a URL segment and a CLI argument (D45). */
 export type Slug = string;
 
+export interface SpokeCiRegistryKey {
+  label: string;
+  id: string;
+  createdAt: string;
+  repository: string;
+  image: string;
+}
+
+export interface SpokeCiRegistryKeyInput {
+  label: string;
+  repository: string;
+}
+
+export interface StagingMarketplaceRelease {
+  installed: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  active?: {
+    environment: 'staging' | 'production';
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    planHash: string;
+    projectId: string;
+    verifiedAt: string;
+    services: Array<{
+      name: string;
+      digest: string;
+      deploymentId: string;
+    }>;
+    recovery?: {
+      checkpointId: string;
+      volumeInstanceId: string;
+    };
+  };
+  operation?: {
+    id: string;
+    instanceId: string;
+    environment: 'staging' | 'production';
+    action: 'stage' | 'promote' | 'restore';
+    state: 'recorded' | 'verified';
+    cancelledAt?: string;
+    requestedBy: string;
+    requestedAt: string;
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    stagingOperationId?: string;
+    checkpointId?: string;
+    restoreVolumeInstanceId?: string;
+    evidence?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
+    };
+  };
+  rollback?: {
+    platformId: string;
+    version: string;
+    descriptorDigest: string;
+  };
+  recovery?: {
+    id: string;
+    instanceId: string;
+    environment: 'staging' | 'production';
+    action: 'stage' | 'promote' | 'restore';
+    state: 'recorded' | 'verified';
+    cancelledAt?: string;
+    requestedBy: string;
+    requestedAt: string;
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+    receiptId: string;
+    stagingOperationId?: string;
+    checkpointId?: string;
+    restoreVolumeInstanceId?: string;
+    evidence?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
+    };
+  };
+  production?: {
+    active?: {
+      environment: 'staging' | 'production';
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      planHash: string;
+      projectId: string;
+      verifiedAt: string;
+      services: Array<{
+        name: string;
+        digest: string;
+        deploymentId: string;
+      }>;
+      recovery?: {
+        checkpointId: string;
+        volumeInstanceId: string;
+      };
+    };
+    operation?: {
+      id: string;
+      instanceId: string;
+      environment: 'staging' | 'production';
+      action: 'stage' | 'promote' | 'restore';
+      state: 'recorded' | 'verified';
+      cancelledAt?: string;
+      requestedBy: string;
+      requestedAt: string;
+      release: {
+        platformId: string;
+        version: string;
+        descriptorDigest: string;
+      };
+      receiptId: string;
+      stagingOperationId?: string;
+      checkpointId?: string;
+      restoreVolumeInstanceId?: string;
+      evidence?: {
+        environment: 'staging' | 'production';
+        release: {
+          platformId: string;
+          version: string;
+          descriptorDigest: string;
+        };
+        receiptId: string;
+        planHash: string;
+        projectId: string;
+        verifiedAt: string;
+        services: Array<{
+          name: string;
+          digest: string;
+          deploymentId: string;
+        }>;
+        recovery?: {
+          checkpointId: string;
+          volumeInstanceId: string;
+        };
+      };
+    };
+  };
+}
+
 export interface StarterBrandChange {
   value: string;
 }
@@ -609,6 +1696,8 @@ export interface StateSnapshot {
     externalId: string;
     status: 'pending' | 'building' | 'deploying' | 'live' | 'stopped' | 'failed' | 'crashed' | 'sleeping' | 'awaiting-approval' | 'removed';
     rawStatus?: string;
+    deploymentId?: string;
+    deployedDigest?: string;
     image: string;
     numReplicas: number;
   }>;
@@ -633,6 +1722,237 @@ export interface StateSnapshot {
     cpu: number;
     memoryMB: number;
   }>;
+}
+
+export interface SupportAttachment {
+  name: string;
+  type: 'image/png' | 'image/jpeg' | 'text/plain';
+  data: string;
+}
+
+export interface SupportAttachmentSummary {
+  name: string;
+  type: 'image/png' | 'image/jpeg' | 'text/plain';
+}
+
+export interface SupportDraft {
+  id: string;
+  revision: number;
+  state: 'review' | 'approved' | 'publishing' | 'published' | 'blocked';
+  kind: 'bug' | 'feature' | 'refactor';
+  priority: 'urgent' | 'high' | 'normal' | 'low';
+  rationale: string;
+  title: string;
+  summary: string;
+  issueTitle: string;
+  issueBody: string;
+  issueNumber?: number;
+  relatedCount: number;
+  problem?: string;
+}
+
+export interface SupportEntry {
+  id: string;
+  by: 'submitter' | 'maintainer';
+  automated?: true;
+  at: string;
+  status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+  message?: string;
+}
+
+export interface SupportHandoff {
+  origin: string;
+  projectId: string;
+}
+
+export interface SupportMaintainerReport {
+  id: string;
+  type: 'idea' | 'issue' | 'question' | 'general-feedback';
+  message: string;
+  path: string;
+  attachments: Array<{
+    name: string;
+    type: 'image/png' | 'image/jpeg' | 'text/plain';
+  }>;
+  site: string;
+  submittedAt: string;
+  status: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+  history: Array<{
+    id: string;
+    by: 'submitter' | 'maintainer';
+    automated?: true;
+    at: string;
+    status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+    message?: string;
+  }>;
+  proposalId?: string;
+  milestone?: {
+    id: string;
+    state: 'in-progress' | 'delivered';
+    at: string;
+    release?: {
+      kind: 'published' | 'rehearsal';
+      version: string;
+      notesUrl: string;
+    };
+  };
+  /** Available only to an owner reading the publisher spoke inbox. */
+  issueNumber?: number;
+  /** The publisher spoke has an issue repository configured. */
+  agentEnabled?: true;
+  draft?: {
+    id: string;
+    revision: number;
+    state: 'review' | 'approved' | 'publishing' | 'published' | 'blocked';
+    kind: 'bug' | 'feature' | 'refactor';
+    priority: 'urgent' | 'high' | 'normal' | 'low';
+    rationale: string;
+    title: string;
+    summary: string;
+    issueTitle: string;
+    issueBody: string;
+    issueNumber?: number;
+    relatedCount: number;
+    problem?: string;
+  };
+}
+
+export interface SupportProject {
+  id: string;
+  role: 'hub' | 'private';
+  title: string;
+  intakeOrigin: string;
+  hubOrigin: string;
+  allowedOrigins: string[];
+}
+
+export interface SupportProposal {
+  title: string;
+  summary: string;
+  id: string;
+  status: 'proposed';
+  publishedAt: string;
+}
+
+export interface SupportProposalApproval {
+  title: string;
+  summary: string;
+  /** Use this existing issue in the configured repository. */
+  issueNumber?: number;
+  /** Confirm distinct work when the suggested match is ambiguous. */
+  distinct?: true;
+  draftId?: string;
+  draftRevision?: number;
+  issueTitle?: string;
+  issueBody?: string;
+}
+
+export interface SupportProposalText {
+  title: string;
+  summary: string;
+}
+
+export interface SupportReport {
+  id: string;
+  type: 'idea' | 'issue' | 'question' | 'general-feedback';
+  message: string;
+  path: string;
+  attachments: Array<{
+    name: string;
+    type: 'image/png' | 'image/jpeg' | 'text/plain';
+  }>;
+  site: string;
+  submittedAt: string;
+  status: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+  history: Array<{
+    id: string;
+    by: 'submitter' | 'maintainer';
+    automated?: true;
+    at: string;
+    status?: 'received' | 'under-review' | 'needs-clarification' | 'proposed' | 'closed';
+    message?: string;
+  }>;
+  proposalId?: string;
+  milestone?: {
+    id: string;
+    state: 'in-progress' | 'delivered';
+    at: string;
+    release?: {
+      kind: 'published' | 'rehearsal';
+      version: string;
+      notesUrl: string;
+    };
+  };
+}
+
+export interface SupportRepositoryReview {
+  issueNumber: number;
+  title: string;
+  open: boolean;
+  priority: 'urgent' | 'high' | 'normal' | 'low';
+  rationale: string;
+}
+
+export interface SupportSubmission {
+  id: string;
+  type: 'idea' | 'issue' | 'question' | 'general-feedback';
+  message: string;
+  path: string;
+  attachments: Array<{
+    name: string;
+    type: 'image/png' | 'image/jpeg' | 'text/plain';
+    data: string;
+  }>;
+}
+
+export interface SupportTemplateDraft {
+  kind: 'issue' | 'pull-request';
+  reason: string;
+  markdown: string;
+}
+
+export interface SupportWorkerLogin {
+  verificationUrl: string;
+  userCode: string;
+}
+
+export interface SupportWorkerStatus {
+  state: 'disconnected' | 'idle' | 'working' | 'degraded';
+  lastRunAt?: string;
+  repositoryReviews?: Array<{
+    issueNumber: number;
+    title: string;
+    open: boolean;
+    priority: 'urgent' | 'high' | 'normal' | 'low';
+    rationale: string;
+  }>;
+  templateDrafts?: Array<{
+    kind: 'issue' | 'pull-request';
+    reason: string;
+    markdown: string;
+  }>;
+}
+
+export interface TeamDevelopmentSubscription {
+  status?: 'checkout' | 'scheduled' | 'active' | 'past-due' | 'canceled';
+  startsAt?: string;
+  nextPlan?: {
+    id: string;
+    title: string;
+    currency: 'USD';
+    amountMinor: number;
+    monthlyCredits: number;
+  };
+  renews?: boolean;
+  paidCapacity: number;
+  allocatedCredits: number;
+  availableCredits: number;
+  checkoutUrl?: string;
+  optedIn: boolean;
+  profile?: {
+    description: string;
+    logoUrl?: string;
+  };
 }
 
 export interface TeamWithRole {
@@ -692,6 +2012,21 @@ export interface ApiParameters {
   applyInstanceHostingPlan: {
     instanceId: string;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore */
+  applyMarketplaceRecoveryRestore: {
+    instanceId: string;
+    operationId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
+  applyProductionMarketplaceRelease: {
+    instanceId: string;
+    operationId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
+  applyStagingMarketplaceRelease: {
+    instanceId: string;
+    operationId: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: {
     instanceId: string;
@@ -700,6 +2035,18 @@ export interface ApiParameters {
   };
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
   authorizeHubInstallation: {
+    teamId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: {
+    teamId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/checkout */
+  beginMarketplaceCheckout: {
+    teamId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/seller/onboard */
+  beginMarketplaceSellerOnboarding: {
     teamId: string;
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
@@ -714,6 +2061,11 @@ export interface ApiParameters {
   /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
   bindSharedIdentity: {
     instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion */
+  cancelMarketplacePromotion: {
+    instanceId: string;
+    operationId: string;
   };
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: {
@@ -749,6 +2101,10 @@ export interface ApiParameters {
     teamId: string;
     installationId: string;
   };
+  /** POST /api/v1/teams/{teamId}/support/agent */
+  connectTeamSupportWorker: {
+    teamId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
     instanceId: string;
@@ -766,6 +2122,14 @@ export interface ApiParameters {
   /** POST /api/v1/instances/{instanceId}/notification-rules */
   createNotificationRule: {
     instanceId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: {
+    instanceId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: {
+    teamId: string;
   };
   /** POST /api/v1/teams */
   createTeam: Record<string, never>;
@@ -789,10 +2153,16 @@ export interface ApiParameters {
     teamId: string;
     installationId: string;
   };
+  /** DELETE /api/v1/teams/{teamId}/marketplace/seller */
+  disconnectMarketplaceSeller: {
+    teamId: string;
+  };
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: {
     teamId: string;
   };
+  /** POST /api/v1/support/session */
+  exchangeSupportHandoff: Record<string, never>;
   /** DELETE /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   forgetHubInstallation: {
     teamId: string;
@@ -804,6 +2174,8 @@ export interface ApiParameters {
   getAccountProfile: Record<string, never>;
   /** GET /api/v1/me */
   getCurrentPerson: Record<string, never>;
+  /** GET /api/v1/marketplace/development */
+  getDevelopmentProgram: Record<string, never>;
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: {
     instanceId: string;
@@ -813,6 +2185,10 @@ export interface ApiParameters {
   getEnrolledMarketplaceCatalog: {
     installationId: string;
     format?: 'releases';
+  };
+  /** GET /api/v1/support/reports/{reportId}/credits */
+  getFeedbackCredits: {
+    reportId: string;
   };
   /** GET /healthz */
   getHealth: Record<string, never>;
@@ -861,16 +2237,54 @@ export interface ApiParameters {
   getLatestAttestation: {
     instanceId: string;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/orders/{orderId} */
+  getMarketplaceOrder: {
+    teamId: string;
+    orderId: string;
+  };
+  /** GET /api/v1/marketplace/platforms/{platformId}/purchase */
+  getMarketplacePurchaseOptions: {
+    platformId: string;
+  };
+  /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
+  getMarketplaceReleaseUpdate: {
+    instanceId: string;
+    operationId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/seller */
+  getMarketplaceSeller: {
+    teamId: string;
+  };
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: Record<string, never>;
   /** GET /api/v1/me/notification-email */
   getMyNotificationEmail: Record<string, never>;
+  /** GET /api/v1/support/reports/{reportId}/attachments/{index} */
+  getMySupportAttachment: {
+    reportId: string;
+    index: string;
+  };
+  /** GET /api/v1/support/votes */
+  getPersonalProposalBallot: Record<string, never>;
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
   getPrivateMarketplaceConnection: {
     teamId: string;
   };
+  /** GET /api/v1/instances/{instanceId}/marketplace-copy */
+  getPrivateMarketplaceCopy: {
+    instanceId: string;
+  };
+  /** GET /api/v1/instances/{instanceId}/registry-release */
+  getPrivateRegistryRelease: {
+    instanceId: string;
+  };
   /** GET /api/v1/setup */
   getPrivateSetup: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  getProposalDelivery: {
+    teamId: string;
+    proposalId: string;
+  };
   /** GET /api/v1/marketplace/catalog */
   getPublicMarketplaceCatalog: Record<string, never>;
   /** GET /readyz */
@@ -891,8 +2305,32 @@ export interface ApiParameters {
   };
   /** GET /status */
   getStatus: Record<string, never>;
+  /** GET /api/v1/support/project */
+  getSupportProject: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/support/agent/configuration */
+  getTeamAgentConfiguration: {
+    teamId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/development */
+  getTeamDevelopmentSubscription: {
+    teamId: string;
+  };
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
   getTeamHubSignIn: {
+    teamId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/support/votes */
+  getTeamProposalBallot: {
+    teamId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index} */
+  getTeamSupportAttachment: {
+    teamId: string;
+    reportId: string;
+    index: string;
+  };
+  /** GET /api/v1/teams/{teamId}/support/agent */
+  getTeamSupportWorker: {
     teamId: string;
   };
   /** GET /version */
@@ -902,6 +2340,10 @@ export interface ApiParameters {
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao */
   initializeStarterOpenBao: {
     teamId: string;
+  };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: {
+    intentId: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment */
   issueMarketplaceEnrollment: {
@@ -916,6 +2358,12 @@ export interface ApiParameters {
   issueMarketplaceUploadGrant: {
     teamId: string;
     platformId: string;
+  };
+  /** POST /api/v1/support/handoffs */
+  issueSupportHandoff: Record<string, never>;
+  /** POST /api/v1/instances/{instanceId}/marketplace-copy */
+  keepPrivateMarketplaceCopy: {
+    instanceId: string;
   };
   /** PUT /api/v1/me/hub-identity */
   linkMyHubIdentity: Record<string, never>;
@@ -935,6 +2383,8 @@ export interface ApiParameters {
   listConsumers: {
     instanceId: string;
   };
+  /** GET /api/v1/marketplace/development/contributors */
+  listDevelopmentContributors: Record<string, never>;
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
   listHostedCustomDomains: {
     instanceId: string;
@@ -956,28 +2406,58 @@ export interface ApiParameters {
   listMarketplaceInstallations: {
     teamId: string;
   };
+  /** GET /api/v1/marketplace/projects/{projectId}/offers */
+  listMarketplaceOffers: {
+    projectId: string;
+  };
   /** GET /api/v1/marketplace/platforms/{platformId}/releases */
   listMarketplacePlatformReleases: {
     platformId: string;
   };
   /** GET /api/v1/marketplace/platforms */
   listMarketplacePlatforms: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/marketplace/seller/orders */
+  listMarketplaceSellerOrders: {
+    teamId: string;
+  };
   /** GET /api/v1/me/invitations */
   listMyInvitations: Record<string, never>;
   /** GET /api/v1/me/notifications */
   listMyNotifications: Record<string, never>;
+  /** GET /api/v1/support/reports */
+  listMySupportReports: Record<string, never>;
+  /** GET /api/v1/instances/{instanceId}/registry-keys */
+  listPrivateRegistryKeys: {
+    instanceId: string;
+  };
+  /** GET /api/v1/support/ranking */
+  listProposalRanking: Record<string, never>;
+  /** GET /api/v1/teams/{teamId}/support/reviews */
+  listProposalReviewQueue: {
+    teamId: string;
+  };
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: {
     instanceId: string;
     environment: string;
     service: string;
   };
+  /** GET /api/v1/teams/{teamId}/registry-ci-keys */
+  listSpokeCiRegistryKeys: {
+    teamId: string;
+  };
+  /** GET /api/v1/support/proposals */
+  listSupportProposals: Record<string, never>;
   /** GET /api/v1/teams/{teamId}/activity */
   listTeamActivity: {
     teamId: string;
   };
   /** GET /api/v1/teams/{teamId}/members */
   listTeamMembers: {
+    teamId: string;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reports */
+  listTeamSupportReports: {
     teamId: string;
   };
   /** GET /api/v1/teams */
@@ -998,9 +2478,21 @@ export interface ApiParameters {
   preparePrivateMarketplaceInstall: {
     teamId: string;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/ci/releases */
+  prepareSpokeMarketplaceRelease: {
+    teamId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: {
+    instanceId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     instanceId: string;
+  };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: {
+    intentId: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: {
@@ -1020,19 +2512,89 @@ export interface ApiParameters {
   publishSharedIdentityCapability: {
     instanceId: string;
   };
+  /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
+  publishSupportProposal: {
+    teamId: string;
+    reportId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: {
+    teamId: string;
+  };
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: {
+    reportId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
+  putMarketplaceOfferRevision: {
+    teamId: string;
+    offerId: string;
+    revision: number;
+  };
+  /** PUT /api/v1/support/votes */
+  putPersonalProposalBallot: Record<string, never>;
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: {
     instanceId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: {
+    teamId: string;
+    proposalId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
+  putProposalReview: {
+    teamId: string;
+    proposalId: string;
   };
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
   putSecret: {
     instanceId: string;
     name: string;
   };
+  /** PUT /api/v1/teams/{teamId}/support/votes */
+  putTeamProposalBallot: {
+    teamId: string;
+  };
+  /** GET /api/v1/instances/{instanceId}/release-updates */
+  readStagingMarketplaceRelease: {
+    instanceId: string;
+  };
+  /** GET /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  readStagingRecoveryCheckpoints: {
+    instanceId: string;
+  };
+  /** POST /api/v1/marketplace/connect-webhook */
+  receiveMarketplaceConnectEvent: Record<string, never>;
+  /** POST /api/v1/marketplace/payment-webhook */
+  receiveMarketplacePaymentEvent: Record<string, never>;
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: {
+    proposalId: string;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/status */
+  receiveProposalReviewStatus: {
+    proposalId: string;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId} */
+  receiveSupportProposal: {
+    proposalId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile */
+  reconcileMarketplaceOrder: {
+    teamId: string;
+    orderId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  recordStagingRecoveryCheckpoint: {
+    instanceId: string;
+  };
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: {
     installationId: string;
   };
+  /** POST /api/v1/support/handoffs/redeem */
+  redeemSupportHandoff: Record<string, never>;
   /** POST /api/v1/instances/{instanceId}/environments/{environment}/deployments */
   redeployHostedStarter: {
     instanceId: string;
@@ -1048,6 +2610,10 @@ export interface ApiParameters {
   registerPlanFromRepository: {
     instanceId: string;
   };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: {
+    proposalId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: {
     instanceId: string;
@@ -1062,12 +2628,25 @@ export interface ApiParameters {
     teamId: string;
     personId: string;
   };
+  /** POST /api/v1/support/reports/{reportId}/reply */
+  replyToSupportReport: {
+    reportId: string;
+  };
   /** POST /api/v1/instances/{instanceId}/artifacts */
   reportArtifact: {
     instanceId: string;
   };
   /** POST /api/v1/me/email-actions */
   requestAccountEmailAction: Record<string, never>;
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: {
+    instanceId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/support/reports/{reportId}/review */
+  reviewSupportReport: {
+    teamId: string;
+    reportId: string;
+  };
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: {
     instanceId: string;
@@ -1079,20 +2658,46 @@ export interface ApiParameters {
     teamId: string;
     invitationId: string;
   };
+  /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */
+  revokePrivateRegistryKey: {
+    instanceId: string;
+    keyId: string;
+  };
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: {
     instanceId: string;
     environment: 'production' | 'staging';
+  };
+  /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
+  revokeSpokeCiRegistryKey: {
+    teamId: string;
+    keyId: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: {
+    instanceId: string;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: {
+    teamId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: {
     teamId: string;
     platformId: string;
   };
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: {
+    reservationId: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     instanceId: string;
     capability: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: {
+    instanceId: string;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: {
@@ -1103,6 +2708,17 @@ export interface ApiParameters {
   startStarterLaunch: {
     teamId: string;
     template?: 'shared-identity' | 'starter-worker';
+  };
+  /** POST /api/v1/support/reports */
+  submitSupportReport: Record<string, never>;
+  /** POST /api/v1/instances/{instanceId}/registry-release */
+  syncPrivateRegistryRelease: {
+    instanceId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/support/reviews/{proposalId}/sync */
+  syncProposalReview: {
+    teamId: string;
+    proposalId: string;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: {
@@ -1127,6 +2743,10 @@ export interface ApiParameters {
   updateAccountEmails: Record<string, never>;
   /** PUT /api/v1/me/profile */
   updateAccountProfile: Record<string, never>;
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: {
+    teamId: string;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: {
     instanceId: string;
@@ -1151,8 +2771,8 @@ export interface ApiParameters {
 }
 
 /**
- * The request body each operation accepts, keyed by operationId. Operations with no request body are absent,
- * so `RequestBodyOf` resolves to `undefined` for them rather than to a shape they never declare.
+ * Typed JSON request bodies keyed by operationId. Operations without a JSON schema are absent.
+ * Signed processor notifications use raw bytes and are outside the JSON SDK body types.
  *
  * GENERATED -- `pnpm run api:types:check` fails if this file stops reproducing from the committed spec.
  */
@@ -1174,6 +2794,13 @@ export interface ApiRequestBodies {
       environment: 'staging' | 'production';
     });
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: {
+    planId: string;
+    requestId: string;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/checkout */
+  beginMarketplaceCheckout: MarketplaceCheckoutInput;
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
     returnPath: string;
@@ -1239,6 +2866,10 @@ export interface ApiRequestBodies {
     enabled: boolean;
     environment?: string;
   };
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: PrivateRegistryKeyInput;
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: SpokeCiRegistryKeyInput;
   /** POST /api/v1/teams */
   createTeam: {
     name: Slug;
@@ -1247,14 +2878,25 @@ export interface ApiRequestBodies {
   enrollPrivateMarketplaceConnection: {
     handoff: string;
   };
+  /** POST /api/v1/support/session */
+  exchangeSupportHandoff: {
+    origin: string;
+    issuer: 'hub' | 'private';
+  };
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao */
   initializeStarterOpenBao: {
     publicKey: string;
   };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: MarketplaceArtifactVersion;
   /** POST /api/v1/marketplace/installations/{installationId}/pulls */
   issueMarketplacePullGrant: MarketplacePlatformAcquisitionInput;
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
   issueMarketplaceUploadGrant: MarketplaceArtifactVersion;
+  /** POST /api/v1/support/handoffs */
+  issueSupportHandoff: {
+    origin: string;
+  };
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
   maintainHubInstallation: ({
     action: 'update';
@@ -1278,6 +2920,19 @@ export interface ApiRequestBodies {
   postAttestation: Attestation;
   /** POST /api/v1/teams/{teamId}/marketplace/installs */
   preparePrivateMarketplaceInstall: MarketplaceInstallInput;
+  /** POST /api/v1/teams/{teamId}/marketplace/ci/releases */
+  prepareSpokeMarketplaceRelease: {
+    repositoryId: string;
+    repository: string;
+    branch: string;
+    commit: string;
+    platform: MarketplacePlatformCreation;
+    version: string;
+    offer: 'free' | 'maintenance';
+    spokeDigest: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: MarketplacePromoteReleaseInput;
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     capability: string;
@@ -1287,17 +2942,36 @@ export interface ApiRequestBodies {
       state?: 'not-issued' | 'issued-and-placed' | 'placement-unknown' | 're-issue-required';
     }>;
   };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: MarketplaceBundlePublication;
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: MarketplaceBundlePublication;
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
   publishMarketplacePlatformRelease: MarketplacePlatformPublication;
   /** POST /api/v1/teams/{teamId}/marketplace/releases */
   publishMarketplaceRelease: MarketplaceReleasePublication;
+  /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
+  publishSupportProposal: SupportProposalApproval;
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: {
+    action: 'preview' | 'publish' | 'withdraw';
+    profile: DevelopmentContributorProfile;
+  };
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: FeedbackCreditInput;
+  /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
+  putMarketplaceOfferRevision: MarketplaceOfferInput;
+  /** PUT /api/v1/support/votes */
+  putPersonalProposalBallot: ProposalBallotInput;
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: {
     /** An InfraPlan, whose own `planHash` is the authority. Carries topology and digests; never a credential value (D4). */
     plan: Record<string, never>;
   };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: ProposalDeliveryInput;
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
+  putProposalReview: ProposalReviewInput;
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
   putSecret: {
     service: string;
@@ -1307,10 +2981,22 @@ export interface ApiRequestBodies {
     /** What the write does to the RUNNING service. The default, `suppress`, writes the variable and leaves the container alone -- the behaviour every delivery had before this field existed, and still the default, because a platform that cannot read a value back (D4) must not silently restart things on a write that changed nothing. `auto` sends the write without Railway's `skipDeploys` suppression and lets the provider's own comparison decide. Measured 2026-11-15 in docs/research/: a changed value started a new deployment on its own; an identical value started nothing. So the restart is triggered by the party that holds the value, and platfolio never stores, reads, or hashes one -- which is the tradeoff this design accepts in exchange for keeping D4 intact. */
     refresh?: 'suppress' | 'auto';
   };
+  /** PUT /api/v1/teams/{teamId}/support/votes */
+  putTeamProposalBallot: ProposalBallotInput;
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: ProposalMilestone;
+  /** PUT /api/v1/support/proposals/{proposalId}/status */
+  receiveProposalReviewStatus: ProposalStatus;
+  /** PUT /api/v1/support/proposals/{proposalId} */
+  receiveSupportProposal: SupportProposalText;
+  /** POST /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  recordStagingRecoveryCheckpoint: MarketplaceRecoveryInput;
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: {
     registryDigest: string;
   };
+  /** POST /api/v1/support/handoffs/redeem */
+  redeemSupportHandoff: SupportHandoff;
   /** POST /api/v1/instances/{instanceId}/redeploy */
   redeployInstance: {
     environment: 'production' | 'staging' | 'preview';
@@ -1327,12 +3013,19 @@ export interface ApiRequestBodies {
     /** Environments to plan. Omit to include every enabled environment. */
     environments?: ('staging' | 'production')[];
   };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: ProposalNoticeRecipients;
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: HostingRemovalRequest;
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
   removeStarterLaunch: {
     data: 'keep' | 'wipe';
     confirmation?: string;
+  };
+  /** POST /api/v1/support/reports/{reportId}/reply */
+  replyToSupportReport: {
+    id: string;
+    message: string;
   };
   /** POST /api/v1/instances/{instanceId}/artifacts */
   reportArtifact: {
@@ -1350,13 +3043,29 @@ export interface ApiRequestBodies {
   requestAccountEmailAction: {
     action: 'verify-primary' | 'reset-password';
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: MarketplaceRestoreReleaseInput;
+  /** POST /api/v1/teams/{teamId}/support/reports/{reportId}/review */
+  reviewSupportReport: {
+    id: string;
+    status: 'received' | 'under-review' | 'needs-clarification' | 'closed';
+    message?: string;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: MarketplaceStageReleaseInput;
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: AgentConfigurationInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: MarketplaceMaintenanceInput;
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: FeedbackCreditCommand;
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     /** A team id, or `*` to offer it to every team. Recorded, never implied. */
     toTeamId: string;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: MarketplaceStageReleaseInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: InstallationLaunchInput;
   /** POST /api/v1/teams/{teamId}/starter-launch */
@@ -1365,6 +3074,8 @@ export interface ApiRequestBodies {
     /** Shared Identity bootstrap material encrypted to the private worker for first setup. Restoring a verified installation uses its existing database and credentials. */
     bootstrap?: string;
   };
+  /** POST /api/v1/support/reports */
+  submitSupportReport: SupportSubmission;
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: {
     /** Branch or tag GitHub should run on. Not the plan's commit: a workflow run belongs to a branch, and the digest it must satisfy travels as an input. */
@@ -1394,6 +3105,13 @@ export interface ApiRequestBodies {
     /** HTTPS image URL or an empty string to remove it. */
     avatarUrl?: string;
   };
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: ({
+    action: 'change-plan';
+    planId: string;
+  } | {
+    action: 'cancel-renewal';
+  });
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: StarterBrandChange;
   /** PUT /api/v1/teams/{teamId}/hub-sign-in */
@@ -1461,6 +3179,33 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore */
+  applyMarketplaceRecoveryRestore: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
+  applyProductionMarketplaceRelease: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
+  applyStagingMarketplaceRelease: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: {
     '200': HostedCustomDomain;
@@ -1482,6 +3227,37 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: {
+    '200': TeamDevelopmentSubscription;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/checkout */
+  beginMarketplaceCheckout: {
+    '200': MarketplaceCheckout;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/seller/onboard */
+  beginMarketplaceSellerOnboarding: {
+    '200': {
+      url: string;
+    };
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: {
@@ -1509,6 +3285,15 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion */
+  cancelMarketplacePromotion: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: {
@@ -1573,6 +3358,14 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** POST /api/v1/teams/{teamId}/support/agent */
+  connectTeamSupportWorker: {
+    '200': SupportWorkerLogin;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
     '201': {
@@ -1622,6 +3415,26 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: {
+    '201': IssuedPrivateRegistryKey;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: {
+    '201': IssuedSpokeCiRegistryKey;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/teams */
   createTeam: {
     '201': TeamWithRole;
@@ -1666,6 +3479,14 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** DELETE /api/v1/teams/{teamId}/marketplace/seller */
+  disconnectMarketplaceSeller: {
+    '200': MarketplaceSeller;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: {
     '204': void;
@@ -1674,6 +3495,17 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/support/session */
+  exchangeSupportHandoff: {
+    '200': {
+      sessionCredential: string;
+      expiresAt: string;
+    };
+    '400': Error;
+    '401': Error;
+    '404': Error;
     '503': Error;
   };
   /** DELETE /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
@@ -1709,6 +3541,13 @@ export interface ApiResponses {
     '200': CurrentPerson;
     '401': Error;
   };
+  /** GET /api/v1/marketplace/development */
+  getDevelopmentProgram: {
+    '200': DevelopmentProgram;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: {
     '200': {
@@ -1726,6 +3565,13 @@ export interface ApiResponses {
     '200': MarketplaceRelease[];
     '400': Error;
     '404': Error;
+  };
+  /** GET /api/v1/support/reports/{reportId}/credits */
+  getFeedbackCredits: {
+    '200': FeedbackCreditView;
+    '401': Error;
+    '404': Error;
+    '503': Error;
   };
   /** GET /healthz */
   getHealth: {
@@ -1860,6 +3706,40 @@ export interface ApiResponses {
     '401': Error;
     '404': Error;
   };
+  /** GET /api/v1/teams/{teamId}/marketplace/orders/{orderId} */
+  getMarketplaceOrder: {
+    '200': MarketplaceOrder;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/marketplace/platforms/{platformId}/purchase */
+  getMarketplacePurchaseOptions: {
+    '200': {
+      listingUrl: string;
+      offers: MarketplaceOfferRevision[];
+    };
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
+  getMarketplaceReleaseUpdate: {
+    '200': MarketplaceReleaseUpdateStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/seller */
+  getMarketplaceSeller: {
+    '200': MarketplaceSeller;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: {
     '200': {
@@ -1882,6 +3762,18 @@ export interface ApiResponses {
     '403': Error;
     '503': Error;
   };
+  /** GET /api/v1/support/reports/{reportId}/attachments/{index} */
+  getMySupportAttachment: {
+    '200': SupportAttachment;
+    '401': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/support/votes */
+  getPersonalProposalBallot: {
+    '200': ProposalBallot;
+    '401': Error;
+    '404': Error;
+  };
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
   getPrivateMarketplaceConnection: {
     '200': {
@@ -1897,6 +3789,22 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** GET /api/v1/instances/{instanceId}/marketplace-copy */
+  getPrivateMarketplaceCopy: {
+    '200': MarketplaceCopyStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/instances/{instanceId}/registry-release */
+  getPrivateRegistryRelease: {
+    '200': PrivateRegistryReleaseStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/setup */
   getPrivateSetup: {
     '200': {
@@ -1905,6 +3813,14 @@ export interface ApiResponses {
       temporaryPasswordActive: boolean;
     };
     '503': void;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  getProposalDelivery: {
+    '200': ProposalDelivery;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
   };
   /** GET /api/v1/marketplace/catalog */
   getPublicMarketplaceCatalog: {
@@ -1976,6 +3892,27 @@ export interface ApiResponses {
       status: 'ok';
     };
   };
+  /** GET /api/v1/support/project */
+  getSupportProject: {
+    '200': SupportProject;
+    '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/support/agent/configuration */
+  getTeamAgentConfiguration: {
+    '200': AgentConfigurationView;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/development */
+  getTeamDevelopmentSubscription: {
+    '200': TeamDevelopmentSubscription;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
   getTeamHubSignIn: {
     '200': {
@@ -1985,6 +3922,29 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/support/votes */
+  getTeamProposalBallot: {
+    '200': ProposalBallot;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index} */
+  getTeamSupportAttachment: {
+    '200': SupportAttachment;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/support/agent */
+  getTeamSupportWorker: {
+    '200': SupportWorkerStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
   };
   /** GET /version */
   getVersion: {
@@ -2004,6 +3964,13 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: {
+    '200': MarketplaceArtifactGrant;
+    '400': Error;
     '404': Error;
     '503': Error;
   };
@@ -2029,6 +3996,25 @@ export interface ApiResponses {
   issueMarketplaceUploadGrant: {
     '200': MarketplaceArtifactGrant;
     '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/support/handoffs */
+  issueSupportHandoff: {
+    '200': {
+      code: string;
+    };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/marketplace-copy */
+  keepPrivateMarketplaceCopy: {
+    '202': MarketplaceCopyStatus;
     '401': Error;
     '403': Error;
     '404': Error;
@@ -2063,6 +4049,11 @@ export interface ApiResponses {
   listConsumers: {
     '200': BindingRecord[];
     '401': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/marketplace/development/contributors */
+  listDevelopmentContributors: {
+    '200': DevelopmentContributorCard[];
     '404': Error;
   };
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
@@ -2107,6 +4098,13 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** GET /api/v1/marketplace/projects/{projectId}/offers */
+  listMarketplaceOffers: {
+    '200': MarketplaceOfferRevision[];
+    '400': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/marketplace/platforms/{platformId}/releases */
   listMarketplacePlatformReleases: {
     '200': MarketplacePlatformRelease[];
@@ -2116,6 +4114,14 @@ export interface ApiResponses {
   /** GET /api/v1/marketplace/platforms */
   listMarketplacePlatforms: {
     '200': MarketplacePlatform[];
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/marketplace/seller/orders */
+  listMarketplaceSellerOrders: {
+    '200': MarketplaceSellerSale[];
+    '401': Error;
+    '403': Error;
     '404': Error;
     '503': Error;
   };
@@ -2140,6 +4146,34 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
   };
+  /** GET /api/v1/support/reports */
+  listMySupportReports: {
+    '200': SupportReport[];
+    '401': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/instances/{instanceId}/registry-keys */
+  listPrivateRegistryKeys: {
+    '200': PrivateRegistryKey[];
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/support/ranking */
+  listProposalRanking: {
+    '200': ProposalRanking;
+    '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reviews */
+  listProposalReviewQueue: {
+    '200': ProposalReviewQueue;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: {
     '200': {
@@ -2157,6 +4191,20 @@ export interface ApiResponses {
     '404': Error;
     '501': Error;
   };
+  /** GET /api/v1/teams/{teamId}/registry-ci-keys */
+  listSpokeCiRegistryKeys: {
+    '200': SpokeCiRegistryKey[];
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/support/proposals */
+  listSupportProposals: {
+    '200': SupportProposal[];
+    '404': Error;
+  };
   /** GET /api/v1/teams/{teamId}/activity */
   listTeamActivity: {
     '200': AuditEntry[];
@@ -2173,6 +4221,13 @@ export interface ApiResponses {
       self: boolean;
       invitedAddress?: string;
     }>;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
+  /** GET /api/v1/teams/{teamId}/support/reports */
+  listTeamSupportReports: {
+    '200': SupportMaintainerReport[];
     '401': Error;
     '403': Error;
     '404': Error;
@@ -2226,12 +4281,52 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/teams/{teamId}/marketplace/ci/releases */
+  prepareSpokeMarketplaceRelease: {
+    '201': {
+      actionsUrl: string;
+      expiresAt: string;
+      release: {
+        intentId: string;
+        teamId: string;
+        platformId: string;
+        version: string;
+        offer: 'free' | 'maintenance';
+        spokeDigest: string;
+        toolsCommit: string;
+      };
+    };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: {
     '200': CapabilityOffer;
     '400': Error;
     '401': Error;
     '404': Error;
+  };
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: {
+    '200': MarketplacePlatformRelease;
+    '400': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: {
@@ -2272,6 +4367,53 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
+  publishSupportProposal: {
+    '200': SupportMaintainerReport;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: {
+    '200': {
+      card?: DevelopmentContributorCard;
+    };
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+  };
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: {
+    '200': FeedbackCreditView;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
+  putMarketplaceOfferRevision: {
+    '200': MarketplaceOfferRevision;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/support/votes */
+  putPersonalProposalBallot: {
+    '200': ProposalBallot;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+  };
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: {
     '200': {
@@ -2281,6 +4423,26 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '404': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: {
+    '200': ProposalDelivery;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
+  putProposalReview: {
+    '200': ProposalReviewQueue;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
   putSecret: {
@@ -2293,10 +4455,107 @@ export interface ApiResponses {
     '502': Error;
     '503': Error;
   };
+  /** PUT /api/v1/teams/{teamId}/support/votes */
+  putTeamProposalBallot: {
+    '200': ProposalBallot;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/instances/{instanceId}/release-updates */
+  readStagingMarketplaceRelease: {
+    '200': StagingMarketplaceRelease;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '503': Error;
+  };
+  /** GET /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  readStagingRecoveryCheckpoints: {
+    '200': MarketplaceRecoveryStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/marketplace/connect-webhook */
+  receiveMarketplaceConnectEvent: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/marketplace/payment-webhook */
+  receiveMarketplacePaymentEvent: {
+    '204': void;
+    '400': Error;
+    '401': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: {
+    '200': ProposalMilestone;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/status */
+  receiveProposalReviewStatus: {
+    '200': ProposalStatus;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId} */
+  receiveSupportProposal: {
+    '200': SupportProposal;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile */
+  reconcileMarketplaceOrder: {
+    '200': MarketplaceOrder;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  recordStagingRecoveryCheckpoint: {
+    '200': MarketplaceRecoveryCheckpoint;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: {
     '204': void;
     '400': Error;
+    '404': Error;
+  };
+  /** POST /api/v1/support/handoffs/redeem */
+  redeemSupportHandoff: {
+    '200': {
+      reporter: string;
+    };
+    '400': Error;
+    '401': Error;
     '404': Error;
   };
   /** POST /api/v1/instances/{instanceId}/environments/{environment}/deployments */
@@ -2377,6 +4636,13 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: {
+    '200': ProposalNoticeReceipt;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: {
     '200': DeleteResult;
@@ -2426,6 +4692,14 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** POST /api/v1/support/reports/{reportId}/reply */
+  replyToSupportReport: {
+    '200': SupportReport;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+  };
   /** POST /api/v1/instances/{instanceId}/artifacts */
   reportArtifact: {
     '201': {
@@ -2450,6 +4724,25 @@ export interface ApiResponses {
     '429': void;
     '503': void;
   };
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/support/reports/{reportId}/review */
+  reviewSupportReport: {
+    '200': SupportReport;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+  };
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: {
     '200': {
@@ -2467,9 +4760,47 @@ export interface ApiResponses {
     '404': Error;
     '409': Error;
   };
+  /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */
+  revokePrivateRegistryKey: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: {
     '200': IdentityClientPlacement;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
+  revokeSpokeCiRegistryKey: {
+    '204': void;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: {
+    '200': AgentConfigurationView;
     '400': Error;
     '401': Error;
     '403': Error;
@@ -2486,6 +4817,15 @@ export interface ApiResponses {
     '404': Error;
     '503': Error;
   };
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: {
+    '200': FeedbackCreditView;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: {
     '200': CapabilityShare;
@@ -2493,6 +4833,16 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '404': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: {
+    '202': MarketplaceReleaseUpdate;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: {
@@ -2531,6 +4881,31 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
     '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/support/reports */
+  submitSupportReport: {
+    '200': SupportReport;
+    '400': Error;
+    '401': Error;
+    '404': Error;
+    '409': Error;
+  };
+  /** POST /api/v1/instances/{instanceId}/registry-release */
+  syncPrivateRegistryRelease: {
+    '202': PrivateRegistryReleaseStatus;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
+  /** POST /api/v1/teams/{teamId}/support/reviews/{proposalId}/sync */
+  syncProposalReview: {
+    '200': ProposalReviewQueue;
+    '401': Error;
+    '403': Error;
+    '404': Error;
     '503': Error;
   };
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
@@ -2595,6 +4970,16 @@ export interface ApiResponses {
     '400': Error;
     '401': Error;
     '403': Error;
+    '503': Error;
+  };
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: {
+    '200': TeamDevelopmentSubscription;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
     '503': Error;
   };
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
@@ -2706,16 +5091,30 @@ export const ENDPOINTS = {
   acquireMarketplacePlatformRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/acquisitions' },
   /** POST /api/v1/instances/{instanceId}/hosting/apply */
   applyInstanceHostingPlan: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/apply' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore */
+  applyMarketplaceRecoveryRestore: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply-restore' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production */
+  applyProductionMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply-production' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/apply */
+  applyStagingMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/apply' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname} */
   attachHostedCustomDomain: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches */
   authorizeHubInstallation: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installation-launches' },
+  /** POST /api/v1/teams/{teamId}/marketplace/development */
+  beginDevelopmentSubscription: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/development' },
+  /** POST /api/v1/teams/{teamId}/marketplace/checkout */
+  beginMarketplaceCheckout: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/checkout' },
+  /** POST /api/v1/teams/{teamId}/marketplace/seller/onboard */
+  beginMarketplaceSellerOnboarding: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/seller/onboard' },
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
   beginStarterRailwayAuthorization: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/railway' },
   /** PUT /api/v1/instances/{instanceId}/bindings/{capability} */
   bindCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/{capability}' },
   /** PUT /api/v1/instances/{instanceId}/bindings/identity/intent */
   bindSharedIdentity: { method: 'put', path: '/api/v1/instances/{instanceId}/bindings/identity/intent' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion */
+  cancelMarketplacePromotion: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}/cancel-promotion' },
   /** POST /api/v1/marketplace/installations/{installationId}/claim */
   claimEnrolledMarketplaceRelease: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/claim' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/claim */
@@ -2730,6 +5129,8 @@ export const ENDPOINTS = {
   configurePrivateSmtp: { method: 'put', path: '/api/v1/teams/{teamId}/setup/smtp' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
+  /** POST /api/v1/teams/{teamId}/support/agent */
+  connectTeamSupportWorker: { method: 'post', path: '/api/v1/teams/{teamId}/support/agent' },
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: { method: 'post', path: '/api/v1/instances/{instanceId}/dispatches' },
   /** POST /api/v1/instances */
@@ -2740,6 +5141,10 @@ export const ENDPOINTS = {
   createMarketplacePlatform: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms' },
   /** POST /api/v1/instances/{instanceId}/notification-rules */
   createNotificationRule: { method: 'post', path: '/api/v1/instances/{instanceId}/notification-rules' },
+  /** POST /api/v1/instances/{instanceId}/registry-keys */
+  createPrivateRegistryKey: { method: 'post', path: '/api/v1/instances/{instanceId}/registry-keys' },
+  /** POST /api/v1/teams/{teamId}/registry-ci-keys */
+  createSpokeCiRegistryKey: { method: 'post', path: '/api/v1/teams/{teamId}/registry-ci-keys' },
   /** POST /api/v1/teams */
   createTeam: { method: 'post', path: '/api/v1/teams' },
   /** DELETE /api/v1/instances/{instanceId}/notification-rules/{ruleId} */
@@ -2750,8 +5155,12 @@ export const ENDPOINTS = {
   detachHostedCustomDomain: { method: 'delete', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains/{hostname}' },
   /** DELETE /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   disconnectMarketplaceInstallation: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
+  /** DELETE /api/v1/teams/{teamId}/marketplace/seller */
+  disconnectMarketplaceSeller: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/seller' },
   /** POST /api/v1/teams/{teamId}/marketplace/connection */
   enrollPrivateMarketplaceConnection: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/connection' },
+  /** POST /api/v1/support/session */
+  exchangeSupportHandoff: { method: 'post', path: '/api/v1/support/session' },
   /** DELETE /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   forgetHubInstallation: { method: 'delete', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
   /** GET /api/v1/me/emails */
@@ -2760,10 +5169,14 @@ export const ENDPOINTS = {
   getAccountProfile: { method: 'get', path: '/api/v1/me/profile' },
   /** GET /api/v1/me */
   getCurrentPerson: { method: 'get', path: '/api/v1/me' },
+  /** GET /api/v1/marketplace/development */
+  getDevelopmentProgram: { method: 'get', path: '/api/v1/marketplace/development' },
   /** GET /api/v1/instances/{instanceId}/dispatches/{dispatchId} */
   getDispatchPlan: { method: 'get', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}' },
   /** POST /api/v1/marketplace/installations/{installationId}/catalog */
   getEnrolledMarketplaceCatalog: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/catalog' },
+  /** GET /api/v1/support/reports/{reportId}/credits */
+  getFeedbackCredits: { method: 'get', path: '/api/v1/support/reports/{reportId}/credits' },
   /** GET /healthz */
   getHealth: { method: 'get', path: '/healthz' },
   /** GET /api/v1/instances/{instanceId}/status */
@@ -2788,14 +5201,32 @@ export const ENDPOINTS = {
   getInstanceHostingState: { method: 'get', path: '/api/v1/instances/{instanceId}/hosting' },
   /** GET /api/v1/instances/{instanceId}/latest-attestation */
   getLatestAttestation: { method: 'get', path: '/api/v1/instances/{instanceId}/latest-attestation' },
+  /** GET /api/v1/teams/{teamId}/marketplace/orders/{orderId} */
+  getMarketplaceOrder: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/orders/{orderId}' },
+  /** GET /api/v1/marketplace/platforms/{platformId}/purchase */
+  getMarketplacePurchaseOptions: { method: 'get', path: '/api/v1/marketplace/platforms/{platformId}/purchase' },
+  /** GET /api/v1/instances/{instanceId}/release-updates/{operationId} */
+  getMarketplaceReleaseUpdate: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates/{operationId}' },
+  /** GET /api/v1/teams/{teamId}/marketplace/seller */
+  getMarketplaceSeller: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/seller' },
   /** GET /api/v1/me/hub-identity */
   getMyHubIdentity: { method: 'get', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/me/notification-email */
   getMyNotificationEmail: { method: 'get', path: '/api/v1/me/notification-email' },
+  /** GET /api/v1/support/reports/{reportId}/attachments/{index} */
+  getMySupportAttachment: { method: 'get', path: '/api/v1/support/reports/{reportId}/attachments/{index}' },
+  /** GET /api/v1/support/votes */
+  getPersonalProposalBallot: { method: 'get', path: '/api/v1/support/votes' },
   /** GET /api/v1/teams/{teamId}/marketplace/connection */
   getPrivateMarketplaceConnection: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/connection' },
+  /** GET /api/v1/instances/{instanceId}/marketplace-copy */
+  getPrivateMarketplaceCopy: { method: 'get', path: '/api/v1/instances/{instanceId}/marketplace-copy' },
+  /** GET /api/v1/instances/{instanceId}/registry-release */
+  getPrivateRegistryRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/registry-release' },
   /** GET /api/v1/setup */
   getPrivateSetup: { method: 'get', path: '/api/v1/setup' },
+  /** GET /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  getProposalDelivery: { method: 'get', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery' },
   /** GET /api/v1/marketplace/catalog */
   getPublicMarketplaceCatalog: { method: 'get', path: '/api/v1/marketplace/catalog' },
   /** GET /readyz */
@@ -2808,20 +5239,38 @@ export const ENDPOINTS = {
   getStarterLaunchSetup: { method: 'get', path: '/api/v1/teams/{teamId}/starter-launch/setup' },
   /** GET /status */
   getStatus: { method: 'get', path: '/status' },
+  /** GET /api/v1/support/project */
+  getSupportProject: { method: 'get', path: '/api/v1/support/project' },
+  /** GET /api/v1/teams/{teamId}/support/agent/configuration */
+  getTeamAgentConfiguration: { method: 'get', path: '/api/v1/teams/{teamId}/support/agent/configuration' },
+  /** GET /api/v1/teams/{teamId}/marketplace/development */
+  getTeamDevelopmentSubscription: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** GET /api/v1/teams/{teamId}/hub-sign-in */
   getTeamHubSignIn: { method: 'get', path: '/api/v1/teams/{teamId}/hub-sign-in' },
+  /** GET /api/v1/teams/{teamId}/support/votes */
+  getTeamProposalBallot: { method: 'get', path: '/api/v1/teams/{teamId}/support/votes' },
+  /** GET /api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index} */
+  getTeamSupportAttachment: { method: 'get', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/attachments/{index}' },
+  /** GET /api/v1/teams/{teamId}/support/agent */
+  getTeamSupportWorker: { method: 'get', path: '/api/v1/teams/{teamId}/support/agent' },
   /** GET /version */
   getVersion: { method: 'get', path: '/version' },
   /** GET /api/v1/whoami */
   getWhoami: { method: 'get', path: '/api/v1/whoami' },
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao */
   initializeStarterOpenBao: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/openbao' },
+  /** POST /api/v1/marketplace/github/releases/{intentId}/uploads */
+  issueGitHubMarketplaceUpload: { method: 'post', path: '/api/v1/marketplace/github/releases/{intentId}/uploads' },
   /** POST /api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment */
   issueMarketplaceEnrollment: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}/enrollment' },
   /** POST /api/v1/marketplace/installations/{installationId}/pulls */
   issueMarketplacePullGrant: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/pulls' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads */
   issueMarketplaceUploadGrant: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/uploads' },
+  /** POST /api/v1/support/handoffs */
+  issueSupportHandoff: { method: 'post', path: '/api/v1/support/handoffs' },
+  /** POST /api/v1/instances/{instanceId}/marketplace-copy */
+  keepPrivateMarketplaceCopy: { method: 'post', path: '/api/v1/instances/{instanceId}/marketplace-copy' },
   /** PUT /api/v1/me/hub-identity */
   linkMyHubIdentity: { method: 'put', path: '/api/v1/me/hub-identity' },
   /** GET /api/v1/audit */
@@ -2832,6 +5281,8 @@ export const ENDPOINTS = {
   listBindings: { method: 'get', path: '/api/v1/instances/{instanceId}/bindings' },
   /** GET /api/v1/instances/{instanceId}/consumers */
   listConsumers: { method: 'get', path: '/api/v1/instances/{instanceId}/consumers' },
+  /** GET /api/v1/marketplace/development/contributors */
+  listDevelopmentContributors: { method: 'get', path: '/api/v1/marketplace/development/contributors' },
   /** GET /api/v1/instances/{instanceId}/environments/{environment}/custom-domains */
   listHostedCustomDomains: { method: 'get', path: '/api/v1/instances/{instanceId}/environments/{environment}/custom-domains' },
   /** GET /api/v1/teams/{teamId}/marketplace/installation-launches */
@@ -2844,20 +5295,38 @@ export const ENDPOINTS = {
   listInvitations: { method: 'get', path: '/api/v1/teams/{teamId}/invitations' },
   /** GET /api/v1/teams/{teamId}/marketplace/installations */
   listMarketplaceInstallations: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/installations' },
+  /** GET /api/v1/marketplace/projects/{projectId}/offers */
+  listMarketplaceOffers: { method: 'get', path: '/api/v1/marketplace/projects/{projectId}/offers' },
   /** GET /api/v1/marketplace/platforms/{platformId}/releases */
   listMarketplacePlatformReleases: { method: 'get', path: '/api/v1/marketplace/platforms/{platformId}/releases' },
   /** GET /api/v1/marketplace/platforms */
   listMarketplacePlatforms: { method: 'get', path: '/api/v1/marketplace/platforms' },
+  /** GET /api/v1/teams/{teamId}/marketplace/seller/orders */
+  listMarketplaceSellerOrders: { method: 'get', path: '/api/v1/teams/{teamId}/marketplace/seller/orders' },
   /** GET /api/v1/me/invitations */
   listMyInvitations: { method: 'get', path: '/api/v1/me/invitations' },
   /** GET /api/v1/me/notifications */
   listMyNotifications: { method: 'get', path: '/api/v1/me/notifications' },
+  /** GET /api/v1/support/reports */
+  listMySupportReports: { method: 'get', path: '/api/v1/support/reports' },
+  /** GET /api/v1/instances/{instanceId}/registry-keys */
+  listPrivateRegistryKeys: { method: 'get', path: '/api/v1/instances/{instanceId}/registry-keys' },
+  /** GET /api/v1/support/ranking */
+  listProposalRanking: { method: 'get', path: '/api/v1/support/ranking' },
+  /** GET /api/v1/teams/{teamId}/support/reviews */
+  listProposalReviewQueue: { method: 'get', path: '/api/v1/teams/{teamId}/support/reviews' },
   /** GET /api/v1/instances/{instanceId}/secrets */
   listSecretPresence: { method: 'get', path: '/api/v1/instances/{instanceId}/secrets' },
+  /** GET /api/v1/teams/{teamId}/registry-ci-keys */
+  listSpokeCiRegistryKeys: { method: 'get', path: '/api/v1/teams/{teamId}/registry-ci-keys' },
+  /** GET /api/v1/support/proposals */
+  listSupportProposals: { method: 'get', path: '/api/v1/support/proposals' },
   /** GET /api/v1/teams/{teamId}/activity */
   listTeamActivity: { method: 'get', path: '/api/v1/teams/{teamId}/activity' },
   /** GET /api/v1/teams/{teamId}/members */
   listTeamMembers: { method: 'get', path: '/api/v1/teams/{teamId}/members' },
+  /** GET /api/v1/teams/{teamId}/support/reports */
+  listTeamSupportReports: { method: 'get', path: '/api/v1/teams/{teamId}/support/reports' },
   /** GET /api/v1/teams */
   listTeams: { method: 'get', path: '/api/v1/teams' },
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
@@ -2868,8 +5337,14 @@ export const ENDPOINTS = {
   postAttestation: { method: 'post', path: '/api/v1/attestations' },
   /** POST /api/v1/teams/{teamId}/marketplace/installs */
   preparePrivateMarketplaceInstall: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/installs' },
+  /** POST /api/v1/teams/{teamId}/marketplace/ci/releases */
+  prepareSpokeMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/ci/releases' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/promote */
+  promoteMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/promote' },
   /** POST /api/v1/instances/{instanceId}/capability */
   publishCapability: { method: 'post', path: '/api/v1/instances/{instanceId}/capability' },
+  /** POST /api/v1/marketplace/github/releases/{intentId}/bundles */
+  publishGitHubMarketplaceBundle: { method: 'post', path: '/api/v1/marketplace/github/releases/{intentId}/bundles' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles */
   publishMarketplaceArtifactBundle: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/bundles' },
   /** POST /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/releases */
@@ -2878,12 +5353,48 @@ export const ENDPOINTS = {
   publishMarketplaceRelease: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/releases' },
   /** PUT /api/v1/instances/{instanceId}/capability/identity */
   publishSharedIdentityCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/identity' },
+  /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
+  publishSupportProposal: { method: 'put', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/proposal' },
+  /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
+  putDevelopmentContributor: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/development/contributor' },
+  /** PUT /api/v1/support/reports/{reportId}/credits */
+  putFeedbackCredits: { method: 'put', path: '/api/v1/support/reports/{reportId}/credits' },
+  /** PUT /api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision} */
+  putMarketplaceOfferRevision: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}' },
+  /** PUT /api/v1/support/votes */
+  putPersonalProposalBallot: { method: 'put', path: '/api/v1/support/votes' },
   /** PUT /api/v1/instances/{instanceId}/plan */
   putPlan: { method: 'put', path: '/api/v1/instances/{instanceId}/plan' },
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery */
+  putProposalDelivery: { method: 'put', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}/delivery' },
+  /** PUT /api/v1/teams/{teamId}/support/reviews/{proposalId} */
+  putProposalReview: { method: 'put', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}' },
   /** PUT /api/v1/instances/{instanceId}/secrets/{name} */
   putSecret: { method: 'put', path: '/api/v1/instances/{instanceId}/secrets/{name}' },
+  /** PUT /api/v1/teams/{teamId}/support/votes */
+  putTeamProposalBallot: { method: 'put', path: '/api/v1/teams/{teamId}/support/votes' },
+  /** GET /api/v1/instances/{instanceId}/release-updates */
+  readStagingMarketplaceRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates' },
+  /** GET /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  readStagingRecoveryCheckpoints: { method: 'get', path: '/api/v1/instances/{instanceId}/recovery-checkpoints/staging' },
+  /** POST /api/v1/marketplace/connect-webhook */
+  receiveMarketplaceConnectEvent: { method: 'post', path: '/api/v1/marketplace/connect-webhook' },
+  /** POST /api/v1/marketplace/payment-webhook */
+  receiveMarketplacePaymentEvent: { method: 'post', path: '/api/v1/marketplace/payment-webhook' },
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery */
+  receiveProposalDelivery: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/delivery' },
+  /** PUT /api/v1/support/proposals/{proposalId}/status */
+  receiveProposalReviewStatus: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/status' },
+  /** PUT /api/v1/support/proposals/{proposalId} */
+  receiveSupportProposal: { method: 'put', path: '/api/v1/support/proposals/{proposalId}' },
+  /** POST /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile */
+  reconcileMarketplaceOrder: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile' },
+  /** POST /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
+  recordStagingRecoveryCheckpoint: { method: 'post', path: '/api/v1/instances/{instanceId}/recovery-checkpoints/staging' },
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
   redeemMarketplaceEnrollment: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/enrollment' },
+  /** POST /api/v1/support/handoffs/redeem */
+  redeemSupportHandoff: { method: 'post', path: '/api/v1/support/handoffs/redeem' },
   /** POST /api/v1/instances/{instanceId}/environments/{environment}/deployments */
   redeployHostedStarter: { method: 'post', path: '/api/v1/instances/{instanceId}/environments/{environment}/deployments' },
   /** POST /api/v1/instances/{instanceId}/redeploy */
@@ -2892,30 +5403,56 @@ export const ENDPOINTS = {
   registerInstallationSignInClient: { method: 'post', path: '/api/v1/marketplace/installation-sign-in-client' },
   /** POST /api/v1/instances/{instanceId}/plan/from-repository */
   registerPlanFromRepository: { method: 'post', path: '/api/v1/instances/{instanceId}/plan/from-repository' },
+  /** PUT /api/v1/support/proposals/{proposalId}/delivery/recipients */
+  relayProposalRecipients: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/delivery/recipients' },
   /** POST /api/v1/instances/{instanceId}/hosting/removal */
   removeInstanceHosting: { method: 'post', path: '/api/v1/instances/{instanceId}/hosting/removal' },
   /** POST /api/v1/teams/{teamId}/starter-launch/remove */
   removeStarterLaunch: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch/remove' },
   /** DELETE /api/v1/teams/{teamId}/members/{personId} */
   removeTeamMember: { method: 'delete', path: '/api/v1/teams/{teamId}/members/{personId}' },
+  /** POST /api/v1/support/reports/{reportId}/reply */
+  replyToSupportReport: { method: 'post', path: '/api/v1/support/reports/{reportId}/reply' },
   /** POST /api/v1/instances/{instanceId}/artifacts */
   reportArtifact: { method: 'post', path: '/api/v1/instances/{instanceId}/artifacts' },
   /** POST /api/v1/me/email-actions */
   requestAccountEmailAction: { method: 'post', path: '/api/v1/me/email-actions' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/restore */
+  restoreMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/restore' },
+  /** POST /api/v1/teams/{teamId}/support/reports/{reportId}/review */
+  reviewSupportReport: { method: 'post', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/review' },
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: { method: 'delete', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId}' },
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: { method: 'delete', path: '/api/v1/teams/{teamId}/invitations/{invitationId}' },
+  /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */
+  revokePrivateRegistryKey: { method: 'delete', path: '/api/v1/instances/{instanceId}/registry-keys/{keyId}' },
   /** DELETE /api/v1/instances/{instanceId}/bindings/identity/environments/{environment} */
   revokeSharedIdentityClient: { method: 'delete', path: '/api/v1/instances/{instanceId}/bindings/identity/environments/{environment}' },
+  /** DELETE /api/v1/teams/{teamId}/registry-ci-keys/{keyId} */
+  revokeSpokeCiRegistryKey: { method: 'delete', path: '/api/v1/teams/{teamId}/registry-ci-keys/{keyId}' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/rollback */
+  rollbackStagingMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/rollback' },
+  /** PUT /api/v1/teams/{teamId}/support/agent/configuration */
+  saveTeamAgentConfiguration: { method: 'put', path: '/api/v1/teams/{teamId}/support/agent/configuration' },
   /** PUT /api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance */
   setMarketplaceMaintenance: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/platforms/{platformId}/maintenance' },
+  /** PUT /api/v1/support/credit-reservations/{reservationId} */
+  settleFeedbackCredits: { method: 'put', path: '/api/v1/support/credit-reservations/{reservationId}' },
   /** PUT /api/v1/instances/{instanceId}/capability/{capability}/shares */
   shareCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares' },
+  /** POST /api/v1/instances/{instanceId}/release-updates/stage */
+  stageMarketplaceRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/release-updates/stage' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId} */
   startHubInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}' },
   /** POST /api/v1/teams/{teamId}/starter-launch */
   startStarterLaunch: { method: 'post', path: '/api/v1/teams/{teamId}/starter-launch' },
+  /** POST /api/v1/support/reports */
+  submitSupportReport: { method: 'post', path: '/api/v1/support/reports' },
+  /** POST /api/v1/instances/{instanceId}/registry-release */
+  syncPrivateRegistryRelease: { method: 'post', path: '/api/v1/instances/{instanceId}/registry-release' },
+  /** POST /api/v1/teams/{teamId}/support/reviews/{proposalId}/sync */
+  syncProposalReview: { method: 'post', path: '/api/v1/teams/{teamId}/support/reviews/{proposalId}/sync' },
   /** POST /api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger */
   triggerDispatch: { method: 'post', path: '/api/v1/instances/{instanceId}/dispatches/{dispatchId}/trigger' },
   /** DELETE /api/v1/instances/{instanceId}/bindings/{capability} */
@@ -2928,6 +5465,8 @@ export const ENDPOINTS = {
   updateAccountEmails: { method: 'post', path: '/api/v1/me/emails' },
   /** PUT /api/v1/me/profile */
   updateAccountProfile: { method: 'put', path: '/api/v1/me/profile' },
+  /** PATCH /api/v1/teams/{teamId}/marketplace/development */
+  updateDevelopmentSubscription: { method: 'patch', path: '/api/v1/teams/{teamId}/marketplace/development' },
   /** PUT /api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand */
   updateHostedStarterBrand: { method: 'put', path: '/api/v1/instances/{instanceId}/environments/{environment}/configuration/starter-brand' },
   /** PUT /api/v1/teams/{teamId}/hub-sign-in */

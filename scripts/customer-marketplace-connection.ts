@@ -18,7 +18,8 @@ type ConnectionState = 'unconfigured' | 'openbao-required' | 'disconnected' | 'c
 export function privateMarketplaceOrigin(raw: string | undefined): string | undefined {
   if (!raw) return;
   const url = new URL(raw);
-  if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === '127.0.0.1')) ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error('The marketplace origin must be an HTTPS origin configured by the installation owner');
   }
   return url.origin;
@@ -129,14 +130,14 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     });
   }
 
-  function platformCatalog(platformId?: string) {
+  function platformCatalog(platformId?: string, purchase = false) {
     if (!hub) throw new Error('Marketplace origin is not configured');
     const path = platformId === undefined ? ENDPOINTS.listMarketplacePlatforms.path
-      : ENDPOINTS.listMarketplacePlatformReleases.path.replace('{platformId}', encodeURIComponent(platformId));
+      : (purchase ? ENDPOINTS.getMarketplacePurchaseOptions : ENDPOINTS.listMarketplacePlatformReleases).path.replace('{platformId}', encodeURIComponent(platformId));
     return request(new URL(path, hub), { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(4_000) });
   }
 
-  async function acquire(selection: MarketplacePlatformAcquisitionInput) {
+  async function acquire(selection: MarketplacePlatformAcquisitionInput, onMaintenanceRequired?: () => void) {
     if (!hub || await bao.status() !== 'ready') return undefined;
     const { grant } = await bao.readMarketplaceGrant();
     if (!grant?.claimed) return undefined;
@@ -146,7 +147,12 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       if (problem.error !== 'artifact-delivery-required') return undefined;
       response = await call(grant, 'bundle-acquisitions', grant.credential, selection);
     }
-    if (response.status === 404 || response.status === 409) return undefined;
+    if (response.status === 409) {
+      const problem = await response.json() as { error?: string };
+      if (problem.error === 'maintenance-required') onMaintenanceRequired?.();
+      return undefined;
+    }
+    if (response.status === 404) return undefined;
     if (response.status !== 200) throw new Error('Marketplace acquisition unavailable');
     const acquired = MarketplaceAcquisitionReceiptSchema.parse(await response.json());
     const { descriptorDigest, ...descriptor } = acquired.release;
@@ -164,7 +170,8 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     if (!response.ok) throw new Error('The marketplace did not authorize this release pull');
     const ticket = MarketplaceArtifactGrantSchema.parse(await response.json());
     const registry = new URL(ticket.registry);
-    if (registry.origin !== ticket.registry || registry.protocol !== 'https:' || Date.parse(ticket.expiresAt) <= Date.now()) {
+    const local = new URL(hub).hostname === '127.0.0.1' && registry.hostname === '127.0.0.1' && registry.protocol === 'http:';
+    if (registry.origin !== ticket.registry || (registry.protocol !== 'https:' && !local) || Date.parse(ticket.expiresAt) <= Date.now()) {
       throw new Error('The marketplace returned an invalid registry grant');
     }
     return ticket;

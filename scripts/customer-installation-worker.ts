@@ -1,4 +1,4 @@
-import { installationWorkerReadiness } from '../packages/contracts/src/customer-installation-services.ts';
+import { installationWorkerReadiness, spokeRegistryPort } from '../packages/contracts/src/customer-installation-services.ts';
 import { timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,16 +9,23 @@ import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-sh
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
+import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
+import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
+import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
 import { railwayStarterWorkerHosting } from './launch-starter-worker.ts';
 import { railwaySharedIdentityHosting } from './launch-shared-identity.ts';
 import { railwayStarterHosting } from './launch-starter-app.ts';
 import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
-import { CustomerHostingCommandSchema, type PrivateLaunchTemplate } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
+import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
+import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-release-update.ts';
+import { MarketplaceRecoveryBlocked } from '../packages/contracts/src/marketplace-recovery.ts';
 import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
 import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { createRegistryGateway } from '../apps/control-plane/src/artifact-gateway.ts';
 
 const directory = process.env.PLATFOLIO_LAUNCH_STATE_DIR;
 const workerKey = process.env.PLATFOLIO_LAUNCH_WORKER_KEY;
@@ -36,6 +43,43 @@ mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
 const marketplace = customerMarketplaceConnection(registryOrigin, bao);
+const marketplaceCopy = customerMarketplaceCopy(directory);
+const retainedRegistry = process.env.PLATFOLIO_RETAINED_REGISTRY;
+const retainedUser = process.env.PLATFOLIO_RETAINED_REGISTRY_USER;
+const retainedPassword = process.env.PLATFOLIO_RETAINED_REGISTRY_PASSWORD;
+if (Boolean(retainedUser) !== Boolean(retainedPassword) || (!retainedRegistry && retainedUser) ||
+    (retainedRegistry?.startsWith('https:') && !retainedUser)) {
+  throw new Error('Configure the customer release registry and its dedicated credentials on the private worker');
+}
+const registryBackend = retainedRegistry && {
+  origin: retainedRegistry,
+  ...(retainedUser ? { authorization: 'Basic ' + Buffer.from(`${retainedUser}:${retainedPassword}`).toString('base64') } : {}),
+};
+const registryRetention = registryBackend ? customerMarketplaceRetention(directory, team, registryBackend, marketplaceCopy.savedLayout) : undefined;
+const gatewayUrl = process.env.PLATFOLIO_SPOKE_REGISTRY_ORIGIN;
+const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? spokeRegistryPort);
+const gatewayOrigin = gatewayUrl ? customerRegistryOrigin(gatewayUrl) : undefined;
+if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBackend.origin ||
+    !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(process.env.PORT ?? 8080))) {
+  throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
+}
+const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
+const ciRegistryKeys = gatewayOrigin && registryKeys?.ci(gatewayOrigin);
+
+function registryAlias(origin: URL, retained: string) {
+  return origin.host + retained.slice(retained.indexOf('/'));
+}
+
+function registryReleaseStatus(status: PrivateRegistryReleaseStatus | undefined): PrivateRegistryReleaseStatus {
+  if (status?.state === 'ready' && gatewayOrigin) return {
+    ...status, registry: gatewayOrigin.origin, images: status.images.map(({ published, retained }) => ({
+      published, retained: registryAlias(gatewayOrigin, retained),
+    })),
+  };
+  return status ?? { state: 'unconfigured' };
+}
+const retainMarketplaceRelease = registryRetention && ((receipt: Parameters<typeof registryRetention.retain>[0],
+  grant: Awaited<ReturnType<typeof marketplace.pullGrant>>) => registryRetention.retain(receipt, () => Promise.resolve(grant)));
 const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
 const sourceHosting = railwayStarterHosting(oauth.credential);
 const launch = customerLaunchRun(team, join(directory, 'launch.json'), sourceHosting);
@@ -54,13 +98,23 @@ function privateRun(template: PrivateLaunchTemplate) {
 const hosting = privateRailwayExecution(team, async () => {
   if (await bao.status() !== 'ready') throw new Error('Unlock OpenBao before managing a project');
   return oauth.credential();
-}, async ({ selection, images }) => {
-  const ticket = await marketplace.pullGrant(selection);
-  const namespace = artifactNamespace(selection.platformId, selection.version);
-  if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
-  artifactImages({ origin: ticket.registry }, namespace, images);
-  const pins = new Set(images);
-  return (image) => pins.has(image) ? { username: ticket.username, password: ticket.password } : undefined;
+}, {
+  async retained(artifact) {
+    if (!gatewayOrigin || !registryRetention || !registryKeys) return;
+    const copy = await registryRetention.deploymentCopy(artifact);
+    if (!copy) return;
+    return {
+      images: new Map(copy.images.map(({ published, retained }) => [published, registryAlias(gatewayOrigin, retained)])),
+      credential: () => registryKeys.deployment(copy.receipt),
+    };
+  },
+  async published({ selection, images }) {
+    const ticket = await marketplace.pullGrant(selection);
+    const namespace = artifactNamespace(selection.platformId, selection.version);
+    if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
+    artifactImages({ origin: ticket.registry }, namespace, images);
+    return { username: ticket.username, password: ticket.password };
+  },
 });
 const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
@@ -114,17 +168,63 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-catalog': reply(200, await marketplace.catalog()); return;
       case 'marketplace-public-catalog': reply(200, await marketplace.publicCatalog()); return;
       case 'marketplace-platforms':
-      case 'marketplace-platform-releases': {
-        const result = await marketplace.platformCatalog(command.body?.platformId);
+      case 'marketplace-platform-releases':
+      case 'marketplace-purchase-options': {
+        const result = await marketplace.platformCatalog(command.body?.platformId, command.action === 'marketplace-purchase-options');
         reply(result.status, result.ok ? await result.json() : null);
         return;
       }
+      case 'marketplace-copy-status':
+        reply(200, await marketplaceCopy.status(command.body));
+        return;
+      case 'marketplace-copy-start': {
+        const { platformId, version, descriptorDigest } = command.body.release;
+        reply(200, await marketplaceCopy.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest })));
+        return;
+      }
+      case 'registry-release-status':
+        reply(200, registryReleaseStatus(await registryRetention?.status(command.body)));
+        return;
+      case 'registry-release-sync': {
+        const { platformId, version, descriptorDigest } = command.body.release;
+        const status = await registryRetention?.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest }));
+        reply(200, registryReleaseStatus(status));
+        return;
+      }
+      case 'registry-keys-list':
+        if (!registryKeys) return reply(409, null);
+        reply(200, await registryKeys.list(command.body));
+        return;
+      case 'registry-ci-keys-list':
+        if (!ciRegistryKeys) return reply(409, null);
+        reply(200, await ciRegistryKeys.list());
+        return;
+      case 'registry-ci-key-create':
+        if (!ciRegistryKeys) return reply(409, null);
+        reply(201, await ciRegistryKeys.create(command.body));
+        return;
+      case 'registry-ci-key-revoke':
+        if (!ciRegistryKeys) return reply(409, null);
+        if (!await ciRegistryKeys.revoke(command.body.keyId)) return reply(404, null);
+        reply(200, true);
+        return;
+      case 'registry-key-create': {
+        const key = await registryKeys?.create(command.body.receipt, command.body.input.label);
+        reply(key ? 201 : 409, key ?? null);
+        return;
+      }
+      case 'registry-key-revoke':
+        if (!registryKeys) return reply(409, null);
+        if (!await registryKeys.revoke(command.body.receipt, command.body.keyId)) return reply(404, null);
+        reply(200, true);
+        return;
       case 'marketplace-verify-install': {
         const { target, release } = command.body;
         if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }
-        const receipt = await marketplace.acquire(release);
-        if (!receipt) { reply(409, null); return; }
-        reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release)));
+        let maintenanceRequired = false;
+        const receipt = await marketplace.acquire(release, () => { maintenanceRequired = true; });
+        if (!receipt) { reply(409, maintenanceRequired ? { error: 'maintenance-required' } : null); return; }
+        reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release), retainMarketplaceRelease));
         return;
       }
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
@@ -239,6 +339,47 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         else if (command.body.data === 'keep' || !project) reply(200, await launch.remove(command.body.data));
         else reply(400, null);
         return;
+      case 'hosting-staging-release': {
+        const { target, plan, previous, bindingVariables, recovery } = command.body;
+        try { reply(200, await hosting.switchStagingRelease(target, plan, previous, bindingVariables, recovery)); }
+        catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
+      }
+      case 'hosting-promote-release': {
+        const { target, plan, previous, staged, bindingVariables, stagedBindingVariables } = command.body;
+        try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables)); }
+        catch (error) {
+          if (!(error instanceof ReleaseSwitchBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
+      }
+      case 'hosting-recovery-inventory': {
+        const { target, plan, pin, verifyImages, probe } = command.body;
+        try {
+          const inventory = await hosting.readRecoveryInventory(target, plan, pin, async (artifact) => {
+            if (!gatewayOrigin) return;
+            const local = await (verifyImages ? registryRetention?.recoveryCopy(artifact) : registryRetention?.deploymentCopy(artifact));
+            return local && new Map(local.images.map(({ published, retained }) => [published, registryAlias(gatewayOrigin, retained)]));
+          }, probe);
+          reply(200, inventory);
+        } catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
+      }
+      case 'hosting-recovery-apply':
+        try {
+          reply(200, await hosting.restoreRecovery(command.body, async (artifact) => Boolean(await registryRetention?.recoveryCopy(artifact))));
+        } catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
       case 'hosting-apply':
       case 'hosting-observe':
       case 'hosting-remove':
@@ -247,7 +388,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         const plugin = execution.infra.forInstance(target);
         if (!plugin) { reply(404, null); return; }
         if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
-        else if (command.action === 'hosting-observe') reply(200, await plugin.readState(target.id));
+        else if (command.action === 'hosting-observe') {
+          try { reply(200, await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id))); }
+          catch (error) {
+            if (!(error instanceof HostingProjectNotFound)) throw error;
+            reply(204, undefined);
+          }
+        }
         else if (command.action === 'hosting-remove') reply(200, await plugin.deleteInstance(target.id, command.body.options));
         else {
           const { environment, service } = command.body;
@@ -264,3 +411,10 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
 
 // Railway private networking can be IPv6-only on existing environments.
 server.listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '::', () => console.log('Customer installation worker ready'));
+if (registryKeys && gatewayOrigin && registryBackend) {
+  createRegistryGateway({
+    origin: gatewayOrigin.origin,
+    backend: registryBackend.origin,
+    ...(registryBackend.authorization ? { backendAuthorization: registryBackend.authorization } : {}),
+  }, registryKeys.authorize).listen(gatewayPort, process.env.HOST ?? '::', () => console.log('Spoke OCI gateway ready'));
+}

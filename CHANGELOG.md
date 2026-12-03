@@ -5,6 +5,212 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.9.0]
+
+This release runs production with Stripe off. Paid checkout, recurring billing and seller settlement
+stay out of the production rollout while the interface and local hosting foundation are redesigned.
+
+### Added — Limit the first production Checkout pilot (#288)
+
+The hub can pause new Checkout sessions while settling in-flight orders. Opening live Checkout requires
+a restricted key and an approved release purchase. Postgres allows one order per Stripe account and mode.
+Production CI can configure an isolated R2-backed release registry and its approved publisher team.
+
+### Added — Rehearse paid proposal voting with a Stripe test clock (#288)
+
+One configured sandbox team can use the paid credit period from its Stripe simulation
+to rehearse voting. Public rankings and other teams continue using the hub calendar.
+
+### Fixed — Open Stripe Connect seller onboarding (#288)
+
+The hub uses Stripe's current Accounts v2 request format and opens the Stripe-hosted seller
+onboarding link returned by the sandbox.
+
+### Fixed — Deploy the configured Stripe Connect sandbox pilot (#288)
+
+Staging CI carries the approved seller and signing-secret reference into the hub plan and
+checks that the deployed Connect webhook rejects unsigned requests.
+
+### Added — Stripe Connect sandbox seller pilot (#288)
+
+An approved staging seller can onboard through Stripe, publish a connected-account release
+offer, and review sales and settlement from its team workspace. New orders retain the seller
+account and the application fee for reconciliation and refunds.
+
+### Fixed — Refresh the feedback iframe after a deployment (#288)
+
+The feedback page revalidates its HTML before loading the current version of the tracker.
+
+### Added — Feedback priority credits and proposal delivery (#288)
+
+Submitters can reserve priority credits for feedback. The hub applies them when the spoke
+links the report to a proposal. Maintainers can record their implementation PR, staging
+candidates, and published release evidence on the spoke. The hub publishes delivery status,
+and opted-in voters and submitters receive the relevant notifications.
+
+### Added — Monthly proposal voting and private technical review (#288)
+
+Hub members can move a monthly personal credit between proposals. Team owners can split
+the current paid budget across proposals. The publisher's spoke shows the same ranking and
+records technical reviews privately while publishing the approved decision to the hub.
+
+### Added — Configurable spoke agents with concurrent runs (#288)
+
+Spoke owners can configure Support or define additional agents in YAML from the support inbox.
+The Cordis worker gives each run a scoped set of MCP tools and allows three concurrent runs by
+default. The spoke records run outcomes and retains maintainer approval for publication.
+
+### Fixed — Run the spoke's local support tools in background turns (#288)
+
+The spoke advertises the scope of its feedback and draft tools to Codex so background
+turns can complete without an interactive tool prompt. Owners still approve publication.
+
+### Fixed — Keep the support worker during spoke upgrades (#288)
+
+In-place updates recognize the optional, privately networked support worker and preserve its
+pinned image and credentials while updating the spoke's core services.
+
+### Added — Spoke support issue matching (#288)
+
+- The optional spoke worker runs Codex App Server in the background and triages new feedback
+  and changed GitHub issues through scoped MCP tools. It prepares private issue and proposal
+  drafts and sends templated clarification questions or maintainer-approved answers.
+- Owners review and approve the draft in the spoke inbox. The worker links related reports to
+  one GitHub issue and hub proposal and can reconcile an uncertain issue create after restart.
+
+### Added — Opt-in Platfolio feedback pilot (#288)
+
+A publisher spoke can collect categorized feedback and attachments in the shared iframe.
+Submitters can track status and reply to requests for clarification. The publisher can
+approve a title and summary for a hub proposal while the original report and conversation
+remain on the spoke.
+
+### Fixed — Email verification opened in a new tab (#288)
+
+A verification return without the original tab's sign-in state starts a fresh sign-in and
+uses the existing identity session when available.
+
+
+### Added — Sandbox development subscriptions and contributors (#288)
+
+The hub can offer reviewed monthly priority-credit plans in Stripe sandbox. Verified invoices
+fund one budget for the team's UTC voting cycle. Teams can confirm next month's terms, stop
+renewal, or opt into the contributor ranking without exposing their payment history.
+
+### Changed — publish OCI releases from spoke CI (#288)
+
+Hub team owners approve a single release from a reviewed GitHub workflow and spoke registry
+digest. The publisher starts the workflow and CI uploads the approved image and Compose recipe.
+The hub verifies GitHub's signed job identity without holding repository credentials. Private
+installers can select an older release and follow a paid listing's offer back to the hub.
+
+### Added — Marketplace offers and order status (#288)
+
+Buyers can review a release or service offer, select a team, and open Stripe Checkout from
+the hub Marketplace. Order status shows the release receipt and maintenance end date.
+Publishing team owners can set the price and maintenance term of a gated release.
+
+### Added — Stripe Checkout and durable payment reconciliation
+
+Hub buyers return from Stripe Checkout to authenticated order status. The hub verifies signed
+deliveries, saves each event once, and retries payment read-back from Postgres. A full refund
+ends its purchased coverage and keeps the exact release receipt already delivered.
+
+### Added — marketplace checkout and fulfillment
+
+The hub can save a buyer team's quote, resume its checkout, and reconcile payment through a
+checkout adapter. Fulfillment records the exact release and maintenance term or a project service
+entitlement. Existing acquisition receipts remain eligible after the purchased term ends.
+
+### Added — marketplace release and service offers
+
+Hub team owners can publish versioned offers for a gated OCI release or project development
+participation. Buyers can discover current terms by project. Existing receipts and release pins
+continue to govern access to acquired releases.
+
+### Added — staging recovery checkpoints for OCI apps (#288)
+
+Spoke owners can pair a verified staging release with a scoped Railway Postgres backup and
+write cutoff. Recording a checkpoint verifies the retained image and saves recovery evidence
+on the spoke. Recovery readiness requires a separate restore rehearsal.
+
+Spoke owners can prepare and resume a staging restore after applying the Railway volume swap.
+The spoke verifies the backup and reads the expected schema and test record digest through
+the restored app before advancing its pin. Declared schema changes require a rehearsed
+checkpoint in staging and remain gated in production.
+The restore waits for Railway to finish stopping writers and starts a fresh deployment when
+Railway clears the stopped service's deployment pointer.
+
+### Added — promote verified marketplace images to production (#288)
+
+Spoke owners can review a verified staging release in Production Deployments and promote
+those exact images. Platfolio rechecks the provider, production pin, and required configuration
+before deploying, and verifies the running images before recording the new production pin.
+
+### Added — image-only marketplace upgrades and rollback in staging (#288)
+
+Spoke owners can stage a verified release, apply it to the existing staging services, and
+return to the prior verified images. The Deployments page shows the observed digest and deployment.
+Unused prepared apps can be removed from their setup page.
+
+### Added — private CI image publishing on spokes (#288)
+
+Team owners can issue repository-scoped CI push keys. An explicit GitHub marketplace
+publish can copy one selected spoke image digest into an immutable release.
+
+### Added — private Railway storage for the spoke registry (#288)
+
+The spoke worker can use a registry on its Railway private network. Spoke upgrades preserve
+the registry and allow its HTTPS route on the worker's OCI port.
+
+### Added — Railway pulls from a verified spoke registry copy (#288)
+
+A new app can deploy from its spoke's registry with a release-scoped deployment credential.
+Existing service sources and the original marketplace pins stay in place on reapply and redeploy.
+
+### Added — release-scoped pull keys for the spoke OCI gateway (#288)
+
+Owners can issue and revoke Docker and Podman credentials for a verified marketplace release.
+The spoke checks its own key verifier before serving any image content.
+
+### Added — sync existing releases to the spoke registry (#288)
+
+Manage app shows sync progress and pinned pull commands when the spoke has a retained OCI
+registry configured. Sync can import a verified saved copy with the hub offline.
+
+### Fixed — verify multi-architecture manifests from public registries (#288)
+
+When preparing a marketplace install from a public image, the spoke validates each child manifest
+against the pinned OCI index.
+
+### Fixed — show when a prepared app is ready to deploy (#288)
+
+Manage app shows **Ready to deploy** when the hosting provider confirms the app has yet to be
+provisioned. Hosting checks that fail still offer a retry.
+
+### Added — publish from GitHub and save private release copies (#288)
+
+Marketplace owners can authorize a GitHub App and request publication from the repository's
+workflow. Private workspace owners can save and verify an acquired OCI release in their own
+workspace storage. Staging can opt into private R2 storage for the artifact registry.
+
+### Added — record private marketplace release updates (#288)
+
+Private owners can record exact OCI release requests and track each environment's verified pin.
+Existing install receipts and redeploy paths remain compatible. Provider execution follows in later
+Phase 3 slices.
+
+### Fixed — keep operators signed in for 30 days (#288)
+
+Hub and private Platfolio sign-in defaults to Remember me. Existing operator realms adopt the
+30-day session policy on upgrade. A fresh sign-in keeps the session across browser restarts.
+
+### Added — retain maintained OCI releases in a customer registry (#288)
+
+Publisher CI can pair its unmodified Compose file with a hosting configuration and exact image
+pins. Private workers configured with a customer registry copy each acquired OCI image and
+verify its manifests and blobs before saving the receipt and registry references locally.
+
 ## [0.8.0]
 
 ### Added — let Railway spokes unlock OpenBao automatically (#288)

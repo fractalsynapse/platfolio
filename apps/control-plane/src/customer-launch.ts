@@ -1,4 +1,4 @@
-import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, RAILWAY_AUTHORIZATION_CALLBACK,
+import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, HostingProjectNotFound, RAILWAY_AUTHORIZATION_CALLBACK,
   PrivateLaunchTemplateSchema, RedeployResultSchema, StateSnapshotSchema, planIssues, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
@@ -57,13 +57,23 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       const command = CustomerHostingCommandSchema.safeParse({ action, ...(body === undefined ? {} : { body }) });
       if (!command.success) return { ok: false as const, status: 400 };
       try {
+        const recovery = command.data.action === 'hosting-recovery-inventory';
+        const verifyRecoveryImages = command.data.action === 'hosting-recovery-inventory' && command.data.body.verifyImages;
         const response = await request(config.workerUrl + '/launch', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' ? privateOperationTimeoutMs
-            : ['initialize', 'unlock', 'callback', 'hosting-remove', 'marketplace-verify-install'].includes(action) ? 120_000 : 15000),
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
+            : verifyRecoveryImages ? privateOperationTimeoutMs
+            : recovery || ['initialize', 'unlock', 'callback', 'hosting-remove', 'marketplace-verify-install'].includes(action) ? 120_000 : 15000),
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),
         });
-        return response.ok ? { ok: true as const, body: await response.json() as unknown } : { ok: false as const, status: response.status };
+        if (!response.ok) {
+          const releaseRequest = action === 'hosting-promote-release' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
+          const detail: unknown = (releaseRequest || recovery || action === 'marketplace-verify-install') && response.status === 409
+            ? await response.json().catch(() => undefined) : undefined;
+          return { ok: false as const, status: response.status, detail };
+        }
+        const body = action === 'hosting-observe' && response.status === 204 ? undefined : await response.json() as unknown;
+        return { ok: true as const, body };
       } catch { return { ok: false as const, status: undefined }; }
     },
   };
@@ -72,7 +82,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
 
 /** RPC adapter for the customer execution worker. The installation owns the provider grant. */
 export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
-  loadArtifacts?: (instance: HostingTarget) => Promise<HostingTarget['artifact']>): HostingPlugin {
+  loadArtifacts?: (instance: HostingTarget, environment?: string) => Promise<HostingTarget['artifact']>): HostingPlugin {
   const info = () => ({
     provider: 'railway', contract: CONTRACT_VERSION,
     operations: ['describe', 'validatePlan', 'applyPlan', 'readState', 'deleteInstance', 'redeploy'] as const,
@@ -94,8 +104,8 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
     bindInstance(instance) {
       if (instance.teamId !== launch.teamId || instance.provider !== 'railway') return undefined;
       const target: HostingTarget = { id: instance.id, teamId: instance.teamId, name: instance.name, provider: instance.provider };
-      async function releaseTarget() {
-        const artifact = await loadArtifacts?.(target);
+      async function releaseTarget(environment?: string) {
+        const artifact = await loadArtifacts?.(target, environment);
         return artifact ? { ...target, artifact } : target;
       }
       return {
@@ -104,7 +114,9 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
         applyPlan: async (plan) => ApplyResultSchema.parse(await call('hosting-apply', { target: await releaseTarget(), plan })),
         readState: async (id) => {
           if (target.id !== id) throw new Error('Hosting instance did not match the bound target');
-          return StateSnapshotSchema.parse(await call('hosting-observe', target));
+          const observation = await call('hosting-observe', target);
+          if (observation === undefined) throw new HostingProjectNotFound(id);
+          return StateSnapshotSchema.parse(observation);
         },
         deleteInstance: async (id, options = { data: 'wipe' }) => {
           if (target.id !== id) throw new Error('Hosting instance did not match the bound target');
@@ -122,7 +134,7 @@ export function privateHostingPlugin(launch: ReturnType<typeof customerLaunch>,
             return { instanceId, environment: input.environment, services: [], budgetSkipped: [], verified: false,
               refused: outcome.ok ? [] : [{ service: target.name, code: 'operation-conflict', reason: 'Finish the current setup or refresh the app before trying again.' }] };
           }
-          return RedeployResultSchema.parse(await call('hosting-redeploy', { target: await releaseTarget(), ...input }));
+          return RedeployResultSchema.parse(await call('hosting-redeploy', { target: await releaseTarget(input.environment), ...input }));
         },
       };
     },

@@ -1,10 +1,23 @@
+import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
+import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
+import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
+import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
+  type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
+import { applyMarketplacePayment, marketplaceCheckoutAccess, marketplaceConnectFee, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
+  marketplaceOrderProject, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckoutInput,
+  type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentEvent, type MarketplacePaymentObservation,
+  type MarketplacePaymentWork, type MarketplaceSellerBinding } from './marketplace-order.ts';
+import { randomUUID } from 'node:crypto';
+import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
   type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
   type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplacePublisherPlatform, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
-import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
+import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
@@ -20,6 +33,8 @@ import { nextAppCheck } from './hosted-availability.ts';
 import { notificationEventFor } from './notification-events.ts';
 import type { MarketplaceInstallation, NotificationEmailDelivery, NotificationEmailPreference } from './persistence.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
+import { MarketplaceReleasePinSchema, MarketplaceReleaseUpdateRecordSchema, releaseEvidenceMatches, releaseUpdateConflict,
+  type MarketplaceReleasePin, type MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 
 /**
  * The in-memory implementation of `Store` -- the second implementation that makes the interface a claim
@@ -62,6 +77,10 @@ export class MemoryStore implements Store {
   private readonly hostedStarters = new Map<string, HostedStarter>();
   private readonly instances = new Map<string, Instance>();
   private readonly marketplaceReceipts = new Map<string, MarketplacePlatformAcquisition>();
+  private readonly marketplaceReleasePins = new Map<string, MarketplaceReleasePin>();
+  private readonly marketplaceRecoveryCheckpoints = new Map<string, Map<string, MarketplaceRecoveryCheckpoint>>();
+  private readonly marketplaceReleaseUpdates = new Map<string, MarketplaceReleaseUpdateRecord>();
+  private readonly marketplaceReleaseExecutions = new Set<string>();
   private readonly repos = new Map<string, RepoConnection>();
   private readonly providers = new Map<string, ProviderConnection>();
   private readonly dispatches = new Map<string, DispatchRecord>();
@@ -85,6 +104,367 @@ export class MemoryStore implements Store {
 
   constructor(options: MemoryStoreOptions = {}) {
     this.clock = options.now ?? (() => new Date().toISOString());
+  }
+
+  private readonly supportGrants = new Map<string, SupportGrant>();
+  private readonly supportReports = new Map<string, SupportReportRecord>();
+  private readonly supportProposals = new Map<string, Map<string, SupportProposal>>();
+  private readonly supportCases = new Map<string, SupportCase>();
+  private readonly supportWork = new Map<string, SupportWork>();
+
+  private readonly proposalBallots = new Map<string, { projectId: string; actor: ProposalBallotActor; input: ProposalBallotInput; castBy?: string }>();
+  private readonly proposalStatuses = new Map<string, ProposalStatus>();
+  private readonly proposalReviews = new Map<string, ProposalReview[]>();
+
+  private readonly supportContacts = new Map<string, SupportContact>();
+  private readonly feedbackCredits = new Map<string, FeedbackCredit>();
+  private readonly creditLinks = new Map<string, Set<string>>();
+  private readonly confirmedProjections = new Set<string>();
+  private readonly proposalDelivery = new Map<string, ProposalDeliveryStep[]>();
+  private readonly proposalMilestones = new Map<string, { projectId: string; proposalId: string; milestone: ProposalMilestone; noticesScheduled?: boolean }>();
+  private readonly proposalNotices = new Map<string, { value: ProposalNotice; due: string; done: boolean; sentAt?: string }>();
+
+  async getSupportContact(projectId: string, reporter: string) {
+    return copy(this.supportContacts.get(JSON.stringify([projectId, reporter])));
+  }
+
+  async putSupportContact(projectId: string, reporter: string, value: SupportContact) {
+    this.supportContacts.set(JSON.stringify([projectId, reporter]), copy(value));
+  }
+
+  async getFeedbackCredit(projectId: string, id: string) {
+    return copy(this.feedbackCredits.get(JSON.stringify([projectId, id])));
+  }
+
+  async reserveFeedbackCredit(projectId: string, value: FeedbackCredit, now: string) {
+    const key = JSON.stringify([projectId, value.id]);
+    const prior = this.feedbackCredits.get(key);
+    if (prior) return prior.personId === value.personId && prior.actorId === value.actorId &&
+      prior.credits === value.credits && !prior.released;
+    const ballot = this.proposalBallotValue(projectId, { kind: value.actorKind, id: value.actorId }, now);
+    if (ballot.cycleStart !== value.cycleStart || ballot.available < value.credits) return false;
+    this.feedbackCredits.set(key, copy(value));
+    return true;
+  }
+
+  async settleFeedbackCredit(projectId: string, id: string, now: string, proposalId?: string) {
+    const key = JSON.stringify([projectId, id]);
+    const prior = this.feedbackCredits.get(key);
+    if (!prior || prior.released || prior.proposalId) return copy(prior);
+    const ballot = this.proposalBallotValue(projectId, { kind: prior.actorKind, id: prior.actorId }, now);
+    if (ballot.cycleStart !== prior.cycleStart || !ballot.capacity) return copy(prior);
+    if (proposalId && !this.supportProposals.get(projectId)?.has(proposalId)) return copy(prior);
+    const next = proposalId ? { ...prior, proposalId } : { ...prior, released: true };
+    this.feedbackCredits.set(key, next);
+    return copy(next);
+  }
+
+  async trackFeedbackCredit(projectId: string, reportId: string) {
+    const links = this.creditLinks.get(projectId) ?? new Set<string>();
+    links.add(reportId);
+    this.creditLinks.set(projectId, links);
+  }
+
+  async listTrackedFeedbackCredits(projectId: string) {
+    return [...(this.creditLinks.get(projectId) ?? [])];
+  }
+
+  async untrackFeedbackCredit(projectId: string, reportId: string) {
+    this.creditLinks.get(projectId)?.delete(reportId);
+  }
+
+  async listProposalReporters(projectId: string, id: string) {
+    return [...new Set([...this.supportReports.values()].filter(report => report.projectId === projectId &&
+      report.published && report.proposalRef === id).map(report => report.reporter))];
+  }
+
+  async listProposalVoters(projectId: string, id: string) {
+    const people = new Set<string>();
+    const add = (kind: 'person' | 'team', actorId: string) => {
+      if (kind === 'person') people.add(actorId);
+      else for (const member of this.members.values()) {
+        if (member.teamId === actorId && member.role === 'owner') people.add(member.personId);
+      }
+    };
+    for (const ballot of this.proposalBallots.values()) {
+      if (ballot.projectId !== projectId || !ballot.input.allocations.some(item => item.proposalId === id)) continue;
+      if (ballot.castBy) people.add(ballot.castBy);
+      else add(ballot.actor.kind, ballot.actor.id);
+    }
+    for (const [key, credit] of this.feedbackCredits) {
+      if (JSON.parse(key)[0] === projectId && credit.proposalId === id) people.add(credit.personId);
+    }
+    return [...people];
+  }
+
+  async listPendingProposalDelivery(projectId: string) {
+    const pending = [];
+    for (const [key, events] of this.proposalDelivery) {
+      const [project, proposalId] = JSON.parse(key) as [string, string];
+      if (project !== projectId) continue;
+      for (const event of events) {
+        if ((event.action === 'start' || event.action === 'publish') && !this.confirmedProjections.has(JSON.stringify([projectId, event.id]))) {
+          pending.push({ proposalId, event: copy(event) });
+        }
+      }
+    }
+    return pending;
+  }
+
+  async confirmProposalProjection(projectId: string, eventId: string) {
+    this.confirmedProjections.add(JSON.stringify([projectId, eventId]));
+  }
+
+  async listProposalDelivery(projectId: string, id: string) {
+    return copy(this.proposalDelivery.get(JSON.stringify([projectId, id])) ?? []);
+  }
+
+  async saveProposalDelivery(projectId: string, id: string, event: ProposalDeliveryStep) {
+    const key = JSON.stringify([projectId, id]);
+    const history = this.proposalDelivery.get(key) ?? [];
+    if (event.revision !== history.length || history.some(item => item.id === event.id)) return false;
+    this.proposalDelivery.set(key, [...history, copy(event)]);
+    return true;
+  }
+
+  async saveProposalMilestone(projectId: string, id: string, milestone: ProposalMilestone) {
+    if (!this.supportProposals.get(projectId)?.has(id)) return false;
+    const key = JSON.stringify([projectId, id, milestone.state]);
+    const known = this.proposalMilestones.get(key);
+    if (known) return isDeepStrictEqual(known.milestone, milestone);
+    const start = this.proposalMilestones.get(JSON.stringify([projectId, id, 'in-progress']));
+    if (milestone.state === 'delivered' && (!start || start.milestone.at > milestone.at)) return false;
+    this.proposalMilestones.set(key, copy({ projectId, proposalId: id, milestone }));
+    return true;
+  }
+
+  async confirmProposalNotices(projectId: string, milestoneId: string) {
+    for (const row of this.proposalMilestones.values()) {
+      if (row.projectId === projectId && row.milestone.id === milestoneId) row.noticesScheduled = true;
+    }
+  }
+
+  async listProposalMilestones(projectId: string) {
+    return [...this.proposalMilestones.values()].filter(row => row.projectId === projectId && !row.noticesScheduled).slice(0, 50)
+      .map(({ proposalId, milestone }) => ({ proposalId, milestone: copy(milestone) }));
+  }
+
+  async latestProposalMilestone(projectId: string, id: string) {
+    return copy((this.proposalMilestones.get(JSON.stringify([projectId, id, 'delivered'])) ??
+      this.proposalMilestones.get(JSON.stringify([projectId, id, 'in-progress'])))?.milestone);
+  }
+
+  async queueProposalNotice(value: Omit<ProposalNotice, 'attempts' | 'leaseId'>) {
+    if (!this.proposalNotices.has(value.id)) this.proposalNotices.set(value.id,
+      { value: { ...copy(value), attempts: 0, leaseId: '' }, due: value.milestone.at, done: false });
+  }
+
+  async leaseProposalNotices(now: string) {
+    const due = new Date(Date.parse(now) + 120_000).toISOString();
+    return [...this.proposalNotices.values()].filter(row => !row.done && row.due <= now).slice(0, 50).map(row => {
+      row.due = due;
+      row.value = { ...row.value, attempts: row.value.attempts + 1, leaseId: randomUUID() };
+      return copy(row.value);
+    });
+  }
+
+  async settleProposalNotice(notice: ProposalNotice, retryAt?: string, sentAt?: string) {
+    const row = this.proposalNotices.get(notice.id);
+    if (!row || row.value.leaseId !== notice.leaseId) return;
+    if (retryAt) row.due = retryAt;
+    else {
+      row.done = true;
+      if (sentAt) row.sentAt = sentAt;
+    }
+  }
+
+  private proposalBallotKey(projectId: string, actor: ProposalBallotActor, cycleStart: string) {
+    return JSON.stringify([projectId, actor.kind, actor.id, cycleStart]);
+  }
+
+  private proposalBallotValue(projectId: string, actor: ProposalBallotActor, now: string) {
+    const cycle = developmentCycle(new Date(now));
+    const prior = this.proposalBallots.get(this.proposalBallotKey(projectId, actor, cycle.cycleStart))?.input;
+    const feedback = [...this.feedbackCredits].filter(([key, credit]) => JSON.parse(key)[0] === projectId &&
+      credit.actorKind === actor.kind && credit.actorId === actor.id && credit.cycleStart === cycle.cycleStart && !credit.released)
+      .reduce((sum, [, credit]) => sum + credit.credits, 0);
+    if (actor.kind === 'person') return ballotValue(cycle, 1, feedback, prior);
+    const period = this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycle.cycleStart]));
+    if (period?.payment !== 'paid') return ballotValue(cycle, 0, 0, prior);
+    const other = this.developmentAllocations.get(JSON.stringify([period.scope, period.invoiceRef]));
+    return ballotValue(cycle, period.price.plan.monthlyCredits, feedback + [...(other?.values() ?? [])].reduce((sum, row) => sum + row.credits, 0), prior);
+  }
+
+  async getProposalBallot(projectId: string, actor: ProposalBallotActor, now: string) {
+    return copy(this.proposalBallotValue(projectId, actor, now));
+  }
+
+  async putProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput) {
+    return this.putAttributedProposalBallot(projectId, actor, now, input);
+  }
+
+  async putAttributedProposalBallot(projectId: string, actor: ProposalBallotActor, now: string, input: ProposalBallotInput, castBy?: string) {
+    const current = this.proposalBallotValue(projectId, actor, now);
+    const result = checkProposalBallot(input, current, this.proposalRanking(projectId, current.cycleStart));
+    if (result.ok && result.value.revision !== current.revision) {
+      const { cycleStart, revision, allocations } = result.value;
+      this.proposalBallots.set(this.proposalBallotKey(projectId, actor, cycleStart), copy({ projectId, actor, input: { cycleStart, revision, allocations }, ...(castBy ? { castBy } : {}) }));
+    }
+    return copy(result);
+  }
+
+  private proposalRanking(projectId: string, cycleStart: string): RankedProposal[] {
+    const totals = new Map<string, { credits: number; feedbackCredits: number; supporters: Set<string> }>();
+    const add = (id: string, actor: string, amount: number, feedback: boolean) => {
+      const total = totals.get(id) ?? { credits: 0, feedbackCredits: 0, supporters: new Set<string>() };
+      total.credits += amount;
+      if (feedback) total.feedbackCredits += amount;
+      total.supporters.add(actor);
+      totals.set(id, total);
+    };
+    for (const { projectId: project, actor, input } of this.proposalBallots.values()) {
+      if (project !== projectId || input.cycleStart !== cycleStart) continue;
+      if (actor.kind === 'team' && this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycleStart]))?.payment !== 'paid') continue;
+      for (const row of input.allocations) {
+        add(row.proposalId, actor.kind + ':' + actor.id, row.credits, false);
+      }
+    }
+    for (const [key, credit] of this.feedbackCredits) {
+      if (JSON.parse(key)[0] !== projectId || !credit.proposalId || credit.cycleStart !== cycleStart) continue;
+      if (credit.actorKind === 'team' && this.developmentPeriods.get(JSON.stringify([credit.actorId, projectId, cycleStart]))?.payment !== 'paid') continue;
+      add(credit.proposalId, credit.actorKind + ':' + credit.actorId, credit.credits, true);
+    }
+    return sortProposals([...(this.supportProposals.get(projectId)?.values() ?? [])].map(proposal => {
+      const reviewStatus = this.proposalStatuses.get(JSON.stringify([projectId, proposal.id]));
+      const total = totals.get(proposal.id);
+      const milestone = (this.proposalMilestones.get(JSON.stringify([projectId, proposal.id, 'delivered'])) ??
+        this.proposalMilestones.get(JSON.stringify([projectId, proposal.id, 'in-progress'])))?.milestone;
+      return { ...proposal, credits: total?.credits ?? 0, supporters: total?.supporters.size ?? 0,
+        ...(total?.feedbackCredits ? { feedbackCredits: total.feedbackCredits } : {}),
+        ...(milestone ? { milestone } : {}), ...(reviewStatus ? { reviewStatus } : {}) };
+    }));
+  }
+
+  async listProposalRanking(projectId: string, cycleStart: string) {
+    return copy(this.proposalRanking(projectId, cycleStart));
+  }
+
+  async projectProposalStatus(projectId: string, proposalId: string, status: ProposalStatus): Promise<StoreResult<ProposalStatus>> {
+    if (!this.supportProposals.get(projectId)?.has(proposalId)) return err({ code: 'not-found', what: 'proposal', id: proposalId });
+    const key = JSON.stringify([projectId, proposalId]);
+    const prior = this.proposalStatuses.get(key);
+    if (isDeepStrictEqual(prior, status)) return ok(copy(status));
+    if (status.revision !== (prior?.revision ?? 0) + 1) return err({ code: 'conflict', reason: 'This proposal has a different review revision.' });
+    this.proposalStatuses.set(key, copy(status));
+    return ok(copy(status));
+  }
+
+  async getProposalReview(projectId: string, proposalId: string) {
+    return copy(this.proposalReviews.get(JSON.stringify([projectId, proposalId]))?.at(-1));
+  }
+
+  async saveProposalReview(projectId: string, proposalId: string, _actorId: string, review: ProposalReview) {
+    const key = JSON.stringify([projectId, proposalId]);
+    const history = this.proposalReviews.get(key) ?? [];
+    if (review.revision !== history.length + 1) return false;
+    history.push(copy(review));
+    this.proposalReviews.set(key, history);
+    return true;
+  }
+
+  async saveSupportGrant(grant: SupportGrant, now: string): Promise<void> {
+    for (const [digest, prior] of this.supportGrants) {
+      if (prior.expiresAt <= now) this.supportGrants.delete(digest);
+    }
+    this.supportGrants.set(grant.digest, copy(grant));
+  }
+
+  async readSupportGrant(scope: Pick<SupportGrant, 'digest' | 'projectId' | 'purpose'>, now: string, consumeFromOrigin?: string) {
+    const grant = this.supportGrants.get(scope.digest);
+    if (!grant || grant.projectId !== scope.projectId || grant.purpose !== scope.purpose || grant.expiresAt <= now) return;
+    if (consumeFromOrigin !== undefined) {
+      if (grant.origin !== consumeFromOrigin) return;
+      this.supportGrants.delete(scope.digest);
+    }
+    return copy(grant);
+  }
+
+  async saveSupportReport(report: SupportReportRecord, previousRevision: number | null) {
+    const key = JSON.stringify([report.projectId, report.id]);
+    const current = this.supportReports.get(key);
+    if ((current?.revision ?? null) !== previousRevision) return false;
+    this.supportReports.set(key, copy(report));
+    return true;
+  }
+
+  async getSupportReport(projectId: string, reportId: string) {
+    const report = this.supportReports.get(JSON.stringify([projectId, reportId]));
+    return report && copy(report);
+  }
+
+  async listSupportCases(projectId: string) {
+    return [...this.supportCases.values()].filter(record => record.projectId === projectId).map(copy);
+  }
+
+  async saveSupportCase(record: SupportCase) {
+    const issue = record.issue;
+    if (issue.state === 'linked' && [...this.supportCases.values()].some(current => current.id !== record.id &&
+      current.projectId === record.projectId && current.repositoryId === record.repositoryId &&
+      current.issue.state === 'linked' && current.issue.number === issue.number)) {
+      throw new Error('This support issue is already linked');
+    }
+    this.supportCases.set(JSON.stringify([record.projectId, record.id]), copy(record));
+  }
+
+  withSupportExecution<T>(projectId: string, execute: () => Promise<T>) {
+    return this.withMarketplaceReleaseExecution('support:' + projectId, execute);
+  }
+
+  async listSupportWork(projectId: string) {
+    return [...this.supportWork.values()].filter(value => value.projectId === projectId).map(copy);
+  }
+
+  async saveSupportWork(work: SupportWork, previousRevision: number | null) {
+    const key = JSON.stringify([work.projectId, work.id]);
+    if ((this.supportWork.get(key)?.revision ?? null) !== previousRevision) return false;
+    this.supportWork.set(key, copy(work));
+    return true;
+  }
+
+  listSupportInputs(projectId: string): Promise<SupportReportRecord[]>;
+  listSupportInputs(projectId: string, type: string): Promise<SupportReportRecord[]>;
+  async listSupportInputs(projectId: string, type?: string) {
+    const handled = new Set((await this.listSupportWork(projectId))
+      .flatMap(work => work.inputs.map(input => input.entryId)));
+    return [...this.supportReports.values()].filter(report => report.projectId === projectId && (!type || report.type === type) &&
+      ['received', 'under-review'].includes(report.status) && !report.published &&
+      supportInputId(report) && !handled.has(supportInputId(report)!))
+      .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id)).slice(0, 24).map(copy);
+  }
+
+  async listSupportReports(projectId: string, reporter?: string) {
+    return [...this.supportReports.values()].filter((report) =>
+      report.projectId === projectId && (reporter === undefined || report.reporter === reporter))
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || a.id.localeCompare(b.id))
+      .slice(0, 50).map(copy);
+  }
+
+  async saveSupportProposal(projectId: string, proposal: SupportProposal) {
+    let byId = this.supportProposals.get(projectId);
+    if (!byId) {
+      byId = new Map();
+      this.supportProposals.set(projectId, byId);
+    }
+    const current = byId.get(proposal.id);
+    if (current) return copy(current);
+    byId.set(proposal.id, copy(proposal));
+    return copy(proposal);
+  }
+
+  async listSupportProposals(projectId: string) {
+    return [...this.supportProposals.get(projectId)?.values() ?? []]
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
+      .slice(0, 50).map(copy);
   }
 
   async listInstallationJournals(teamId: string, personId: string) {
@@ -206,12 +586,17 @@ export class MemoryStore implements Store {
     return ok(copy(platform));
   }
 
+  async getMarketplacePublisherPlatformBySlug(teamId: string, slug: string) {
+    const platform = [...this.marketplacePlatforms.values()].find((entry) => entry.publisherTeamId === teamId && entry.slug === slug);
+    return !this.closed && platform ? copy(platform) : undefined;
+  }
+
   async getMarketplacePublisherPlatform(teamId: string, platformId: string) {
     const platform = this.marketplacePlatforms.get(platformId);
     return !this.closed && platform?.publisherTeamId === teamId ? copy(platform) : undefined;
   }
 
-  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor) {
+  async publishMarketplacePlatformRelease(teamId: string, input: MarketplacePlatformDescriptor): Promise<"not-found" | "conflict" | "created" | "existing"> {
     const descriptor = MarketplacePlatformDescriptorSchema.parse(input);
     if (this.closed || this.marketplacePlatforms.get(descriptor.platformId)?.publisherTeamId !== teamId) return 'not-found';
     const releases = this.platformReleases.get(descriptor.platformId) ?? new Map<string, MarketplacePlatformDescriptor>();
@@ -228,7 +613,223 @@ export class MemoryStore implements Store {
       [...this.platformReleases.get(platform.id)?.values() ?? []].map((descriptor) => copy({ platform, descriptor })));
   }
 
+  async getMarketplacePublisherRelease(teamId: string, platformId: string, version: string) {
+    if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== teamId) return undefined;
+    return copy(this.platformReleases.get(platformId)?.get(version));
+  }
+
+  private readonly marketplaceOffers = new Map<string, MarketplaceOfferRevision[]>();
+
+  async saveMarketplaceOfferRevision(input: MarketplaceOfferRevision, actorRef: string) {
+    const revision = MarketplaceOfferRevisionSchema.parse({ ...input, id: input.id.toLowerCase() });
+    const revisions = this.marketplaceOffers.get(revision.id) ?? [];
+    const current = revisions.at(-1);
+    if (this.closed || !this.teams.has(revision.sellerTeamId) ||
+        (current ? current.sellerTeamId !== revision.sellerTeamId : revision.revision !== 1)) {
+      return err({ code: 'not-found', what: 'offer', id: revision.id });
+    }
+    const previous = revisions[revision.revision - 1];
+    if (previous && isDeepStrictEqual(previous, revision)) return ok(copy(previous));
+    if (revision.revision !== revisions.length + 1 ||
+        (current && !isDeepStrictEqual(marketplaceOfferAnchor(current.offer), marketplaceOfferAnchor(revision.offer)))) {
+      return err({ code: 'conflict', reason: 'Publish the next revision without changing the target or editing a published revision.' });
+    }
+    const audit = this.recordAudit(marketplaceOfferRevisionAudit(actorRef, revision));
+    if (!audit.ok) return audit;
+    revisions.push(revision);
+    this.marketplaceOffers.set(revision.id, revisions);
+    return ok(copy(revision));
+  }
+
+  async listMarketplaceOffers(projectId: string) {
+    if (this.closed) return [];
+    return [...this.marketplaceOffers.values()].flatMap((revisions) => {
+      const current = revisions.at(-1)!;
+      const { offer } = current;
+      const targetProject = offer.kind === 'release' ? offer.release.platformId : offer.projectId;
+      return offer.available && targetProject === projectId ? [copy(current)] : [];
+    }).sort((a, b) => a.id.localeCompare(b.id));
+  }
+
   private readonly marketplaceMaintenance = new Map<string, string>();
+  private readonly marketplaceOrders = new Map<string, MarketplaceOrderRecord>();
+  private readonly marketplacePilotOrders = new Map<string, string>();
+  private readonly marketplaceCheckoutRequests = new Map<string, { input: MarketplaceCheckoutInput; orderId: string }>();
+  private readonly marketplacePaymentEvents = new Map<string, { work: MarketplacePaymentWork; availableAt: number; complete: boolean }>();
+  private readonly marketplaceSellers = new Map<string, MarketplaceSellerBinding>();
+
+  async getMarketplaceSellerScope(teamId: string) { return copy(this.marketplaceSellers.get(teamId)); }
+
+  async setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean) {
+    const previous = this.marketplaceSellers.get(teamId);
+    if (this.closed || !this.teams.has(teamId) || (previous && previous.scope !== scope) ||
+        [...this.marketplaceSellers].some(([id, value]) => id !== teamId && value.scope === scope)) return false;
+    this.marketplaceSellers.set(teamId, { scope, enabled });
+    return true;
+  }
+
+  async listMarketplaceSellerOrders(teamId: string) {
+    return [...this.marketplaceOrders.values()].filter(({ order }) =>
+      order.quote.sellerTeamId === teamId && order.connectFeeMinor !== undefined)
+      .sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt) || b.order.id.localeCompare(a.order.id))
+      .slice(0, 10).map(copy);
+  }
+
+  async beginMarketplaceCheckout(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string) {
+    return this.beginMarketplaceCheckoutWithSeller(teamId, raw, actorRef, providerScope);
+  }
+
+  async beginMarketplaceCheckoutWithSeller(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
+    connect?: { teamId: string; scope: string }) {
+    const input = MarketplaceCheckoutInputSchema.parse({ ...raw, requestId: raw.requestId.toLowerCase(), offerId: raw.offerId.toLowerCase() });
+    if (this.closed || !this.teams.has(teamId)) return err({ code: 'not-found', what: 'team', id: teamId });
+    const key = JSON.stringify([teamId, input.requestId]);
+    const replay = this.marketplaceCheckoutRequests.get(key);
+    if (replay) return isDeepStrictEqual(replay.input, input)
+      ? ok({ state: 'order' as const, order: copy(this.marketplaceOrders.get(replay.orderId)!.order) })
+      : err({ code: 'conflict', reason: 'Use a new request ID when changing your checkout selection.' });
+    const quote = this.marketplaceOffers.get(input.offerId)?.at(-1);
+    if (!quote) return err({ code: 'not-found', what: 'offer', id: input.offerId });
+    const project = marketplaceOrderProject(quote);
+    const { offer } = quote;
+    const scope = this.ordersFor(teamId, offer.kind, project);
+    let order = scope.find(marketplaceOrderOpen);
+    if (order && (order.quote.id !== quote.id || order.purpose !== input.purpose)) {
+      return err({ code: 'conflict', reason: 'Finish the existing checkout for this project before starting another.' });
+    }
+    if (!order) {
+      if (!offer.available || input.revision !== quote.revision) return err({ code: 'conflict', reason: 'Refresh the offer to see the current terms.' });
+      const saved = offer.kind === 'release' ? this.marketplaceAcquisitions.get(JSON.stringify([teamId, project, offer.release.version])) : undefined;
+      if (offer.kind === 'release' && saved && saved.descriptorDigest !== offer.release.descriptorDigest) {
+        return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
+      }
+      const receipt = saved && { id: saved.id, teamId: saved.teamId, acquiredAt: saved.acquiredAt };
+      const now = this.clock();
+      const through = this.marketplaceBenefitThrough(teamId, offer.kind, project, now);
+      const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through);
+      if (!access.ok) return access;
+      if (access.value) return ok(copy(access.value));
+      const fee = marketplaceConnectFee(quote);
+      const binding = this.marketplaceSellers.get(quote.sellerTeamId);
+      if (fee !== undefined && (!fee || !connect || connect.teamId !== quote.sellerTeamId ||
+          !binding?.enabled || binding.scope !== connect.scope)) {
+        return err({ code: 'conflict', reason: 'This seller cannot accept new payments. Check back after the seller reconnects Stripe.' });
+      }
+      const paymentScope = fee === undefined ? providerScope : connect!.scope;
+      order = { id: randomUUID(), buyerTeamId: teamId, quote: copy(quote), purpose: input.purpose, createdAt: now,
+        payment: 'awaiting-payment', fulfillment: { state: 'pending' }, ...(fee !== undefined ? { connectFeeMinor: fee } : {}) };
+      const audit = this.recordAudit(marketplaceOrderAudit(order, 'created', actorRef));
+      if (!audit.ok) return audit;
+      this.marketplaceOrders.set(order.id, { order, ...(paymentScope ? { providerScope: paymentScope } : {}) });
+    }
+    this.marketplaceCheckoutRequests.set(key, { input, orderId: order.id });
+    return ok({ state: 'order' as const, order: copy(order) });
+  }
+
+  private ordersFor(teamId: string, kind: 'release' | 'service', projectId: string) {
+    return [...this.marketplaceOrders.values()].map(({ order }) => order).filter(({ buyerTeamId, quote }) =>
+      buyerTeamId === teamId && quote.offer.kind === kind && marketplaceOrderProject(quote) === projectId);
+  }
+
+  private marketplaceBenefitThrough(teamId: string, kind: 'release' | 'service', projectId: string, now: string) {
+    const dates = this.ordersFor(teamId, kind, projectId).flatMap(({ fulfillment, payment }) =>
+      fulfillment.state === 'fulfilled' && payment !== 'refunded' ? [fulfillment.through] : []);
+    const granted = kind === 'release' && this.marketplaceMaintenance.get(JSON.stringify([projectId, teamId]));
+    if (granted) dates.push(granted);
+    const newest = dates.map((date) => Date.parse(date)).sort((a, b) => b - a)[0];
+    return newest !== undefined && newest > Date.parse(now) ? new Date(newest).toISOString() : undefined;
+  }
+
+  private marketplaceOrderFor(teamId: string, orderId: string) {
+    const record = this.marketplaceOrders.get(orderId.toLowerCase());
+    return !this.closed && record?.order.buyerTeamId === teamId ? record : undefined;
+  }
+
+  async getMarketplaceOrder(teamId: string, orderId: string) {
+    return copy(this.marketplaceOrderFor(teamId, orderId));
+  }
+
+  async enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent) {
+    const key = JSON.stringify([event.scope, event.eventId]);
+    if (!this.marketplacePaymentEvents.has(key)) this.marketplacePaymentEvents.set(key, {
+      work: { ...event, attempts: 0 }, availableAt: Date.parse(this.clock()), complete: false,
+    });
+  }
+
+  async claimMarketplacePaymentEvent(scope: string) {
+    const now = Date.parse(this.clock());
+    const item = [...this.marketplacePaymentEvents.values()].find(({ work, complete, availableAt }) =>
+      work.scope === scope && !complete && availableAt <= now);
+    if (!item) return;
+    item.work.attempts++;
+    item.availableAt = now + 120_000;
+    return copy(item.work);
+  }
+
+  async finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean) {
+    const item = this.marketplacePaymentEvents.get(JSON.stringify([work.scope, work.eventId]));
+    if (!item || item.complete || item.work.attempts !== work.attempts) return;
+    item.complete = success;
+    item.availableAt = Date.parse(this.clock()) + Math.min(300, 2 * work.attempts) * 1000;
+  }
+
+  async reserveMarketplacePilotOrder(scope: string, orderId: string) {
+    if (this.marketplaceOrders.get(orderId)?.providerScope !== scope) return false;
+    const reserved = this.marketplacePilotOrders.get(scope);
+    if (reserved) return reserved === orderId;
+    this.marketplacePilotOrders.set(scope, orderId);
+    return true;
+  }
+
+  async recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string) {
+    const record = this.marketplaceOrderFor(teamId, orderId);
+    if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+    if (!marketplacePaymentRef.safeParse(sessionRef).success || (record.sessionRef && record.sessionRef !== sessionRef) ||
+        [...this.marketplaceOrders.values()].some((other) => other !== record && other.providerScope === record.providerScope && other.sessionRef === sessionRef)) {
+      return err({ code: 'conflict', reason: 'The processor session differs from this order.' });
+    }
+    record.sessionRef = sessionRef;
+    return ok(copy(record));
+  }
+
+  async recordMarketplacePayment(teamId: string, orderId: string, raw: MarketplacePaymentObservation) {
+    const record = this.marketplaceOrderFor(teamId, orderId);
+    if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+    const result = applyMarketplacePayment(record, MarketplacePaymentObservationSchema.parse(raw));
+    if (!result.ok) return result;
+    if (result.value.paymentRef && [...this.marketplaceOrders.values()].some((other) => other !== record &&
+        other.providerScope === record.providerScope && other.paymentRef === result.value.paymentRef)) {
+      return err({ code: 'conflict', reason: 'The processor payment is already associated with another order.' });
+    }
+    if (!isDeepStrictEqual(result.value, record)) {
+      const audit = this.recordAudit(marketplaceOrderAudit(result.value.order, 'payment'));
+      if (!audit.ok) return audit;
+      this.marketplaceOrders.set(record.order.id, result.value);
+    }
+    return ok(copy(result.value));
+  }
+
+  async fulfillMarketplaceOrder(teamId: string, orderId: string) {
+    const record = this.marketplaceOrderFor(teamId, orderId);
+    if (!record) return err({ code: 'not-found', what: 'order', id: orderId });
+    const { order } = record;
+    const through = marketplaceOrderTerm(order);
+    if (!through) return ok(copy(order));
+    const { offer } = order.quote;
+    let receipt: MarketplacePlatformAcquisitionRecord | undefined;
+    if (offer.kind === 'release') {
+      const { platformId, version, descriptorDigest } = offer.release;
+      const key = JSON.stringify([teamId, platformId, version]);
+      const saved = this.marketplaceAcquisitions.get(key);
+      if (saved && saved.descriptorDigest !== descriptorDigest) return err({ code: 'conflict', reason: 'The existing receipt has a different release digest.' });
+      receipt = saved ? { id: saved.id, teamId, acquiredAt: saved.acquiredAt } : { id: newId('acquisition'), teamId, acquiredAt: this.clock() };
+      this.marketplaceAcquisitions.set(key, { ...receipt, descriptorDigest });
+    }
+    const fulfilled: MarketplaceOrder = { ...order, fulfillment: { state: 'fulfilled', through, ...(receipt ? { receipt } : {}) } };
+    this.recordAudit(marketplaceOrderAudit(fulfilled, 'fulfilled'));
+    record.order = fulfilled;
+    return ok(copy(fulfilled));
+  }
 
   async setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== publisherTeamId || !this.teams.has(buyerTeamId)) return false;
@@ -248,8 +849,7 @@ export class MemoryStore implements Store {
     const key = JSON.stringify([link.teamId, release.platformId, release.version]);
     const saved = this.marketplaceAcquisitions.get(key);
     if (saved && saved.descriptorDigest !== release.descriptorDigest) return;
-    const through = this.marketplaceMaintenance.get(JSON.stringify([release.platformId, link.teamId]));
-    if (!saved && requiresMaintenance && (!through || Date.parse(through) <= Date.parse(this.clock()))) return;
+    if (!saved && requiresMaintenance && !this.marketplaceBenefitThrough(link.teamId, 'release', release.platformId, this.clock())) return;
     const record = saved ?? { id: newId('acquisition'), teamId: link.teamId, acquiredAt: this.clock(), descriptorDigest: release.descriptorDigest };
     this.marketplaceAcquisitions.set(key, record);
     const { id, teamId, acquiredAt } = record;
@@ -260,7 +860,7 @@ export class MemoryStore implements Store {
     return [...this.marketplaceReleases.values()].map((release) => ({ ...release }));
   }
 
-  async publishMarketplaceRelease(release: MarketplaceReleasePublication) {
+  async publishMarketplaceRelease(release: MarketplaceReleasePublication): Promise<"conflict" | "created" | "existing"> {
     const key = `${release.template}:${release.version}`;
     const existing = this.marketplaceReleases.get(key);
     if (existing) return existing.revision === release.revision && existing.installer === release.installer &&
@@ -348,6 +948,253 @@ export class MemoryStore implements Store {
     const instance = [...this.instances.values()].find((i) => i.teamId === teamId && i.name === name);
     const receipt = instance && this.marketplaceReceipts.get(instance.id);
     return instance && receipt ? copy({ instance, receipt }) : undefined;
+  }
+
+  async getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']) {
+    const pin = this.marketplaceReleasePins.get(`${instanceId}/${environment}`);
+    return pin && copy(pin);
+  }
+
+  async listMarketplaceRecoveryCheckpoints(instanceId: string): Promise<MarketplaceRecoveryCheckpoint[]> {
+    const checkpoints = this.marketplaceRecoveryCheckpoints.get(instanceId);
+    return [...(checkpoints?.values() ?? [])].sort((a, b) =>
+      b.recordedAt.localeCompare(a.recordedAt) || b.id.localeCompare(a.id)).slice(0, 20).map(copy);
+  }
+
+  async getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined> {
+    const found = [...(this.marketplaceRecoveryCheckpoints.get(instanceId)?.values() ?? [])].find(({ id }) => id === checkpointId);
+    return found && copy(found);
+  }
+
+  async latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const found = [...this.marketplaceReleaseUpdates.values()].filter(({ operation }) => operation.instanceId === instanceId &&
+      operation.environment === 'staging' && operation.checkpointId && operation.restoreVolumeInstanceId)
+      .sort((a, b) => b.operation.requestedAt.localeCompare(a.operation.requestedAt) || b.operation.id.localeCompare(a.operation.id))[0];
+    return found && copy(found);
+  }
+
+  async recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>> {
+    if (this.closed) return this.refuse('recordMarketplaceRecoveryCheckpoint');
+    const parsed = MarketplaceRecoveryCheckpointSchema.parse(checkpoint);
+    const checkpoints = this.marketplaceRecoveryCheckpoints.get(instanceId) ?? new Map<string, MarketplaceRecoveryCheckpoint>();
+    const existing = checkpoints.get(parsed.backup.id);
+    if (existing) return sameRecoverySelection(existing, parsed) ? ok(copy(existing)) :
+      err({ code: 'conflict', reason: 'This backup already has a different checkpoint.' });
+    if (!isDeepStrictEqual(this.marketplaceReleasePins.get(`${instanceId}/staging`), parsed.pin) ||
+        this.instances.get(instanceId)?.state !== 'live') {
+      return err({ code: 'conflict', reason: 'The verified staging pin changed. Refresh recovery checkpoints.' });
+    }
+    checkpoints.set(parsed.backup.id, parsed);
+    this.marketplaceRecoveryCheckpoints.set(instanceId, checkpoints);
+    return ok(copy(parsed));
+  }
+
+  async getMarketplaceReleaseUpdate(instanceId: string, operationId: string) {
+    const record = this.marketplaceReleaseUpdates.get(operationId);
+    return record?.operation.instanceId === instanceId ? copy(record) : undefined;
+  }
+
+  async latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const latest = [...this.marketplaceReleaseUpdates.values()].filter(({ operation }) =>
+      operation.instanceId === instanceId && operation.environment === 'staging' &&
+      (operation.action === 'stage' || operation.action === 'restore' && !operation.checkpointId))
+      .sort((a, b) => b.operation.requestedAt.localeCompare(a.operation.requestedAt) || b.operation.id.localeCompare(a.operation.id))[0];
+    return latest && copy(latest);
+  }
+
+  async latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined> {
+    const latest = [...this.marketplaceReleaseUpdates.values()].filter(({ operation }) =>
+      operation.instanceId === instanceId && operation.action === 'promote')
+      .sort((a, b) => b.operation.requestedAt.localeCompare(a.operation.requestedAt) || b.operation.id.localeCompare(a.operation.id))[0];
+    return latest && copy(latest);
+  }
+
+  async withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    if (this.closed || this.marketplaceReleaseExecutions.has(instanceId)) return;
+    this.marketplaceReleaseExecutions.add(instanceId);
+    try { return await execute(); }
+    finally { this.marketplaceReleaseExecutions.delete(instanceId); }
+  }
+
+  private readonly developmentSubscriptions = new Map<string, DevelopmentSubscription>();
+  private readonly developmentPrices = new Map<string, Map<string, DevelopmentPrice>>();
+  private readonly developmentPeriods = new Map<string, DevelopmentPeriod>();
+  private readonly developmentContributors = new Map<string, DevelopmentContributorProfile>();
+
+  async getDevelopmentSubscription(teamId: string, projectId: string) {
+    return copy([...this.developmentSubscriptions.values()].reverse().find((r) => r.teamId === teamId && r.projectId === projectId));
+  }
+
+  async findDevelopmentSubscription(id: string, scope: string) {
+    const record = this.developmentSubscriptions.get(id);
+    return record?.scope === scope ? copy(record) : undefined;
+  }
+
+  async recordDevelopmentSubscription(input: DevelopmentSubscription) {
+    const record = DevelopmentSubscriptionSchema.parse(input);
+    const previous = this.developmentSubscriptions.get(record.id);
+    if (previous && (previous.teamId !== record.teamId || previous.projectId !== record.projectId || previous.scope !== record.scope)) {
+      throw new Error('Development subscription coordinates changed.');
+    }
+    if (record.status !== 'canceled' && [...this.developmentSubscriptions.values()].some(
+      (r) => r.id !== record.id && r.teamId === record.teamId && r.projectId === record.projectId && r.status !== 'canceled',
+    )) throw new Error('The team already has an open development subscription.');
+    this.developmentSubscriptions.set(record.id, record);
+  }
+
+  async rememberDevelopmentPrice(scope: string, projectId: string, input: DevelopmentPrice) {
+    const price = DevelopmentPriceSchema.parse(input);
+    const key = JSON.stringify([scope, projectId]);
+    const catalog = this.developmentPrices.get(key) ?? new Map<string, DevelopmentPrice>();
+    const existing = catalog.get(price.stripePriceId);
+    if (existing) return isDeepStrictEqual(existing, price);
+    if ([...catalog.values()].some((entry) => entry.plan.id === price.plan.id)) return false;
+    catalog.set(price.stripePriceId, price);
+    this.developmentPrices.set(key, catalog);
+    return true;
+  }
+
+  async getDevelopmentPrice(scope: string, projectId: string, stripePriceId: string) {
+    return copy(this.developmentPrices.get(JSON.stringify([scope, projectId]))?.get(stripePriceId));
+  }
+
+  async recordDevelopmentPeriod(input: DevelopmentPeriod) {
+    const period = DevelopmentPeriodSchema.parse(input);
+    const subscription = await this.findDevelopmentSubscription(period.subscriptionId, period.scope);
+    if (!subscription) throw new Error('Development period has no matching subscription.');
+    const key = JSON.stringify([subscription.teamId, subscription.projectId, period.cycleStart]);
+    const previous = this.developmentPeriods.get(key);
+    if ((previous && !isDeepStrictEqual({ ...previous, payment: period.payment }, period)) ||
+      [...this.developmentPeriods].some(([id, r]) => id !== key && r.scope === period.scope && r.invoiceRef === period.invoiceRef)) {
+      throw new Error('The development invoice does not match the stored billing period.');
+    }
+    if (previous?.payment === 'refunded' || (previous?.payment === 'paid' && period.payment === 'unpaid')) return;
+    this.developmentPeriods.set(key, period);
+  }
+
+  async getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string) {
+    return copy(this.developmentPeriods.get(JSON.stringify([teamId, projectId, cycleStart])));
+  }
+
+  private readonly developmentAllocations = new Map<string, Map<string, DevelopmentAllocation>>();
+
+  async getDevelopmentAllocatedCredits(scope: string, invoiceRef: string) {
+    const budget = this.developmentAllocations.get(JSON.stringify([scope, invoiceRef]));
+    return [...(budget?.values() ?? [])].reduce((total, current) => total + current.credits, this.paidProposalCredits(scope, invoiceRef));
+  }
+
+  private paidProposalCredits(scope: string, invoiceRef: string) {
+    const period = [...this.developmentPeriods.entries()].find(([, row]) => row.scope === scope && row.invoiceRef === invoiceRef);
+    if (!period) return 0;
+    const [teamId, projectId, cycleStart] = JSON.parse(period[0]) as [string, string, string];
+    const ballot = this.proposalBallots.get(this.proposalBallotKey(projectId, { kind: 'team', id: teamId }, cycleStart));
+    const reserved = [...this.feedbackCredits].filter(([key, credit]) => JSON.parse(key)[0] === projectId &&
+      credit.actorKind === 'team' && credit.actorId === teamId && credit.cycleStart === cycleStart && !credit.released)
+      .reduce((sum, [, credit]) => sum + credit.credits, 0);
+    return reserved + (ballot?.input.allocations.reduce((sum, row) => sum + row.credits, 0) ?? 0);
+  }
+
+  async putDevelopmentAllocation(teamId: string, projectId: string, now: string, input: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>> {
+    const allocation = DevelopmentAllocationSchema.parse(input);
+    const { cycleStart } = developmentCycle(new Date(now));
+    const period = this.developmentPeriods.get(JSON.stringify([teamId, projectId, cycleStart]));
+    if (period?.payment !== 'paid') return err({ code: 'conflict', reason: 'This cycle has no paid credit budget.' });
+    const key = JSON.stringify([period.scope, period.invoiceRef]);
+    const ledger = this.developmentAllocations.get(key) ?? new Map<string, DevelopmentAllocation>();
+    const previous = ledger.get(allocation.id);
+    if (previous?.state === 'recorded' && !isDeepStrictEqual(previous, allocation)) {
+      return err({ code: 'conflict', reason: 'A recorded allocation cannot be changed.' });
+    }
+    const total = [...ledger.values()].filter(({ id }) => id !== allocation.id).reduce((sum, row) => sum + row.credits, allocation.credits);
+    if (total + this.paidProposalCredits(period.scope, period.invoiceRef) > period.price.plan.monthlyCredits) return err({ code: 'conflict', reason: 'This cycle has insufficient credits.' });
+    ledger.set(allocation.id, allocation);
+    this.developmentAllocations.set(key, ledger);
+    return ok(copy(allocation));
+  }
+
+  async getDevelopmentContributor(teamId: string, projectId: string) {
+    return copy(this.developmentContributors.get(JSON.stringify([teamId, projectId])));
+  }
+
+  async setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined) {
+    const key = JSON.stringify([teamId, projectId]);
+    if (profile) this.developmentContributors.set(key, DevelopmentContributorProfileSchema.parse(profile));
+    else this.developmentContributors.delete(key);
+  }
+
+  async listDevelopmentContributorCapacity(projectId: string, cycleStart: string) {
+    const entries = [];
+    for (const [teamId, team] of this.teams) {
+      const period = await this.getDevelopmentPeriod(teamId, projectId, cycleStart);
+      const profile = await this.getDevelopmentContributor(teamId, projectId);
+      if (period?.payment === 'paid' && profile) entries.push({ teamId, name: team.name, credits: period.price.plan.monthlyCredits, profile });
+    }
+    return entries;
+  }
+
+  withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceReleaseExecution('payment:' + orderId, execute);
+  }
+
+  async findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string) {
+    const record = [...this.marketplaceReleaseUpdates.values()].find((entry) =>
+      entry.operation.instanceId === instanceId && entry.idempotencyKey === idempotencyKey);
+    return record && copy(record);
+  }
+
+  async findRetainedMarketplaceRelease(instanceId: string, release: MarketplacePlatformAcquisitionInput) {
+    const record = [...this.marketplaceReleaseUpdates.values()].find(({ operation }) =>
+      operation.instanceId === instanceId && operation.state === 'verified' && matchesMarketplaceRelease(operation.release, release));
+    return record && copy(record.candidate);
+  }
+
+  async recordMarketplaceReleaseUpdate(record: MarketplaceReleaseUpdateRecord): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    if (this.closed) return this.refuse('recordMarketplaceReleaseUpdate');
+    const parsed = MarketplaceReleaseUpdateRecordSchema.parse(record);
+    const { operation, previous, idempotencyKey, requestHash } = parsed;
+    const { id, instanceId, environment } = operation;
+    if (!this.marketplaceReceipts.get(instanceId)?.release.bundle) return err({ code: 'not-found', what: 'marketplace instance', id: instanceId });
+    const operations = [...this.marketplaceReleaseUpdates.values()].filter((entry) => entry.operation.instanceId === instanceId);
+    const replay = operations.find((entry) => entry.idempotencyKey === idempotencyKey);
+    if (replay) return replay.requestHash === requestHash ? ok(copy(replay)) : err({ code: 'conflict', reason: 'This idempotency key is already in use.' });
+    if (operations.some(({ operation }) => operation.environment === environment && operation.state === 'recorded' && !operation.cancelledAt)) {
+      return err({ code: 'conflict', reason: 'Finish the recorded release operation for this environment before starting another.' });
+    }
+    const pinKey = `${instanceId}/${environment}`;
+    const active = this.marketplaceReleasePins.get(pinKey);
+    const reason = releaseUpdateConflict(parsed, active);
+    if (reason) return err({ code: 'conflict', reason });
+    if (!active) this.marketplaceReleasePins.set(pinKey, previous);
+    this.marketplaceReleaseUpdates.set(id, parsed);
+    await this.appendAudit({ actorKind: 'user', actorRef: operation.requestedBy, action: 'marketplace.release-update.recorded',
+      target: instanceId, detail: { operationId: id, action: operation.action, environment } });
+    return ok(copy(parsed));
+  }
+
+  async verifyMarketplaceReleaseUpdate(instanceId: string, operationId: string, evidence: MarketplaceReleasePin): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    if (this.closed) return this.refuse('verifyMarketplaceReleaseUpdate');
+    const prior = this.marketplaceReleaseUpdates.get(operationId);
+    if (prior?.operation.instanceId !== instanceId) return err({ code: 'not-found', what: 'release operation', id: operationId });
+    const pin = MarketplaceReleasePinSchema.parse(evidence);
+    if (prior.operation.state === 'verified') return ok(copy(prior));
+    if (prior.operation.cancelledAt) return err({ code: 'conflict', reason: 'The release operation was cancelled.' });
+    if (!releaseEvidenceMatches(prior, pin)) return err({ code: 'conflict', reason: 'Deployment evidence does not match the recorded release.' });
+    const verified = { ...prior, operation: { ...prior.operation, state: 'verified' as const, evidence: pin } };
+    this.marketplaceReleasePins.set(`${instanceId}/${pin.environment}`, pin);
+    this.marketplaceReleaseUpdates.set(operationId, verified);
+    return ok(copy(verified));
+  }
+
+  async cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>> {
+    const prior = this.marketplaceReleaseUpdates.get(operationId);
+    if (prior?.operation.instanceId !== instanceId || prior.operation.action !== 'promote') {
+      return err({ code: 'not-found', what: 'promotion', id: operationId });
+    }
+    if (prior.operation.state === 'verified') return err({ code: 'conflict', reason: 'The promotion already deployed.' });
+    if (prior.operation.cancelledAt) return ok(copy(prior));
+    const cancelled = { ...prior, operation: { ...prior.operation, cancelledAt: this.clock() } };
+    this.marketplaceReleaseUpdates.set(operationId, cancelled);
+    return ok(copy(cancelled));
   }
 
   async recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>> {
@@ -925,6 +1772,10 @@ export class MemoryStore implements Store {
   }
 
   async appendAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }) {
+    return this.recordAudit(entry);
+  }
+
+  private recordAudit(entry: Omit<AuditEntry, 'id' | 'at'> & { at?: string }) {
     if (this.closed) return this.refuse('appendAudit');
     const admitted = admit(AuditEntrySchema, { ...entry, id: newId('aud'), at: entry.at ?? this.clock() }, 'audit entry');
     // Refusal, never a throw: the controller is recording what it did, and failing to record must not abort it.

@@ -50,6 +50,14 @@ export class ProviderUnsupported extends Error {
   }
 }
 
+/** Thrown when a provider confirms there is no hosting project for the instance. */
+export class HostingProjectNotFound extends Error {
+  constructor(instanceId: string) {
+    super(`No hosting project for instance "${instanceId}"`);
+    this.name = 'HostingProjectNotFound';
+  }
+}
+
 export class ContractMismatch extends Error {
   readonly contractMismatch = true;
   readonly found: string;
@@ -224,6 +232,8 @@ export const ServiceStateSchema = z.object({
    * reading only `stopped` cannot tell whether the platform finished, crashed, or was never deployed.
    */
   rawStatus: z.string().optional(),
+  deploymentId: z.string().min(1).optional(),
+  deployedDigest: z.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
   image: z.string().min(1),
   numReplicas: z.number().int().min(0),
 });
@@ -317,6 +327,7 @@ export interface InfraProvider {
   validatePlan(plan: InfraPlan): Issue[];
   /** Idempotent for the same planHash; must verify by read-back before reporting success. */
   applyPlan(plan: InfraPlan): Promise<ApplyResult>;
+  /** Throw HostingProjectNotFound only when the provider confirms the project is absent. */
   readState(instanceId: string): Promise<StateSnapshot>;
   deleteInstance(instanceId: string): Promise<DeleteResult>;
   deleteInstance(instanceId: string, options: DeleteOptions): Promise<DeleteResult>;

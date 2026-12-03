@@ -19,6 +19,8 @@ import { RAILWAY_ENDPOINT, type RailwayCredential, type RailwayCredentialSource,
  *   be tested against a real ceiling.
  */
 export interface MockOptions {
+  /** Model the spoke's Railway OAuth workspace grant, which also reaches service operations. */
+  allowWorkspaceServiceActions?: boolean;
   /** When false, no variable exists for the plan's preserve-references, so they must be reported. */
   secretsPresent?: boolean;
   /** Polls before a deployment settles; lets the timeout path be tested. */
@@ -71,7 +73,7 @@ export const TEMPLATE_DATABASE_VARIABLES = [
  * before and after a redeploy to answer `verified` from observation instead of from the mutations own boolean,
  * so a double without an identity would make every redeploy assertion vacuous.
  */
-interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: number }; settledDomains?: boolean | undefined; verifiedDomains?: boolean | undefined; status: string | null; image: string; numReplicas: number; domains: string[]; polls: number; variables: Set<string>; deploymentId?: string }
+interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: number }; settledDomains?: boolean | undefined; verifiedDomains?: boolean | undefined; status: string | null; image: string; numReplicas: number; domains: string[]; polls: number; variables: Set<string>; deploymentId?: string; deployedDigest?: string | undefined }
 
 export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly endpoint = RAILWAY_ENDPOINT;
@@ -160,6 +162,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // that drops its own configuration is the same failure class as a stub that passes vacuously.
     this.options = {
       completedOnly: options.completedOnly ?? false,
+      allowWorkspaceServiceActions: options.allowWorkspaceServiceActions ?? false,
       templateRevealAfter: options.templateRevealAfter ?? 2,
       templateNeverReveals: options.templateNeverReveals ?? false,
       refuseTemplateServiceDelete: options.refuseTemplateServiceDelete ?? false,
@@ -238,7 +241,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     // fails on the first real call.
     const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
     const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
-    if (needsProject.includes(operation) && credential.kind !== 'project') {
+    if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
       throw new Error(`railway ${operation}: Not Authorized [INTERNAL_SERVER_ERROR]`);
     }
@@ -717,6 +720,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         // movement and would answer `verified: false` for a restart that did happen -- the mirror image of the
         // failure that matters more, which is answering `true` for one that did not.
         instance.deploymentId = `dep-${String(this.deploys)}`;
+        instance.deployedDigest = instance.image.split('@')[1];
         instance.status = 'DEPLOYING';
         return { serviceInstanceDeploy: true } as T;
       }
@@ -742,13 +746,13 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
               serviceId: key.split(':')[1],
               numReplicas: instance.numReplicas,
               source: { image: instance.image },
-              latestDeployment: { status: instance.status, id: instance.deploymentId },
+              latestDeployment: { status: instance.status, id: instance.deploymentId, meta: { imageDigest: instance.deployedDigest } },
               // What is actually RUNNING. The real API returns this (measured 2026-11-12 on our own
               // deployment: a service whose process had exited still showed an older SUCCESS deployment as
               // active), and a mock that always invented an active deployment would let the provider keep
               // mapping "finished" to "live" forever. `completedOnly` simulates the exit-0 case.
               activeDeployments: instance.status === 'SUCCESS' && this.options.completedOnly === false
-                ? [{ status: 'SUCCESS' }]
+                ? [{ status: 'SUCCESS', id: instance.deploymentId }]
                 : [],
               // Mirrors the measured API: custom status is an object, service syncStatus an enum.
               domains: {

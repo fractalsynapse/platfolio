@@ -1,6 +1,6 @@
 import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.ts';
 import {
-  InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
+  HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
   CONTRACT_VERSION,
   type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider,
   type Issue, type RedeployResult, type SecretPresence, type SecretWriteResult, type ServicePlan, type StateSnapshot,
@@ -13,6 +13,9 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
+import { ReleaseSwitchBlocked, type MarketplaceReleasePin } from './marketplace-release-update.ts';
+import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
+  type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -123,6 +126,7 @@ export interface RailwayProviderOptions {
   project?: { instanceId: string; name: string };
   /** Ephemeral credentials from the private worker, scoped to an exact fully qualified image pin. */
   registryCredentials?: (image: string) => { username: string; password: string } | undefined;
+  releaseHealthFetch?: typeof fetch;
   /** Configure services, database references and volumes before the first service deployment. */
   deployAfterResources?: boolean;
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
@@ -145,8 +149,10 @@ interface EnvironmentNode { id: string; name: string }
 interface ProjectNode { id: string; name: string; description?: string }
 interface InstanceInfo {
   instanceId: string;
+  observedDeployment?: { id: string; digest: string };
   rawStatus?: string | undefined;
   status: ServiceStateStatus;
+  deploymentsStopped: boolean;
   image: string;
   numReplicas: number;
   domainHosts: string[];
@@ -172,6 +178,7 @@ export class RailwayInfraProvider implements InfraProvider {
   private readonly workspaceId: string;
   private readonly project: RailwayProviderOptions['project'];
   private readonly registryCredentials: RailwayProviderOptions['registryCredentials'];
+  private readonly releaseHealthFetch: typeof fetch;
   private readonly deployBudget: number;
   private readonly deployTimeoutMs: number;
   private readonly pollIntervalMs: number;
@@ -184,6 +191,7 @@ export class RailwayInfraProvider implements InfraProvider {
   deploymentsUsed = 0;
 
   constructor(options: RailwayProviderOptions) {
+    this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
     this.credentials = options.credentials;
     this.initialSecret = options.initialSecret;
     this.deployAfterResources = options.deployAfterResources ?? false;
@@ -515,7 +523,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // the one that makes read-back work -- and read-back is the whole point of the controller loop.
     const project = await this.findProject(this.projectName({ instanceId }))
       ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
-    if (!project) throw new Error(`railway readState: no project for instance "${instanceId}"`);
+    if (!project) throw new HostingProjectNotFound(instanceId);
     const state = await this.snapshot(project.id);
     return {
       instanceId,
@@ -526,6 +534,270 @@ export class RailwayInfraProvider implements InfraProvider {
       // Deliberately empty: ceilings are not readable here, and an invented number is worse than none.
       ceilings: [],
     };
+  }
+
+  /** Replace existing staging image sources without changing database, configuration, or other environments. */
+  async switchStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[]): Promise<StateSnapshot> {
+    return this.switchBoundStagingImages(instanceId, previous, candidate, {});
+  }
+
+  private async recoveryPlacement(instanceId: string, projectId: string, database: string) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== projectId || !this.ownsBoundProject(project)) {
+      throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    }
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === 'staging');
+    if (!environment) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const services = await this.listServices(project.id, workspace);
+    const placed = await this.environmentInstances(project.id, environment.id, credential);
+    const stages = new Map(services.flatMap(({ id, name }) => {
+      const instance = placed.get(id);
+      return instance ? [[name, instance] as const] : [];
+    }));
+    const databaseService = services.find(({ id, name }) =>
+      name === physicalServiceName(database, environment.name) && placed.get(id)?.status === 'live');
+    if (!databaseService) throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+
+    type Volume = { id: string; serviceId: string | null; volumeId: string; mountPath: string; isPendingDeletion: boolean };
+    const inventory = await this.transport.graphql<{ environment: { volumeInstances: {
+      edges: { node: Volume }[]; pageInfo: { hasNextPage: boolean };
+    } } | null }>({
+      operation: 'environment.recoveryVolumes',
+      credential,
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { id serviceId volumeId mountPath isPendingDeletion } } pageInfo { hasNextPage } } } }',
+      variables: { projectId: project.id, environmentId: environment.id },
+    });
+    const attachments = inventory.environment?.volumeInstances;
+    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error('Railway did not return the full staging volume inventory');
+    const volumes = attachments.edges.map(({ node }) => node).filter(({ serviceId }) => serviceId !== null);
+    const [volume] = volumes;
+    if (!volume || volumes.length !== 1 || volume.serviceId !== databaseService.id || volume.isPendingDeletion) {
+      throw new MarketplaceRecoveryBlocked('recovery-storage-unsupported');
+    }
+    return { credential, stages, target: {
+      projectId: project.id, environmentId: environment.id, database, databaseServiceId: databaseService.id,
+      volumeId: volume.volumeId, volumeInstanceId: volume.id, mountPath: volume.mountPath,
+    } };
+  }
+
+  private async recoveryBackups(volumeInstanceId: string, credential: RailwayCredential) {
+    const data = await this.transport.graphql<{ volumeInstanceBackupList: Array<{ id: string; createdAt: string; expiresAt: string | null }> }>({
+      operation: 'volumeInstanceBackupList',
+      credential,
+      query: 'query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }',
+      variables: { volumeInstanceId },
+    });
+    return data.volumeInstanceBackupList
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, 50).map(({ id, createdAt, expiresAt }) => ({ id, createdAt, ...(expiresAt ? { expiresAt } : {}) }));
+  }
+
+  async readStagingRecoveryInventory(instanceId: string, pin: MarketplaceReleasePin, database: string,
+    images: ReadonlyMap<string, string>) {
+    if (pin.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const { stages, target, credential } = await this.recoveryPlacement(instanceId, pin.projectId, database);
+    if (!pin.services.every(({ name, digest, deploymentId }) => {
+      const service = stages.get(physicalServiceName(name, 'staging'));
+      return service?.status === 'live' && service.image === images.get(name) &&
+        service.observedDeployment?.digest === digest && service.observedDeployment.id === deploymentId;
+    })) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    return MarketplaceRecoveryInventorySchema.parse({ target, backups: await this.recoveryBackups(target.volumeInstanceId, credential) });
+  }
+
+  async verifyStagingRestoreVolume(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint, sourceVolumeInstanceId?: string) {
+    const before = checkpoint.target;
+    const { target, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database);
+    if (before.environmentId !== target.environmentId || before.databaseServiceId !== target.databaseServiceId ||
+        before.mountPath !== target.mountPath || sourceVolumeInstanceId === target.volumeInstanceId) {
+      throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    }
+    const now = Date.now();
+    const matches = (backup: { id: string; createdAt: string; expiresAt?: string }) =>
+      Date.parse(backup.createdAt) === Date.parse(checkpoint.backup.createdAt) &&
+      (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
+    const original = await this.recoveryBackups(before.volumeInstanceId, credential);
+    const restored = target.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target.volumeInstanceId, credential);
+    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup)) ||
+        restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
+    return target.volumeInstanceId;
+  }
+
+  async readStagingRecoveryProbe(snapshot: StateSnapshot, input: MarketplaceRecoveryDeclaration) {
+    const probe = MarketplaceRecoveryDeclarationSchema.parse(input);
+    const name = physicalServiceName(probe.service, 'staging');
+    const host = snapshot.domains.find((domain) => domain.targetService === name &&
+      domain.certificateStatus === 'issued' && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain.host))?.host;
+    if (!host || !snapshot.services.some((service) => service.name === name && service.environment === 'staging' && service.status === 'live')) {
+      throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
+    }
+    try {
+      const url = new URL('https://' + host + probe.path);
+      const response = await this.releaseHealthFetch(url, {
+        headers: { 'cache-control': 'no-cache' }, redirect: 'error', signal: AbortSignal.timeout(8_000),
+      });
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('The recovery response is missing');
+      const bytes = new Uint8Array(1024);
+      let offset = 0;
+      try {
+        if (!response.ok) throw new Error('The recovery probe returned an error');
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (offset + value.byteLength > bytes.length) throw new Error('The recovery response is too large');
+          bytes.set(value, offset);
+          offset += value.byteLength;
+        }
+      } finally { await reader.cancel(); }
+      const observed = MarketplaceRecoveryProbeSchema.parse(JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset))));
+      if (observed.schema !== probe.schema) throw new Error('The recovery schema changed');
+      return observed;
+    } catch { throw new MarketplaceRecoveryBlocked('recovery-data-mismatch'); }
+  }
+
+  async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    if (previous.environment !== 'staging') throw new Error('The verified staging project no longer matches.');
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+  }
+
+  async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, true);
+  }
+
+  async switchProductionImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    staged: MarketplaceReleasePin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>,
+    stagedBindingVariables: Readonly<Record<string, string[]>> = {}): Promise<StateSnapshot> {
+    if (previous.environment !== 'production' || staged.environment !== 'staging' || staged.projectId !== previous.projectId ||
+        staged.services.length !== candidate.length || stagingServices.length !== candidate.length ||
+        !candidate.every(({ name, digest }) => staged.services.some((service) => service.name === name && service.digest === digest))) {
+      throw new ReleaseSwitchBlocked('staging-changed');
+    }
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+  }
+
+  private async releaseHealthy(service: InstanceInfo, healthPath: string): Promise<boolean> {
+    // Only probe provider-generated public domains. Custom domains and redirect destinations are owner-controlled.
+    const host = service.domainHosts.find((domain) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain));
+    if (!host) return true; // Private services rely on Railway's deployment health gate.
+    const origin = 'https://' + host;
+    const url = new URL(healthPath, origin);
+    if (url.origin !== origin || url.username || url.password) return false;
+    try {
+      const response = await this.releaseHealthFetch(url, { redirect: 'error', signal: AbortSignal.timeout(8_000) });
+      await response.body?.cancel();
+      return response.ok;
+    } catch { return false; }
+  }
+
+  private async switchReleaseImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>,
+    staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
+    recovery = false): Promise<StateSnapshot> {
+    const environmentName = previous.environment;
+    const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
+      : new Error('The staging deployment changed since the last verified pin.');
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) ||
+        previous.services.length !== candidate.length) {
+      throw staging ? changed() : new Error('The verified staging project no longer matches.');
+    }
+    const workspace = await this.credentials.workspace();
+    const environments = await this.environments(project.id, workspace);
+    const environment = environments.find(({ name }) => name === environmentName);
+    if (!environment) throw changed();
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const placed = await this.environmentInstances(project.id, environment.id, credential);
+    const services = await this.listServices(project.id, workspace);
+    const jobs = previous.services.map((old) => {
+      const id = services.find(({ name }) => name === physicalServiceName(old.name, environment.name))?.id;
+      const service = candidate.find(({ name }) => name === old.name);
+      const image = service && service.image + '@' + service.digest;
+      const observed = id && placed.get(id);
+      const registryCredentials = image && this.registryCredentials?.(image);
+      if (!id || !image || !service || !observed || !registryCredentials) throw changed();
+      const expected = observed.status === 'live' && observed.observedDeployment?.id === old.deploymentId &&
+        observed.observedDeployment.digest === old.digest && observed.image.endsWith('@' + old.digest);
+      const deploying = observed.rawStatus !== undefined && STATUS_MAP[observed.rawStatus] === observed.status &&
+        IN_FLIGHT.has(observed.status);
+      const replay = observed.image === image && (deploying ||
+        observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
+      // An interrupted worker request may already have configured or deployed this exact image.
+      if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith('@' + old.digest) || observed.image === image))) {
+        throw new MarketplaceRecoveryBlocked('recovery-writers-running');
+      }
+      if (!recovery && !expected && observed.image !== image) throw changed();
+      const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
+      const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
+        ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];
+      return { id, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required };
+    });
+    for (const job of jobs) {
+      if (!job.required.length) continue;
+      const configured = await this.configVariableNames(project.id, environment.id, job.id, true);
+      if (job.required.some((name) => !configured.includes(name))) {
+        throw staging ? new ReleaseSwitchBlocked('production-configuration') : new Error('The staging service is missing required configuration.');
+      }
+    }
+    const deadline = Date.now() + this.deployTimeoutMs;
+    const verified = (seen: InstanceInfo | null | undefined, job: typeof jobs[number]) =>
+      seen?.image === job.image && seen.status === 'live' && seen.observedDeployment?.digest === job.digest &&
+      seen.observedDeployment.id !== job.oldDeployment;
+    if (staging) {
+      const stagedEnvironment = environments.find(({ name }) => name === 'staging');
+      if (!stagedEnvironment) throw new ReleaseSwitchBlocked('staging-changed');
+      const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
+      const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
+      for (const { name, digest, deploymentId } of staging.pin.services) {
+        const id = services.find((service) => service.name === physicalServiceName(name, 'staging'))?.id;
+        const observed = id && observations.get(id);
+        const definition = staging.services.find((service) => service.name === name);
+        if (!observed || !definition || observed.image !== definition.image + '@' + digest || observed.status !== 'live' ||
+            observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest ||
+            !await this.releaseHealthy(observed, definition.healthPath)) {
+          throw new ReleaseSwitchBlocked('staging-changed');
+        }
+        if (Object.hasOwn(staging.bindingVariables, name)) {
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id, true);
+          if (staging.bindingVariables[name]!.some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked('staging-changed');
+        }
+      }
+    }
+    for (const job of jobs) {
+      if (verified(job.observed, job)) {
+        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+        continue;
+      }
+      const placement = { environmentId: environment.id, serviceId: job.id };
+      let observed = job.observed;
+      if (job.observed.image !== job.image) {
+        await configureRailwayService({ transport: this.transport, credential }, placement, {
+          source: { image: job.image }, registryCredentials: job.registryCredentials,
+        });
+        observed = await this.instanceStatus(project.id, environment.id, job.id, credential) ?? observed;
+      }
+      if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || (recovery && observed.deploymentsStopped))) {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error('The deployment budget is exhausted.');
+        this.deploymentsUsed += 1;
+        await deployRailwayService({ transport: this.transport, credential }, placement);
+      }
+      for (;;) {
+        const seen = await this.instanceStatus(project.id, environment.id, job.id, credential);
+        if (seen && verified(seen, job)) {
+          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+          break;
+        }
+        if (Date.now() >= deadline || seen && seen.status !== 'live' && !IN_FLIGHT.has(seen.status)) {
+          throw new Error('Railway did not verify the image deployment.');
+        }
+        await this.sleep(this.pollIntervalMs);
+      }
+    }
+    return this.readState(instanceId);
   }
 
   async deleteInstance(instanceId: string, options?: { retainMounts?: string[] }): Promise<DeleteResult>;
@@ -1475,7 +1747,7 @@ export class RailwayInfraProvider implements InfraProvider {
       credential,
       // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
       // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { status } activeDeployments { status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
       variables: { projectId, environmentId },
     });
     const out = new Map<string, InstanceInfo>();
@@ -1483,7 +1755,13 @@ export class RailwayInfraProvider implements InfraProvider {
       const node = edge.node;
       const serviceId = typeof node.serviceId === 'string' ? node.serviceId : '';
       if (!serviceId) continue;
-      const deployment = node.latestDeployment as { status?: string } | null;
+      const deployment = node.latestDeployment as { id?: string; status?: string; meta?: { imageDigest?: unknown } } | null;
+      const active = node.activeDeployments as Array<{ id?: string; status?: string }> | undefined;
+      const deployedDigest = deployment?.meta?.imageDigest;
+      const observedDeployment = deployment?.id && deployment.status === 'SUCCESS' &&
+        active?.some(({ id, status }) => id === deployment.id && status === 'SUCCESS') &&
+        typeof deployedDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(deployedDigest)
+        ? { id: deployment.id, digest: deployedDigest } : undefined;
       const source = node.source as { image?: string } | null;
       const domains = node.domains as {
         customDomains?: RailwayCustomDomain[];
@@ -1492,6 +1770,9 @@ export class RailwayInfraProvider implements InfraProvider {
       out.set(serviceId, {
         instanceId: typeof node.id === 'string' ? node.id : serviceId,
         rawStatus: typeof deployment?.status === 'string' ? deployment.status : undefined,
+        // After removal, Railway clears latestDeployment even though the source image remains configured.
+        deploymentsStopped: active?.length === 0 &&
+          (deployment === null || deployment?.status === 'REMOVED' || deployment?.status === 'SUCCESS'),
         // `SUCCESS` is a deployment outcome, not a process state. Measured on our own deployment
         // (2026-11-12): Keycloak exited, and Railway still listed an older SUCCESS deployment as active while
         // the UI called the service "completed". Mapping SUCCESS straight to `live` means a service that has
@@ -1500,7 +1781,6 @@ export class RailwayInfraProvider implements InfraProvider {
         // whatever the last deployment's outcome was.
         status: (() => {
           const mapped = STATUS_MAP[deployment?.status ?? ''] ?? 'pending';
-          const active = node.activeDeployments as Array<{ status?: string }> | undefined;
           // Absence of the field is not evidence of absence of the process: a query that does not select
           // `activeDeployments` must not turn every healthy service into `stopped`. That is the mistake this
           // change made first -- applyPlan's other query lacked the field, so a serving control plane was
@@ -1509,6 +1789,7 @@ export class RailwayInfraProvider implements InfraProvider {
           return mapped === 'live' && !running ? 'stopped' : mapped;
         })(),
         image: source?.image ?? 'unknown',
+        ...(observedDeployment ? { observedDeployment } : {}),
         numReplicas: typeof node.numReplicas === 'number' ? node.numReplicas : 0,
         ...(() => {
           // Both domain kinds carry real state: service domains a `syncStatus` enum
@@ -1596,7 +1877,10 @@ export class RailwayInfraProvider implements InfraProvider {
         // Railway services are project-level; the instance is the thing that exists per environment, so
         // it is the identity readState reports -- using the service id here duplicated one identity across
         // two environments and the conformance suite called it a duplicate.
-        out.push({ name: service.name, environment: environment.name, externalId: info.instanceId, status: info.status, ...(info.rawStatus === undefined ? {} : { rawStatus: info.rawStatus }), image: info.image, numReplicas: info.numReplicas });
+        out.push({ name: service.name, environment: environment.name, externalId: info.instanceId, status: info.status,
+          ...(info.rawStatus === undefined ? {} : { rawStatus: info.rawStatus }),
+          ...(info.observedDeployment ? { deploymentId: info.observedDeployment.id, deployedDigest: info.observedDeployment.digest } : {}),
+          image: info.image, numReplicas: info.numReplicas });
         for (const host of info.domainHosts) {
           const state = info.domainStates[host];
           domains.push({

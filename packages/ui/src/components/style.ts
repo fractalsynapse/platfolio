@@ -29,6 +29,114 @@ export interface ComponentRule {
 /** The classes a component may attach, each with the reason it exists. One list; the CSS is emitted from it. */
 export const COMPONENT_RULES = [
   {
+    selector: '.ui-feedback-layout[data-feedback-open]',
+    declarations: ['grid-template-columns: minmax(0, 1fr) 25rem;'],
+    why: 'Reserve the width of the fixed iframe rail when the popout layout has room to dock.',
+  },
+  {
+    selector: '.ui-feedback-site',
+    declarations: ['min-inline-size: 0;', 'min-block-size: 100dvh;'],
+    why: 'Keep the header and contents together when the feedback sidebar reserves a track.',
+  },
+  {
+    selector: '.ui-feedback-sidebar',
+    declarations: ['position: fixed;', 'z-index: 25;', 'inset-block: 0;', 'inset-inline-end: 0;', 'inline-size: min(100%, 25rem);',
+      'block-size: 100dvh;', 'background: var(--ui-color-surface);', 'border-inline-start: 1px solid var(--ui-color-border);',
+      'display: flex;', 'flex-direction: column;'],
+    why: 'The feedback frame has its own scroll and input surface.',
+  },
+  {
+    selector: '.ui-feedback-sidebar[hidden], .ui-workspace-trigger[data-public-feedback][hidden]',
+    declarations: ['display: none;'],
+    why: 'Hide the frame without dropping a draft on an accidental close.',
+  },
+  {
+    selector: '.ui-feedback-sidebar iframe',
+    declarations: ['display: block;', 'inline-size: 100%;', 'flex: 1;', 'border: 0;'],
+    why: 'The iframe fills the support sidebar below its controls.',
+  },
+  {
+    selector: '.ui-feedback-sidebar-tools, .ui-feedback-dialog-title',
+    declarations: ['display: flex;', 'align-items: center;', 'justify-content: space-between;', 'gap: var(--ui-space-2);', 'padding: var(--ui-space-2) var(--ui-space-4);'],
+    why: 'Keep feedback controls available beside the current title.',
+  },
+  {
+    selector: '.ui-feedback-icon',
+    declarations: ['display: block;', 'position: relative;', 'inline-size: 1.1rem;', 'block-size: 0.82rem;',
+      'border: 2px solid currentColor;', 'border-radius: 0.25rem;'],
+    why: 'A simple unlabelled speech-bubble icon with a separate accessible label on the button.',
+  },
+  {
+    selector: '.ui-feedback-icon::after',
+    declarations: ["content: '';", 'position: absolute;', 'inset-inline-end: 0.15rem;', 'inset-block-end: -0.32rem;',
+      'inline-size: 0.34rem;', 'block-size: 0.34rem;', 'border-inline-end: 2px solid currentColor;', 'transform: skewY(-38deg);'],
+    why: 'Complete the speech bubble with a small tail.',
+  },
+  {
+    selector: '.ui-feedback-dialog-backdrop',
+    declarations: ['position: fixed;', 'inset: 0;', 'z-index: 18;', 'background: color-mix(in srgb, var(--ui-color-text) 48%, transparent);'],
+    why: 'Retain the dialog backdrop while the feedback frame has focus.',
+  },
+  {
+    selector: '.ui-workspace-dialog[data-feedback-paused]',
+    declarations: ['position: fixed;', 'inset: 0;', 'inset-inline-end: min(25rem, 50vi);', 'z-index: 19;'],
+    why: 'Keep the open dialog visible while transferring input to feedback.',
+  },
+  {
+    selector: '.ui-support-frame',
+    declarations: ['padding: var(--ui-space-4);', 'margin-inline: auto;', 'max-inline-size: 40rem;', 'font-family: var(--ui-font-family-system);'],
+    why: 'Use a compact, readable support document independent of the host application.',
+  },
+  {
+    selector: '.ui-support-form, .ui-support-form label',
+    declarations: ['display: grid;', 'gap: var(--ui-space-2);', 'min-inline-size: 0;'],
+    why: 'Keep field names and forms usable within a narrow iframe.',
+  },
+  {
+    selector: '.ui-support-form input, .ui-support-form textarea, .ui-support-form select',
+    declarations: ['font: inherit;', 'inline-size: 100%;', 'color: var(--ui-color-text);', 'background: var(--ui-color-surface);',
+      'padding: var(--ui-space-2);', 'border: 1px solid var(--ui-color-border);', 'border-radius: var(--ui-space-2);'],
+    why: 'Shared field treatment for feedback and maintainer review.',
+  },
+  {
+    selector: '.ui-support-frame button, .ui-support-form button, .ui-feedback-sidebar-tools button',
+    declarations: ['font: inherit;', 'min-block-size: var(--ui-target-primary);', 'border-radius: var(--ui-space-2);',
+      'padding: var(--ui-space-2);', 'border: 1px solid var(--ui-color-border);',
+      'color: var(--ui-color-text);', 'background: var(--ui-color-surface);'],
+    why: 'Make feedback actions reachable with a full touch target.',
+  },
+  {
+    selector: '.ui-support-tabs',
+    declarations: ['display: flex;', 'flex-wrap: wrap;', 'gap: var(--ui-space-2);', 'margin-block-end: var(--ui-space-4);'],
+    why: 'Place submission and tracking controls together without overflowing the frame.',
+  },
+  {
+    selector: '.ui-support-tabs [aria-pressed="true"]',
+    declarations: ['border-color: var(--ui-color-accent);', 'font-weight: bold;'],
+    why: 'Show the active feedback section.',
+  },
+  {
+    selector: '.ui-support-report',
+    declarations: ['padding: var(--ui-space-3);', 'margin-block: var(--ui-space-2);', 'border: 1px solid var(--ui-color-border);',
+      'border-radius: var(--ui-space-2);'],
+    why: 'Make each report and proposal distinct.',
+  },
+  {
+    selector: '.ui-support-message',
+    declarations: ['white-space: pre-wrap;', 'overflow-wrap: anywhere;'],
+    why: 'Render supplied text as text and keep long values inside their pane.',
+  },
+  {
+    selector: '.ui-support-form img',
+    declarations: ['max-inline-size: 100%;', 'block-size: auto;'],
+    why: 'Review the redacted layout at the frame width before attaching it.',
+  },
+  {
+    selector: '.ui-support-reconnect',
+    declarations: ['margin-block-start: var(--ui-space-4);'],
+    why: 'Recover an expired feedback session without losing the draft.',
+  },
+  {
     selector: '.ui-setup-steps',
     declarations: ['display: grid;', 'gap: var(--ui-space-4);', 'margin-block: var(--ui-space-4);'],
     why: 'Keep the connection cards in setup order at every width.',
@@ -897,6 +1005,86 @@ export const COMPONENT_RULES = [
     selector: '.ui-workspace-skip:focus',
     declarations: ['transform: none;'],
     why: 'Reveal the shortcut when reached by keyboard.',
+  },
+  {
+    selector: '.ui-development-contributors',
+    why: 'Keep contributor ranking in reading order.',
+    declarations: [
+      'display: grid;',
+      'gap: var(--ui-space-3);',
+      'padding-inline-start: var(--ui-space-6);',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor',
+    why: 'Give every contributor a readable card.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-3);',
+      '--ui-contributor-title: 1rem;',
+      'padding: var(--ui-contributor-padding);',
+      'border: 1px solid var(--ui-color-border);',
+      'border-radius: var(--ui-space-3);',
+      'background: var(--ui-color-surface);',
+      'overflow-wrap: anywhere;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="2"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-4);',
+      '--ui-contributor-title: 1.13rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="3"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-5);',
+      '--ui-contributor-title: 1.25rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="4"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-6);',
+      '--ui-contributor-title: 1.5rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor[data-level="5"]',
+    why: 'Apply the published contributor prominence level.',
+    declarations: [
+      '--ui-contributor-padding: var(--ui-space-8);',
+      '--ui-contributor-title: 1.75rem;',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor h2',
+    why: 'Size the team name with its contributor card.',
+    declarations: [
+      'font-size: var(--ui-contributor-title);',
+      'margin-block: 0 var(--ui-space-2);',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor img',
+    why: 'Fit the team logo without distorting it.',
+    declarations: [
+      'display: block;',
+      'inline-size: calc(2 * var(--ui-contributor-padding));',
+      'block-size: calc(2 * var(--ui-contributor-padding));',
+      'object-fit: contain;',
+      'margin-block-end: var(--ui-space-2);',
+    ],
+  },
+  {
+    selector: '.ui-development-contributor p',
+    why: 'Keep the description within its card.',
+    declarations: [
+      'margin: 0;',
+    ],
   },
 ] as const satisfies readonly ComponentRule[];
 

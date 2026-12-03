@@ -3,6 +3,7 @@ import { accountProfileMappers, browserClientMappers, browserClientShape, keyclo
 import { installationOwnerHash } from '../../../packages/ui/src/web/installation-owner-policy.ts';
 import { passwordResetAttributes } from './password-recovery.ts';
 import { operatorProfileComponents } from './operator-profile.ts';
+import { operatorSessionSeconds } from './operator-session.ts';
 
 const siteOrigin = '${PLATFOLIO_SITE_ORIGIN}';
 const passwordRecovery = process.argv.includes('--password-recovery');
@@ -21,6 +22,11 @@ const realm = {
   enabled: true,
   loginTheme: 'platfolio',
   sslRequired: 'external',
+  rememberMe: true,
+  ssoSessionIdleTimeout: operatorSessionSeconds,
+  ssoSessionMaxLifespan: operatorSessionSeconds,
+  ssoSessionIdleTimeoutRememberMe: operatorSessionSeconds,
+  ssoSessionMaxLifespanRememberMe: operatorSessionSeconds,
   registrationAllowed: false,
   resetPasswordAllowed: passwordRecovery,
   attributes: { ...(passwordRecovery ? passwordResetAttributes : {}), 'platfolio.mailAdminSubject': '${PLATFOLIO_INSTALL_OWNER_SUBJECT}' },

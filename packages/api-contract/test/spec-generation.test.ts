@@ -79,11 +79,17 @@ test('what the generator owns, and what it deliberately leaves alone', () => {
   const names = specComponentNames(specText);
   const generated = generatedComponentNames(names, side.all);
   assert.deepEqual(generated, [
-    'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
-    'CapabilityShare', 'DeleteResult', 'DispatchIntent', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation',
-    'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',
-    'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePublisherPlatform', 'MarketplaceRelease', 'MarketplaceReleasePublication',
-    'MarketplaceReleaseSelection', 'NotificationRule', 'StarterBrandChange', 'StateSnapshot',
+    'AgentConfigurationInput', 'AgentConfigurationView', 'ApplyResult', 'Attestation', 'AttestationRecord', 'AuditEntry', 'BindingRecord', 'CapabilityOffer',
+    'CapabilityShare', 'DeleteResult', 'DevelopmentContributorCard', 'DevelopmentContributorProfile', 'DevelopmentPlan', 'DevelopmentProgram', 'DispatchIntent', 'FeedbackCreditCommand', 'FeedbackCreditInput', 'FeedbackCreditView', 'HostedCustomDomain', 'HostedStarter', 'HostingRemovalRequest', 'IdentityClientPlacement', 'InstallationLaunchInput', 'Instance', 'InstanceResponse', 'Invitation', 'IssuedPrivateRegistryKey', 'IssuedSpokeCiRegistryKey',
+    'MarketplaceArtifactAcquisition', 'MarketplaceArtifactGrant', 'MarketplaceArtifactVersion', 'MarketplaceBundlePublication', 'MarketplaceCheckout', 'MarketplaceCheckoutInput', 'MarketplaceCopyStatus', 'MarketplaceInstall', 'MarketplaceInstallInput', 'MarketplaceInstallation', 'MarketplaceMaintenanceInput',
+    'MarketplaceMerchant', 'MarketplaceOfferInput', 'MarketplaceOfferRevision', 'MarketplaceOrder', 'MarketplacePlatform', 'MarketplacePlatformAcquisition', 'MarketplacePlatformAcquisitionInput', 'MarketplacePlatformCreation',
+    'MarketplacePlatformPublication', 'MarketplacePlatformRelease', 'MarketplacePromoteReleaseInput', 'MarketplacePublisherPlatform',
+    'MarketplaceRecoveryCheckpoint', 'MarketplaceRecoveryInput', 'MarketplaceRecoveryStatus', 'MarketplaceRelease', 'MarketplaceReleasePublication',
+    'MarketplaceReleaseSelection', 'MarketplaceReleaseUpdate', 'MarketplaceReleaseUpdateStatus', 'MarketplaceRestoreReleaseInput', 'MarketplaceSeller', 'MarketplaceSellerSale',
+    'MarketplaceStageReleaseInput', 'NotificationRule', 'PrivateRegistryKey', 'PrivateRegistryKeyInput', 'PrivateRegistryReleaseStatus', 'ProposalBallot', 'ProposalBallotInput', 'ProposalDelivery', 'ProposalDeliveryInput', 'ProposalMilestone', 'ProposalNoticeReceipt', 'ProposalNoticeRecipients', 'ProposalRanking', 'ProposalReviewInput', 'ProposalReviewQueue', 'ProposalStatus', 'SpokeCiRegistryKey', 'SpokeCiRegistryKeyInput', 'StagingMarketplaceRelease', 'StarterBrandChange', 'StateSnapshot',
+    'SupportAttachment', 'SupportAttachmentSummary', 'SupportDraft', 'SupportEntry', 'SupportHandoff', 'SupportMaintainerReport', 'SupportProject',
+    'SupportProposal', 'SupportProposalApproval', 'SupportProposalText', 'SupportReport', 'SupportRepositoryReview', 'SupportSubmission',
+    'SupportTemplateDraft', 'SupportWorkerLogin', 'SupportWorkerStatus', 'TeamDevelopmentSubscription',
   ], 'the generated set is the matched set plus the composed response -- stated, so an addition is a decision');
   // The hand-written half is envelopes and operational shapes: no code-side definition shares their name.
   for (const hand of ['HubInstallationJournal', 'HubInstallationLaunch', 'Slug', 'TeamWithRole', 'CurrentPerson', 'Health', 'Ready', 'ReadinessCheck', 'Version', 'Whoami', 'Error']) {

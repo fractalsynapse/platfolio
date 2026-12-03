@@ -1,0 +1,9 @@
+---
+import Page from '../layouts/page.astro';
+import SupportIsland from '../islands/support-island.tsx';
+import { publicConfigOf, resolveSiteConfig } from '../lib/site-config.ts';
+const config = publicConfigOf(resolveSiteConfig(process.env));
+---
+<Page title="Platfolio feedback" workspace scriptSrc="/config.js">
+  <SupportIsland client:only="react" config={config} />
+</Page>

@@ -166,6 +166,10 @@ export class PollTransport implements Transport {
     return this.request(op, input, auth, signal);
   }
 
+  readPublicSupportProject(signal?: AbortSignal) {
+    return this.request('getSupportProject', { params: {} }, undefined, signal);
+  }
+
   readPublicMarketplaceCatalog(signal?: AbortSignal) {
     return this.request('getPublicMarketplaceCatalog', { params: {} }, undefined, signal);
   }
@@ -232,14 +236,13 @@ export class PollTransport implements Transport {
       return { ok: false, error: { status: response.status, code: 'invalid_response', message: `${op}: ${String(response.status)} with a body that is not JSON` } };
     }
     if (!response.ok) {
-      const err = body as Partial<ApiError> | undefined;
+      const err = body as (Partial<ApiError> & { error?: unknown }) | undefined;
       return {
         ok: false,
         error: {
           status: response.status,
-          // The spec's `Error.code` is the stable field (07). A body that omits it gets a transport-level code,
-          // never a fabricated echo of the status.
-          code: typeof err?.code === 'string' ? err.code : 'request_failed',
+          // Keep the legacy code when supplied and recognize the OpenAPI Error field.
+          code: typeof err?.code === 'string' ? err.code : typeof err?.error === 'string' ? err.error : 'request_failed',
           message: typeof err?.message === 'string' ? err.message : `${op} responded ${String(response.status)}`,
         },
       };
@@ -331,3 +334,7 @@ class PollFreshness implements FreshnessSource {
 }
 
 export type { Freshness };
+
+export function readPublicSupportProject(baseUrl: string) {
+  return new PollTransport({ baseUrl }).readPublicSupportProject(AbortSignal.timeout(8_000));
+}

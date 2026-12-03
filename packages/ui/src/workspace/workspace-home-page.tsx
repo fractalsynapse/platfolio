@@ -33,6 +33,7 @@ export function WorkspaceHomePage(): React.ReactElement {
       : 'Choose a team to view its platform instances.'}</p></WorkspaceHeading>
     <div className="ui-workspace-page-actions">
       <WorkspaceLink className="ui-workspace-primary ui-hit-primary" href={workspacePaths.createTeam}>Create team</WorkspaceLink>
+      {hub && <WorkspaceLink className="ui-workspace-link ui-hit-secondary" href={workspacePaths.marketplace}>Browse Marketplace</WorkspaceLink>}
     </div>
     <MainContext>
       <WorkspacePanel title="Teams" form={invitationCount === 0}

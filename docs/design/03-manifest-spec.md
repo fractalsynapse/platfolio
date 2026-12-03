@@ -187,7 +187,9 @@ same variables drift, and the derived registry had been reading the hand-authore
 `applyInventory` folds them into the service model, so the plan builder and provider stay untouched, and it
 is idempotent because install can be re-run after a tenant edits the file. The refusal rules are the point:
 a secret entry carrying a value is refused with the reason rather than an "unrecognized key", and a
-credential-shaped `value` default is refused outright. See
+credential-shaped `value` default is refused outright. A capability output placed by a private
+binding may declare `secret: true`. Its registry row supplies only the `capability#output` reference.
+The private worker supplies the value. The parser refuses inline values or defaults for outputs. See
 [13 § environment inventory](13-compose-first-and-execution.md).
 
 ### Service wiring: `references` (issue #84, implemented)

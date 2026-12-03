@@ -23,20 +23,35 @@ test('the shipped spec is internally true', () => {
   // demand an edit every time one is added deliberately.
   assert.ok(ops.length >= 21, `expected at least the current surface, got ${String(ops.length)} operations`);
   assert.equal(new Set(ops.map((o) => o.operationId)).size, ops.length, 'operationIds are unique');
+  for (const { method, path, operationId } of ops) {
+    const role = spec.paths[path][method.toLowerCase()]['x-platfolio-role'];
+    assert.ok(role === 'hub' || role === 'private' || role === 'shared', operationId + ' must declare an installation role');
+  }
   // The public half declares itself explicitly rather than by omission -- that is what the security check is for.
   const publicOps = ops.filter((o) => Array.isArray(o.security) && o.security.length === 0).map((o) => o.operationId).sort();
   assert.deepEqual(publicOps, [
     'completeHubInstallationAuthorization', 'completeStarterRailwayAuthorization', 'getHealth',
-    'getHubSignIn', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getVersion',
-    'listMarketplacePlatformReleases', 'listMarketplacePlatforms',
-  ], 'only public catalog and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
+    'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getSupportProject', 'getVersion',
+    'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listProposalRanking', 'listSupportProposals',
+  ], 'public catalog, proposals, and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
+  const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
+  const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment', 'getFeedbackCredits', 'putFeedbackCredits']);
+  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal', 'receiveProposalDelivery', 'relayProposalRecipients', 'settleFeedbackCredits']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
-    const scheme = guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
-      : installationOperations.has(guarded.operationId) ? 'marketplaceCredential' : 'bearerJwt';
-    const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof'] : [scheme];
+    const scheme = guarded.operationId === 'exchangeSupportHandoff' ? 'supportHandoffBearer'
+      : guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'
+      : ['receiveMarketplacePaymentEvent', 'receiveMarketplaceConnectEvent'].includes(guarded.operationId) ? 'marketplacePaymentSignature'
+        : supportSessions.has(guarded.operationId) ? 'supportSession'
+        : supportPublisherOperations.has(guarded.operationId) ? 'supportPublisher'
+        : installationOperations.has(guarded.operationId) ? 'marketplaceCredential'
+        : publishingWorkflowOperations.has(guarded.operationId) ? 'githubActionsJwt' : 'bearerJwt';
+    const expected = guarded.operationId === 'linkMyHubIdentity' ? [scheme, 'hubIdentityProof']
+      : guarded.operationId === 'redeemSupportHandoff' ? [scheme, 'supportHandoffHeader'] : [scheme];
     assert.deepEqual(guarded.security, expected, `${guarded.operationId} must declare exactly ${expected.join(' and ')}`);
   }
+  assert.deepEqual(spec.paths['/api/v1/support/handoffs/redeem'].post.security,
+    [{ supportPublisher: [], supportHandoffHeader: [] }], 'handoff redemption needs both credentials');
   assert.deepEqual(spec.paths['/api/v1/me/hub-identity'].put.security, [{ bearerJwt: [], hubIdentityProof: [] }],
     'account linking requires both proofs in the same security requirement');
   // Every operation declares at least one 4xx or states it is bodiless, so no path can only ever succeed.

@@ -16,8 +16,8 @@ var __commonJS = (cb, mod) => function __require2() {
   return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
 };
 var __export = (target2, all) => {
-  for (var name in all)
-    __defProp(target2, name, { get: all[name], enumerable: true });
+  for (var name2 in all)
+    __defProp(target2, name2, { get: all[name2], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -1234,11 +1234,11 @@ var require_utils2 = __commonJS({
       const outer = await md5(Buffer.concat([Buffer.from(inner), salt]));
       return "md5" + outer;
     }
-    async function sha256(text) {
-      return await subtleCrypto.digest("SHA-256", text);
+    async function sha256(text2) {
+      return await subtleCrypto.digest("SHA-256", text2);
     }
-    async function hashByName(hashName, text) {
-      return await subtleCrypto.digest(hashName, text);
+    async function hashByName(hashName, text2) {
+      return await subtleCrypto.digest(hashName, text2);
     }
     async function hmacSha256(keyBuffer, msg) {
       const key = await subtleCrypto.importKey("raw", keyBuffer, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -1459,27 +1459,27 @@ var require_sasl = __commonJS({
         throw new Error("SASL: SCRAM-SERVER-FINAL-MESSAGE: server signature does not match");
       }
     }
-    function isPrintableChars(text) {
-      if (typeof text !== "string") {
+    function isPrintableChars(text2) {
+      if (typeof text2 !== "string") {
         throw new TypeError("SASL: text must be a string");
       }
-      return text.split("").map((_, i) => text.charCodeAt(i)).every((c) => c >= 33 && c <= 43 || c >= 45 && c <= 126);
+      return text2.split("").map((_, i) => text2.charCodeAt(i)).every((c) => c >= 33 && c <= 43 || c >= 45 && c <= 126);
     }
-    function isBase64(text) {
-      return /^(?:[a-zA-Z0-9+/]{4})*(?:[a-zA-Z0-9+/]{2}==|[a-zA-Z0-9+/]{3}=)?$/.test(text);
+    function isBase64(text2) {
+      return /^(?:[a-zA-Z0-9+/]{4})*(?:[a-zA-Z0-9+/]{2}==|[a-zA-Z0-9+/]{3}=)?$/.test(text2);
     }
-    function parseAttributePairs(text) {
-      if (typeof text !== "string") {
+    function parseAttributePairs(text2) {
+      if (typeof text2 !== "string") {
         throw new TypeError("SASL: attribute pairs text must be a string");
       }
       return new Map(
-        text.split(",").map((attrValue) => {
+        text2.split(",").map((attrValue) => {
           if (!/^.=/.test(attrValue)) {
             throw new Error("SASL: Invalid attribute pair entry");
           }
-          const name = attrValue[0];
+          const name2 = attrValue[0];
           const value = attrValue.substring(2);
-          return [name, value];
+          return [name2, value];
         })
       );
     }
@@ -2256,10 +2256,10 @@ var require_messages = __commonJS({
       length: 4
     };
     var DatabaseError2 = class extends Error {
-      constructor(message, length, name) {
+      constructor(message, length, name2) {
         super(message);
         this.length = length;
-        this.name = name;
+        this.name = name2;
       }
     };
     exports.DatabaseError = DatabaseError2;
@@ -2272,17 +2272,17 @@ var require_messages = __commonJS({
     };
     exports.CopyDataMessage = CopyDataMessage;
     var CopyResponse = class {
-      constructor(length, name, binary, columnCount) {
+      constructor(length, name2, binary, columnCount) {
         this.length = length;
-        this.name = name;
+        this.name = name2;
         this.binary = binary;
         this.columnTypes = new Array(columnCount);
       }
     };
     exports.CopyResponse = CopyResponse;
     var Field = class {
-      constructor(name, tableID, columnID, dataTypeID, dataTypeSize, dataTypeModifier, format) {
-        this.name = name;
+      constructor(name2, tableID, columnID, dataTypeID, dataTypeSize, dataTypeModifier, format) {
+        this.name = name2;
         this.tableID = tableID;
         this.columnID = columnID;
         this.dataTypeID = dataTypeID;
@@ -2355,9 +2355,9 @@ var require_messages = __commonJS({
     };
     exports.ReadyForQueryMessage = ReadyForQueryMessage;
     var CommandCompleteMessage = class {
-      constructor(length, text) {
+      constructor(length, text2) {
         this.length = length;
-        this.text = text;
+        this.text = text2;
         this.name = "commandComplete";
       }
     };
@@ -2538,23 +2538,23 @@ var require_serializer = __commonJS({
         /* code.startup */
       );
     };
-    var query = (text) => {
-      return writer.addCString(text).flush(
+    var query = (text2) => {
+      return writer.addCString(text2).flush(
         81
         /* code.query */
       );
     };
     var emptyArray = [];
     var parse3 = (query2) => {
-      const name = query2.name || "";
-      if (name.length > 63) {
+      const name2 = query2.name || "";
+      if (name2.length > 63) {
         console.error("Warning! Postgres only supports 63 characters for query names.");
-        console.error("You supplied %s (%s)", name, name.length);
+        console.error("You supplied %s (%s)", name2, name2.length);
         console.error("This can cause conflicts and silent errors executing queries");
       }
       const types2 = query2.types || emptyArray;
       const len = types2.length;
-      const buffer = writer.addCString(name).addCString(query2.text).addInt16(len);
+      const buffer = writer.addCString(name2).addCString(query2.text).addInt16(len);
       for (let i = 0; i < len; i++) {
         buffer.addInt32(types2[i]);
       }
@@ -2656,8 +2656,8 @@ var require_serializer = __commonJS({
       return msg.name ? cstringMessage(68, `${msg.type}${msg.name || ""}`) : msg.type === "P" ? emptyDescribePortal : emptyDescribeStatement;
     };
     var close = (msg) => {
-      const text = `${msg.type}${msg.name || ""}`;
-      return cstringMessage(67, text);
+      const text2 = `${msg.type}${msg.name || ""}`;
+      return cstringMessage(67, text2);
     };
     var copyData = (chunk) => {
       return writer.add(chunk).flush(
@@ -2929,8 +2929,8 @@ var require_parser = __commonJS({
       return new messages_1.ReadyForQueryMessage(LATEINIT_LENGTH, status);
     };
     var parseCommandCompleteMessage = (reader) => {
-      const text = reader.cstring();
-      return new messages_1.CommandCompleteMessage(LATEINIT_LENGTH, text);
+      const text2 = reader.cstring();
+      return new messages_1.CommandCompleteMessage(LATEINIT_LENGTH, text2);
     };
     var parseCopyData = (reader, length) => {
       const chunk = reader.bytes(length - 4);
@@ -2962,14 +2962,14 @@ var require_parser = __commonJS({
       return message;
     };
     var parseField = (reader) => {
-      const name = reader.cstring();
+      const name2 = reader.cstring();
       const tableID = reader.uint32();
       const columnID = reader.int16();
       const dataTypeID = reader.uint32();
       const dataTypeSize = reader.int16();
       const dataTypeModifier = reader.int32();
       const mode = reader.int16() === 0 ? "text" : "binary";
-      return new messages_1.Field(name, tableID, columnID, dataTypeID, dataTypeSize, dataTypeModifier, mode);
+      return new messages_1.Field(name2, tableID, columnID, dataTypeID, dataTypeSize, dataTypeModifier, mode);
     };
     var parseParameterDescriptionMessage = (reader) => {
       const parameterCount = reader.int16();
@@ -2989,9 +2989,9 @@ var require_parser = __commonJS({
       return new messages_1.DataRowMessage(LATEINIT_LENGTH, fields);
     };
     var parseParameterStatusMessage = (reader) => {
-      const name = reader.cstring();
+      const name2 = reader.cstring();
       const value = reader.cstring();
-      return new messages_1.ParameterStatusMessage(LATEINIT_LENGTH, name, value);
+      return new messages_1.ParameterStatusMessage(LATEINIT_LENGTH, name2, value);
     };
     var parseBackendKeyData = (reader) => {
       const processID = reader.int32();
@@ -3045,7 +3045,7 @@ var require_parser = __commonJS({
       }
       return message;
     };
-    var parseErrorMessage = (reader, name) => {
+    var parseErrorMessage = (reader, name2) => {
       const fields = {};
       let fieldType = reader.string(1);
       while (fieldType !== "\0") {
@@ -3053,7 +3053,7 @@ var require_parser = __commonJS({
         fieldType = reader.string(1);
       }
       const messageValue = fields.M;
-      const message = name === "notice" ? new messages_1.NoticeMessage(LATEINIT_LENGTH, messageValue) : new messages_1.DatabaseError(messageValue, LATEINIT_LENGTH, name);
+      const message = name2 === "notice" ? new messages_1.NoticeMessage(LATEINIT_LENGTH, messageValue) : new messages_1.DatabaseError(messageValue, LATEINIT_LENGTH, name2);
       message.severity = fields.S;
       message.code = fields.C;
       message.detail = fields.D;
@@ -3317,8 +3317,8 @@ var require_connection = __commonJS({
         }
         return this.stream.write(buffer);
       }
-      query(text) {
-        this._send(serialize.query(text));
+      query(text2) {
+        this._send(serialize.query(text2));
       }
       // send parse message
       parse(query) {
@@ -4713,9 +4713,9 @@ var require_pg_pool = __commonJS({
         this._idle.push(new IdleItem(client, idleListener, tid));
         this._pulseQueue();
       }
-      query(text, values, cb) {
-        if (typeof text === "function") {
-          const response2 = promisify(this.Promise, text);
+      query(text2, values, cb) {
+        if (typeof text2 === "function") {
+          const response2 = promisify(this.Promise, text2);
           setImmediate(function() {
             return response2.callback(new Error("Passing a function as the first parameter to pool.query is not supported"));
           });
@@ -4743,7 +4743,7 @@ var require_pg_pool = __commonJS({
           client.once("error", onError);
           this.log("dispatching query");
           try {
-            client.query(text, values, (err2, res) => {
+            client.query(text2, values, (err2, res) => {
               this.log("query dispatched");
               client.removeListener("error", onError);
               if (clientReleased) {
@@ -6064,8 +6064,8 @@ function cleanRegex(source) {
   const end = source.endsWith("$") ? source.length - 1 : source.length;
   return source.slice(start, end);
 }
-function floatSafeRemainder(val, step) {
-  const ratio = val / step;
+function floatSafeRemainder(val, step2) {
+  const ratio = val / step2;
   const roundedRatio = Math.round(ratio);
   const tolerance = 4 * Number.EPSILON * Math.max(Math.abs(ratio), 1);
   if (Math.abs(ratio - roundedRatio) < tolerance)
@@ -6469,12 +6469,12 @@ function merge(a, b) {
   });
   return clone(a, def);
 }
-function partial(Class2, schema, mask, name = "partial") {
+function partial(Class2, schema, mask, name2 = "partial") {
   const currDef = schema._zod.def;
   const checks = currDef.checks;
   const hasChecks = checks && checks.length > 0;
   if (hasChecks) {
-    throw new Error(`.${name}() cannot be used on object schemas containing refinements`);
+    throw new Error(`.${name2}() cannot be used on object schemas containing refinements`);
   }
   const selected = mask ? new Set(maskedKeys(schema, mask)) : void 0;
   const newShape = {};
@@ -6814,7 +6814,7 @@ function newError(Definition) {
   return new Definition();
 }
 // @__NO_SIDE_EFFECTS__
-function $constructor(name, initializer3, proto, params) {
+function $constructor(name2, initializer3, proto, params) {
   const zodProto = {};
   function Internals(def) {
     this.def = def;
@@ -6832,10 +6832,10 @@ function $constructor(name, initializer3, proto, params) {
       } finally {
         _zodDesc.value = void 0;
       }
-    } else if (inst._zod.traits.has(name)) {
+    } else if (inst._zod.traits.has(name2)) {
       return;
     }
-    inst._zod.traits.add(name);
+    inst._zod.traits.add(name2);
     initializer3(inst, def);
     if (initialized) {
       const own2 = Object.getPrototypeOf(inst);
@@ -6861,7 +6861,7 @@ function $constructor(name, initializer3, proto, params) {
   const Parent = params?.Parent ?? Object;
   class Definition extends Parent {
   }
-  Object.defineProperty(Definition, "name", { value: name });
+  Object.defineProperty(Definition, "name", { value: name2 });
   function _(def) {
     const inst = params?.Parent ? newError(Definition) : this;
     init(inst, def);
@@ -6882,10 +6882,10 @@ function $constructor(name, initializer3, proto, params) {
     value: (inst) => {
       if (params?.Parent && inst instanceof params.Parent)
         return true;
-      return inst?._zod?.traits?.has(name);
+      return inst?._zod?.traits?.has(name2);
     }
   });
-  Object.defineProperty(_, "name", { value: name });
+  Object.defineProperty(_, "name", { value: name2 });
   return _;
 }
 var $brand = /* @__PURE__ */ Symbol("zod_brand");
@@ -6895,8 +6895,8 @@ var $ZodAsyncError = class extends Error {
   }
 };
 var $ZodEncodeError = class extends Error {
-  constructor(name) {
-    super(`Encountered unidirectional transform during encode: ${name}`);
+  constructor(name2) {
+    super(`Encountered unidirectional transform during encode: ${name2}`);
     this.name = "ZodEncodeError";
   }
 };
@@ -14700,8 +14700,8 @@ function ko_default() {
 }
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text) => {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+var capitalizeFirstCharacter = (text2) => {
+  return text2.charAt(0).toUpperCase() + text2.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -18423,13 +18423,13 @@ ${code}
   return fn;
 }
 function addConstant(ctx, value) {
-  for (const [name2, v] of ctx.constants) {
+  for (const [name3, v] of ctx.constants) {
     if (v === value)
-      return name2;
+      return name3;
   }
-  const name = `c${ctx.constantCounter++}`;
-  ctx.constants.set(name, value);
-  return name;
+  const name2 = `c${ctx.constantCounter++}`;
+  ctx.constants.set(name2, value);
+  return name2;
 }
 function addUserConstant(ctx, fn) {
   ctx.definite = false;
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.10.0";
+var CONTRACT_VERSION = "8.32.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25086,6 +25086,12 @@ var OPERATIONS = [
   // the same way: the API answers 501 from `describe()`, not from a failed attempt.
   "redeploy"
 ];
+var HostingProjectNotFound = class extends Error {
+  constructor(instanceId) {
+    super(`No hosting project for instance "${instanceId}"`);
+    this.name = "HostingProjectNotFound";
+  }
+};
 var HostSchema = external_exports.string().min(1).refine((host) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(host), {
   message: "host must be a lowercase FQDN without scheme, port or wildcard"
 });
@@ -25195,6 +25201,8 @@ var ServiceStateSchema = external_exports.object({
    * reading only `stopped` cannot tell whether the platform finished, crashed, or was never deployed.
    */
   rawStatus: external_exports.string().optional(),
+  deploymentId: external_exports.string().min(1).optional(),
+  deployedDigest: external_exports.string().regex(/^sha256:[0-9a-f]{64}$/).optional(),
   image: external_exports.string().min(1),
   numReplicas: external_exports.number().int().min(0)
 });
@@ -25304,12 +25312,12 @@ function planIssues(plan) {
   for (const env of data.environments) {
     const services = new Set(env.services.map((s) => s.name));
     const serviceNames = env.services.map((s) => s.name);
-    for (const name of new Set(serviceNames.filter((n, i) => serviceNames.indexOf(n) !== i))) {
-      issues.push({ path: ["environments", env.name, "services", name], code: "duplicate-service", message: `service "${name}" is declared more than once in "${env.name}"` });
+    for (const name2 of new Set(serviceNames.filter((n, i) => serviceNames.indexOf(n) !== i))) {
+      issues.push({ path: ["environments", env.name, "services", name2], code: "duplicate-service", message: `service "${name2}" is declared more than once in "${env.name}"` });
     }
     const databaseNames = env.databases.map((d) => d.name);
-    for (const name of new Set(databaseNames.filter((n, i) => databaseNames.indexOf(n) !== i))) {
-      issues.push({ path: ["environments", env.name, "databases", name], code: "duplicate-database", message: `database "${name}" is declared more than once in "${env.name}"` });
+    for (const name2 of new Set(databaseNames.filter((n, i) => databaseNames.indexOf(n) !== i))) {
+      issues.push({ path: ["environments", env.name, "databases", name2], code: "duplicate-database", message: `database "${name2}" is declared more than once in "${env.name}"` });
     }
     const databases = new Set(env.databases.map((d) => d.name));
     for (const service of env.services) {
@@ -25565,36 +25573,36 @@ var MintingRailwayCredentials = class {
   async workspace() {
     return this.workspaceCredential;
   }
-  async forEnvironment(projectId, environment) {
-    const key = `${projectId}:${environment}`;
+  async forEnvironment(projectId, environment2) {
+    const key = `${projectId}:${environment2}`;
     const existing = this.cache.get(key);
     if (existing) return { kind: "project", token: existing };
-    const environmentId = await this.environmentId(projectId, environment);
+    const environmentId = await this.environmentId(projectId, environment2);
     const data = await this.transport.graphql({
       operation: "projectTokenCreate",
       credential: this.workspaceCredential,
       query: "mutation ($input: ProjectTokenCreateInput!) { projectTokenCreate(input: $input) }",
       // String!, no selection
-      variables: { input: { projectId, environmentId, name: `${this.tokenName}-${environment}` } }
+      variables: { input: { projectId, environmentId, name: `${this.tokenName}-${environment2}` } }
     });
     this.cache.set(key, data.projectTokenCreate);
-    this.mintedNames.push(`${this.tokenName}-${environment}`);
+    this.mintedNames.push(`${this.tokenName}-${environment2}`);
     return { kind: "project", token: data.projectTokenCreate };
   }
   /** Revoke what we minted. Called on the failure path so a run does not leave live credentials behind. */
   async revokeAll() {
     for (const [key, token] of this.cache) {
       void token;
-      const [projectId, environment] = key.split(":");
+      const [projectId, environment2] = key.split(":");
       try {
-        const environmentId = await this.environmentId(projectId, environment);
+        const environmentId = await this.environmentId(projectId, environment2);
         const listing = await this.transport.graphql({
           operation: "projectTokens",
           credential: this.workspaceCredential,
           query: "query ($projectId: String!) { projectTokens(projectId: $projectId) { edges { node { id name environmentId } } } }",
           variables: { projectId }
         });
-        const mine = listing.projectTokens.edges.filter((e) => e.node.environmentId === environmentId && e.node.name === `${this.tokenName}-${environment}`);
+        const mine = listing.projectTokens.edges.filter((e) => e.node.environmentId === environmentId && e.node.name === `${this.tokenName}-${environment2}`);
         for (const edge of mine) {
           await this.transport.graphql({
             operation: "projectTokenDelete",
@@ -25608,15 +25616,15 @@ var MintingRailwayCredentials = class {
       this.cache.delete(key);
     }
   }
-  async environmentId(projectId, environment) {
+  async environmentId(projectId, environment2) {
     const data = await this.transport.graphql({
       operation: "project",
       credential: this.workspaceCredential,
       query: "query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }",
       variables: { projectId }
     });
-    const found = data.project.environments.edges.find((e) => e.node.name === environment);
-    if (!found) throw new Error(`railway: project "${projectId}" has no environment "${environment}"`);
+    const found = data.project.environments.edges.find((e) => e.node.name === environment2);
+    if (!found) throw new Error(`railway: project "${projectId}" has no environment "${environment2}"`);
     return found.node.id;
   }
 };
@@ -25643,9 +25651,9 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 
 // packages/contracts/src/railway-domains.ts
 function dnsRecordName(fqdn, zone) {
-  const name = fqdn.replace(/\.$/, "");
-  if (name === zone) return "@";
-  return name.endsWith("." + zone) ? name.slice(0, -zone.length - 1) : name;
+  const name2 = fqdn.replace(/\.$/, "");
+  if (name2 === zone) return "@";
+  return name2.endsWith("." + zone) ? name2.slice(0, -zone.length - 1) : name2;
 }
 function dnsTarget(value, type) {
   return type === "CNAME" || type === "NS" ? value.toLowerCase().replace(/\.$/, "") : value;
@@ -25751,8 +25759,8 @@ function attestationFromApply(input2) {
 function normalizeHash(digest) {
   return digest.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
 }
-function redactCredentialShaped(text) {
-  return text.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
+function redactCredentialShaped(text2) {
+  return text2.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
 }
 
 // packages/contracts/src/railway-service.ts
@@ -25804,13 +25812,13 @@ async function createRailwayProject({ transport, credential }, input2) {
   });
   return data.projectCreate.id;
 }
-async function createRailwayEnvironment({ transport, credential }, projectId, name) {
+async function createRailwayEnvironment({ transport, credential }, projectId, name2) {
   const data = await transport.graphql({
     operation: "environmentCreate",
     credential,
     query: "mutation ($input: EnvironmentCreateInput!) { environmentCreate(input: $input) { id name } }",
     // An empty environment owns its resources. Cloning would share the source environment's service rows.
-    variables: { input: { projectId, name, skipInitialDeploys: true } }
+    variables: { input: { projectId, name: name2, skipInitialDeploys: true } }
   });
   return data.environmentCreate;
 }
@@ -25901,1760 +25909,112 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
   return ids.sort();
 }
 
-// packages/contracts/src/railway-provider.ts
-var MARKER = "platfolio:plan=";
-function physicalServiceName(logical, environment) {
-  return `${logical}-${environment.toLowerCase()}`;
-}
-function physicalNames(environment, logicalNames) {
-  return new Map(logicalNames.map((name) => [name, physicalServiceName(name, environment)]));
-}
-var STATUS_MAP = {
-  SUCCESS: "live",
-  FAILED: "failed",
-  CRASHED: "crashed",
-  DEPLOYING: "deploying",
-  BUILDING: "building",
-  INITIALIZING: "deploying",
-  QUEUED: "pending",
-  WAITING: "pending",
-  PENDING: "pending",
-  NEEDS_APPROVAL: "awaiting-approval",
-  SLEEPING: "sleeping",
-  REMOVED: "removed",
-  REMOVING: "removed",
-  SKIPPED: "removed"
-};
-var PRIVATE_CAPABLE_REGISTRIES = ["ghcr.io", "quay.io", "mcr.microsoft.com", "public.ecr.aws"];
-function registryPullHint(image) {
-  const host = image.split("/")[0] ?? "";
-  if (!host.includes(".") && !host.includes("localhost")) return void 0;
-  if (!PRIVATE_CAPABLE_REGISTRIES.some((known) => host === known || host.endsWith(`.${known}`))) return void 0;
-  return `"${image}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
-}
-var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
-var RailwayInfraProvider = class {
-  // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
-  // `string`, which widens a public field consumers narrow on -- a tightening for them even though it reads
-  // as an improvement here. The baseline drift gate caught it as a removal.
-  contract = CONTRACT_VERSION;
-  credentials;
-  initialSecret;
-  deployAfterResources;
-  transport;
-  workspaceId;
-  project;
-  registryCredentials;
-  deployBudget;
-  deployTimeoutMs;
-  pollIntervalMs;
-  sleep;
-  /** Engine kind -> Railway Template CODE. Catalog reads authorize by code: template(id:) answers
-  /** "Not Authorized" for public entries even on the workspace grant (#75). */
-  databaseTemplates;
-  /** Deploys consumed so far; the caller reports this against the tenant's daily ceiling. */
-  deploymentsUsed = 0;
-  constructor(options) {
-    this.credentials = options.credentials;
-    this.initialSecret = options.initialSecret;
-    this.deployAfterResources = options.deployAfterResources ?? false;
-    this.transport = options.transport ?? new HttpRailwayTransport();
-    this.workspaceId = options.workspaceId;
-    this.project = options.project;
-    this.registryCredentials = options.registryCredentials;
-    this.databaseTemplates = { postgres: "postgresql", ...options.databaseTemplates };
-    this.deployBudget = options.deployBudget ?? 4;
-    this.deployTimeoutMs = options.deployTimeoutMs ?? 18e4;
-    this.pollIntervalMs = options.pollIntervalMs ?? 5e3;
-    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => {
-      setTimeout(resolve, ms);
-    }));
-  }
-  describe() {
-    return {
-      provider: "railway",
-      contract: this.contract,
-      // Derived from the shared OPERATIONS constant: a hand-copied list here is how a driver ends up claiming
-      // (or denying) a verb it does or does not implement, out of step with the contract.
-      // Copied, not passed through: the advertised set is mutable in the contract type while
-      // OPERATIONS is a readonly tuple, and a driver must not be able to mutate the shared list.
-      operations: [...OPERATIONS],
-      // What is actually supported. Ceilings and databases/buckets are absent from this list on purpose.
-      // `per-environment-provisioning` replaced `environment-cloning`: every environment is created from its own
-      // declaration, because a duplicated environment inherits the source's database configuration (D57).
-      features: [KEEP_DATA_FEATURE, "service-domains", "custom-domains", "literal-configuration", "preserve-secret-references", "per-environment-tokens", "deploy-waiting", "per-environment-provisioning"]
-    };
-  }
-  validatePlan(plan) {
-    const issues = planIssues(plan);
-    const parsed = InfraPlanSchema.safeParse(plan);
-    if (!parsed.success) return issues;
-    if (plan.provider !== "railway" && plan.provider !== "sample") {
-      issues.push({ path: ["provider"], code: "unknown-provider", message: `railway provider asked to plan for "${plan.provider}"` });
-    }
-    for (const env of parsed.data.environments) {
-      for (const service of env.services) {
-        const lastSlash = service.image.lastIndexOf("/");
-        if (!service.image.slice(lastSlash + 1).includes(":")) {
-          issues.push({ path: ["environments", env.name, "services", service.name, "image"], code: "image-tag-missing", message: `Railway needs "repo:tag@digest"; "${service.image}" has no tag and will hang` });
-        }
-      }
-      if (env.name.length > 64) issues.push({ path: ["environments", env.name], code: "provider-name-limit", message: "environment names are limited to 64 characters" });
-      for (const d of env.domains) {
-        const labels = d.host.split(".");
-        if (labels.length < 2) issues.push({ path: ["environments", env.name, "domains", d.host], code: "host-form", message: "host must include a domain suffix" });
-        if (d.host.startsWith("*")) issues.push({ path: ["environments", env.name, "domains", d.host], code: "wildcard-explicit", message: "wildcards are declared at the manifest level, not as plan domains" });
-      }
-      for (const b of env.buckets) {
-        if (b.region && !/^[a-z]{2,4}(-[a-z])?$/.test(b.region)) issues.push({ path: ["environments", env.name, "buckets", b.name, "region"], code: "region-form", message: `unrecognized region "${b.region}"` });
-      }
-    }
-    return issues;
-  }
-  async applyPlan(plan) {
-    const parsed = InfraPlanSchema.safeParse(plan);
-    if (!parsed.success) {
-      throw new Error(`railway applyPlan: plan failed schema validation (${parsed.error.issues.length} issues)`);
-    }
-    const invalid = this.validatePlan(plan);
-    if (invalid.length) {
-      const first = invalid[0];
-      throw new Error(`railway applyPlan: plan is invalid \u2014 ${first.path}: ${first.message}`);
-    }
-    const failures = [];
-    const notes = [];
-    const serviceIds = /* @__PURE__ */ new Map();
-    const resources = [];
-    const services = [];
-    const domains = [];
-    const name = this.projectName(plan);
-    const existing = await this.findProject(name);
-    const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0].name);
-    this.lastProjectId = projectId;
-    const workspaceCredential = await this.credentials.workspace();
-    await this.writeMarker(projectId, plan.planHash, workspaceCredential);
-    if (this.markerOf(existing?.description) === plan.planHash) {
-      const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
-      const state = await this.snapshot(projectId);
-      const healthy = state.services.length > 0 && state.services.every((s) => s.status === "live");
-      if (coverage.covered && (!this.deployAfterResources || healthy)) {
-        return {
-          instanceId: plan.instanceId,
-          planHash: plan.planHash,
-          verified: healthy,
-          services: state.services,
-          domains: state.domains,
-          failures,
-          noop: true
-        };
-      }
-      notes.push({
-        step: "idempotency",
-        code: coverage.covered ? "marker-without-healthy-state" : "marker-without-state",
-        // Named, not counted: an operator reading this has to know WHICH declared thing the provider is missing,
-        // or the resume looks like flapping.
-        message: coverage.covered ? "This plan was applied but an expected service is unhealthy. Resuming deployment." : `this plan's marker is present but ${String(coverage.missing.length)} declared thing(s) are absent in the provider (${coverage.missing.slice(0, 6).join("; ")}); resuming the apply rather than reporting success`
-      });
-    }
-    for (const environment of parsed.data.environments) {
-      const environmentId = await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
-      const token = await this.credentials.forEnvironment(projectId, environment.name);
-      const placed = await this.environmentInstances(projectId, environmentId, token);
-      const projectServices = await this.listServices(projectId, workspaceCredential);
-      const physical = physicalNames(
-        environment.name,
-        [...environment.services.map((s) => s.name), ...environment.databases.map((d) => d.name)]
-      );
-      const previousFailures = failures.length;
-      const deployService = async (service, name2, serviceId) => {
-        const deployed = await this.deploy(serviceId, environmentId, token, failures);
-        const outcome = deployed ? await this.awaitDeployment(projectId, environmentId, serviceId, token, failures, notes) : { status: "pending", instanceId: serviceId };
-        if (outcome.status !== "live") {
-          const hint = registryPullHint(service.image);
-          if (hint) {
-            notes.push({ step: `services.${service.name}`, code: "image-pull-authorization-hint", message: hint });
-          }
-        }
-        services.push({
-          // The PHYSICAL name (D57), because this list is compared against `readState`, and readState can only
-          // report what the provider calls the service. Reporting the plan's logical name here would give one
-          // service two identities depending on which method produced the row.
-          name: name2,
-          environment: environment.name,
-          externalId: outcome.instanceId,
-          status: outcome.status,
-          image: `${service.image}@${service.digest}`,
-          numReplicas: service.replicas
-        });
-      };
-      for (const service of environment.services) {
-        const name2 = physical.get(service.name) ?? service.name;
-        let known = projectServices.find((s) => s.name === name2);
-        if (!known) {
-          const legacy = await this.renameLegacyRow(projectId, environmentId, environment.name, service.name, name2, projectServices, placed, workspaceCredential, notes, failures);
-          if (legacy.blocked) continue;
-          known = legacy.row ? { id: legacy.row.id, name: name2 } : void 0;
-        }
-        let placedHere = known !== void 0 && placed.has(known.id);
-        if (known && !placedHere) {
-          if (await this.reclaimUnplacedService(projectId, environmentId, known, workspaceCredential)) {
-            notes.push({
-              step: `services.${name2}@${environment.name}`,
-              code: "service-row-reclaimed",
-              message: `"${name2}" existed in the project with no instance in any environment; the row was deleted so "${environment.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`
-            });
-            known = void 0;
-            placedHere = false;
-          } else {
-            failures.push({
-              step: `services.${service.name}@${environment.name}`,
-              code: "instance-missing-in-environment",
-              message: `"${service.name}" resolves to "${known.name}" in "${environment.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
-            });
-            continue;
-          }
-        }
-        const serviceId = await this.ensureService(projectId, environmentId, service, name2, known, placedHere, token, notes);
-        serviceIds.set(`${environment.name}/${service.name}`, serviceId);
-        for (const entry of service.env) {
-          if (entry.literal === void 0) continue;
-          await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
-        }
-        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment.name, failures, token);
-        if (service.limits) {
-          try {
-            await this.transport.graphql({
-              operation: "serviceInstanceLimitsUpdate",
-              credential: token,
-              query: "mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }",
-              // Introspected 2026-11-08: the input is { environmentId, serviceId, memoryGB, vCPUs }. An
-              // earlier draft guessed memoryMegabytes/cpuCount, which would have failed on the first live
-              // call; a plan states MB and cores, so the conversion happens here.
-              variables: { input: { environmentId, serviceId, memoryGB: service.limits.memoryMB / 1024, vCPUs: service.limits.cpu } }
-            });
-          } catch (error62) {
-            failures.push({ step: `services.${service.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
-          }
-        }
-        if (this.deployAfterResources && serviceId !== known?.id) {
-          await this.updateService(serviceId, environmentId, service, token);
-        }
-        if (!this.deployAfterResources) await deployService(service, name2, serviceId);
-      }
-      for (const database of environment.databases) {
-        await this.provisionDatabase(projectId, environmentId, environment.name, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
-      }
-      for (const volume of environment.volumes ?? []) {
-        await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes);
-      }
-      if (this.deployAfterResources) {
-        if (failures.length > previousFailures) continue;
-        for (const service of environment.services) {
-          const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
-          if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
-        }
-      }
-      for (const domain3 of environment.domains) {
-        const targetServiceId = serviceIds.get(`${environment.name}/${domain3.service}`);
-        const domainServiceName = physical.get(domain3.service) ?? domain3.service;
-        const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment.name);
-        if (!target2 || !targetServiceId) {
-          failures.push({ step: `domains.${domain3.host}`, code: "unknown-service", message: `domain targets "${domain3.service}", which this plan does not define in "${environment.name}"` });
-          continue;
-        }
-        const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
-        const reused = already?.domainHosts.find((h) => h === domain3.host) ?? (domain3.host.endsWith(".up.railway.app") ? already?.domainHosts.find((h) => h.endsWith(".up.railway.app")) : void 0);
-        const placed2 = reused ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? "pending" } : await this.createDomain(projectId, environmentId, targetServiceId, domain3, token, failures);
-        const settled = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
-        const state = settled?.domainStates[placed2.host];
-        domains.push({
-          host: placed2.host,
-          dnsStatus: state?.dnsStatus ?? placed2.dnsStatus,
-          certificateStatus: state?.certificateStatus ?? "pending",
-          ...settled?.domainRecords[placed2.host] ? { records: settled.domainRecords[placed2.host] } : {},
-          targetService: domainServiceName
-        });
-      }
-      for (const bucket of environment.buckets) {
-        try {
-          const created = await this.transport.graphql({
-            operation: "bucketCreate",
-            credential: workspaceCredential,
-            query: "mutation ($input: BucketCreateInput!) { bucketCreate(input: $input) { id name } }",
-            variables: { input: { projectId, environmentId, name: bucket.name } }
-          });
-          resources.push(`bucket:${created.bucketCreate.name}`);
-          if (bucket.region) {
-            notes.push({ step: `buckets.${bucket.name}`, code: "bucket-region-ignored", message: `the API takes no region on creation; "${bucket.region}" is not enforced` });
-          }
-        } catch (error62) {
-          failures.push({ step: `buckets.${bucket.name}`, code: "bucket-create-failed", message: error62.message.slice(0, 160) });
-        }
-      }
-    }
-    return {
-      instanceId: plan.instanceId,
-      planHash: plan.planHash,
-      verified: failures.length === 0 && services.length > 0 && services.every((s) => s.status === "live"),
-      services,
-      domains,
-      failures,
-      ...notes.length ? { notes } : {},
-      noop: false
-    };
-  }
-  async readState(instanceId) {
-    const project = await this.findProject(this.projectName({ instanceId })) ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
-    if (!project) throw new Error(`railway readState: no project for instance "${instanceId}"`);
-    const state = await this.snapshot(project.id);
-    return {
-      instanceId,
-      projectExternalId: project.id,
-      capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
-      services: state.services,
-      domains: state.domains,
-      // Deliberately empty: ceilings are not readable here, and an invented number is worse than none.
-      ceilings: []
-    };
-  }
-  async deleteInstance(instanceId, options) {
-    const data = options && "data" in options ? options.data : options?.retainMounts?.length ? "keep" : "wipe";
-    const credential = await this.credentials.workspace();
-    const project = await this.findProject(this.projectName({ instanceId }));
-    if (!project) return { instanceId, removed: [], orphans: [] };
-    if (!this.ownsBoundProject(project)) {
-      throw new Error("Railway project is not managed by this provider");
-    }
-    const environments = await this.environments(project.id, credential);
-    const volumes = await this.listVolumes(project.id, credential);
-    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id2 }) => id2 === project.id);
-    if (data === "keep") {
-      try {
-        const placements2 = () => Promise.all(environments.map(({ id: id2 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id2)));
-        const keptPlacements = await placements2();
-        for (const environment of environments) {
-          const token = await this.credentials.forEnvironment(project.id, environment.name);
-          await stopRailwayDeployments({
-            transport: this.transport,
-            credential: token,
-            sleep: this.sleep,
-            read: () => this.readRemovableDeployments(project.id, environment.id, token),
-            attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
-            intervalMs: this.pollIntervalMs
-          });
-        }
-        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id2 }) => id2));
-        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id2 }) => stillPresent.has(id2)) || JSON.stringify(await placements2()) !== JSON.stringify(keptPlacements)) {
-          throw new Error("Railway storage changed while stopping workloads");
-        }
-        await this.writeMarker(project.id, "none", credential);
-        return { instanceId, removed: [], orphans: [], retained: volumes.map(({ name }) => name) };
-      } catch {
-        return { instanceId, removed: [], orphans: [], failures: [
-          { step: "project", code: "retention-unverified", message: "Workload stop and retained storage could not both be verified" }
-        ] };
-      }
-    }
-    if (data !== "wipe") throw new Error("Unknown storage removal option");
-    const services = await this.listServices(project.id, credential);
-    const placements = (await Promise.all(environments.map(async (environment) => {
-      const token = await this.credentials.forEnvironment(project.id, environment.name);
-      const placed = await this.environmentInstances(project.id, environment.id, token);
-      return services.filter((service) => placed.has(service.id)).map((service) => ({ environment, service }));
-    }))).flat();
-    const expected = [
-      ...volumes.map(({ name }) => `volume:${name}`),
-      ...(await this.buckets(project.id, credential)).map((name) => `bucket:${name}`),
-      ...placements.map(({ environment, service }) => `service:${environment.name}/${service.name}`)
-    ];
-    const accepted = [];
-    const failures = [];
-    for (const volume of volumes) {
-      const deleted = await this.transport.graphql({
-        operation: "volumeDelete",
-        credential,
-        query: "mutation ($volumeId: String!) { volumeDelete(volumeId: $volumeId) }",
-        variables: { volumeId: volume.id }
-      }).catch(() => void 0);
-      if (deleted?.volumeDelete === true) accepted.push(`volume:${volume.name}`);
-    }
-    for (const { environment, service } of placements) {
-      const step = `service:${environment.name}/${service.name}`;
-      try {
-        await this.deleteServiceWithRetry(environment, service, credential);
-        accepted.push(step);
-      } catch (error62) {
-        failures.push({ step, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
-      }
-    }
-    const failure2 = await wipeRailwayProject({ transport: this.transport, credential, projectId: project.id, projectExists });
-    if (failure2) {
-      failures.push(failure2);
-      const reachable = failure2.code === "teardown-incomplete" ? await this.reachableResources(project.id, credential) : null;
-      return { instanceId, removed: [], orphans: expected.filter((resource) => reachable?.has(resource)), failures };
-    }
-    const releasedWithProject = expected.filter((resource) => !accepted.includes(resource));
-    return {
-      instanceId,
-      removed: [...accepted, `project:${project.name}`],
-      orphans: [],
-      ...releasedWithProject.length ? { releasedWithProject } : {},
-      ...failures.length ? { failures } : {}
-    };
-  }
-  async readRemovableDeployments(projectId, environmentId, credential) {
-    let after = null;
-    const deployments = [];
-    do {
-      const data = await this.transport.graphql({
-        operation: "environment.removableDeployments",
-        credential,
-        query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100, after: $after) { edges { node { source { repo } latestDeployment { id status } activeDeployments { id status } } } pageInfo { hasNextPage endCursor } } } }",
-        variables: { projectId, environmentId, after }
-      });
-      const page = data.environment?.serviceInstances;
-      if (!page) throw new Error("Railway did not return a service inventory");
-      for (const { node: node2 } of page.edges) {
-        if (node2.source?.repo) throw new Error("Disconnect automatic repository deployment before stopping the app");
-        deployments.push(...node2.activeDeployments);
-        if (node2.latestDeployment) deployments.push(node2.latestDeployment);
-      }
-      if (!page.pageInfo.hasNextPage) return deployments;
-      if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error("Incomplete Railway service inventory");
-      after = page.pageInfo.endCursor;
-    } while (after);
-    return deployments;
-  }
-  // --- internals -------------------------------------------------------------------------------
-  /**
-   * Railway identifies projects by name within a workspace, and a platfolio instance id is not a Railway
-   * id, so the mapping is derived. It is a function of the instance id **alone** — including the platform
-   * would make `readState(instanceId)` unanswerable, because readState is not given a plan. An earlier
-   * version of this method embedded `manifestRef.template`, and the conformance suite caught it: apply
-   * succeeded, then readState could not find the project it had just created.
-   */
-  projectName(plan) {
-    if (this.project) {
-      if (this.project.instanceId !== plan.instanceId) throw new Error("Railway adapter is bound to a different instance");
-      return this.project.name;
-    }
-    return `platfolio-${plan.instanceId}`.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
-  }
-  /**
-   * Deliver one secret value (D53). Written with `skipDeploys: true`, because a credential arriving is not a
-   * decision to redeploy -- that coupling has woken services for no reason before. `verified` is a name
-   * presence check, never a value read: the provider redacts values on read, so the strongest claim available
-   * is "the variable now exists", which is also the only claim worth making.
-   */
-  async putSecretValue(input2) {
-    if (typeof input2.value !== "string" || input2.value.length === 0) {
-      return { ok: false, code: "invalid-value", reason: "a secret value must be a non-empty string; an empty value is a deletion the tenant did not ask for" };
-    }
-    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
-    if (!project) return { ok: false, code: "not-found", reason: `no provider project for instance "${input2.instanceId}" -- it has never been applied` };
-    const workspace = await this.credentials.workspace();
-    const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
-    if (!env) return { ok: false, code: "not-found", reason: `environment "${input2.environment}" does not exist in this instance -- create it by applying a plan that enables it` };
-    const svc = await this.serviceInEnvironment(project.id, env, input2.service, workspace);
-    if (!svc) {
-      const expected = physicalServiceName(input2.service, input2.environment);
-      return { ok: false, code: "not-found", reason: `no service "${expected}" in the environment "${input2.environment}" of project ${project.name}; services are named {name}-{environment} by the platform description, and each environment gets its own (D57). If this project still holds "${input2.service}" under its pre-rule name, apply the plan -- that renames the row, and delivery resolves afterwards` };
-    }
-    const token = await this.credentials.forEnvironment(project.id, env.name);
-    const shared = input2.source === "shared-variable";
-    const skipDeploys = input2.refresh !== "auto";
-    const stampBefore = skipDeploys ? void 0 : await this.deploymentStamps(project.id, env.id, token).then((m) => m.get(svc.id)).catch(() => void 0);
-    try {
-      if (shared) {
-        await this.upsertSharedVariable(project.id, env.id, input2.name, input2.value, token, skipDeploys);
-        await this.attachSharedVariable(project.id, env.id, input2.name, svc.id, token);
-      } else {
-        await this.upsertVariable(project.id, env.id, svc.id, input2.name, input2.value, token, skipDeploys);
-      }
-    } catch (error62) {
-      return { ok: false, code: "provider-refused", reason: redactCredentialShaped(String(error62.message)).slice(0, 240) };
-    }
-    const present = (await this.configVariableNames(project.id, env.id, svc.id).catch(() => [])).includes(input2.name);
-    if (skipDeploys) return { ok: true, verified: present };
-    const stampAfter = await this.deploymentStamps(project.id, env.id, token).then((m) => m.get(svc.id)).catch(() => void 0);
-    const refresh = stampBefore === void 0 || stampAfter === void 0 ? "unknown" : stampAfter !== stampBefore ? "redeployed" : "unchanged";
-    return { ok: true, verified: present, refresh };
-  }
-  /** The private worker calls this with a retained Marketplace install and its exact consumer callback. */
-  async configureIdentityClient(input2) {
-    const names = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
-    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
-    if (!this.project || this.project.instanceId !== input2.instanceId || !project || project.description !== this.projectDescription(input2.planHash)) throw new Error("Apply the pinned plan before changing identity configuration");
-    const workspace = await this.credentials.workspace();
-    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === input2.environment);
-    const service = environment && await this.serviceInEnvironment(project.id, environment, "web", workspace);
-    if (!environment || !service) throw new Error("The pinned web service is missing from this environment");
-    const credential = await this.credentials.forEnvironment(project.id, environment.name);
-    const active = await this.instanceStatus(project.id, environment.id, service.id, credential);
-    const callback = new URL(input2.callback);
-    if (!active || active.image !== input2.image || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
-      throw new Error("The running image or callback does not match the pinned deployment");
-    }
-    if (input2.checkOnly) return;
-    if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
-    const scope = { projectId: project.id, environmentId: environment.id, serviceId: service.id };
-    const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
-    if (input2.variables) {
-      const keys = Object.keys(input2.variables);
-      if (!names.slice(0, 4).every((name) => input2.variables?.[name]) || keys.some((name) => !names.includes(name) || !input2.variables?.[name]) || input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
-      const result2 = await this.transport.graphql({
-        operation: "variableCollectionUpsert",
-        credential,
-        query: "mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
-        variables: { input: { ...scope, variables: input2.variables, replace: false, skipDeploys: true } }
-      });
-      if (result2.variableCollectionUpsert !== true) throw new Error("Railway refused the identity placement");
-    } else {
-      const existing = await readNames();
-      for (const name of names.filter((key) => existing.includes(key))) {
-        const result2 = await this.transport.graphql({
-          operation: "variableDelete",
-          credential,
-          query: "mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }",
-          variables: { input: { ...scope, name } }
-        });
-        if (result2.variableDelete !== true) throw new Error("Railway refused the identity removal");
-      }
-    }
-    const present = await readNames();
-    if (names.some((name) => present.includes(name) !== Boolean(input2.variables?.[name]))) {
-      throw new Error("Railway did not verify the identity variable names");
-    }
-    const result = await this.redeploy({ instanceId: input2.instanceId, environment: input2.environment, service: "web" }, input2.image);
-    if (!result.verified) throw new Error("Railway did not verify a new web deployment");
-    const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
-    const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
-    if (settled.status !== "live" || observed?.image !== input2.image) {
-      throw new Error("The pinned web deployment did not become healthy");
-    }
-  }
-  async secretPresence(input2) {
-    const out = {};
-    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
-    if (!project) {
-      for (const n of input2.names) out[n] = "unverifiable";
-      return out;
-    }
-    const workspace = await this.credentials.workspace();
-    const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
-    const svc = env ? await this.serviceInEnvironment(project.id, env, input2.service, workspace) : void 0;
-    if (!env || !svc) {
-      for (const n of input2.names) out[n] = "unverifiable";
-      return out;
-    }
-    const names = await this.configVariableNames(project.id, env.id, svc.id).catch(() => void 0);
-    if (names === void 0) {
-      for (const n of input2.names) out[n] = "unverifiable";
-      return out;
-    }
-    const set2 = new Set(names);
-    for (const n of input2.names) out[n] = set2.has(n) ? "set" : "missing";
-    return out;
-  }
-  /**
-   * Redeploy one service, or every service in one environment, on an operator's decision.
-   *
-   * The thing this exists to make impossible: a service that was CONFIGURED correctly and is RUNNING an old
-   * value, with no record of the gap. On Railway a variable write resolves `${{…}}` references at write time
-   * (measured, and the reason `platform-deploy --redeploy` was added), so the container's environment is a
-   * snapshot of the moment it was deployed, not a live view of the variable store. `applyPlan` handles its own
-   * case -- it writes, then deploys deliberately, under the budget. This is the verb for everything else: a
-   * secret delivered out of band, a variable changed in the provider console, a reference that only resolved
-   * after the first boot.
-   *
-   * Deliberately NOT a value comparison. We may not read values back (D4: `variables()` is refused, and
-   * `environment.config` answers names with values redacted), so the provider cannot answer "did the value
-   * change" -- and measurement says we do not need to: Railway already diffs values on the write side and
-   * starts a deployment only for a real change. What we CAN answer honestly is "was a restart asked for, and
-   * did one start", which is exactly what this reports. The tradeoff accepted here: a redeploy is a restart, so
-   * a refresh asked for when nothing changed costs a container bounce and buys nothing. That is the operator's
-   * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
-   * a write.
-   */
-  async redeploy(input2, expectedImage) {
-    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
-    if (!project) {
-      return {
-        instanceId: input2.instanceId,
-        environment: input2.environment,
-        services: [],
-        refused: input2.service ? [{ service: input2.service, code: "no-project", reason: `no provider project "${this.projectName({ instanceId: input2.instanceId })}" -- the instance has never been applied` }] : [],
-        budgetSkipped: [],
-        verified: false
-      };
-    }
-    const workspace = await this.credentials.workspace();
-    const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
-    if (!env) {
-      return {
-        instanceId: input2.instanceId,
-        environment: input2.environment,
-        services: [],
-        refused: [{ service: input2.service ?? "*", code: "no-environment", reason: `environment "${input2.environment}" does not exist in this instance` }],
-        budgetSkipped: [],
-        verified: false
-      };
-    }
-    const token = await this.credentials.forEnvironment(project.id, env.name);
-    const placed = await this.environmentInstances(project.id, env.id, token);
-    const projectServices = await this.listServices(project.id, workspace);
-    const wanted = input2.service === void 0 ? [...placed.keys()] : (() => {
-      const physical = physicalServiceName(input2.service, input2.environment);
-      const row = projectServices.find((s) => s.name === physical);
-      return row === void 0 ? [] : [row.id];
-    })();
-    if (input2.service !== void 0 && wanted.length === 0) {
-      const physical = physicalServiceName(input2.service, input2.environment);
-      const bare = projectServices.find((s) => s.name === input2.service);
-      return {
-        instanceId: input2.instanceId,
-        environment: input2.environment,
-        services: [],
-        refused: [{
-          service: input2.service,
-          code: bare && !placed.has(bare.id) ? "not-in-environment" : "no-service",
-          reason: bare && !placed.has(bare.id) ? `"${physical}" exists in the project but has no instance in "${input2.environment}"` : `no service named "${physical}" in this project${bare ? ` (a row "${input2.service}" exists but is not this environment's -- pre-D57 shape; apply the plan to rename it)` : ""}`
-        }],
-        budgetSkipped: [],
-        verified: false
-      };
-    }
-    const before = await this.deploymentStamps(project.id, env.id, token);
-    const services = [];
-    const budgetSkipped = [];
-    for (const serviceId of wanted) {
-      const row = projectServices.find((s) => s.id === serviceId);
-      const label = row?.name ?? serviceId;
-      if (this.deploymentsUsed >= this.deployBudget) {
-        budgetSkipped.push(label);
-        continue;
-      }
-      if (this.registryCredentials) {
-        const info = await this.instanceStatus(project.id, env.id, serviceId, token);
-        if (expectedImage && info?.image !== expectedImage) throw new Error("The web image changed during identity delivery");
-        const registryCredentials = info && this.registryCredentials(info.image);
-        if (registryCredentials) {
-          await configureRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId }, { registryCredentials }).catch(() => {
-            throw new Error("Railway refused the renewed private registry grant. Check private registry access on this workspace.");
-          });
-        }
-      }
-      this.deploymentsUsed += 1;
-      services.push(label);
-      await deployRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId });
-    }
-    const after = await this.deploymentStamps(project.id, env.id, token);
-    const acted = /* @__PURE__ */ new Set();
-    const refused = [];
-    for (const serviceId of wanted) {
-      const label = projectServices.find((s) => s.id === serviceId)?.name ?? serviceId;
-      if (!services.includes(label)) continue;
-      acted.add(label);
-      if (before.get(serviceId) === after.get(serviceId)) {
-        refused.push({ service: label, code: "deployment-unchanged", reason: `the provider accepted the deploy but the service's latest deployment id did not change (${String(before.get(serviceId) ?? "none")} -> ${String(after.get(serviceId) ?? "none")})` });
-      }
-    }
-    const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
-    return { instanceId: input2.instanceId, environment: input2.environment, services, refused, budgetSkipped, verified };
-  }
-  /**
-   * `serviceId -> latest deployment id`, for the redeploy read-back.
-   *
-   * Identity only -- no status, no configuration, no variables. Nothing in this method could carry a value,
-   * which is what keeps the D4 rule intact on a path that exists to react to values.
-   */
-  async deploymentStamps(projectId, environmentId, credential) {
-    const data = await this.transport.graphql({
-      operation: "environment.serviceInstances",
-      credential,
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { serviceId latestDeployment { id } } } } } }",
-      variables: { projectId, environmentId }
-    });
-    const out = /* @__PURE__ */ new Map();
-    for (const edge of data.environment?.serviceInstances?.edges ?? []) out.set(edge.node.serviceId, edge.node.latestDeployment?.id);
-    return out;
-  }
-  workspaceProjects(credential) {
-    return listRailwayProjects({ transport: this.transport, credential }, this.workspaceId);
-  }
-  ownsBoundProject(project) {
-    return this.project ? project.description?.startsWith(this.projectDescription("")) === true : project.description?.startsWith(MARKER) === true;
-  }
-  projectDescription(hash2) {
-    return `${this.project ? `platfolio:instance=${this.project.instanceId} ` : ""}${MARKER}${hash2}`;
-  }
-  async findProject(name) {
-    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name);
-    if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
-    const project = this.toProject(projects[0]);
-    if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
-    return project;
-  }
-  async findProjectById(id2) {
-    const credential = await this.credentials.workspace();
-    try {
-      const data = await this.transport.graphql({
-        operation: "project",
-        credential,
-        query: "query ($id: String!) { project(id: $id) { id name description } }",
-        variables: { id: id2 }
-      });
-      return this.toProject(data.project ?? null);
-    } catch {
-      return null;
-    }
-  }
-  toProject(node2) {
-    if (!node2) return null;
-    return { id: node2.id, name: node2.name, ...node2.description ? { description: node2.description } : {} };
-  }
-  async createProject(name, defaultEnvironmentName) {
-    return createRailwayProject({ transport: this.transport, credential: await this.credentials.workspace() }, {
-      name,
-      workspaceId: this.workspaceId,
-      defaultEnvironmentName,
-      prDeploys: false,
-      description: this.projectDescription("none")
-    });
-  }
-  async environments(projectId, credential) {
-    const data = await this.transport.graphql({
-      operation: "project.environments",
-      credential,
-      query: "query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }",
-      variables: { projectId }
-    });
-    return data.project.environments.edges.map((e) => e.node);
-  }
-  /**
-   * Create one environment, empty. It arrives with NO services: every resource in it is provisioned from this
-   * plan by the caller, which is the point of D57 -- an environment that inherits another environment's services
-   * inherits their database configuration too, and staging then reads production's DSN.
-   *
-   * `isPrivate` is not sent: introspection says `EnvironmentCreateInput` has no such field, which is how E25
-   * found it (a single-environment run never creates a second environment, so the bug was invisible to the
-   * passing suite). `skipInitialDeploys` stays on: the tenant's daily deploy ceiling is shared and finite, and
-   * nothing here is a decision to deploy.
-   */
-  async ensureEnvironment(projectId, environment, credential) {
-    const found = await this.environments(projectId, credential);
-    const existing = found.find((e) => e.name === environment);
-    if (existing) return existing.id;
-    return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment)).id;
-  }
-  async listServices(projectId, credential) {
-    const cred = credential ?? await this.credentials.workspace();
-    const data = await this.transport.graphql({
-      operation: "project.services",
-      credential: cred,
-      query: "query ($projectId: String!) { project(id: $projectId) { services { edges { node { id name } } } } }",
-      variables: { projectId }
-    });
-    return data.project.services.edges.map((e) => e.node);
-  }
-  /**
-   * Delete a service ROW that runs nothing anywhere, so the environment asking for that name can provision its
-   * own service. Returns whether the row is gone.
-   *
-   * This exists because the naming rule (D57) and the coverage resume (D55) meet: an interrupted apply can leave
-   * `api-staging` as a project row with no instance, and every later apply resolves staging's `api` to that same
-   * name and is then refused by `serviceCreate` (measured: a duplicate name is rejected). Without reclaiming,
-   * "resume the apply" would be a promise this state cannot keep.
-   *
-   * THIS IS THE ONLY DELETE LEFT INSIDE A SUCCESSFUL APPLY, and it is deliberately narrow. It reaches a row that
-   * already carries the name platfolio's OWN rule produces -- ours by name, not by inference -- and that runs in
-   * no environment at all. Renaming cannot fix that shape: the captured schema has no `serviceInstanceCreate`, so
-   * `serviceCreate` is the only placer and it refuses the name this row holds. A bare legacy row that runs nowhere
-   * is therefore NOT routed here -- see {@link renameLegacyRow}, which leaves it and reports it -- because that
-   * row's name is not one the rule produced, and whether its disk survives is a human decision. Deleting anything
-   * that RUNS is unreachable from an apply at all: that is the operator's destroy path (D36/D43).
-   *
-   * The guard is the whole method: an instance in ANY other environment means the row is somebody's running
-   * service -- a legacy shared one from the cloning era -- and deleting it would take that environment's compute
-   * (and, for a database, its only connection) with it. Those are reported instead.
-   *
-   * A surviving VOLUME is not what this checks. Measured: `serviceDelete` leaves volumes intact, so reclaiming a
-   * database row that had one orphans the disk -- which is why the caller says so in a note rather than calling
-   * the recreate a restoration.
-   */
-  async reclaimUnplacedService(projectId, environmentId, row, workspaceCredential) {
-    const environments = await this.environments(projectId, workspaceCredential);
-    for (const other of environments) {
-      if (other.id === environmentId) continue;
-      const token = await this.credentials.forEnvironment(projectId, other.name).catch(() => workspaceCredential);
-      if (await this.instanceStatus(projectId, other.id, row.id, token).catch(() => null)) return false;
-    }
-    try {
-      await this.transport.graphql({
-        operation: "serviceDelete",
-        credential: workspaceCredential,
-        query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
-        variables: { environmentId, id: row.id }
-      });
-    } catch {
-      return false;
-    }
-    return true;
-  }
-  /**
-   * The service that a plan's logical name refers to IN ONE environment (D57).
-   *
-   * Callers outside `applyPlan` -- secret delivery and its read-back -- are addressed by the name the tenant
-   * declared, and the deterministic rule says which project service that is in this environment. Resolving it
-   * here rather than project-wide is what stops `PUT …/secrets/{name}` from writing a credential onto
-   * production's service while reporting it against staging's.
-   *
-   * The name is computed, never observed. A legacy row that has not been renamed yet therefore reads back as
-   * absent -- deliberately, because writing a credential onto a service this plan does not name is how a
-   * secret ends up on the wrong service while the report says it landed on the right one. Run the apply first;
-   * it renames the row, and delivery then resolves.
-   */
-  async serviceInEnvironment(projectId, environment, logical, workspaceCredential) {
-    const [projectServices, token] = await Promise.all([
-      this.listServices(projectId, workspaceCredential),
-      this.credentials.forEnvironment(projectId, environment.name)
-    ]);
-    const placed = await this.environmentInstances(projectId, environment.id, token);
-    const name = physicalServiceName(logical, environment.name);
-    const row = projectServices.find((s) => s.name === name);
-    return row && placed.has(row.id) ? row : void 0;
-  }
-  /**
-   * Move a legacy project row onto the name the deterministic rule gives it, so the migration is a rename
-   * rather than a delete-and-recreate.
-   *
-   * Why rename at all: `Mutation.serviceUpdate(id, input: ServiceUpdateInput!)` exists and `ServiceUpdateInput`
-   * carries `name` (captured in `railway-graphql-schema.json`; `Service.name` is service-level, and neither
-   * `ServiceInstanceUpdateInput` nor `ServiceInstance` carries a name, which is how we know renaming is a
-   * service operation rather than a per-environment one). A Railway service is the thing that owns the volume,
-   * the environment instances, the attached domains and the private network, so renaming preserves every one
-   * of them. Deleting a service destroys its environments and its database volume -- unrecoverable -- and
-   * under this rule that is never required to fix a name.
-   *
-   * WHICH rows may be renamed -- the ownership rule, without a marker:
-   *   a row is a candidate only when its current name is exactly a logical name THIS plan declares, so the
-   *   rename target is exactly what `physicalServiceName()` produces for it. A hand-made service in a shared
-   *   project is not named by the plan and is therefore untouchable by construction. The provider's plan
-   *   marker (`MARKER = 'platfolio:plan='` written to the PROJECT description, read by `markerOf` and written
-   *   by `writeMarker`) identifies a project and its last plan hash -- it says nothing about an individual
-   *   service row, and the maintainer has ruled description-parsing out as an ownership mechanism, so it is
-   *   not used here.
-   *
-   * Residual limitation, stated rather than implied closed: ownership is INFERRED from the one-project-per-
-   * instance layout (`projectName()` is a function of the instance id) plus the plan's declared names. A
-   * hand-made service inside a tenant's own platfolio project that happens to share a logical name is the one
-   * case this provider can mistake for its own legacy row. The blast radius is a rename, reversible by
-   * renaming it back -- which is why the inference is acceptable here and would not have been under
-   * delete-and-recreate. Filed as #243.
-   *
-   * Two guards survive from the observational era because they still protect something real:
-   *  - the row must have an instance IN THIS ENVIRONMENT. A row that runs elsewhere is that environment's
-   *    service; renaming it would take the name out from under the plan that is using it there.
-   *  - the row must not ALSO be running in another environment. That is the shape the cloning era left behind
-   *    -- one service instance shared across environments. Renaming it for this environment would leave the
-   *    other environment's plan to find its own name free and provision a SECOND service, silently splitting
-   *    one dataset in two. Neither outcome is a rename this provider should choose, so it refuses and names
-   *    both rows.
-   */
-  async renameLegacyRow(projectId, environmentId, environmentName, logical, target2, projectServices, placedHere, workspaceCredential, notes, failures, kind = "service") {
-    if (logical === target2) return { blocked: false };
-    const candidate = projectServices.find((s) => s.name === logical);
-    if (!candidate) return { blocked: false };
-    const elsewhere = [];
-    for (const other of await this.environments(projectId, workspaceCredential)) {
-      if (other.id === environmentId) continue;
-      const otherToken = await this.credentials.forEnvironment(projectId, other.name).catch(() => workspaceCredential);
-      if (await this.instanceStatus(projectId, other.id, candidate.id, otherToken).catch(() => null)) elsewhere.push(other.name);
-    }
-    if (!placedHere.has(candidate.id)) {
-      notes.push({
-        step: `services.${target2}@${environmentName}`,
-        code: elsewhere.length > 0 ? "legacy-row-belongs-to-another-environment" : "legacy-row-left-unplaced",
-        message: elsewhere.length > 0 ? `"${logical}" (service ${candidate.id}) runs in ${elsewhere.map((n) => `"${n}"`).join(" and ")}, not in "${environmentName}", so it was left exactly as it is: that is ${elsewhere.length === 1 ? "that environment" : "those environments"}' running service, and renaming or deleting it here would take it away from them. "${environmentName}" is being provisioned its own "${target2}". Nothing was renamed and nothing was deleted (D57)` : `LEFTOVER SERVICE NOT TOUCHED: "${logical}" (service ${candidate.id}) has NO instance in ANY environment of this project -- it is the residue of an interrupted apply or of an environment that was deleted underneath it. platfolio deliberately did NOT delete it and did NOT rename it, and this apply will not either. Renaming it onto "${target2}" would install the name with nothing behind it and permanently block the serviceCreate that is the only way to place an instance (the captured provider schema has no serviceInstanceCreate), so the environment could never converge without a human. Deleting it is destructive and is therefore the operator's call through the destroy path (D36/D43), never a side effect of a successful apply. This row may still own a volume, which costs money while it exists: if it is a database, its disk and the data on it survive until an operator deletes the service. Target: service ${candidate.id}, name "${logical}", in project ${projectId}`
-      });
-      return { blocked: false };
-    }
-    if (elsewhere.length > 0) {
-      failures.push({
-        step: `services.${logical}@${environmentName}`,
-        code: "legacy-service-ambiguous",
-        message: `"${logical}" runs in ${[environmentName, ...elsewhere].map((n) => `"${n}"`).join(" and ")} at once, so it is not this environment's service to rename: renaming it for "${environmentName}" would leave ${elsewhere.map((n) => `"${n}"`).join(" and ")} free to provision a second service over the same data. Split it by hand first -- rename this row to the name ONE environment uses, then re-apply (D57). Nothing was renamed and nothing was deleted. Service id ${candidate.id}`
-      });
-      return { blocked: true };
-    }
-    let readBack;
-    try {
-      readBack = (await this.transport.graphql({
-        operation: "serviceUpdate",
-        credential: workspaceCredential,
-        // `serviceUpdate` returns `Service!`, an OBJECT, so it carries a sub-selection: the same validation
-        // rule that broke the marker write (E25/E26) applies to every mutation the API answers with an object.
-        // The sub-selection is also the read-back: the name is asked for, not assumed from the call succeeding.
-        query: "mutation ($id: String!, $input: ServiceUpdateInput!) { serviceUpdate(id: $id, input: $input) { id name } }",
-        variables: { id: candidate.id, input: { name: target2 } }
-      })).serviceUpdate;
-    } catch (error62) {
-      failures.push({
-        step: `services.${logical}@${environmentName}`,
-        code: "legacy-service-rename-failed",
-        message: `renaming "${logical}" to "${target2}" was refused: ${redactCredentialShaped(error62.message).slice(0, 200)}. Nothing was deleted (D57)`
-      });
-      return { blocked: true };
-    }
-    if (readBack?.name !== target2) {
-      failures.push({
-        step: `services.${target2}@${environmentName}`,
-        code: "legacy-service-rename-unverified",
-        message: `serviceUpdate for ${candidate.id} returned ${readBack?.name === void 0 ? "no name" : `name "${readBack.name}"`} instead of "${target2}", so the rename was not confirmed and nothing further was provisioned against that row (D57)`
-      });
-      return { blocked: true };
-    }
-    if (kind === "service") {
-      notes.push({
-        step: `services.${target2}@${environmentName}`,
-        code: "legacy-service-renamed",
-        message: `"${logical}" (service ${candidate.id}) was renamed to "${target2}" with serviceUpdate, so its environment instances, its domains and its private network all followed the service: nothing was deleted and no data was destroyed (D57)`
-      });
-    }
-    return { row: candidate, blocked: false };
-  }
-  /**
-   * Create-or-update ONE instance, in ONE environment, under the physical name this environment resolved to
-   * (D57) — which is why the name is a parameter and not read off the plan: the plan's `api` is the project's
-   * `api` in production and `api-staging` in staging, and both are the same declaration. A Railway service is
-   * project-level while what runs is the per-environment **instance**, so this is where the two meet.
-   *
-   * An existing service placed HERE is updated (its instance is the per-environment thing). Anything else is
-   * created with `serviceCreate`, the only mutation that places a service in an environment — `serviceInstanceUpdate`
-   * against an environment with no instance there returns true and changes nothing (measured in E25), so an
-   * update is never a way to place one.
-   */
-  async ensureService(projectId, environmentId, service, physicalName, known, placedHere, token, notes) {
-    if (!known || !placedHere) return this.createService(projectId, environmentId, service, physicalName, token);
-    try {
-      await this.updateService(known.id, environmentId, service, token);
-      return known.id;
-    } catch (error62) {
-      const message = error62.message;
-      if (!/NOT_FOUND|no instance/i.test(message)) throw error62;
-      notes.push({
-        step: `services.${physicalName}@${environmentId}`,
-        code: "instance-created-by-fallback",
-        message: "serviceInstanceUpdate reported no instance for this environment although the placement read said otherwise; the service was created in it instead"
-      });
-      return this.createService(projectId, environmentId, service, physicalName, token);
-    }
-  }
-  async createService(projectId, environmentId, service, physicalName, credential) {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
-    const data = await this.transport.graphql({
-      operation: "serviceCreate",
-      credential,
-      query: "mutation ($input: ServiceCreateInput!) { serviceCreate(input: $input) { id } }",
-      variables: {
-        input: {
-          projectId,
-          environmentId,
-          name: physicalName,
-          // Measured: a workspace grant is refused here. The environment-scoped token is required. Measured
-          // differently, and just as load-bearing: a name the project already holds is refused outright, which
-          // is why this call gets the resolved name and never the plan's (D57).
-          source: { image },
-          ...registryCredentials ? { registryCredentials } : {}
-        }
-      }
-    }).catch((error62) => {
-      if (registryCredentials) throw new Error("Railway refused private image creation. Check private registry access on this workspace.");
-      throw error62;
-    });
-    return data.serviceCreate.id;
-  }
-  async updateService(serviceId, environmentId, service, credential) {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
-    const input2 = {
-      numReplicas: service.replicas,
-      healthcheckPath: service.healthPath,
-      source: { image },
-      ...registryCredentials ? { registryCredentials } : {}
-    };
-    if (service.command) input2.startCommand = service.command;
-    if (service.preDeployCommand) input2.preDeployCommand = service.preDeployCommand;
-    await configureRailwayService({ transport: this.transport, credential }, { environmentId, serviceId }, input2).catch((error62) => {
-      if (registryCredentials) throw new Error("Railway refused the private registry grant. Check private registry access on this workspace.");
-      throw error62;
-    });
-  }
-  upsertVariable(projectId, environmentId, serviceId, name, value, credential, skipDeploys = true) {
-    return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, serviceId, name, value, skipDeploys });
-  }
-  upsertSharedVariable(projectId, environmentId, name, value, credential, skipDeploys = true) {
-    return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, name, value, skipDeploys });
-  }
-  /**
-   * Attach an environment-scoped variable to the service that declares it. This is the ONLY thing
-   * `sharedVariableConfigure` does -- the captured input shape is `projectId` / `environmentId` / `name` /
-   * `enabledServiceIds` / `disabledServiceIds`, with no value field anywhere -- so treating it as a write would
-   * be wrong in both directions, and skipping it would leave a delivered credential invisible to the service
-   * while still existing in the environment.
-   */
-  async attachSharedVariable(projectId, environmentId, name, serviceId, credential) {
-    await this.transport.graphql({
-      operation: "sharedVariableConfigure",
-      credential,
-      // Returns Variable!, so a sub-selection is required -- the same class of validation-time rejection that
-      // bit the marker write (E26) and is why the query is spelled out rather than sent bare.
-      query: "mutation ($input: SharedVariableConfigureInput!) { sharedVariableConfigure(input: $input) { id } }",
-      // Both lists are NON_NULL in the captured schema -- `[String!]!` each -- so attaching means sending an
-      // empty `disabledServiceIds` alongside the enabled one. Omitting it is not a harmless abbreviation: the
-      // live API rejected the whole mutation with `Variable "$input" got invalid value`, and my own double
-      // agreed with the omission because its allowlist checked field NAMES and never requiredness.
-      variables: { input: { projectId, environmentId, name, enabledServiceIds: [serviceId], disabledServiceIds: [] } }
-    });
-  }
-  /**
-   * Secrets are verified by name presence from `Environment.config`, measured to redact values
-   * (`{ value: null }` even for a variable written moments earlier). Reading through `variables()` would
-   * put the value in our memory for no reason, and that is the difference between a claim we can keep and
-   * one we cannot.
-   */
-  async ensureSecrets(projectId, environmentId, serviceId, service, envName, failures, token) {
-    if (service.secrets.length === 0) return;
-    const present = new Set(await this.configVariableNames(projectId, environmentId, serviceId));
-    for (const secret of service.secrets) {
-      if (secret.source === "platfolio-held") {
-        throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
-      }
-      if (!present.has(secret.name)) {
-        const initial = this.initialSecret?.({ environment: envName, service: service.name, name: secret.name });
-        if (initial && secret.source === "preserve") {
-          try {
-            await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
-          } catch {
-            throw new Error(`Railway rejected the initial value for ${envName}/${service.name}.${secret.name}`);
-          }
-          if ((await this.configVariableNames(projectId, environmentId, serviceId)).includes(secret.name)) continue;
-        }
-        failures.push({
-          // The environment belongs in the step: with two environments this failure was reported twice under an
-          // identical step, which tells a tenant nothing about where to set the value (found by the
-          // manifest->plan->provider chain test in #84).
-          step: `environments.${envName}.services.${service.name}.secrets.${secret.name}`,
-          code: "secret-unavailable",
-          message: `no variable named "${secret.name}" exists in this environment (source "${secret.source}"); the deploy is not healthy until the tenant supplies it`
-        });
-      }
-    }
-  }
-  async configVariableNames(projectId, environmentId, serviceId, requireConfig = false) {
-    const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
-    const data = await this.transport.graphql({
-      operation: "environment.config",
-      credential: token,
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { config } }",
-      variables: { projectId, environmentId }
-    });
-    if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
-      throw new Error("Railway did not return the scoped service configuration");
-    }
-    return Object.keys(data.environment?.config?.services?.[serviceId]?.variables ?? {});
-  }
-  async environmentName(projectId, environmentId) {
-    const credential = await this.credentials.workspace();
-    return this.environments(projectId, credential).then((list) => list.find((e) => e.id === environmentId)?.name ?? "production");
-  }
-  async deploy(serviceId, environmentId, credential, failures) {
-    if (this.deploymentsUsed >= this.deployBudget) {
-      failures.push({
-        step: `service:${serviceId}`,
-        code: "deploy-budget-exhausted",
-        message: `this provider instance is limited to ${this.deployBudget} deploys; remaining services were configured but not deployed`
-      });
-      return false;
-    }
-    this.deploymentsUsed += 1;
-    await deployRailwayService({ transport: this.transport, credential }, { environmentId, serviceId });
-    return true;
-  }
-  async awaitDeployment(projectId, environmentId, serviceId, credential, failures, notes) {
-    const deadline = Date.now() + this.deployTimeoutMs;
-    let last = "pending";
-    let instanceId = serviceId;
-    while (Date.now() < deadline) {
-      const seen = await this.instanceStatus(projectId, environmentId, serviceId, credential);
-      last = seen ? seen.status : "pending";
-      instanceId = seen?.instanceId ?? instanceId;
-      if (!IN_FLIGHT.has(last)) {
-        if (last !== "live") failures.push({ step: `service:${serviceId}`, code: last === "awaiting-approval" ? "deployment-awaiting-approval" : "deployment-unhealthy", message: `deployment settled as ${last}` });
-        return { status: last, instanceId };
-      }
-      if (seen?.rawStatus && !(seen.rawStatus in STATUS_MAP)) {
-        notes.push({ step: `service:${serviceId}`, code: "unknown-deployment-status", message: `provider reported "${seen.rawStatus}", which this build does not map; treated as in flight` });
-      }
-      await this.sleep(this.pollIntervalMs);
-    }
-    failures.push({ step: `service:${serviceId}`, code: "deployment-timeout", message: `still ${last} after ${this.deployTimeoutMs}ms` });
-    return { status: last, instanceId };
-  }
-  /**
-   * Instance state per environment. There is **no root `serviceInstances` query** -- an earlier draft of
-   * this method invented one, which is the kind of thing a mock will happily answer and a real API will
-   * reject. Instances hang off `Environment`, so one query per environment serves every service in it,
-   * keyed by service id.
-   */
-  async environmentInstances(projectId, environmentId, credential) {
-    const data = await this.transport.graphql({
-      operation: "environment.serviceInstances",
-      credential,
-      // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
-      // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { status } activeDeployments { status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }",
-      variables: { projectId, environmentId }
-    });
-    const out = /* @__PURE__ */ new Map();
-    for (const edge of data.environment?.serviceInstances?.edges ?? []) {
-      const node2 = edge.node;
-      const serviceId = typeof node2.serviceId === "string" ? node2.serviceId : "";
-      if (!serviceId) continue;
-      const deployment = node2.latestDeployment;
-      const source = node2.source;
-      const domains = node2.domains;
-      out.set(serviceId, {
-        instanceId: typeof node2.id === "string" ? node2.id : serviceId,
-        rawStatus: typeof deployment?.status === "string" ? deployment.status : void 0,
-        // `SUCCESS` is a deployment outcome, not a process state. Measured on our own deployment
-        // (2026-11-12): Keycloak exited, and Railway still listed an older SUCCESS deployment as active while
-        // the UI called the service "completed". Mapping SUCCESS straight to `live` means a service that has
-        // stopped -- including one that exited 0 -- is reported as running, and then `verified` counts it as
-        // healthy, and then the controller tells a tenant their platform is up. Nothing running is `stopped`,
-        // whatever the last deployment's outcome was.
-        status: (() => {
-          const mapped = STATUS_MAP[deployment?.status ?? ""] ?? "pending";
-          const active = node2.activeDeployments;
-          const running = active === void 0 ? true : active.some((a) => a.status === "SUCCESS");
-          return mapped === "live" && !running ? "stopped" : mapped;
-        })(),
-        image: source?.image ?? "unknown",
-        numReplicas: typeof node2.numReplicas === "number" ? node2.numReplicas : 0,
-        ...(() => {
-          const states = {};
-          const ids = {};
-          const recordsByHost = {};
-          for (const d of domains?.serviceDomains ?? []) {
-            const active = d.syncStatus === "ACTIVE";
-            states[d.domain] = { dnsStatus: active ? "verified" : "pending", certificateStatus: active ? "issued" : "pending" };
-            if (d.id) ids[d.domain] = d.id;
-          }
-          for (const domain3 of domains?.customDomains ?? []) {
-            const { host, records, dnsStatus, certificateStatus } = readRailwayCustomDomain(domain3);
-            if (records.length) recordsByHost[host] = records;
-            states[host] = { dnsStatus, certificateStatus };
-            if (domain3.id) ids[host] = domain3.id;
-          }
-          return { domainHosts: Object.keys(states), domainStates: states, domainIds: ids, domainRecords: recordsByHost };
-        })()
-      });
-    }
-    return out;
-  }
-  async instanceStatus(projectId, environmentId, serviceId, credential) {
-    return (await this.environmentInstances(projectId, environmentId, credential)).get(serviceId) ?? null;
-  }
-  async createDomain(projectId, environmentId, serviceId, domain3, credential, failures) {
-    const isRailwayDomain = domain3.host.endsWith(".up.railway.app");
-    try {
-      let actual = domain3.host;
-      if (isRailwayDomain) {
-        actual = await createRailwayServiceDomain({ transport: this.transport, credential }, { environmentId, serviceId }, domain3.port);
-      } else {
-        const availability = await this.transport.graphql({
-          operation: "customDomainAvailable",
-          credential,
-          query: "query ($domain: String!) { customDomainAvailable(domain: $domain) { available message } }",
-          variables: { domain: domain3.host }
-        });
-        if (!availability.customDomainAvailable.available) {
-          failures.push({
-            step: `domains.${domain3.host}`,
-            code: "domain-not-available",
-            message: availability.customDomainAvailable.message || `"${domain3.host}" is not available`
-          });
-          return { host: domain3.host, dnsStatus: "failed" };
-        }
-        await this.transport.graphql({
-          operation: "customDomainCreate",
-          credential,
-          query: "mutation ($input: CustomDomainCreateInput!) { customDomainCreate(input: $input) { id domain } }",
-          variables: { input: { projectId, environmentId, serviceId, domain: domain3.host, targetPort: domain3.port } }
-        });
-      }
-      return { host: actual, dnsStatus: isRailwayDomain ? "verified" : "pending" };
-    } catch (error62) {
-      failures.push({ step: `domains.${domain3.host}`, code: "domain-create-failed", message: error62.message.slice(0, 200) });
-      return { host: domain3.host, dnsStatus: "failed" };
-    }
-  }
-  async snapshot(projectId) {
-    const credential = await this.credentials.workspace();
-    const environments = await this.environments(projectId, credential);
-    const services = await this.listServices(projectId, credential);
-    const out = [];
-    const domains = [];
-    for (const environment of environments) {
-      const token = await this.credentials.forEnvironment(projectId, environment.name).catch(() => credential);
-      const instances = await this.environmentInstances(projectId, environment.id, token);
-      for (const service of services) {
-        const info = instances.get(service.id);
-        if (!info) continue;
-        out.push({ name: service.name, environment: environment.name, externalId: info.instanceId, status: info.status, ...info.rawStatus === void 0 ? {} : { rawStatus: info.rawStatus }, image: info.image, numReplicas: info.numReplicas });
-        for (const host of info.domainHosts) {
-          const state = info.domainStates[host];
-          domains.push({
-            host,
-            dnsStatus: state?.dnsStatus ?? "pending",
-            certificateStatus: state?.certificateStatus ?? "pending",
-            ...info.domainRecords[host] ? { records: info.domainRecords[host] } : {},
-            targetService: service.name
-          });
-        }
-      }
-    }
-    return { services: out, domains };
-  }
-  /**
-   * Nudge a certificate re-issue by the provider's own domain id. Outside the `infra.provider` contract
-   * on purpose -- `OPERATIONS` is five verbs and the conformance suite holds every provider to it -- so it
-   * is a Railway-specific capability the composition root can offer, not something the controller may
-   * assume exists. Callers reach it through the concrete provider or a capability of their own.
-   */
-  async retryCertificate(domainId) {
-    const projectId = this.lastProjectId;
-    if (!projectId) throw new Error("retryCertificate needs a project resolved by a prior readState or applyPlan");
-    const credential = await this.credentials.workspace();
-    const environments = await this.environments(projectId, credential);
-    for (const environment of environments) {
-      const token = await this.credentials.forEnvironment(projectId, environment.name).catch(() => credential);
-      const instances = await this.environmentInstances(projectId, environment.id, token);
-      const attached = [...instances.values()].some((info) => Object.values(info.domainIds).includes(domainId));
-      if (!attached) continue;
-      await this.transport.graphql({
-        operation: "customDomainIssueCertificate",
-        credential: token,
-        query: "mutation ($id: String!) { customDomainIssueCertificate(id: $id) }",
-        variables: { id: domainId }
-      });
-      return;
-    }
-    throw new Error(`retryCertificate: no custom domain with id "${domainId}" is attached to project "${projectId}"`);
-  }
-  /** Recorded so a retry can find the project without the caller repeating the mapping. */
-  lastProjectId = "";
-  /**
-   * Provision a managed database through the template path (OD13). Measured 2026-11-09:
-   * `templateDeployV2({ templateId, serializedConfig, projectId, environmentId, workspaceId })` created AND
-   * deployed a private PostgreSQL to SUCCESS with no dashboard step. Two details make it work where earlier
-   * probes failed: the input type is `TemplateDeployV2Input` (a different, similarly named type exists), and
-   * `serializedConfig` is supplied by the caller -- read from the Template itself. Wrong shapes get the same
-   * opaque "Problem processing request" that change sets emit, so that message means "could not deserialize",
-   * never "cannot be done".
-   *
-   * The input has no services field and the deploy arrives under the template's own service name, so the
-   * config is fetched, renamed to the name THIS environment resolved to, and sent back. Provisioning is
-   * asynchronous (operationId/workflowId), so success is observed by reading the deployment back, not by the
-   * mutation returning. A database that does not reach SUCCESS fails the apply: a service reported healthy
-   * without its database is the worst outcome this contract can produce.
-   *
-   * The name matters more than it looks: this is the service whose DSN ends up inside every referencing
-   * service, and a database shared between two environments is two environments writing one dataset.
-   */
-  async provisionDatabase(projectId, environmentId, envName, database, environment, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
-    const step = `databases.${database.name}@${envName}`;
-    const databaseName = physical.get(database.name) ?? database.name;
-    const templateCode = this.databaseTemplates[database.kind];
-    if (!templateCode) {
-      failures.push({ step, code: "unknown-database-kind", message: `${database.kind} has no template code configured on this provider` });
-      return;
-    }
-    const workspaceForLookup = await this.credentials.workspace();
-    let existing = (await this.listServices(projectId, workspaceForLookup)).find((s) => s.name === databaseName);
-    let renamedFrom;
-    if (!existing) {
-      const legacy = await this.renameLegacyRow(projectId, environmentId, envName, database.name, databaseName, projectServices, placed, workspaceCredential, notes, failures, "database");
-      if (legacy.blocked) return;
-      if (legacy.row) {
-        renamedFrom = legacy.row.name;
-        notes.push({
-          step,
-          code: "legacy-database-renamed",
-          message: `the ${database.kind} "${legacy.row.name}" (service ${legacy.row.id}) was renamed to "${databaseName}" instead of being deleted: its volume and all the data on it were NOT destroyed, its environment instances survived, and nothing about this operation touches a record. The reference expressions for this database are rewritten to the new spelling in this same apply (D57)`
-        });
-        existing = { id: legacy.row.id, name: databaseName };
-      }
-    }
-    if (existing) {
-      const placedRow = await this.instanceStatus(projectId, environmentId, existing.id, token);
-      if (placedRow) {
-        serviceIds.set(`${envName}/${database.name}`, existing.id);
-        if (placedRow.status !== "live") {
-          const stopped2 = placedRow.rawStatus == null || ["REMOVED", "SKIPPED"].includes(placedRow.rawStatus);
-          const started = stopped2 ? await this.deploy(existing.id, environmentId, token, failures) : true;
-          if (started) {
-            const outcome = await this.awaitDeployment(projectId, environmentId, existing.id, token, failures, notes);
-            if (outcome.status !== "live") {
-              failures.push({ step, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of live` });
-            }
-          }
-        }
-        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment, serviceIds, token, failures, notes, step, renamedFrom);
-        return;
-      }
-      if (await this.reclaimUnplacedService(projectId, environmentId, existing, workspaceForLookup)) {
-        notes.push({
-          step,
-          code: "database-row-reclaimed",
-          message: `the ${database.kind} row "${databaseName}" had no instance in any environment, so it was deleted and this environment is being provisioned its own. Measured: serviceDelete leaves volumes intact -- any disk that database had is NOT attached to the new one, and its data is unreachable until someone re-attaches it (D57)`
-        });
-      } else {
-        failures.push({
-          step,
-          code: "database-instance-missing-in-environment",
-          message: `the ${database.kind} service "${databaseName}" exists in this project but has no instance in "${envName}", and it is running in another environment -- deleting it would destroy THAT environment's database, which is not this plan's to do. Delete the service that is not deployed in "${envName}", or give this environment a different name (D57)`
-        });
-        return;
-      }
-    }
-    try {
-      const workspaceCredential2 = await this.credentials.workspace();
-      const access = { transport: this.transport, credential: workspaceCredential2 };
-      const { id: templateId, serializedConfig: config2 } = await readRailwayTemplate(access, templateCode);
-      if (!templateId) {
-        failures.push({ step, code: "template-config-unexpected", message: `template code "${templateCode}" returned no id to deploy` });
-        return;
-      }
-      const services = config2?.services ?? {};
-      const keys = Object.keys(services);
-      if (keys.length !== 1 || !config2) {
-        failures.push({ step, code: "template-config-unexpected", message: `template "${templateCode}" exposed ${String(keys.length)} services; this provider composes exactly one` });
-        return;
-      }
-      const key = keys[0];
-      const { networking: _networking, ...privateDatabase } = services[key];
-      const composedConfig = { ...config2, services: { [key]: { ...privateDatabase, name: databaseName } } };
-      const deployed = await deployRailwayTemplate(access, {
-        templateId,
-        serializedConfig: composedConfig,
-        projectId,
-        environmentId,
-        workspaceId: this.workspaceId
-      });
-      this.deploymentsUsed += 1;
-      notes.push({ step, code: "database-provisioning-started", message: `template deploy accepted (operation ${deployed.operationId ?? "unreported"}); provisioning is asynchronous` });
-      const deadline = Date.now() + this.deployTimeoutMs;
-      let created;
-      for (; ; ) {
-        const listed = await this.listServices(projectId, workspaceCredential2);
-        const candidates = listed.filter((s) => s.name === databaseName || (s.name ?? "").toLowerCase().includes(database.kind));
-        for (const candidate of candidates) {
-          if (await this.instanceStatus(projectId, environmentId, candidate.id, token)) {
-            created = candidate;
-            break;
-          }
-        }
-        if (created) break;
-        if (Date.now() > deadline) break;
-        await this.sleep(this.pollIntervalMs);
-      }
-      if (!created) {
-        failures.push({
-          step,
-          code: "database-provision-timeout",
-          message: `the ${database.kind} template deploy was accepted but surfaced no placed service within ${this.deployTimeoutMs}ms`
-        });
-        return;
-      }
-      serviceIds.set(`${envName}/${database.name}`, created.id);
-      const outcome = await this.awaitDeployment(projectId, environmentId, created.id, token, failures, notes);
-      if (outcome.status !== "live") {
-        failures.push({ step, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of success` });
-        return;
-      }
-      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment, serviceIds, token, failures, notes, step);
-    } catch (error62) {
-      failures.push({ step, code: "database-provision-failed", message: error62.message.slice(0, 240) });
-    }
-  }
-  /**
-   * Write Railway's own reference expression for every service that declares a reference to this database,
-   * so platfolio never *chooses* the value and never keeps it: the write is the only time it crosses.
-   *
-   * Measured, and it corrects an assumption I made in the design docs: Railway resolves `${{Service.VAR}}`
-   * **on write**, so `variables()` returns the resolved secret. This is therefore NOT a custody mechanism --
-   * it does not make reading safe, and it must not be described to a tenant as "we cannot see your secret".
-   * The custody guarantee comes from never reading variable values anywhere in this provider
-   * (`configVariableNames` takes keys only) and from the D24 tier choice, not from the expression syntax.
-   *
-   * `databaseName` is the physical service name this environment resolved to, and the expression has to spell
-   * THAT, not the plan's logical name: `${{app-db.DATABASE_URL}}` written into staging points at production's
-   * database by name, which is the same leak the duplicated environment had, arrived at by a different route
-   * (D57).
-   */
-  async wireReferences(projectId, environmentId, database, databaseName, envName, environment, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
-    const rewritten = [];
-    for (const service of environment.services) {
-      for (const reference of service.references ?? []) {
-        if (reference.database !== database.name) continue;
-        const target2 = serviceIds.get(`${envName}/${service.name}`);
-        if (!target2) continue;
-        const output2 = reference.output ?? "DATABASE_URL";
-        const sourceId = serviceIds.get(`${envName}/${database.name}`);
-        const available = sourceId ? await this.configVariableNames(projectId, environmentId, sourceId) : [];
-        if (sourceId && available.length > 0 && !available.includes(output2)) {
-          failures.push({
-            step: `references.${service.name}.${reference.variable}`,
-            code: "reference-output-missing",
-            message: `database "${database.name}" (service "${databaseName}") exposes no variable named "${output2}"; available: ${[...new Set(available)].sort().slice(0, 12).join(", ")} (names only -- values are redacted by the provider)`
-          });
-          continue;
-        }
-        if (!sourceId || available.length === 0) {
-          notes.push({
-            step: `references.${service.name}.${reference.variable}`,
-            code: "reference-output-unverified",
-            message: `the database service's variable list could not be read, so "${output2}" was written without checking it exists`
-          });
-        }
-        const expression = `\${{${databaseName}.${output2}}}`;
-        await this.upsertVariable(projectId, environmentId, target2, reference.variable, expression, credential);
-        rewritten.push({ service: service.name, variable: reference.variable, expression });
-      }
-    }
-    if (renamedFrom !== void 0 && rewritten.length > 0) {
-      const spelled = rewritten.map((r) => `${r.service}.${r.variable} <- ${r.expression}`).join("; ");
-      const targets = rewritten.map((r) => r.service).join(", ");
-      notes.push({
-        step: stepLabel,
-        code: "legacy-reference-redeploy-required",
-        message: `"${databaseName}" was renamed from "${renamedFrom}", so ${String(rewritten.length)} reference expression(s) were rewritten to the new spelling: ${spelled}. Railway expands a reference at WRITE TIME, so the rewrite is stored but the RUNNING containers still hold the value expanded from the old name. Redeploy each referencing service in "${envName}" before trusting any request that touches this database: ${targets}. Per service: npx tsx scripts/platform-deploy.ts --redeploy=<service> --environment=${envName} --apply. A database request that still works right now is reading the OLD expanded value -- it is not proof the rename is complete (D57, #242)`
-      });
-    }
-  }
-  /**
-   * Provision a volume. `VolumeCreateInput` is { projectId, environmentId, serviceId, mountPath, region }:
-   * a volume is created ATTACHED to a service, so the plan's `volumes[].service` selects the target and
-   * there is no name to request and no separate attach call.
-   *
-   * Verification is deliberately limited to what is observable: `Volume` exposes id/name/project only, and
-   * VolumeInstance (which carries mountPath and serviceId) has no list query on this grant -- a single
-   * `volumeInstance(id)` lookup needs an id we are never handed. So this confirms the volume exists in the
-   * project and notes that mount state is unreadable, rather than inventing a check that always passes.
-   */
-  async provisionVolume(projectId, environmentId, volume, envName, serviceIds, credential, failures, notes) {
-    const step = `volumes.${volume.name}`;
-    const serviceId = serviceIds.get(`${envName}/${volume.service}`);
-    if (!serviceId) {
-      failures.push({ step, code: "unknown-service", message: `volume "${volume.name}" targets service "${volume.service}", which is not resolved in "${envName}"` });
-      return;
-    }
-    const instances = await this.volumeInstances(projectId, environmentId, credential);
-    const survivor = instances.find((i) => i.mountPath === volume.mountPath);
-    if (survivor) {
-      if (survivor.serviceId === serviceId) return;
-      try {
-        await this.transport.graphql({
-          operation: "volumeInstanceUpdate",
-          credential,
-          query: "mutation ($environmentId: String!, $volumeId: String!, $input: VolumeInstanceUpdateInput!) { volumeInstanceUpdate(environmentId: $environmentId, volumeId: $volumeId, input: $input) }",
-          variables: { environmentId, volumeId: survivor.volumeId, input: { serviceId, mountPath: volume.mountPath } }
-        });
-        notes.push({ step, code: "volume-reused", message: `volume at ${volume.mountPath} already existed (${survivor.volumeName}); re-attached to "${volume.service}" instead of creating a second disk -- the state from its previous service is intact` });
-      } catch (error62) {
-        failures.push({ step, code: "volume-reattach-failed", message: `existing volume at ${volume.mountPath} could not be attached to "${volume.service}": ${error62.message.slice(0, 160)}` });
-      }
-      return;
-    }
-    try {
-      await this.transport.graphql({
-        operation: "volumeCreate",
-        credential,
-        query: "mutation ($input: VolumeCreateInput!) { volumeCreate(input: $input) { id name } }",
-        variables: { input: { projectId, environmentId, serviceId, mountPath: volume.mountPath } }
-      });
-      const listed = await this.listVolumes(projectId, credential);
-      if (!listed.length) {
-        failures.push({ step, code: "volume-not-listed", message: `volume create returned but the project lists no volumes in ${envName}` });
-        return;
-      }
-      notes.push({ step, code: "volume-mount-unobservable", message: `volume created for "${volume.service}" at ${volume.mountPath}; Railway exposes no volume-instance list on this grant, so the mount itself is not verifiable here` });
-    } catch (error62) {
-      failures.push({ step, code: "volume-create-failed", message: error62.message.slice(0, 240) });
-    }
-  }
-  /**
-   * serviceDelete is slow for template-created services: measured live, deleting the provisioned database
-   * exceeded the transport's 25s request deadline and timed out, leaving an orphan, while ordinary services
-   * deleted inside the window. One retry with a short pause keeps the surface honest -- if both attempts
-   * fail, the reason still lands in DeleteResult.failures rather than in an empty catch.
-   */
-  async deleteServiceWithRetry(environment, service, credential) {
-    let lastError;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const result = await this.transport.graphql({
-          operation: "serviceDelete",
-          credential,
-          query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
-          variables: { environmentId: environment.id, id: service.id }
-        });
-        if (result.serviceDelete !== true) throw new Error("Railway refused serviceDelete");
-        return;
-      } catch (error62) {
-        lastError = error62;
-        if (attempt === 0) await this.sleep(2e3);
-      }
-    }
-    throw lastError instanceof Error ? lastError : new Error("serviceDelete failed");
-  }
-  /**
-   * Find surviving resources when the project still exists. An unavailable inventory proves nothing.
-   */
-  async reachableResources(projectId, credential) {
-    try {
-      const [services, bucketNames, volumeNodes, environments] = await Promise.all([
-        this.listServices(projectId, credential),
-        this.buckets(projectId, credential),
-        this.listVolumes(projectId, credential),
-        this.environments(projectId, credential)
-      ]);
-      return /* @__PURE__ */ new Set([
-        ...volumeNodes.map((v) => `volume:${v.name}`),
-        ...bucketNames.map((b) => `bucket:${b}`),
-        ...environments.flatMap((e) => services.map((s) => `service:${e.name}/${s.name}`))
-      ]);
-    } catch {
-      return null;
-    }
-  }
-  /**
-   * The per-environment attachments. `Volume` carries no service and no mount path -- that lives on
-   * `VolumeInstance`, per environment -- which is both why a volume can outlive its service and why the mount
-   * is the only stable identity a plan can match on. An unreadable answer is empty rather than an error: a
-   * volume is created in that case, and the duplicate it might have caused is reported by the read-back below.
-   */
-  async volumeInstances(_projectId, environmentId, credential) {
-    const data = await this.transport.graphql({
-      operation: "environment.volumeInstances",
-      credential,
-      query: "query ($environmentId: String!) { environment(id: $environmentId) { volumeInstances(first: 50) { edges { node { serviceId mountPath volumeId volume { name } } } } } }",
-      variables: { environmentId }
-    }).catch(() => null);
-    return (data?.environment?.volumeInstances?.edges ?? []).map((e) => e.node).filter((n) => Boolean(n.serviceId && n.mountPath && n.volumeId)).map((n) => ({ volumeId: n.volumeId, volumeName: n.volume?.name ?? n.volumeId, serviceId: n.serviceId, mountPath: n.mountPath }));
-  }
-  async listVolumes(projectId, credential) {
-    const volumes = [];
-    let after = null;
-    do {
-      const data = await this.transport.graphql({
-        operation: "project.volumes",
-        credential,
-        query: "query ($projectId: String!, $after: String) { project(id: $projectId) { volumes(first: 100, after: $after) { edges { node { id name } } pageInfo { hasNextPage endCursor } } } }",
-        variables: { projectId, after }
-      });
-      const page = data.project?.volumes;
-      if (!page) throw new Error("Railway project volume inventory is unavailable");
-      volumes.push(...page.edges.map(({ node: node2 }) => ({ id: node2.id, name: node2.name ?? node2.id })));
-      if (!page.pageInfo.hasNextPage) return volumes;
-      const cursor = page.pageInfo.endCursor;
-      if (!cursor || cursor === after) throw new Error("Incomplete Railway volume inventory");
-      after = cursor;
-    } while (after);
-    return volumes;
-  }
-  async buckets(projectId, credential) {
-    try {
-      const data = await this.transport.graphql({
-        operation: "project.buckets",
-        credential,
-        query: "query ($projectId: String!) { project(id: $projectId) { buckets { edges { node { id } } } } }",
-        variables: { projectId }
-      });
-      return (data.project?.buckets?.edges ?? []).map((e) => e.node.id);
-    } catch {
-      return [];
-    }
-  }
-  /**
-   * Does the provider's actual state contain everything the plan declares?
-   *
-   * Deliberately three nested questions rather than one "are the services healthy" sweep, because the failure
-   * this exists to catch is absence, not illness: a missing environment, a service that exists in the project
-   * but was never placed in this environment, and a service placed with no domain bound are all invisible to a
-   * liveness check over the services that happen to be there.
-   */
-  async coverageOf(projectId, environments, workspaceCredential) {
-    const missing = [];
-    const listed = await this.environments(projectId, workspaceCredential);
-    const projectServices = await this.listServices(projectId, workspaceCredential);
-    for (const environment of environments) {
-      const env = listed.find((e) => e.name === environment.name);
-      if (!env) {
-        missing.push(`environment "${environment.name}"`);
-        continue;
-      }
-      const token = await this.credentials.forEnvironment(projectId, env.name);
-      const placed = await this.environmentInstances(projectId, env.id, token);
-      const physical = physicalNames(
-        environment.name,
-        [...environment.services.map((s) => s.name), ...(environment.databases ?? []).map((d) => d.name)]
-      );
-      for (const kind of ["service", "database"]) {
-        const declared = kind === "service" ? environment.services : environment.databases ?? [];
-        for (const resource of declared) {
-          const name = physical.get(resource.name) ?? resource.name;
-          const known = projectServices.find((s) => s.name === name);
-          if (!known) missing.push(`${kind} "${name}" (project level) for "${environment.name}"`);
-          else if (!placed.has(known.id)) missing.push(`${kind} "${name}" is not placed in "${environment.name}"`);
-        }
-      }
-      for (const domain3 of environment.domains ?? []) {
-        const assigned = /\.up\.railway\.app$/.test(domain3.host);
-        if (assigned) {
-          const target2 = projectServices.find((s) => s.name === (physical.get(domain3.service) ?? domain3.service));
-          const info = target2 ? placed.get(target2.id) : void 0;
-          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain3.service}" in "${environment.name}" (plan asserted the generated host "${domain3.host}")`);
-          continue;
-        }
-        const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain3.host));
-        if (!bound) missing.push(`domain "${domain3.host}" in "${environment.name}"`);
-      }
-    }
-    return { covered: missing.length === 0, missing };
-  }
-  markerOf(description) {
-    if (!description) return null;
-    const index = description.indexOf(MARKER);
-    if (index < 0) return null;
-    return description.slice(index + MARKER.length).split(/[\s,]/)[0] ?? null;
-  }
-  async writeMarker(projectId, planHash2, credential) {
-    await this.transport.graphql({
-      operation: "projectUpdate",
-      credential,
-      // `projectUpdate` returns Project!, so it requires a sub-selection. Without one the API rejects
-      // the whole call at validation time -- which is what E26 hit, and because this write happens at the
-      // END of applyPlan, it meant the marker was never stored and every retry re-deployed everything.
-      query: "mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }",
-      variables: { id: projectId, input: { description: this.projectDescription(planHash2) } }
-    });
-  }
-};
-
-// packages/contracts/src/secret-writer.ts
-var SecretPresenceSchema = external_exports.enum(["set", "missing", "unverifiable"]);
-
-// packages/contracts/src/binding.ts
-var Name = external_exports.string().regex(/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i, "letters, digits, dot, underscore, hyphen");
-var OutputKindSchema = external_exports.enum(["url", "value", "secret"]);
-var ProvidedOutputSchema = external_exports.object({
-  /** Key used by dependents, e.g. `issuer`, `client_id`, `client_secret`. */
-  output: Name,
-  kind: OutputKindSchema,
-  description: external_exports.string().min(1).optional()
+// packages/contracts/src/marketplace-release.ts
+var MarketplaceReleaseSelectionSchema = external_exports.object({
+  version: external_exports.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
+  revision: external_exports.string().regex(/^[a-f0-9]{40}$/)
 }).strict();
-var CapabilitySchema = external_exports.object({
-  /** Stable name dependents refer to: `identity`, `search`, `billing-api`. */
-  name: Name,
-  /** A platform instance may provide more than one capability; each needs its own outputs. */
-  outputs: external_exports.array(ProvidedOutputSchema).min(1)
-}).strict();
-var RequiredCapabilitySchema = external_exports.object({
-  capability: Name,
-  /** Where the resolved values go: the inventory entry names they satisfy (D33). */
-  as: external_exports.array(Name).default([]),
-  /** Without this the dependent is incomplete rather than broken; the UI says so rather than failing. */
-  required: external_exports.boolean().default(true)
-}).strict();
-var BoundValueSchema = external_exports.object({
-  output: Name,
-  kind: external_exports.enum(["url", "value"]),
-  /** Public by definition: an issuer URL, a client id, a log endpoint. */
-  value: external_exports.string().min(1)
-}).strict();
-var SecretOutputStateSchema = external_exports.enum(["not-issued", "issued-and-placed", "placement-unknown", "re-issue-required"]);
-var BindingSchema = external_exports.object({
-  dependentInstanceId: Name,
-  capability: Name,
-  /** Resolved supplier, kept so a UI can say which instance a consumer is pointed at. */
-  providerInstanceId: Name.optional(),
-  /**
-   * Hash of the provider's published outputs at bind time. A change here is how "two of three consumers
-   * still point at the old issuer" becomes a state we can show instead of an incident we discover.
-   */
-  providerGeneration: external_exports.string().min(8).optional(),
-  values: external_exports.array(BoundValueSchema).default([]),
-  secretStates: external_exports.array(external_exports.object({ output: Name, state: SecretOutputStateSchema }).strict()).default([])
-}).strict();
-
-// packages/contracts/src/workflow-runner.ts
-var Repo = external_exports.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "owner/repo");
-var Path = external_exports.string().regex(/^[^/].*$/, "repository-relative path, no leading slash");
-var DispatchInputSchema = external_exports.object({
-  repo: Repo,
-  /** File name under .github/workflows, as GitHub's dispatch endpoint wants it. */
-  workflow: external_exports.string().min(1),
-  ref: external_exports.string().min(1).default("main"),
-  /** Strings only: a dispatch input is a value the workflow will read, and most are names or flags. */
-  inputs: external_exports.record(external_exports.string(), external_exports.string()).default({})
-}).strict();
-var RunStateSchema = external_exports.enum(["queued", "in-progress", "success", "failure", "cancelled", "timed-out", "action-required", "unknown"]);
-
-// packages/contracts/src/github-writes.ts
-var Repo2 = external_exports.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "owner/repo");
-
-// packages/contracts/src/identity.ts
-var JwkSchema = external_exports.object({
-  kty: external_exports.string().min(1),
-  use: external_exports.enum(["sig", "enc"]).optional(),
-  alg: external_exports.string().optional(),
-  kid: external_exports.string().min(1),
-  n: external_exports.string().min(1),
-  e: external_exports.string().min(1)
-}).strip();
-var VerifiedClaimsSchema = external_exports.object({
-  subject: external_exports.string().min(1),
-  issuer: external_exports.string().min(1),
-  audience: external_exports.array(external_exports.string()).min(1),
-  clientId: external_exports.string().min(1),
-  scope: external_exports.array(external_exports.string()),
-  expiresAt: external_exports.string().min(1),
-  /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
-  environment: external_exports.string().optional(),
-  /**
-   * The identity provider's own assertion about this person's address (D46), read from the token and never
-   * supplied by the caller. An invitation is accepted by whoever the IdP says owns the address; a request body
-   * claiming "my email is..." would make the root of trust a typed string -- the authorization-by-mailbox
-   * problem D46 explicitly declines to create.
-   */
-  email: external_exports.string().min(3).max(320).optional(),
-  /** `email_verified` in the IdP's vocabulary. Absent means not asserted, which is NOT the same as true. */
-  emailVerified: external_exports.boolean().optional()
+var MarketplaceReleasePublicationSchema = MarketplaceReleaseSelectionSchema.extend({
+  template: external_exports.enum(["starter-web", "starter-worker", "shared-identity"]),
+  installer: external_exports.string().max(64).regex(/^[a-z0-9-]+@[0-9]+$/),
+  image: external_exports.string().max(192).regex(/^keycloak\/keycloak:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$/).optional()
 });
-var IdentityConfigSchema = external_exports.object({
-  /** Exact string match against `iss`. No prefix tricks, no tenant wildcard: D4's cross-tenant rule. */
-  issuer: external_exports.string().min(1),
-  /** The audience a token must carry. Keycloak puts the client id here unless an audience mapper adds one. */
-  audience: external_exports.string().min(1),
-  /** Where keys come from. Explicit wins over discovery so a misconfigured issuer cannot fall open. */
-  jwksUri: external_exports.string().min(1).optional(),
-  allowedAlgorithms: external_exports.array(external_exports.enum(["RS256"])).min(1).default(["RS256"]),
-  clockSkewSeconds: external_exports.number().int().min(0).max(120).default(30),
-  cacheTtlSeconds: external_exports.number().int().min(1).default(300)
+var MarketplaceReleaseSchema = MarketplaceReleasePublicationSchema.extend({
+  repo: external_exports.string(),
+  priceMinor: external_exports.literal(0),
+  installable: external_exports.boolean()
+});
+var MarketplacePlatformVariantSchema = external_exports.enum(["starter-template", "shared-service", "hosted-application"]);
+var MarketplacePlatformIdSchema = external_exports.string().min(1).max(128);
+var MarketplaceDescriptorDigestSchema = external_exports.string().regex(/^[a-f0-9]{64}$/);
+var MarketplacePlatformSourceSchema = external_exports.object({
+  repo: external_exports.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
+  revision: MarketplaceReleaseSelectionSchema.shape.revision
 }).strict();
+var MarketplaceImagesSchema = external_exports.array(external_exports.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
+var MarketplaceArtifactVersionSchema = external_exports.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
+var MarketplaceBundleSchema = external_exports.object({
+  compose: external_exports.string().min(1).max(131072),
+  inventory: external_exports.string().min(1).max(65536),
+  offer: external_exports.enum(["free", "maintenance"]),
+  deployment: external_exports.object({
+    configuration: external_exports.string().min(1).max(131072),
+    services: external_exports.record(external_exports.string().regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/).max(64), MarketplaceImagesSchema.element)
+  }).strict().optional()
+}).strict();
+var MarketplaceBundlePublicationSchema = MarketplaceArtifactVersionSchema.extend({
+  bundle: MarketplaceBundleSchema,
+  images: MarketplaceImagesSchema.min(1).max(24)
+});
+var MarketplaceMaintenanceInputSchema = external_exports.object({
+  buyerTeamId: external_exports.string().min(1).max(128),
+  through: external_exports.iso.datetime()
+}).strict();
+var MarketplaceArtifactGrantSchema = external_exports.object({
+  registry: external_exports.string().min(1),
+  namespace: external_exports.string().min(1),
+  username: external_exports.literal("platfolio"),
+  password: external_exports.string().min(1),
+  expiresAt: external_exports.iso.datetime()
+}).strict();
+var MarketplacePlatformCreationSchema = external_exports.object({
+  slug: external_exports.string().max(80).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
+  title: external_exports.string().trim().min(1).max(120),
+  variant: MarketplacePlatformVariantSchema
+}).strict();
+var MarketplacePublisherPlatformSchema = MarketplacePlatformCreationSchema.extend({
+  id: MarketplacePlatformIdSchema,
+  publisherTeamId: external_exports.string().min(1)
+});
+var MarketplacePlatformPublicationSchema = external_exports.object({
+  version: MarketplaceReleaseSelectionSchema.shape.version,
+  source: MarketplacePlatformSourceSchema,
+  images: MarketplaceImagesSchema
+}).strict();
+var MarketplacePlatformReleaseSchema = external_exports.object({
+  platformId: MarketplacePlatformIdSchema,
+  version: MarketplaceReleaseSelectionSchema.shape.version,
+  source: MarketplacePlatformSourceSchema.optional(),
+  images: MarketplaceImagesSchema,
+  installer: MarketplaceReleasePublicationSchema.shape.installer,
+  descriptorDigest: MarketplaceDescriptorDigestSchema,
+  bundle: MarketplaceBundleSchema.optional(),
+  offer: MarketplaceBundleSchema.shape.offer.optional()
+}).strict();
+var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit({ descriptorDigest: true, offer: true }).refine(
+  ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
+  "Use one pinned source or one release bundle"
+);
+var MarketplacePlatformSchema = external_exports.object({
+  id: MarketplacePlatformIdSchema,
+  title: external_exports.string().min(1),
+  variant: MarketplacePlatformVariantSchema,
+  publisherTeamId: external_exports.string().min(1).optional(),
+  slug: MarketplacePlatformCreationSchema.shape.slug.optional(),
+  latestRelease: MarketplacePlatformReleaseSchema
+}).strict();
+var MarketplacePlatformAliasSchema = MarketplacePlatformSchema.pick({ id: true, variant: true }).extend({
+  legacyTemplate: MarketplaceReleasePublicationSchema.shape.template
+});
+var MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
+  platformId: true,
+  version: true,
+  descriptorDigest: true
+});
+var acquisition = external_exports.object({
+  id: external_exports.string().min(1),
+  teamId: external_exports.string().min(1),
+  acquiredAt: external_exports.iso.datetime(),
+  variant: MarketplacePlatformVariantSchema
+}).strict();
+var acquiredRelease = MarketplacePlatformReleaseSchema.omit({ offer: true });
+var MarketplacePlatformAcquisitionSchema = acquisition.extend({
+  release: acquiredRelease.omit({ bundle: true }).required({ source: true })
+});
+var MarketplaceArtifactAcquisitionSchema = acquisition.extend({
+  release: acquiredRelease.omit({ source: true }).required({ bundle: true })
+});
+var MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
 
 // packages/contracts/src/persistence.ts
 var SecretNameSchema = external_exports.object({
@@ -27867,109 +26227,6 @@ var InvitationSchema = external_exports.object({
   emailError: external_exports.string().max(300).optional()
 }).strict();
 
-// packages/contracts/src/marketplace-release.ts
-var MarketplaceReleaseSelectionSchema = external_exports.object({
-  version: external_exports.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
-  revision: external_exports.string().regex(/^[a-f0-9]{40}$/)
-}).strict();
-var MarketplaceReleasePublicationSchema = MarketplaceReleaseSelectionSchema.extend({
-  template: external_exports.enum(["starter-web", "starter-worker", "shared-identity"]),
-  installer: external_exports.string().max(64).regex(/^[a-z0-9-]+@[0-9]+$/),
-  image: external_exports.string().max(192).regex(/^keycloak\/keycloak:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$/).optional()
-});
-var MarketplaceReleaseSchema = MarketplaceReleasePublicationSchema.extend({
-  repo: external_exports.string(),
-  priceMinor: external_exports.literal(0),
-  installable: external_exports.boolean()
-});
-var MarketplacePlatformVariantSchema = external_exports.enum(["starter-template", "shared-service", "hosted-application"]);
-var MarketplacePlatformIdSchema = external_exports.string().min(1).max(128);
-var MarketplaceDescriptorDigestSchema = external_exports.string().regex(/^[a-f0-9]{64}$/);
-var MarketplacePlatformSourceSchema = external_exports.object({
-  repo: external_exports.string().max(200).regex(/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/),
-  revision: MarketplaceReleaseSelectionSchema.shape.revision
-}).strict();
-var MarketplaceImagesSchema = external_exports.array(external_exports.string().max(512).regex(/^[A-Za-z0-9](?![^@]*\/\/)[A-Za-z0-9._:/-]*@sha256:[a-f0-9]{64}$/)).max(64);
-var MarketplaceArtifactVersionSchema = external_exports.object({ version: MarketplaceReleaseSelectionSchema.shape.version }).strict();
-var MarketplaceBundleSchema = external_exports.object({
-  compose: external_exports.string().min(1).max(131072),
-  inventory: external_exports.string().min(1).max(65536),
-  offer: external_exports.enum(["free", "maintenance"])
-}).strict();
-var MarketplaceBundlePublicationSchema = MarketplaceArtifactVersionSchema.extend({
-  bundle: MarketplaceBundleSchema,
-  images: MarketplaceImagesSchema.min(1).max(24)
-});
-var MarketplaceMaintenanceInputSchema = external_exports.object({
-  buyerTeamId: external_exports.string().min(1).max(128),
-  through: external_exports.iso.datetime()
-}).strict();
-var MarketplaceArtifactGrantSchema = external_exports.object({
-  registry: external_exports.string().min(1),
-  namespace: external_exports.string().min(1),
-  username: external_exports.literal("platfolio"),
-  password: external_exports.string().min(1),
-  expiresAt: external_exports.iso.datetime()
-}).strict();
-var MarketplacePlatformCreationSchema = external_exports.object({
-  slug: external_exports.string().max(80).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
-  title: external_exports.string().trim().min(1).max(120),
-  variant: MarketplacePlatformVariantSchema
-}).strict();
-var MarketplacePublisherPlatformSchema = MarketplacePlatformCreationSchema.extend({
-  id: MarketplacePlatformIdSchema,
-  publisherTeamId: external_exports.string().min(1)
-});
-var MarketplacePlatformPublicationSchema = external_exports.object({
-  version: MarketplaceReleaseSelectionSchema.shape.version,
-  source: MarketplacePlatformSourceSchema,
-  images: MarketplaceImagesSchema
-}).strict();
-var MarketplacePlatformReleaseSchema = external_exports.object({
-  platformId: MarketplacePlatformIdSchema,
-  version: MarketplaceReleaseSelectionSchema.shape.version,
-  source: MarketplacePlatformSourceSchema.optional(),
-  images: MarketplaceImagesSchema,
-  installer: MarketplaceReleasePublicationSchema.shape.installer,
-  descriptorDigest: MarketplaceDescriptorDigestSchema,
-  bundle: MarketplaceBundleSchema.optional(),
-  offer: MarketplaceBundleSchema.shape.offer.optional()
-}).strict();
-var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit({ descriptorDigest: true, offer: true }).refine(
-  ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
-  "Use one pinned source or one release bundle"
-);
-var MarketplacePlatformSchema = external_exports.object({
-  id: MarketplacePlatformIdSchema,
-  title: external_exports.string().min(1),
-  variant: MarketplacePlatformVariantSchema,
-  publisherTeamId: external_exports.string().min(1).optional(),
-  slug: MarketplacePlatformCreationSchema.shape.slug.optional(),
-  latestRelease: MarketplacePlatformReleaseSchema
-}).strict();
-var MarketplacePlatformAliasSchema = MarketplacePlatformSchema.pick({ id: true, variant: true }).extend({
-  legacyTemplate: MarketplaceReleasePublicationSchema.shape.template
-});
-var MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
-  platformId: true,
-  version: true,
-  descriptorDigest: true
-});
-var acquisition = external_exports.object({
-  id: external_exports.string().min(1),
-  teamId: external_exports.string().min(1),
-  acquiredAt: external_exports.iso.datetime(),
-  variant: MarketplacePlatformVariantSchema
-}).strict();
-var acquiredRelease = MarketplacePlatformReleaseSchema.omit({ offer: true });
-var MarketplacePlatformAcquisitionSchema = acquisition.extend({
-  release: acquiredRelease.omit({ bundle: true }).required({ source: true })
-});
-var MarketplaceArtifactAcquisitionSchema = acquisition.extend({
-  release: acquiredRelease.omit({ source: true }).required({ bundle: true })
-});
-var MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
-
 // packages/contracts/src/marketplace-install.ts
 var MarketplaceInstallInputSchema = external_exports.object({
   name: InstanceSchema.shape.name,
@@ -28007,6 +26264,2580 @@ var InstallationLaunchInputSchema = external_exports.object({
   verifier: external_exports.string().regex(/^[A-Za-z0-9+/]{86}==$/),
   salt: external_exports.string().regex(/^[A-Za-z0-9+/]{22}==$/)
 }).strict();
+
+// packages/contracts/src/marketplace-release-update.ts
+var selection = MarketplacePlatformAcquisitionInputSchema;
+var environment = InstallationLaunchInputSchema.shape.environments.element;
+var request = external_exports.object({ idempotencyKey: external_exports.uuid(), expectedRelease: selection }).strict();
+var MarketplaceStageReleaseInputSchema = request.extend({ release: selection });
+var MarketplacePromoteReleaseInputSchema = request.extend({ stagingOperationId: external_exports.uuid() });
+var MarketplaceRestoreReleaseInputSchema = request.extend({
+  release: selection,
+  environment,
+  checkpointId: external_exports.uuid()
+});
+var MarketplaceReleasePinSchema = external_exports.object({
+  environment,
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  projectId: external_exports.string().min(1),
+  verifiedAt: external_exports.iso.datetime(),
+  services: external_exports.array(external_exports.object({
+    name: ServicePlanSchema.shape.name,
+    digest: ServicePlanSchema.shape.digest,
+    deploymentId: external_exports.string().min(1)
+  }).strict()).min(1),
+  recovery: external_exports.object({ checkpointId: external_exports.uuid(), volumeInstanceId: external_exports.string().min(1).max(128) }).strict().optional()
+}).strict();
+var MarketplaceReleaseUpdateSchema = external_exports.object({
+  id: external_exports.uuid(),
+  instanceId: external_exports.string().min(1),
+  environment,
+  action: external_exports.enum(["stage", "promote", "restore"]),
+  state: external_exports.enum(["recorded", "verified"]),
+  cancelledAt: external_exports.iso.datetime().optional(),
+  requestedBy: external_exports.string().min(1),
+  requestedAt: external_exports.iso.datetime(),
+  release: selection,
+  receiptId: external_exports.string().min(1),
+  stagingOperationId: external_exports.uuid().optional(),
+  checkpointId: external_exports.uuid().optional(),
+  restoreVolumeInstanceId: external_exports.string().min(1).max(128).optional(),
+  evidence: MarketplaceReleasePinSchema.optional()
+}).strict();
+var MarketplaceReleaseUpdateStatusSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  active: MarketplaceReleasePinSchema.optional()
+}).strict();
+var StagingMarketplaceReleaseSchema = external_exports.object({
+  installed: selection,
+  active: MarketplaceReleasePinSchema.optional(),
+  operation: MarketplaceReleaseUpdateSchema.optional(),
+  rollback: selection.optional(),
+  recovery: MarketplaceReleaseUpdateSchema.optional(),
+  production: external_exports.object({
+    active: MarketplaceReleasePinSchema.optional(),
+    operation: MarketplaceReleaseUpdateSchema.optional()
+  }).strict().optional()
+}).strict();
+var releaseSwitchBlockers = {
+  "staging-changed": "Staging no longer runs the verified deployment. Verify the release in staging again before promotion.",
+  "production-changed": "The production deployment changed since its last verified pin. Review the running deployment before retrying.",
+  "production-configuration": "A production service is missing required configuration. Open Configuration to check its variables, then retry.",
+  "production-unhealthy": "The new production deployment did not pass its health check. Check the app before retrying verification. The last verified pin is still shown."
+};
+var ReleaseSwitchBlocked = class extends Error {
+  code;
+  constructor(code) {
+    super(releaseSwitchBlockers[code]);
+    this.code = code;
+  }
+};
+var MarketplaceReleaseUpdateRecordSchema = external_exports.object({
+  operation: MarketplaceReleaseUpdateSchema,
+  idempotencyKey: external_exports.uuid(),
+  requestHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  previous: MarketplaceReleasePinSchema,
+  candidate: VerifiedMarketplaceInstallSchema
+}).strict();
+
+// packages/contracts/src/marketplace-recovery.ts
+var providerId = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+var stagingPin = MarketplaceReleasePinSchema.extend({ environment: external_exports.literal("staging") });
+var dateTime = external_exports.iso.datetime({ offset: true });
+var schemaName = external_exports.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
+var MarketplaceRecoveryDeclarationSchema = external_exports.object({
+  schema: schemaName,
+  previousSchema: schemaName.optional(),
+  service: schemaName,
+  path: external_exports.string().regex(/^\/[a-zA-Z0-9_/-]{1,128}$/).refine((path) => !path.startsWith("//"))
+}).strict();
+var MarketplaceRecoveryProbeSchema = external_exports.object({
+  schema: schemaName,
+  recordDigest: external_exports.string().regex(/^[a-f0-9]{64}$/)
+}).strict();
+var MarketplaceRecoveryBackupSchema = external_exports.object({
+  id: providerId,
+  createdAt: dateTime,
+  expiresAt: dateTime.optional()
+}).strict();
+var MarketplaceRecoveryTargetSchema = external_exports.object({
+  projectId: providerId,
+  environmentId: providerId,
+  database: external_exports.string().min(1).max(64),
+  databaseServiceId: providerId,
+  volumeId: providerId,
+  volumeInstanceId: providerId,
+  mountPath: external_exports.string().regex(/^\//).max(512)
+}).strict();
+var MarketplaceRecoveryInventorySchema = external_exports.object({
+  target: MarketplaceRecoveryTargetSchema,
+  backups: external_exports.array(MarketplaceRecoveryBackupSchema).max(50),
+  data: MarketplaceRecoveryProbeSchema.optional()
+}).strict();
+var MarketplaceRecoveryInputSchema = external_exports.object({
+  backupId: providerId,
+  expectedPin: stagingPin,
+  writeCutoff: dateTime
+}).strict();
+var MarketplaceRecoveryCheckpointSchema = external_exports.object({
+  id: external_exports.uuid(),
+  pin: stagingPin,
+  target: MarketplaceRecoveryTargetSchema,
+  backup: MarketplaceRecoveryBackupSchema,
+  writeCutoff: dateTime,
+  recordedAt: dateTime,
+  recordedBy: external_exports.string().min(1).max(128),
+  data: MarketplaceRecoveryProbeSchema.optional()
+}).strict();
+var MarketplaceRecoveryStatusSchema = MarketplaceRecoveryInventorySchema.extend({
+  pin: stagingPin,
+  checkpoints: external_exports.array(MarketplaceRecoveryCheckpointSchema).max(20)
+});
+var MarketplaceRecoveryPreparedSchema = external_exports.object({ volumeInstanceId: providerId }).strict();
+var MarketplaceRecoveryResultSchema = MarketplaceRecoveryPreparedSchema.extend({ snapshot: StateSnapshotSchema });
+var recoveryBlockers = {
+  "recovery-placement-changed": "Staging no longer matches the verified release. Check the running deployment before selecting a backup.",
+  "recovery-storage-unsupported": "This checkpoint needs one attached Postgres volume and no other declared storage. Check the staging database and volume.",
+  "recovery-image-unavailable": "The spoke registry could not verify the exact retained image. Check its manifests and layers before recording a checkpoint.",
+  "recovery-backup-unavailable": "Railway could not confirm this backup and its matching replacement volume. Review the restore in Railway.",
+  "recovery-data-mismatch": "The application did not return the expected data and schema. Inspect the restored database and retry verification.",
+  "recovery-writers-running": "Stop the staging app deployments in Railway before restoring the volume. Then retry verification."
+};
+var MarketplaceRecoveryBlocked = class extends Error {
+  code;
+  constructor(code) {
+    super(recoveryBlockers[code]);
+    this.code = code;
+  }
+};
+
+// packages/contracts/src/railway-provider.ts
+var MARKER = "platfolio:plan=";
+function physicalServiceName(logical, environment2) {
+  return `${logical}-${environment2.toLowerCase()}`;
+}
+function physicalNames(environment2, logicalNames) {
+  return new Map(logicalNames.map((name2) => [name2, physicalServiceName(name2, environment2)]));
+}
+var STATUS_MAP = {
+  SUCCESS: "live",
+  FAILED: "failed",
+  CRASHED: "crashed",
+  DEPLOYING: "deploying",
+  BUILDING: "building",
+  INITIALIZING: "deploying",
+  QUEUED: "pending",
+  WAITING: "pending",
+  PENDING: "pending",
+  NEEDS_APPROVAL: "awaiting-approval",
+  SLEEPING: "sleeping",
+  REMOVED: "removed",
+  REMOVING: "removed",
+  SKIPPED: "removed"
+};
+var PRIVATE_CAPABLE_REGISTRIES = ["ghcr.io", "quay.io", "mcr.microsoft.com", "public.ecr.aws"];
+function registryPullHint(image) {
+  const host = image.split("/")[0] ?? "";
+  if (!host.includes(".") && !host.includes("localhost")) return void 0;
+  if (!PRIVATE_CAPABLE_REGISTRIES.some((known) => host === known || host.endsWith(`.${known}`))) return void 0;
+  return `"${image}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
+}
+var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
+var RailwayInfraProvider = class {
+  // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
+  // `string`, which widens a public field consumers narrow on -- a tightening for them even though it reads
+  // as an improvement here. The baseline drift gate caught it as a removal.
+  contract = CONTRACT_VERSION;
+  credentials;
+  initialSecret;
+  deployAfterResources;
+  transport;
+  workspaceId;
+  project;
+  registryCredentials;
+  releaseHealthFetch;
+  deployBudget;
+  deployTimeoutMs;
+  pollIntervalMs;
+  sleep;
+  /** Engine kind -> Railway Template CODE. Catalog reads authorize by code: template(id:) answers
+  /** "Not Authorized" for public entries even on the workspace grant (#75). */
+  databaseTemplates;
+  /** Deploys consumed so far; the caller reports this against the tenant's daily ceiling. */
+  deploymentsUsed = 0;
+  constructor(options) {
+    this.releaseHealthFetch = options.releaseHealthFetch ?? fetch;
+    this.credentials = options.credentials;
+    this.initialSecret = options.initialSecret;
+    this.deployAfterResources = options.deployAfterResources ?? false;
+    this.transport = options.transport ?? new HttpRailwayTransport();
+    this.workspaceId = options.workspaceId;
+    this.project = options.project;
+    this.registryCredentials = options.registryCredentials;
+    this.databaseTemplates = { postgres: "postgresql", ...options.databaseTemplates };
+    this.deployBudget = options.deployBudget ?? 4;
+    this.deployTimeoutMs = options.deployTimeoutMs ?? 18e4;
+    this.pollIntervalMs = options.pollIntervalMs ?? 5e3;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    }));
+  }
+  describe() {
+    return {
+      provider: "railway",
+      contract: this.contract,
+      // Derived from the shared OPERATIONS constant: a hand-copied list here is how a driver ends up claiming
+      // (or denying) a verb it does or does not implement, out of step with the contract.
+      // Copied, not passed through: the advertised set is mutable in the contract type while
+      // OPERATIONS is a readonly tuple, and a driver must not be able to mutate the shared list.
+      operations: [...OPERATIONS],
+      // What is actually supported. Ceilings and databases/buckets are absent from this list on purpose.
+      // `per-environment-provisioning` replaced `environment-cloning`: every environment is created from its own
+      // declaration, because a duplicated environment inherits the source's database configuration (D57).
+      features: [KEEP_DATA_FEATURE, "service-domains", "custom-domains", "literal-configuration", "preserve-secret-references", "per-environment-tokens", "deploy-waiting", "per-environment-provisioning"]
+    };
+  }
+  validatePlan(plan) {
+    const issues = planIssues(plan);
+    const parsed = InfraPlanSchema.safeParse(plan);
+    if (!parsed.success) return issues;
+    if (plan.provider !== "railway" && plan.provider !== "sample") {
+      issues.push({ path: ["provider"], code: "unknown-provider", message: `railway provider asked to plan for "${plan.provider}"` });
+    }
+    for (const env of parsed.data.environments) {
+      for (const service of env.services) {
+        const lastSlash = service.image.lastIndexOf("/");
+        if (!service.image.slice(lastSlash + 1).includes(":")) {
+          issues.push({ path: ["environments", env.name, "services", service.name, "image"], code: "image-tag-missing", message: `Railway needs "repo:tag@digest"; "${service.image}" has no tag and will hang` });
+        }
+      }
+      if (env.name.length > 64) issues.push({ path: ["environments", env.name], code: "provider-name-limit", message: "environment names are limited to 64 characters" });
+      for (const d of env.domains) {
+        const labels = d.host.split(".");
+        if (labels.length < 2) issues.push({ path: ["environments", env.name, "domains", d.host], code: "host-form", message: "host must include a domain suffix" });
+        if (d.host.startsWith("*")) issues.push({ path: ["environments", env.name, "domains", d.host], code: "wildcard-explicit", message: "wildcards are declared at the manifest level, not as plan domains" });
+      }
+      for (const b of env.buckets) {
+        if (b.region && !/^[a-z]{2,4}(-[a-z])?$/.test(b.region)) issues.push({ path: ["environments", env.name, "buckets", b.name, "region"], code: "region-form", message: `unrecognized region "${b.region}"` });
+      }
+    }
+    return issues;
+  }
+  async applyPlan(plan) {
+    const parsed = InfraPlanSchema.safeParse(plan);
+    if (!parsed.success) {
+      throw new Error(`railway applyPlan: plan failed schema validation (${parsed.error.issues.length} issues)`);
+    }
+    const invalid = this.validatePlan(plan);
+    if (invalid.length) {
+      const first = invalid[0];
+      throw new Error(`railway applyPlan: plan is invalid \u2014 ${first.path}: ${first.message}`);
+    }
+    const failures = [];
+    const notes = [];
+    const serviceIds = /* @__PURE__ */ new Map();
+    const resources = [];
+    const services = [];
+    const domains = [];
+    const name2 = this.projectName(plan);
+    const existing = await this.findProject(name2);
+    const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
+    this.lastProjectId = projectId;
+    const workspaceCredential = await this.credentials.workspace();
+    await this.writeMarker(projectId, plan.planHash, workspaceCredential);
+    if (this.markerOf(existing?.description) === plan.planHash) {
+      const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
+      const state = await this.snapshot(projectId);
+      const healthy = state.services.length > 0 && state.services.every((s) => s.status === "live");
+      if (coverage.covered && (!this.deployAfterResources || healthy)) {
+        return {
+          instanceId: plan.instanceId,
+          planHash: plan.planHash,
+          verified: healthy,
+          services: state.services,
+          domains: state.domains,
+          failures,
+          noop: true
+        };
+      }
+      notes.push({
+        step: "idempotency",
+        code: coverage.covered ? "marker-without-healthy-state" : "marker-without-state",
+        // Named, not counted: an operator reading this has to know WHICH declared thing the provider is missing,
+        // or the resume looks like flapping.
+        message: coverage.covered ? "This plan was applied but an expected service is unhealthy. Resuming deployment." : `this plan's marker is present but ${String(coverage.missing.length)} declared thing(s) are absent in the provider (${coverage.missing.slice(0, 6).join("; ")}); resuming the apply rather than reporting success`
+      });
+    }
+    for (const environment2 of parsed.data.environments) {
+      const environmentId = await this.ensureEnvironment(projectId, environment2.name, workspaceCredential);
+      const token = await this.credentials.forEnvironment(projectId, environment2.name);
+      const placed = await this.environmentInstances(projectId, environmentId, token);
+      const projectServices = await this.listServices(projectId, workspaceCredential);
+      const physical = physicalNames(
+        environment2.name,
+        [...environment2.services.map((s) => s.name), ...environment2.databases.map((d) => d.name)]
+      );
+      const previousFailures = failures.length;
+      const deployService = async (service, name3, serviceId) => {
+        const deployed = await this.deploy(serviceId, environmentId, token, failures);
+        const outcome = deployed ? await this.awaitDeployment(projectId, environmentId, serviceId, token, failures, notes) : { status: "pending", instanceId: serviceId };
+        if (outcome.status !== "live") {
+          const hint = registryPullHint(service.image);
+          if (hint) {
+            notes.push({ step: `services.${service.name}`, code: "image-pull-authorization-hint", message: hint });
+          }
+        }
+        services.push({
+          // The PHYSICAL name (D57), because this list is compared against `readState`, and readState can only
+          // report what the provider calls the service. Reporting the plan's logical name here would give one
+          // service two identities depending on which method produced the row.
+          name: name3,
+          environment: environment2.name,
+          externalId: outcome.instanceId,
+          status: outcome.status,
+          image: `${service.image}@${service.digest}`,
+          numReplicas: service.replicas
+        });
+      };
+      for (const service of environment2.services) {
+        const name3 = physical.get(service.name) ?? service.name;
+        let known = projectServices.find((s) => s.name === name3);
+        if (!known) {
+          const legacy = await this.renameLegacyRow(projectId, environmentId, environment2.name, service.name, name3, projectServices, placed, workspaceCredential, notes, failures);
+          if (legacy.blocked) continue;
+          known = legacy.row ? { id: legacy.row.id, name: name3 } : void 0;
+        }
+        let placedHere = known !== void 0 && placed.has(known.id);
+        if (known && !placedHere) {
+          if (await this.reclaimUnplacedService(projectId, environmentId, known, workspaceCredential)) {
+            notes.push({
+              step: `services.${name3}@${environment2.name}`,
+              code: "service-row-reclaimed",
+              message: `"${name3}" existed in the project with no instance in any environment; the row was deleted so "${environment2.name}" could be provisioned its own service (D57). Measured: serviceDelete leaves volumes intact, so any disk it had survives detached rather than destroyed`
+            });
+            known = void 0;
+            placedHere = false;
+          } else {
+            failures.push({
+              step: `services.${service.name}@${environment2.name}`,
+              code: "instance-missing-in-environment",
+              message: `"${service.name}" resolves to "${known.name}" in "${environment2.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
+            });
+            continue;
+          }
+        }
+        const serviceId = await this.ensureService(projectId, environmentId, service, name3, known, placedHere, token, notes);
+        serviceIds.set(`${environment2.name}/${service.name}`, serviceId);
+        for (const entry of service.env) {
+          if (entry.literal === void 0) continue;
+          await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
+        }
+        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment2.name, failures, token);
+        if (service.limits) {
+          try {
+            await this.transport.graphql({
+              operation: "serviceInstanceLimitsUpdate",
+              credential: token,
+              query: "mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }",
+              // Introspected 2026-11-08: the input is { environmentId, serviceId, memoryGB, vCPUs }. An
+              // earlier draft guessed memoryMegabytes/cpuCount, which would have failed on the first live
+              // call; a plan states MB and cores, so the conversion happens here.
+              variables: { input: { environmentId, serviceId, memoryGB: service.limits.memoryMB / 1024, vCPUs: service.limits.cpu } }
+            });
+          } catch (error62) {
+            failures.push({ step: `services.${service.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
+          }
+        }
+        if (this.deployAfterResources && serviceId !== known?.id) {
+          await this.updateService(serviceId, environmentId, service, token);
+        }
+        if (!this.deployAfterResources) await deployService(service, name3, serviceId);
+      }
+      for (const database of environment2.databases) {
+        await this.provisionDatabase(projectId, environmentId, environment2.name, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
+      }
+      for (const volume of environment2.volumes ?? []) {
+        await this.provisionVolume(projectId, environmentId, volume, environment2.name, serviceIds, workspaceCredential, failures, notes);
+      }
+      if (this.deployAfterResources) {
+        if (failures.length > previousFailures) continue;
+        for (const service of environment2.services) {
+          const serviceId = serviceIds.get(`${environment2.name}/${service.name}`);
+          if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
+        }
+      }
+      for (const domain3 of environment2.domains) {
+        const targetServiceId = serviceIds.get(`${environment2.name}/${domain3.service}`);
+        const domainServiceName = physical.get(domain3.service) ?? domain3.service;
+        const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment2.name);
+        if (!target2 || !targetServiceId) {
+          failures.push({ step: `domains.${domain3.host}`, code: "unknown-service", message: `domain targets "${domain3.service}", which this plan does not define in "${environment2.name}"` });
+          continue;
+        }
+        const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
+        const reused = already?.domainHosts.find((h) => h === domain3.host) ?? (domain3.host.endsWith(".up.railway.app") ? already?.domainHosts.find((h) => h.endsWith(".up.railway.app")) : void 0);
+        const placed2 = reused ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? "pending" } : await this.createDomain(projectId, environmentId, targetServiceId, domain3, token, failures);
+        const settled = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
+        const state = settled?.domainStates[placed2.host];
+        domains.push({
+          host: placed2.host,
+          dnsStatus: state?.dnsStatus ?? placed2.dnsStatus,
+          certificateStatus: state?.certificateStatus ?? "pending",
+          ...settled?.domainRecords[placed2.host] ? { records: settled.domainRecords[placed2.host] } : {},
+          targetService: domainServiceName
+        });
+      }
+      for (const bucket of environment2.buckets) {
+        try {
+          const created = await this.transport.graphql({
+            operation: "bucketCreate",
+            credential: workspaceCredential,
+            query: "mutation ($input: BucketCreateInput!) { bucketCreate(input: $input) { id name } }",
+            variables: { input: { projectId, environmentId, name: bucket.name } }
+          });
+          resources.push(`bucket:${created.bucketCreate.name}`);
+          if (bucket.region) {
+            notes.push({ step: `buckets.${bucket.name}`, code: "bucket-region-ignored", message: `the API takes no region on creation; "${bucket.region}" is not enforced` });
+          }
+        } catch (error62) {
+          failures.push({ step: `buckets.${bucket.name}`, code: "bucket-create-failed", message: error62.message.slice(0, 160) });
+        }
+      }
+    }
+    return {
+      instanceId: plan.instanceId,
+      planHash: plan.planHash,
+      verified: failures.length === 0 && services.length > 0 && services.every((s) => s.status === "live"),
+      services,
+      domains,
+      failures,
+      ...notes.length ? { notes } : {},
+      noop: false
+    };
+  }
+  async readState(instanceId) {
+    const project = await this.findProject(this.projectName({ instanceId })) ?? (this.project ? null : await this.findProjectById(instanceId) ?? await this.findProject(instanceId));
+    if (!project) throw new HostingProjectNotFound(instanceId);
+    const state = await this.snapshot(project.id);
+    return {
+      instanceId,
+      projectExternalId: project.id,
+      capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      services: state.services,
+      domains: state.domains,
+      // Deliberately empty: ceilings are not readable here, and an invented number is worse than none.
+      ceilings: []
+    };
+  }
+  /** Replace existing staging image sources without changing database, configuration, or other environments. */
+  async switchStagingImages(instanceId, previous, candidate) {
+    return this.switchBoundStagingImages(instanceId, previous, candidate, {});
+  }
+  async recoveryPlacement(instanceId, projectId, database) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== projectId || !this.ownsBoundProject(project)) {
+      throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    }
+    const workspace = await this.credentials.workspace();
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === "staging");
+    if (!environment2) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const services = await this.listServices(project.id, workspace);
+    const placed = await this.environmentInstances(project.id, environment2.id, credential);
+    const stages = new Map(services.flatMap(({ id: id2, name: name2 }) => {
+      const instance = placed.get(id2);
+      return instance ? [[name2, instance]] : [];
+    }));
+    const databaseService = services.find(({ id: id2, name: name2 }) => name2 === physicalServiceName(database, environment2.name) && placed.get(id2)?.status === "live");
+    if (!databaseService) throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
+    const inventory = await this.transport.graphql({
+      operation: "environment.recoveryVolumes",
+      credential,
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { id serviceId volumeId mountPath isPendingDeletion } } pageInfo { hasNextPage } } } }",
+      variables: { projectId: project.id, environmentId: environment2.id }
+    });
+    const attachments = inventory.environment?.volumeInstances;
+    if (!attachments || attachments.pageInfo.hasNextPage) throw new Error("Railway did not return the full staging volume inventory");
+    const volumes = attachments.edges.map(({ node: node2 }) => node2).filter(({ serviceId }) => serviceId !== null);
+    const [volume] = volumes;
+    if (!volume || volumes.length !== 1 || volume.serviceId !== databaseService.id || volume.isPendingDeletion) {
+      throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
+    }
+    return { credential, stages, target: {
+      projectId: project.id,
+      environmentId: environment2.id,
+      database,
+      databaseServiceId: databaseService.id,
+      volumeId: volume.volumeId,
+      volumeInstanceId: volume.id,
+      mountPath: volume.mountPath
+    } };
+  }
+  async recoveryBackups(volumeInstanceId, credential) {
+    const data = await this.transport.graphql({
+      operation: "volumeInstanceBackupList",
+      credential,
+      query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }",
+      variables: { volumeInstanceId }
+    });
+    return data.volumeInstanceBackupList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ id: id2, createdAt, expiresAt }) => ({ id: id2, createdAt, ...expiresAt ? { expiresAt } : {} }));
+  }
+  async readStagingRecoveryInventory(instanceId, pin, database, images) {
+    if (pin.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin.projectId, database);
+    if (!pin.services.every(({ name: name2, digest, deploymentId }) => {
+      const service = stages.get(physicalServiceName(name2, "staging"));
+      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest && service.observedDeployment.id === deploymentId;
+    })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
+  }
+  async verifyStagingRestoreVolume(instanceId, checkpoint, sourceVolumeInstanceId) {
+    const before = checkpoint.target;
+    const { target: target2, credential } = await this.recoveryPlacement(instanceId, before.projectId, before.database);
+    if (before.environmentId !== target2.environmentId || before.databaseServiceId !== target2.databaseServiceId || before.mountPath !== target2.mountPath || sourceVolumeInstanceId === target2.volumeInstanceId) {
+      throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    }
+    const now = Date.now();
+    const matches = (backup) => Date.parse(backup.createdAt) === Date.parse(checkpoint.backup.createdAt) && (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
+    const original = await this.recoveryBackups(before.volumeInstanceId, credential);
+    const restored = target2.volumeInstanceId === before.volumeInstanceId ? original : await this.recoveryBackups(target2.volumeInstanceId, credential);
+    if (!original.some((backup) => backup.id === checkpoint.backup.id && matches(backup)) || restored.filter(matches).length !== 1) throw new MarketplaceRecoveryBlocked("recovery-backup-unavailable");
+    return target2.volumeInstanceId;
+  }
+  async readStagingRecoveryProbe(snapshot, input2) {
+    const probe = MarketplaceRecoveryDeclarationSchema.parse(input2);
+    const name2 = physicalServiceName(probe.service, "staging");
+    const host = snapshot.domains.find((domain3) => domain3.targetService === name2 && domain3.certificateStatus === "issued" && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain3.host))?.host;
+    if (!host || !snapshot.services.some((service) => service.name === name2 && service.environment === "staging" && service.status === "live")) {
+      throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
+    }
+    try {
+      const url3 = new URL("https://" + host + probe.path);
+      const response = await this.releaseHealthFetch(url3, {
+        headers: { "cache-control": "no-cache" },
+        redirect: "error",
+        signal: AbortSignal.timeout(8e3)
+      });
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("The recovery response is missing");
+      const bytes = new Uint8Array(1024);
+      let offset = 0;
+      try {
+        if (!response.ok) throw new Error("The recovery probe returned an error");
+        for (; ; ) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (offset + value.byteLength > bytes.length) throw new Error("The recovery response is too large");
+          bytes.set(value, offset);
+          offset += value.byteLength;
+        }
+      } finally {
+        await reader.cancel();
+      }
+      const observed = MarketplaceRecoveryProbeSchema.parse(JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset))));
+      if (observed.schema !== probe.schema) throw new Error("The recovery schema changed");
+      return observed;
+    } catch {
+      throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
+    }
+  }
+  async switchBoundStagingImages(instanceId, previous, candidate, bindingVariables) {
+    if (previous.environment !== "staging") throw new Error("The verified staging project no longer matches.");
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+  }
+  async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables) {
+    if (previous.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, true);
+  }
+  async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest }) => staged.services.some((service) => service.name === name2 && service.digest === digest))) {
+      throw new ReleaseSwitchBlocked("staging-changed");
+    }
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+  }
+  async releaseHealthy(service, healthPath) {
+    const host = service.domainHosts.find((domain3) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain3));
+    if (!host) return true;
+    const origin = "https://" + host;
+    const url3 = new URL(healthPath, origin);
+    if (url3.origin !== origin || url3.username || url3.password) return false;
+    try {
+      const response = await this.releaseHealthFetch(url3, { redirect: "error", signal: AbortSignal.timeout(8e3) });
+      await response.body?.cancel();
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, recovery = false) {
+    const environmentName = previous.environment;
+    const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : new Error("The staging deployment changed since the last verified pin.");
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
+      throw staging ? changed() : new Error("The verified staging project no longer matches.");
+    }
+    const workspace = await this.credentials.workspace();
+    const environments = await this.environments(project.id, workspace);
+    const environment2 = environments.find(({ name: name2 }) => name2 === environmentName);
+    if (!environment2) throw changed();
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const placed = await this.environmentInstances(project.id, environment2.id, credential);
+    const services = await this.listServices(project.id, workspace);
+    const jobs = previous.services.map((old) => {
+      const id2 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment2.name))?.id;
+      const service = candidate.find(({ name: name2 }) => name2 === old.name);
+      const image = service && service.image + "@" + service.digest;
+      const observed = id2 && placed.get(id2);
+      const registryCredentials = image && this.registryCredentials?.(image);
+      if (!id2 || !image || !service || !observed || !registryCredentials) throw changed();
+      const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
+      const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
+      const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
+      if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
+        throw new MarketplaceRecoveryBlocked("recovery-writers-running");
+      }
+      if (!recovery && !expected && observed.image !== image) throw changed();
+      const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
+      const required2 = [
+        ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
+        ...service.secrets.map(({ name: name2 }) => name2),
+        ...(service.references ?? []).map(({ variable }) => variable),
+        ...bound
+      ];
+      return { id: id2, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
+    });
+    for (const job of jobs) {
+      if (!job.required.length) continue;
+      const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
+      if (job.required.some((name2) => !configured.includes(name2))) {
+        throw staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
+      }
+    }
+    const deadline = Date.now() + this.deployTimeoutMs;
+    const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && seen.observedDeployment.id !== job.oldDeployment;
+    if (staging) {
+      const stagedEnvironment = environments.find(({ name: name2 }) => name2 === "staging");
+      if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
+      const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
+      const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
+      for (const { name: name2, digest, deploymentId } of staging.pin.services) {
+        const id2 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
+        const observed = id2 && observations.get(id2);
+        const definition = staging.services.find((service) => service.name === name2);
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest || !await this.releaseHealthy(observed, definition.healthPath)) {
+          throw new ReleaseSwitchBlocked("staging-changed");
+        }
+        if (Object.hasOwn(staging.bindingVariables, name2)) {
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id2, true);
+          if (staging.bindingVariables[name2].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
+        }
+      }
+    }
+    for (const job of jobs) {
+      if (verified(job.observed, job)) {
+        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked("production-unhealthy");
+        continue;
+      }
+      const placement = { environmentId: environment2.id, serviceId: job.id };
+      let observed = job.observed;
+      if (job.observed.image !== job.image) {
+        await configureRailwayService({ transport: this.transport, credential }, placement, {
+          source: { image: job.image },
+          registryCredentials: job.registryCredentials
+        });
+        observed = await this.instanceStatus(project.id, environment2.id, job.id, credential) ?? observed;
+      }
+      if (!verified(observed, job) && (!IN_FLIGHT.has(observed.status) || recovery && observed.deploymentsStopped)) {
+        if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
+        this.deploymentsUsed += 1;
+        await deployRailwayService({ transport: this.transport, credential }, placement);
+      }
+      for (; ; ) {
+        const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
+        if (seen && verified(seen, job)) {
+          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked("production-unhealthy");
+          break;
+        }
+        if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
+          throw new Error("Railway did not verify the image deployment.");
+        }
+        await this.sleep(this.pollIntervalMs);
+      }
+    }
+    return this.readState(instanceId);
+  }
+  async deleteInstance(instanceId, options) {
+    const data = options && "data" in options ? options.data : options?.retainMounts?.length ? "keep" : "wipe";
+    const credential = await this.credentials.workspace();
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project) return { instanceId, removed: [], orphans: [] };
+    if (!this.ownsBoundProject(project)) {
+      throw new Error("Railway project is not managed by this provider");
+    }
+    const environments = await this.environments(project.id, credential);
+    const volumes = await this.listVolumes(project.id, credential);
+    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id2 }) => id2 === project.id);
+    if (data === "keep") {
+      try {
+        const placements2 = () => Promise.all(environments.map(({ id: id2 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id2)));
+        const keptPlacements = await placements2();
+        for (const environment2 of environments) {
+          const token = await this.credentials.forEnvironment(project.id, environment2.name);
+          await stopRailwayDeployments({
+            transport: this.transport,
+            credential: token,
+            sleep: this.sleep,
+            read: () => this.readRemovableDeployments(project.id, environment2.id, token),
+            attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)),
+            intervalMs: this.pollIntervalMs
+          });
+        }
+        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id2 }) => id2));
+        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id2 }) => stillPresent.has(id2)) || JSON.stringify(await placements2()) !== JSON.stringify(keptPlacements)) {
+          throw new Error("Railway storage changed while stopping workloads");
+        }
+        await this.writeMarker(project.id, "none", credential);
+        return { instanceId, removed: [], orphans: [], retained: volumes.map(({ name: name2 }) => name2) };
+      } catch {
+        return { instanceId, removed: [], orphans: [], failures: [
+          { step: "project", code: "retention-unverified", message: "Workload stop and retained storage could not both be verified" }
+        ] };
+      }
+    }
+    if (data !== "wipe") throw new Error("Unknown storage removal option");
+    const services = await this.listServices(project.id, credential);
+    const placements = (await Promise.all(environments.map(async (environment2) => {
+      const token = await this.credentials.forEnvironment(project.id, environment2.name);
+      const placed = await this.environmentInstances(project.id, environment2.id, token);
+      return services.filter((service) => placed.has(service.id)).map((service) => ({ environment: environment2, service }));
+    }))).flat();
+    const expected = [
+      ...volumes.map(({ name: name2 }) => `volume:${name2}`),
+      ...(await this.buckets(project.id, credential)).map((name2) => `bucket:${name2}`),
+      ...placements.map(({ environment: environment2, service }) => `service:${environment2.name}/${service.name}`)
+    ];
+    const accepted = [];
+    const failures = [];
+    for (const volume of volumes) {
+      const deleted = await this.transport.graphql({
+        operation: "volumeDelete",
+        credential,
+        query: "mutation ($volumeId: String!) { volumeDelete(volumeId: $volumeId) }",
+        variables: { volumeId: volume.id }
+      }).catch(() => void 0);
+      if (deleted?.volumeDelete === true) accepted.push(`volume:${volume.name}`);
+    }
+    for (const { environment: environment2, service } of placements) {
+      const step2 = `service:${environment2.name}/${service.name}`;
+      try {
+        await this.deleteServiceWithRetry(environment2, service, credential);
+        accepted.push(step2);
+      } catch (error62) {
+        failures.push({ step: step2, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
+      }
+    }
+    const failure2 = await wipeRailwayProject({ transport: this.transport, credential, projectId: project.id, projectExists });
+    if (failure2) {
+      failures.push(failure2);
+      const reachable = failure2.code === "teardown-incomplete" ? await this.reachableResources(project.id, credential) : null;
+      return { instanceId, removed: [], orphans: expected.filter((resource) => reachable?.has(resource)), failures };
+    }
+    const releasedWithProject = expected.filter((resource) => !accepted.includes(resource));
+    return {
+      instanceId,
+      removed: [...accepted, `project:${project.name}`],
+      orphans: [],
+      ...releasedWithProject.length ? { releasedWithProject } : {},
+      ...failures.length ? { failures } : {}
+    };
+  }
+  async readRemovableDeployments(projectId, environmentId, credential) {
+    let after = null;
+    const deployments = [];
+    do {
+      const data = await this.transport.graphql({
+        operation: "environment.removableDeployments",
+        credential,
+        query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100, after: $after) { edges { node { source { repo } latestDeployment { id status } activeDeployments { id status } } } pageInfo { hasNextPage endCursor } } } }",
+        variables: { projectId, environmentId, after }
+      });
+      const page = data.environment?.serviceInstances;
+      if (!page) throw new Error("Railway did not return a service inventory");
+      for (const { node: node2 } of page.edges) {
+        if (node2.source?.repo) throw new Error("Disconnect automatic repository deployment before stopping the app");
+        deployments.push(...node2.activeDeployments);
+        if (node2.latestDeployment) deployments.push(node2.latestDeployment);
+      }
+      if (!page.pageInfo.hasNextPage) return deployments;
+      if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error("Incomplete Railway service inventory");
+      after = page.pageInfo.endCursor;
+    } while (after);
+    return deployments;
+  }
+  // --- internals -------------------------------------------------------------------------------
+  /**
+   * Railway identifies projects by name within a workspace, and a platfolio instance id is not a Railway
+   * id, so the mapping is derived. It is a function of the instance id **alone** — including the platform
+   * would make `readState(instanceId)` unanswerable, because readState is not given a plan. An earlier
+   * version of this method embedded `manifestRef.template`, and the conformance suite caught it: apply
+   * succeeded, then readState could not find the project it had just created.
+   */
+  projectName(plan) {
+    if (this.project) {
+      if (this.project.instanceId !== plan.instanceId) throw new Error("Railway adapter is bound to a different instance");
+      return this.project.name;
+    }
+    return `platfolio-${plan.instanceId}`.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
+  }
+  /**
+   * Deliver one secret value (D53). Written with `skipDeploys: true`, because a credential arriving is not a
+   * decision to redeploy -- that coupling has woken services for no reason before. `verified` is a name
+   * presence check, never a value read: the provider redacts values on read, so the strongest claim available
+   * is "the variable now exists", which is also the only claim worth making.
+   */
+  async putSecretValue(input2) {
+    if (typeof input2.value !== "string" || input2.value.length === 0) {
+      return { ok: false, code: "invalid-value", reason: "a secret value must be a non-empty string; an empty value is a deletion the tenant did not ask for" };
+    }
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (!project) return { ok: false, code: "not-found", reason: `no provider project for instance "${input2.instanceId}" -- it has never been applied` };
+    const workspace = await this.credentials.workspace();
+    const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
+    if (!env) return { ok: false, code: "not-found", reason: `environment "${input2.environment}" does not exist in this instance -- create it by applying a plan that enables it` };
+    const svc = await this.serviceInEnvironment(project.id, env, input2.service, workspace);
+    if (!svc) {
+      const expected = physicalServiceName(input2.service, input2.environment);
+      return { ok: false, code: "not-found", reason: `no service "${expected}" in the environment "${input2.environment}" of project ${project.name}; services are named {name}-{environment} by the platform description, and each environment gets its own (D57). If this project still holds "${input2.service}" under its pre-rule name, apply the plan -- that renames the row, and delivery resolves afterwards` };
+    }
+    const token = await this.credentials.forEnvironment(project.id, env.name);
+    const shared = input2.source === "shared-variable";
+    const skipDeploys = input2.refresh !== "auto";
+    const stampBefore = skipDeploys ? void 0 : await this.deploymentStamps(project.id, env.id, token).then((m) => m.get(svc.id)).catch(() => void 0);
+    try {
+      if (shared) {
+        await this.upsertSharedVariable(project.id, env.id, input2.name, input2.value, token, skipDeploys);
+        await this.attachSharedVariable(project.id, env.id, input2.name, svc.id, token);
+      } else {
+        await this.upsertVariable(project.id, env.id, svc.id, input2.name, input2.value, token, skipDeploys);
+      }
+    } catch (error62) {
+      return { ok: false, code: "provider-refused", reason: redactCredentialShaped(String(error62.message)).slice(0, 240) };
+    }
+    const present = (await this.configVariableNames(project.id, env.id, svc.id).catch(() => [])).includes(input2.name);
+    if (skipDeploys) return { ok: true, verified: present };
+    const stampAfter = await this.deploymentStamps(project.id, env.id, token).then((m) => m.get(svc.id)).catch(() => void 0);
+    const refresh = stampBefore === void 0 || stampAfter === void 0 ? "unknown" : stampAfter !== stampBefore ? "redeployed" : "unchanged";
+    return { ok: true, verified: present, refresh };
+  }
+  /** The private worker calls this with a retained Marketplace install and its exact consumer callback. */
+  async configureIdentityClient(input2) {
+    const names = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (!this.project || this.project.instanceId !== input2.instanceId || !project || project.description !== this.projectDescription(input2.planHash)) throw new Error("Apply the pinned plan before changing identity configuration");
+    const workspace = await this.credentials.workspace();
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
+    const service = environment2 && await this.serviceInEnvironment(project.id, environment2, "web", workspace);
+    if (!environment2 || !service) throw new Error("The pinned web service is missing from this environment");
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    const active = await this.instanceStatus(project.id, environment2.id, service.id, credential);
+    const callback = new URL(input2.callback);
+    if (!active || active.image !== input2.image || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
+      throw new Error("The running image or callback does not match the pinned deployment");
+    }
+    if (input2.checkOnly) return;
+    if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
+    const scope = { projectId: project.id, environmentId: environment2.id, serviceId: service.id };
+    const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
+    if (input2.variables) {
+      const keys = Object.keys(input2.variables);
+      if (!names.slice(0, 4).every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
+      const result2 = await this.transport.graphql({
+        operation: "variableCollectionUpsert",
+        credential,
+        query: "mutation ($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }",
+        variables: { input: { ...scope, variables: input2.variables, replace: false, skipDeploys: true } }
+      });
+      if (result2.variableCollectionUpsert !== true) throw new Error("Railway refused the identity placement");
+    } else {
+      const existing = await readNames();
+      for (const name2 of names.filter((key) => existing.includes(key))) {
+        const result2 = await this.transport.graphql({
+          operation: "variableDelete",
+          credential,
+          query: "mutation ($input: VariableDeleteInput!) { variableDelete(input: $input) }",
+          variables: { input: { ...scope, name: name2 } }
+        });
+        if (result2.variableDelete !== true) throw new Error("Railway refused the identity removal");
+      }
+    }
+    const present = await readNames();
+    if (names.some((name2) => present.includes(name2) !== Boolean(input2.variables?.[name2]))) {
+      throw new Error("Railway did not verify the identity variable names");
+    }
+    const result = await this.redeploy({ instanceId: input2.instanceId, environment: input2.environment, service: "web" }, input2.image);
+    if (!result.verified) throw new Error("Railway did not verify a new web deployment");
+    const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
+    const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
+    if (settled.status !== "live" || observed?.image !== input2.image) {
+      throw new Error("The pinned web deployment did not become healthy");
+    }
+  }
+  async secretPresence(input2) {
+    const out = {};
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (!project) {
+      for (const n of input2.names) out[n] = "unverifiable";
+      return out;
+    }
+    const workspace = await this.credentials.workspace();
+    const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
+    const svc = env ? await this.serviceInEnvironment(project.id, env, input2.service, workspace) : void 0;
+    if (!env || !svc) {
+      for (const n of input2.names) out[n] = "unverifiable";
+      return out;
+    }
+    const names = await this.configVariableNames(project.id, env.id, svc.id).catch(() => void 0);
+    if (names === void 0) {
+      for (const n of input2.names) out[n] = "unverifiable";
+      return out;
+    }
+    const set2 = new Set(names);
+    for (const n of input2.names) out[n] = set2.has(n) ? "set" : "missing";
+    return out;
+  }
+  /**
+   * Redeploy one service, or every service in one environment, on an operator's decision.
+   *
+   * The thing this exists to make impossible: a service that was CONFIGURED correctly and is RUNNING an old
+   * value, with no record of the gap. On Railway a variable write resolves `${{…}}` references at write time
+   * (measured, and the reason `platform-deploy --redeploy` was added), so the container's environment is a
+   * snapshot of the moment it was deployed, not a live view of the variable store. `applyPlan` handles its own
+   * case -- it writes, then deploys deliberately, under the budget. This is the verb for everything else: a
+   * secret delivered out of band, a variable changed in the provider console, a reference that only resolved
+   * after the first boot.
+   *
+   * Deliberately NOT a value comparison. We may not read values back (D4: `variables()` is refused, and
+   * `environment.config` answers names with values redacted), so the provider cannot answer "did the value
+   * change" -- and measurement says we do not need to: Railway already diffs values on the write side and
+   * starts a deployment only for a real change. What we CAN answer honestly is "was a restart asked for, and
+   * did one start", which is exactly what this reports. The tradeoff accepted here: a redeploy is a restart, so
+   * a refresh asked for when nothing changed costs a container bounce and buys nothing. That is the operator's
+   * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
+   * a write.
+   */
+  async redeploy(input2, expectedImage) {
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (!project) {
+      return {
+        instanceId: input2.instanceId,
+        environment: input2.environment,
+        services: [],
+        refused: input2.service ? [{ service: input2.service, code: "no-project", reason: `no provider project "${this.projectName({ instanceId: input2.instanceId })}" -- the instance has never been applied` }] : [],
+        budgetSkipped: [],
+        verified: false
+      };
+    }
+    const workspace = await this.credentials.workspace();
+    const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
+    if (!env) {
+      return {
+        instanceId: input2.instanceId,
+        environment: input2.environment,
+        services: [],
+        refused: [{ service: input2.service ?? "*", code: "no-environment", reason: `environment "${input2.environment}" does not exist in this instance` }],
+        budgetSkipped: [],
+        verified: false
+      };
+    }
+    const token = await this.credentials.forEnvironment(project.id, env.name);
+    const placed = await this.environmentInstances(project.id, env.id, token);
+    const projectServices = await this.listServices(project.id, workspace);
+    const wanted = input2.service === void 0 ? [...placed.keys()] : (() => {
+      const physical = physicalServiceName(input2.service, input2.environment);
+      const row = projectServices.find((s) => s.name === physical);
+      return row === void 0 ? [] : [row.id];
+    })();
+    if (input2.service !== void 0 && wanted.length === 0) {
+      const physical = physicalServiceName(input2.service, input2.environment);
+      const bare = projectServices.find((s) => s.name === input2.service);
+      return {
+        instanceId: input2.instanceId,
+        environment: input2.environment,
+        services: [],
+        refused: [{
+          service: input2.service,
+          code: bare && !placed.has(bare.id) ? "not-in-environment" : "no-service",
+          reason: bare && !placed.has(bare.id) ? `"${physical}" exists in the project but has no instance in "${input2.environment}"` : `no service named "${physical}" in this project${bare ? ` (a row "${input2.service}" exists but is not this environment's -- pre-D57 shape; apply the plan to rename it)` : ""}`
+        }],
+        budgetSkipped: [],
+        verified: false
+      };
+    }
+    const before = await this.deploymentStamps(project.id, env.id, token);
+    const services = [];
+    const budgetSkipped = [];
+    for (const serviceId of wanted) {
+      const row = projectServices.find((s) => s.id === serviceId);
+      const label = row?.name ?? serviceId;
+      if (this.deploymentsUsed >= this.deployBudget) {
+        budgetSkipped.push(label);
+        continue;
+      }
+      if (this.registryCredentials) {
+        const info = await this.instanceStatus(project.id, env.id, serviceId, token);
+        if (expectedImage && info?.image !== expectedImage) throw new Error("The web image changed during identity delivery");
+        const registryCredentials = info && this.registryCredentials(info.image);
+        if (registryCredentials) {
+          await configureRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId }, { registryCredentials }).catch(() => {
+            throw new Error("Railway refused the renewed private registry grant. Check private registry access on this workspace.");
+          });
+        }
+      }
+      this.deploymentsUsed += 1;
+      services.push(label);
+      await deployRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId });
+    }
+    const after = await this.deploymentStamps(project.id, env.id, token);
+    const acted = /* @__PURE__ */ new Set();
+    const refused = [];
+    for (const serviceId of wanted) {
+      const label = projectServices.find((s) => s.id === serviceId)?.name ?? serviceId;
+      if (!services.includes(label)) continue;
+      acted.add(label);
+      if (before.get(serviceId) === after.get(serviceId)) {
+        refused.push({ service: label, code: "deployment-unchanged", reason: `the provider accepted the deploy but the service's latest deployment id did not change (${String(before.get(serviceId) ?? "none")} -> ${String(after.get(serviceId) ?? "none")})` });
+      }
+    }
+    const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
+    return { instanceId: input2.instanceId, environment: input2.environment, services, refused, budgetSkipped, verified };
+  }
+  /**
+   * `serviceId -> latest deployment id`, for the redeploy read-back.
+   *
+   * Identity only -- no status, no configuration, no variables. Nothing in this method could carry a value,
+   * which is what keeps the D4 rule intact on a path that exists to react to values.
+   */
+  async deploymentStamps(projectId, environmentId, credential) {
+    const data = await this.transport.graphql({
+      operation: "environment.serviceInstances",
+      credential,
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { serviceId latestDeployment { id } } } } } }",
+      variables: { projectId, environmentId }
+    });
+    const out = /* @__PURE__ */ new Map();
+    for (const edge of data.environment?.serviceInstances?.edges ?? []) out.set(edge.node.serviceId, edge.node.latestDeployment?.id);
+    return out;
+  }
+  workspaceProjects(credential) {
+    return listRailwayProjects({ transport: this.transport, credential }, this.workspaceId);
+  }
+  ownsBoundProject(project) {
+    return this.project ? project.description?.startsWith(this.projectDescription("")) === true : project.description?.startsWith(MARKER) === true;
+  }
+  projectDescription(hash2) {
+    return `${this.project ? `platfolio:instance=${this.project.instanceId} ` : ""}${MARKER}${hash2}`;
+  }
+  async findProject(name2) {
+    const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2);
+    if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
+    const project = this.toProject(projects[0]);
+    if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
+    return project;
+  }
+  async findProjectById(id2) {
+    const credential = await this.credentials.workspace();
+    try {
+      const data = await this.transport.graphql({
+        operation: "project",
+        credential,
+        query: "query ($id: String!) { project(id: $id) { id name description } }",
+        variables: { id: id2 }
+      });
+      return this.toProject(data.project ?? null);
+    } catch {
+      return null;
+    }
+  }
+  toProject(node2) {
+    if (!node2) return null;
+    return { id: node2.id, name: node2.name, ...node2.description ? { description: node2.description } : {} };
+  }
+  async createProject(name2, defaultEnvironmentName) {
+    return createRailwayProject({ transport: this.transport, credential: await this.credentials.workspace() }, {
+      name: name2,
+      workspaceId: this.workspaceId,
+      defaultEnvironmentName,
+      prDeploys: false,
+      description: this.projectDescription("none")
+    });
+  }
+  async environments(projectId, credential) {
+    const data = await this.transport.graphql({
+      operation: "project.environments",
+      credential,
+      query: "query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }",
+      variables: { projectId }
+    });
+    return data.project.environments.edges.map((e) => e.node);
+  }
+  /**
+   * Create one environment, empty. It arrives with NO services: every resource in it is provisioned from this
+   * plan by the caller, which is the point of D57 -- an environment that inherits another environment's services
+   * inherits their database configuration too, and staging then reads production's DSN.
+   *
+   * `isPrivate` is not sent: introspection says `EnvironmentCreateInput` has no such field, which is how E25
+   * found it (a single-environment run never creates a second environment, so the bug was invisible to the
+   * passing suite). `skipInitialDeploys` stays on: the tenant's daily deploy ceiling is shared and finite, and
+   * nothing here is a decision to deploy.
+   */
+  async ensureEnvironment(projectId, environment2, credential) {
+    const found = await this.environments(projectId, credential);
+    const existing = found.find((e) => e.name === environment2);
+    if (existing) return existing.id;
+    return (await createRailwayEnvironment({ transport: this.transport, credential }, projectId, environment2)).id;
+  }
+  async listServices(projectId, credential) {
+    const cred = credential ?? await this.credentials.workspace();
+    const data = await this.transport.graphql({
+      operation: "project.services",
+      credential: cred,
+      query: "query ($projectId: String!) { project(id: $projectId) { services { edges { node { id name } } } } }",
+      variables: { projectId }
+    });
+    return data.project.services.edges.map((e) => e.node);
+  }
+  /**
+   * Delete a service ROW that runs nothing anywhere, so the environment asking for that name can provision its
+   * own service. Returns whether the row is gone.
+   *
+   * This exists because the naming rule (D57) and the coverage resume (D55) meet: an interrupted apply can leave
+   * `api-staging` as a project row with no instance, and every later apply resolves staging's `api` to that same
+   * name and is then refused by `serviceCreate` (measured: a duplicate name is rejected). Without reclaiming,
+   * "resume the apply" would be a promise this state cannot keep.
+   *
+   * THIS IS THE ONLY DELETE LEFT INSIDE A SUCCESSFUL APPLY, and it is deliberately narrow. It reaches a row that
+   * already carries the name platfolio's OWN rule produces -- ours by name, not by inference -- and that runs in
+   * no environment at all. Renaming cannot fix that shape: the captured schema has no `serviceInstanceCreate`, so
+   * `serviceCreate` is the only placer and it refuses the name this row holds. A bare legacy row that runs nowhere
+   * is therefore NOT routed here -- see {@link renameLegacyRow}, which leaves it and reports it -- because that
+   * row's name is not one the rule produced, and whether its disk survives is a human decision. Deleting anything
+   * that RUNS is unreachable from an apply at all: that is the operator's destroy path (D36/D43).
+   *
+   * The guard is the whole method: an instance in ANY other environment means the row is somebody's running
+   * service -- a legacy shared one from the cloning era -- and deleting it would take that environment's compute
+   * (and, for a database, its only connection) with it. Those are reported instead.
+   *
+   * A surviving VOLUME is not what this checks. Measured: `serviceDelete` leaves volumes intact, so reclaiming a
+   * database row that had one orphans the disk -- which is why the caller says so in a note rather than calling
+   * the recreate a restoration.
+   */
+  async reclaimUnplacedService(projectId, environmentId, row, workspaceCredential) {
+    const environments = await this.environments(projectId, workspaceCredential);
+    for (const other of environments) {
+      if (other.id === environmentId) continue;
+      const token = await this.credentials.forEnvironment(projectId, other.name).catch(() => workspaceCredential);
+      if (await this.instanceStatus(projectId, other.id, row.id, token).catch(() => null)) return false;
+    }
+    try {
+      await this.transport.graphql({
+        operation: "serviceDelete",
+        credential: workspaceCredential,
+        query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
+        variables: { environmentId, id: row.id }
+      });
+    } catch {
+      return false;
+    }
+    return true;
+  }
+  /**
+   * The service that a plan's logical name refers to IN ONE environment (D57).
+   *
+   * Callers outside `applyPlan` -- secret delivery and its read-back -- are addressed by the name the tenant
+   * declared, and the deterministic rule says which project service that is in this environment. Resolving it
+   * here rather than project-wide is what stops `PUT …/secrets/{name}` from writing a credential onto
+   * production's service while reporting it against staging's.
+   *
+   * The name is computed, never observed. A legacy row that has not been renamed yet therefore reads back as
+   * absent -- deliberately, because writing a credential onto a service this plan does not name is how a
+   * secret ends up on the wrong service while the report says it landed on the right one. Run the apply first;
+   * it renames the row, and delivery then resolves.
+   */
+  async serviceInEnvironment(projectId, environment2, logical, workspaceCredential) {
+    const [projectServices, token] = await Promise.all([
+      this.listServices(projectId, workspaceCredential),
+      this.credentials.forEnvironment(projectId, environment2.name)
+    ]);
+    const placed = await this.environmentInstances(projectId, environment2.id, token);
+    const name2 = physicalServiceName(logical, environment2.name);
+    const row = projectServices.find((s) => s.name === name2);
+    return row && placed.has(row.id) ? row : void 0;
+  }
+  /**
+   * Move a legacy project row onto the name the deterministic rule gives it, so the migration is a rename
+   * rather than a delete-and-recreate.
+   *
+   * Why rename at all: `Mutation.serviceUpdate(id, input: ServiceUpdateInput!)` exists and `ServiceUpdateInput`
+   * carries `name` (captured in `railway-graphql-schema.json`; `Service.name` is service-level, and neither
+   * `ServiceInstanceUpdateInput` nor `ServiceInstance` carries a name, which is how we know renaming is a
+   * service operation rather than a per-environment one). A Railway service is the thing that owns the volume,
+   * the environment instances, the attached domains and the private network, so renaming preserves every one
+   * of them. Deleting a service destroys its environments and its database volume -- unrecoverable -- and
+   * under this rule that is never required to fix a name.
+   *
+   * WHICH rows may be renamed -- the ownership rule, without a marker:
+   *   a row is a candidate only when its current name is exactly a logical name THIS plan declares, so the
+   *   rename target is exactly what `physicalServiceName()` produces for it. A hand-made service in a shared
+   *   project is not named by the plan and is therefore untouchable by construction. The provider's plan
+   *   marker (`MARKER = 'platfolio:plan='` written to the PROJECT description, read by `markerOf` and written
+   *   by `writeMarker`) identifies a project and its last plan hash -- it says nothing about an individual
+   *   service row, and the maintainer has ruled description-parsing out as an ownership mechanism, so it is
+   *   not used here.
+   *
+   * Residual limitation, stated rather than implied closed: ownership is INFERRED from the one-project-per-
+   * instance layout (`projectName()` is a function of the instance id) plus the plan's declared names. A
+   * hand-made service inside a tenant's own platfolio project that happens to share a logical name is the one
+   * case this provider can mistake for its own legacy row. The blast radius is a rename, reversible by
+   * renaming it back -- which is why the inference is acceptable here and would not have been under
+   * delete-and-recreate. Filed as #243.
+   *
+   * Two guards survive from the observational era because they still protect something real:
+   *  - the row must have an instance IN THIS ENVIRONMENT. A row that runs elsewhere is that environment's
+   *    service; renaming it would take the name out from under the plan that is using it there.
+   *  - the row must not ALSO be running in another environment. That is the shape the cloning era left behind
+   *    -- one service instance shared across environments. Renaming it for this environment would leave the
+   *    other environment's plan to find its own name free and provision a SECOND service, silently splitting
+   *    one dataset in two. Neither outcome is a rename this provider should choose, so it refuses and names
+   *    both rows.
+   */
+  async renameLegacyRow(projectId, environmentId, environmentName, logical, target2, projectServices, placedHere, workspaceCredential, notes, failures, kind = "service") {
+    if (logical === target2) return { blocked: false };
+    const candidate = projectServices.find((s) => s.name === logical);
+    if (!candidate) return { blocked: false };
+    const elsewhere = [];
+    for (const other of await this.environments(projectId, workspaceCredential)) {
+      if (other.id === environmentId) continue;
+      const otherToken = await this.credentials.forEnvironment(projectId, other.name).catch(() => workspaceCredential);
+      if (await this.instanceStatus(projectId, other.id, candidate.id, otherToken).catch(() => null)) elsewhere.push(other.name);
+    }
+    if (!placedHere.has(candidate.id)) {
+      notes.push({
+        step: `services.${target2}@${environmentName}`,
+        code: elsewhere.length > 0 ? "legacy-row-belongs-to-another-environment" : "legacy-row-left-unplaced",
+        message: elsewhere.length > 0 ? `"${logical}" (service ${candidate.id}) runs in ${elsewhere.map((n) => `"${n}"`).join(" and ")}, not in "${environmentName}", so it was left exactly as it is: that is ${elsewhere.length === 1 ? "that environment" : "those environments"}' running service, and renaming or deleting it here would take it away from them. "${environmentName}" is being provisioned its own "${target2}". Nothing was renamed and nothing was deleted (D57)` : `LEFTOVER SERVICE NOT TOUCHED: "${logical}" (service ${candidate.id}) has NO instance in ANY environment of this project -- it is the residue of an interrupted apply or of an environment that was deleted underneath it. platfolio deliberately did NOT delete it and did NOT rename it, and this apply will not either. Renaming it onto "${target2}" would install the name with nothing behind it and permanently block the serviceCreate that is the only way to place an instance (the captured provider schema has no serviceInstanceCreate), so the environment could never converge without a human. Deleting it is destructive and is therefore the operator's call through the destroy path (D36/D43), never a side effect of a successful apply. This row may still own a volume, which costs money while it exists: if it is a database, its disk and the data on it survive until an operator deletes the service. Target: service ${candidate.id}, name "${logical}", in project ${projectId}`
+      });
+      return { blocked: false };
+    }
+    if (elsewhere.length > 0) {
+      failures.push({
+        step: `services.${logical}@${environmentName}`,
+        code: "legacy-service-ambiguous",
+        message: `"${logical}" runs in ${[environmentName, ...elsewhere].map((n) => `"${n}"`).join(" and ")} at once, so it is not this environment's service to rename: renaming it for "${environmentName}" would leave ${elsewhere.map((n) => `"${n}"`).join(" and ")} free to provision a second service over the same data. Split it by hand first -- rename this row to the name ONE environment uses, then re-apply (D57). Nothing was renamed and nothing was deleted. Service id ${candidate.id}`
+      });
+      return { blocked: true };
+    }
+    let readBack;
+    try {
+      readBack = (await this.transport.graphql({
+        operation: "serviceUpdate",
+        credential: workspaceCredential,
+        // `serviceUpdate` returns `Service!`, an OBJECT, so it carries a sub-selection: the same validation
+        // rule that broke the marker write (E25/E26) applies to every mutation the API answers with an object.
+        // The sub-selection is also the read-back: the name is asked for, not assumed from the call succeeding.
+        query: "mutation ($id: String!, $input: ServiceUpdateInput!) { serviceUpdate(id: $id, input: $input) { id name } }",
+        variables: { id: candidate.id, input: { name: target2 } }
+      })).serviceUpdate;
+    } catch (error62) {
+      failures.push({
+        step: `services.${logical}@${environmentName}`,
+        code: "legacy-service-rename-failed",
+        message: `renaming "${logical}" to "${target2}" was refused: ${redactCredentialShaped(error62.message).slice(0, 200)}. Nothing was deleted (D57)`
+      });
+      return { blocked: true };
+    }
+    if (readBack?.name !== target2) {
+      failures.push({
+        step: `services.${target2}@${environmentName}`,
+        code: "legacy-service-rename-unverified",
+        message: `serviceUpdate for ${candidate.id} returned ${readBack?.name === void 0 ? "no name" : `name "${readBack.name}"`} instead of "${target2}", so the rename was not confirmed and nothing further was provisioned against that row (D57)`
+      });
+      return { blocked: true };
+    }
+    if (kind === "service") {
+      notes.push({
+        step: `services.${target2}@${environmentName}`,
+        code: "legacy-service-renamed",
+        message: `"${logical}" (service ${candidate.id}) was renamed to "${target2}" with serviceUpdate, so its environment instances, its domains and its private network all followed the service: nothing was deleted and no data was destroyed (D57)`
+      });
+    }
+    return { row: candidate, blocked: false };
+  }
+  /**
+   * Create-or-update ONE instance, in ONE environment, under the physical name this environment resolved to
+   * (D57) — which is why the name is a parameter and not read off the plan: the plan's `api` is the project's
+   * `api` in production and `api-staging` in staging, and both are the same declaration. A Railway service is
+   * project-level while what runs is the per-environment **instance**, so this is where the two meet.
+   *
+   * An existing service placed HERE is updated (its instance is the per-environment thing). Anything else is
+   * created with `serviceCreate`, the only mutation that places a service in an environment — `serviceInstanceUpdate`
+   * against an environment with no instance there returns true and changes nothing (measured in E25), so an
+   * update is never a way to place one.
+   */
+  async ensureService(projectId, environmentId, service, physicalName, known, placedHere, token, notes) {
+    if (!known || !placedHere) return this.createService(projectId, environmentId, service, physicalName, token);
+    try {
+      await this.updateService(known.id, environmentId, service, token);
+      return known.id;
+    } catch (error62) {
+      const message = error62.message;
+      if (!/NOT_FOUND|no instance/i.test(message)) throw error62;
+      notes.push({
+        step: `services.${physicalName}@${environmentId}`,
+        code: "instance-created-by-fallback",
+        message: "serviceInstanceUpdate reported no instance for this environment although the placement read said otherwise; the service was created in it instead"
+      });
+      return this.createService(projectId, environmentId, service, physicalName, token);
+    }
+  }
+  async createService(projectId, environmentId, service, physicalName, credential) {
+    const image = `${service.image}@${service.digest}`;
+    const registryCredentials = this.registryCredentials?.(image);
+    const data = await this.transport.graphql({
+      operation: "serviceCreate",
+      credential,
+      query: "mutation ($input: ServiceCreateInput!) { serviceCreate(input: $input) { id } }",
+      variables: {
+        input: {
+          projectId,
+          environmentId,
+          name: physicalName,
+          // Measured: a workspace grant is refused here. The environment-scoped token is required. Measured
+          // differently, and just as load-bearing: a name the project already holds is refused outright, which
+          // is why this call gets the resolved name and never the plan's (D57).
+          source: { image },
+          ...registryCredentials ? { registryCredentials } : {}
+        }
+      }
+    }).catch((error62) => {
+      if (registryCredentials) throw new Error("Railway refused private image creation. Check private registry access on this workspace.");
+      throw error62;
+    });
+    return data.serviceCreate.id;
+  }
+  async updateService(serviceId, environmentId, service, credential) {
+    const image = `${service.image}@${service.digest}`;
+    const registryCredentials = this.registryCredentials?.(image);
+    const input2 = {
+      numReplicas: service.replicas,
+      healthcheckPath: service.healthPath,
+      source: { image },
+      ...registryCredentials ? { registryCredentials } : {}
+    };
+    if (service.command) input2.startCommand = service.command;
+    if (service.preDeployCommand) input2.preDeployCommand = service.preDeployCommand;
+    await configureRailwayService({ transport: this.transport, credential }, { environmentId, serviceId }, input2).catch((error62) => {
+      if (registryCredentials) throw new Error("Railway refused the private registry grant. Check private registry access on this workspace.");
+      throw error62;
+    });
+  }
+  upsertVariable(projectId, environmentId, serviceId, name2, value, credential, skipDeploys = true) {
+    return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, serviceId, name: name2, value, skipDeploys });
+  }
+  upsertSharedVariable(projectId, environmentId, name2, value, credential, skipDeploys = true) {
+    return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, name: name2, value, skipDeploys });
+  }
+  /**
+   * Attach an environment-scoped variable to the service that declares it. This is the ONLY thing
+   * `sharedVariableConfigure` does -- the captured input shape is `projectId` / `environmentId` / `name` /
+   * `enabledServiceIds` / `disabledServiceIds`, with no value field anywhere -- so treating it as a write would
+   * be wrong in both directions, and skipping it would leave a delivered credential invisible to the service
+   * while still existing in the environment.
+   */
+  async attachSharedVariable(projectId, environmentId, name2, serviceId, credential) {
+    await this.transport.graphql({
+      operation: "sharedVariableConfigure",
+      credential,
+      // Returns Variable!, so a sub-selection is required -- the same class of validation-time rejection that
+      // bit the marker write (E26) and is why the query is spelled out rather than sent bare.
+      query: "mutation ($input: SharedVariableConfigureInput!) { sharedVariableConfigure(input: $input) { id } }",
+      // Both lists are NON_NULL in the captured schema -- `[String!]!` each -- so attaching means sending an
+      // empty `disabledServiceIds` alongside the enabled one. Omitting it is not a harmless abbreviation: the
+      // live API rejected the whole mutation with `Variable "$input" got invalid value`, and my own double
+      // agreed with the omission because its allowlist checked field NAMES and never requiredness.
+      variables: { input: { projectId, environmentId, name: name2, enabledServiceIds: [serviceId], disabledServiceIds: [] } }
+    });
+  }
+  /**
+   * Secrets are verified by name presence from `Environment.config`, measured to redact values
+   * (`{ value: null }` even for a variable written moments earlier). Reading through `variables()` would
+   * put the value in our memory for no reason, and that is the difference between a claim we can keep and
+   * one we cannot.
+   */
+  async ensureSecrets(projectId, environmentId, serviceId, service, envName, failures, token) {
+    if (service.secrets.length === 0) return;
+    const present = new Set(await this.configVariableNames(projectId, environmentId, serviceId));
+    for (const secret of service.secrets) {
+      if (secret.source === "platfolio-held") {
+        throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
+      }
+      if (!present.has(secret.name)) {
+        const initial = this.initialSecret?.({ environment: envName, service: service.name, name: secret.name });
+        if (initial && secret.source === "preserve") {
+          try {
+            await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
+          } catch {
+            throw new Error(`Railway rejected the initial value for ${envName}/${service.name}.${secret.name}`);
+          }
+          if ((await this.configVariableNames(projectId, environmentId, serviceId)).includes(secret.name)) continue;
+        }
+        failures.push({
+          // The environment belongs in the step: with two environments this failure was reported twice under an
+          // identical step, which tells a tenant nothing about where to set the value (found by the
+          // manifest->plan->provider chain test in #84).
+          step: `environments.${envName}.services.${service.name}.secrets.${secret.name}`,
+          code: "secret-unavailable",
+          message: `no variable named "${secret.name}" exists in this environment (source "${secret.source}"); the deploy is not healthy until the tenant supplies it`
+        });
+      }
+    }
+  }
+  async configVariableNames(projectId, environmentId, serviceId, requireConfig = false) {
+    const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
+    const data = await this.transport.graphql({
+      operation: "environment.config",
+      credential: token,
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { config } }",
+      variables: { projectId, environmentId }
+    });
+    if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
+      throw new Error("Railway did not return the scoped service configuration");
+    }
+    return Object.keys(data.environment?.config?.services?.[serviceId]?.variables ?? {});
+  }
+  async environmentName(projectId, environmentId) {
+    const credential = await this.credentials.workspace();
+    return this.environments(projectId, credential).then((list) => list.find((e) => e.id === environmentId)?.name ?? "production");
+  }
+  async deploy(serviceId, environmentId, credential, failures) {
+    if (this.deploymentsUsed >= this.deployBudget) {
+      failures.push({
+        step: `service:${serviceId}`,
+        code: "deploy-budget-exhausted",
+        message: `this provider instance is limited to ${this.deployBudget} deploys; remaining services were configured but not deployed`
+      });
+      return false;
+    }
+    this.deploymentsUsed += 1;
+    await deployRailwayService({ transport: this.transport, credential }, { environmentId, serviceId });
+    return true;
+  }
+  async awaitDeployment(projectId, environmentId, serviceId, credential, failures, notes) {
+    const deadline = Date.now() + this.deployTimeoutMs;
+    let last = "pending";
+    let instanceId = serviceId;
+    while (Date.now() < deadline) {
+      const seen = await this.instanceStatus(projectId, environmentId, serviceId, credential);
+      last = seen ? seen.status : "pending";
+      instanceId = seen?.instanceId ?? instanceId;
+      if (!IN_FLIGHT.has(last)) {
+        if (last !== "live") failures.push({ step: `service:${serviceId}`, code: last === "awaiting-approval" ? "deployment-awaiting-approval" : "deployment-unhealthy", message: `deployment settled as ${last}` });
+        return { status: last, instanceId };
+      }
+      if (seen?.rawStatus && !(seen.rawStatus in STATUS_MAP)) {
+        notes.push({ step: `service:${serviceId}`, code: "unknown-deployment-status", message: `provider reported "${seen.rawStatus}", which this build does not map; treated as in flight` });
+      }
+      await this.sleep(this.pollIntervalMs);
+    }
+    failures.push({ step: `service:${serviceId}`, code: "deployment-timeout", message: `still ${last} after ${this.deployTimeoutMs}ms` });
+    return { status: last, instanceId };
+  }
+  /**
+   * Instance state per environment. There is **no root `serviceInstances` query** -- an earlier draft of
+   * this method invented one, which is the kind of thing a mock will happily answer and a real API will
+   * reject. Instances hang off `Environment`, so one query per environment serves every service in it,
+   * keyed by service id.
+   */
+  async environmentInstances(projectId, environmentId, credential) {
+    const data = await this.transport.graphql({
+      operation: "environment.serviceInstances",
+      credential,
+      // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
+      // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
+      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }",
+      variables: { projectId, environmentId }
+    });
+    const out = /* @__PURE__ */ new Map();
+    for (const edge of data.environment?.serviceInstances?.edges ?? []) {
+      const node2 = edge.node;
+      const serviceId = typeof node2.serviceId === "string" ? node2.serviceId : "";
+      if (!serviceId) continue;
+      const deployment = node2.latestDeployment;
+      const active = node2.activeDeployments;
+      const deployedDigest = deployment?.meta?.imageDigest;
+      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id2, status }) => id2 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
+      const source = node2.source;
+      const domains = node2.domains;
+      out.set(serviceId, {
+        instanceId: typeof node2.id === "string" ? node2.id : serviceId,
+        rawStatus: typeof deployment?.status === "string" ? deployment.status : void 0,
+        // After removal, Railway clears latestDeployment even though the source image remains configured.
+        deploymentsStopped: active?.length === 0 && (deployment === null || deployment?.status === "REMOVED" || deployment?.status === "SUCCESS"),
+        // `SUCCESS` is a deployment outcome, not a process state. Measured on our own deployment
+        // (2026-11-12): Keycloak exited, and Railway still listed an older SUCCESS deployment as active while
+        // the UI called the service "completed". Mapping SUCCESS straight to `live` means a service that has
+        // stopped -- including one that exited 0 -- is reported as running, and then `verified` counts it as
+        // healthy, and then the controller tells a tenant their platform is up. Nothing running is `stopped`,
+        // whatever the last deployment's outcome was.
+        status: (() => {
+          const mapped = STATUS_MAP[deployment?.status ?? ""] ?? "pending";
+          const running = active === void 0 ? true : active.some((a) => a.status === "SUCCESS");
+          return mapped === "live" && !running ? "stopped" : mapped;
+        })(),
+        image: source?.image ?? "unknown",
+        ...observedDeployment ? { observedDeployment } : {},
+        numReplicas: typeof node2.numReplicas === "number" ? node2.numReplicas : 0,
+        ...(() => {
+          const states = {};
+          const ids = {};
+          const recordsByHost = {};
+          for (const d of domains?.serviceDomains ?? []) {
+            const active2 = d.syncStatus === "ACTIVE";
+            states[d.domain] = { dnsStatus: active2 ? "verified" : "pending", certificateStatus: active2 ? "issued" : "pending" };
+            if (d.id) ids[d.domain] = d.id;
+          }
+          for (const domain3 of domains?.customDomains ?? []) {
+            const { host, records, dnsStatus, certificateStatus } = readRailwayCustomDomain(domain3);
+            if (records.length) recordsByHost[host] = records;
+            states[host] = { dnsStatus, certificateStatus };
+            if (domain3.id) ids[host] = domain3.id;
+          }
+          return { domainHosts: Object.keys(states), domainStates: states, domainIds: ids, domainRecords: recordsByHost };
+        })()
+      });
+    }
+    return out;
+  }
+  async instanceStatus(projectId, environmentId, serviceId, credential) {
+    return (await this.environmentInstances(projectId, environmentId, credential)).get(serviceId) ?? null;
+  }
+  async createDomain(projectId, environmentId, serviceId, domain3, credential, failures) {
+    const isRailwayDomain = domain3.host.endsWith(".up.railway.app");
+    try {
+      let actual = domain3.host;
+      if (isRailwayDomain) {
+        actual = await createRailwayServiceDomain({ transport: this.transport, credential }, { environmentId, serviceId }, domain3.port);
+      } else {
+        const availability = await this.transport.graphql({
+          operation: "customDomainAvailable",
+          credential,
+          query: "query ($domain: String!) { customDomainAvailable(domain: $domain) { available message } }",
+          variables: { domain: domain3.host }
+        });
+        if (!availability.customDomainAvailable.available) {
+          failures.push({
+            step: `domains.${domain3.host}`,
+            code: "domain-not-available",
+            message: availability.customDomainAvailable.message || `"${domain3.host}" is not available`
+          });
+          return { host: domain3.host, dnsStatus: "failed" };
+        }
+        await this.transport.graphql({
+          operation: "customDomainCreate",
+          credential,
+          query: "mutation ($input: CustomDomainCreateInput!) { customDomainCreate(input: $input) { id domain } }",
+          variables: { input: { projectId, environmentId, serviceId, domain: domain3.host, targetPort: domain3.port } }
+        });
+      }
+      return { host: actual, dnsStatus: isRailwayDomain ? "verified" : "pending" };
+    } catch (error62) {
+      failures.push({ step: `domains.${domain3.host}`, code: "domain-create-failed", message: error62.message.slice(0, 200) });
+      return { host: domain3.host, dnsStatus: "failed" };
+    }
+  }
+  async snapshot(projectId) {
+    const credential = await this.credentials.workspace();
+    const environments = await this.environments(projectId, credential);
+    const services = await this.listServices(projectId, credential);
+    const out = [];
+    const domains = [];
+    for (const environment2 of environments) {
+      const token = await this.credentials.forEnvironment(projectId, environment2.name).catch(() => credential);
+      const instances = await this.environmentInstances(projectId, environment2.id, token);
+      for (const service of services) {
+        const info = instances.get(service.id);
+        if (!info) continue;
+        out.push({
+          name: service.name,
+          environment: environment2.name,
+          externalId: info.instanceId,
+          status: info.status,
+          ...info.rawStatus === void 0 ? {} : { rawStatus: info.rawStatus },
+          ...info.observedDeployment ? { deploymentId: info.observedDeployment.id, deployedDigest: info.observedDeployment.digest } : {},
+          image: info.image,
+          numReplicas: info.numReplicas
+        });
+        for (const host of info.domainHosts) {
+          const state = info.domainStates[host];
+          domains.push({
+            host,
+            dnsStatus: state?.dnsStatus ?? "pending",
+            certificateStatus: state?.certificateStatus ?? "pending",
+            ...info.domainRecords[host] ? { records: info.domainRecords[host] } : {},
+            targetService: service.name
+          });
+        }
+      }
+    }
+    return { services: out, domains };
+  }
+  /**
+   * Nudge a certificate re-issue by the provider's own domain id. Outside the `infra.provider` contract
+   * on purpose -- `OPERATIONS` is five verbs and the conformance suite holds every provider to it -- so it
+   * is a Railway-specific capability the composition root can offer, not something the controller may
+   * assume exists. Callers reach it through the concrete provider or a capability of their own.
+   */
+  async retryCertificate(domainId) {
+    const projectId = this.lastProjectId;
+    if (!projectId) throw new Error("retryCertificate needs a project resolved by a prior readState or applyPlan");
+    const credential = await this.credentials.workspace();
+    const environments = await this.environments(projectId, credential);
+    for (const environment2 of environments) {
+      const token = await this.credentials.forEnvironment(projectId, environment2.name).catch(() => credential);
+      const instances = await this.environmentInstances(projectId, environment2.id, token);
+      const attached = [...instances.values()].some((info) => Object.values(info.domainIds).includes(domainId));
+      if (!attached) continue;
+      await this.transport.graphql({
+        operation: "customDomainIssueCertificate",
+        credential: token,
+        query: "mutation ($id: String!) { customDomainIssueCertificate(id: $id) }",
+        variables: { id: domainId }
+      });
+      return;
+    }
+    throw new Error(`retryCertificate: no custom domain with id "${domainId}" is attached to project "${projectId}"`);
+  }
+  /** Recorded so a retry can find the project without the caller repeating the mapping. */
+  lastProjectId = "";
+  /**
+   * Provision a managed database through the template path (OD13). Measured 2026-11-09:
+   * `templateDeployV2({ templateId, serializedConfig, projectId, environmentId, workspaceId })` created AND
+   * deployed a private PostgreSQL to SUCCESS with no dashboard step. Two details make it work where earlier
+   * probes failed: the input type is `TemplateDeployV2Input` (a different, similarly named type exists), and
+   * `serializedConfig` is supplied by the caller -- read from the Template itself. Wrong shapes get the same
+   * opaque "Problem processing request" that change sets emit, so that message means "could not deserialize",
+   * never "cannot be done".
+   *
+   * The input has no services field and the deploy arrives under the template's own service name, so the
+   * config is fetched, renamed to the name THIS environment resolved to, and sent back. Provisioning is
+   * asynchronous (operationId/workflowId), so success is observed by reading the deployment back, not by the
+   * mutation returning. A database that does not reach SUCCESS fails the apply: a service reported healthy
+   * without its database is the worst outcome this contract can produce.
+   *
+   * The name matters more than it looks: this is the service whose DSN ends up inside every referencing
+   * service, and a database shared between two environments is two environments writing one dataset.
+   */
+  async provisionDatabase(projectId, environmentId, envName, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential) {
+    const step2 = `databases.${database.name}@${envName}`;
+    const databaseName = physical.get(database.name) ?? database.name;
+    const templateCode = this.databaseTemplates[database.kind];
+    if (!templateCode) {
+      failures.push({ step: step2, code: "unknown-database-kind", message: `${database.kind} has no template code configured on this provider` });
+      return;
+    }
+    const workspaceForLookup = await this.credentials.workspace();
+    let existing = (await this.listServices(projectId, workspaceForLookup)).find((s) => s.name === databaseName);
+    let renamedFrom;
+    if (!existing) {
+      const legacy = await this.renameLegacyRow(projectId, environmentId, envName, database.name, databaseName, projectServices, placed, workspaceCredential, notes, failures, "database");
+      if (legacy.blocked) return;
+      if (legacy.row) {
+        renamedFrom = legacy.row.name;
+        notes.push({
+          step: step2,
+          code: "legacy-database-renamed",
+          message: `the ${database.kind} "${legacy.row.name}" (service ${legacy.row.id}) was renamed to "${databaseName}" instead of being deleted: its volume and all the data on it were NOT destroyed, its environment instances survived, and nothing about this operation touches a record. The reference expressions for this database are rewritten to the new spelling in this same apply (D57)`
+        });
+        existing = { id: legacy.row.id, name: databaseName };
+      }
+    }
+    if (existing) {
+      const placedRow = await this.instanceStatus(projectId, environmentId, existing.id, token);
+      if (placedRow) {
+        serviceIds.set(`${envName}/${database.name}`, existing.id);
+        if (placedRow.status !== "live") {
+          const stopped2 = placedRow.rawStatus == null || ["REMOVED", "SKIPPED"].includes(placedRow.rawStatus);
+          const started = stopped2 ? await this.deploy(existing.id, environmentId, token, failures) : true;
+          if (started) {
+            const outcome = await this.awaitDeployment(projectId, environmentId, existing.id, token, failures, notes);
+            if (outcome.status !== "live") {
+              failures.push({ step: step2, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of live` });
+            }
+          }
+        }
+        await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step2, renamedFrom);
+        return;
+      }
+      if (await this.reclaimUnplacedService(projectId, environmentId, existing, workspaceForLookup)) {
+        notes.push({
+          step: step2,
+          code: "database-row-reclaimed",
+          message: `the ${database.kind} row "${databaseName}" had no instance in any environment, so it was deleted and this environment is being provisioned its own. Measured: serviceDelete leaves volumes intact -- any disk that database had is NOT attached to the new one, and its data is unreachable until someone re-attaches it (D57)`
+        });
+      } else {
+        failures.push({
+          step: step2,
+          code: "database-instance-missing-in-environment",
+          message: `the ${database.kind} service "${databaseName}" exists in this project but has no instance in "${envName}", and it is running in another environment -- deleting it would destroy THAT environment's database, which is not this plan's to do. Delete the service that is not deployed in "${envName}", or give this environment a different name (D57)`
+        });
+        return;
+      }
+    }
+    try {
+      const workspaceCredential2 = await this.credentials.workspace();
+      const access = { transport: this.transport, credential: workspaceCredential2 };
+      const { id: templateId, serializedConfig: config2 } = await readRailwayTemplate(access, templateCode);
+      if (!templateId) {
+        failures.push({ step: step2, code: "template-config-unexpected", message: `template code "${templateCode}" returned no id to deploy` });
+        return;
+      }
+      const services = config2?.services ?? {};
+      const keys = Object.keys(services);
+      if (keys.length !== 1 || !config2) {
+        failures.push({ step: step2, code: "template-config-unexpected", message: `template "${templateCode}" exposed ${String(keys.length)} services; this provider composes exactly one` });
+        return;
+      }
+      const key = keys[0];
+      const { networking: _networking, ...privateDatabase } = services[key];
+      const composedConfig = { ...config2, services: { [key]: { ...privateDatabase, name: databaseName } } };
+      const deployed = await deployRailwayTemplate(access, {
+        templateId,
+        serializedConfig: composedConfig,
+        projectId,
+        environmentId,
+        workspaceId: this.workspaceId
+      });
+      this.deploymentsUsed += 1;
+      notes.push({ step: step2, code: "database-provisioning-started", message: `template deploy accepted (operation ${deployed.operationId ?? "unreported"}); provisioning is asynchronous` });
+      const deadline = Date.now() + this.deployTimeoutMs;
+      let created;
+      for (; ; ) {
+        const listed = await this.listServices(projectId, workspaceCredential2);
+        const candidates = listed.filter((s) => s.name === databaseName || (s.name ?? "").toLowerCase().includes(database.kind));
+        for (const candidate of candidates) {
+          if (await this.instanceStatus(projectId, environmentId, candidate.id, token)) {
+            created = candidate;
+            break;
+          }
+        }
+        if (created) break;
+        if (Date.now() > deadline) break;
+        await this.sleep(this.pollIntervalMs);
+      }
+      if (!created) {
+        failures.push({
+          step: step2,
+          code: "database-provision-timeout",
+          message: `the ${database.kind} template deploy was accepted but surfaced no placed service within ${this.deployTimeoutMs}ms`
+        });
+        return;
+      }
+      serviceIds.set(`${envName}/${database.name}`, created.id);
+      const outcome = await this.awaitDeployment(projectId, environmentId, created.id, token, failures, notes);
+      if (outcome.status !== "live") {
+        failures.push({ step: step2, code: "database-not-deployed", message: `${database.kind} reached ${outcome.status} instead of success` });
+        return;
+      }
+      await this.wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, token, failures, notes, step2);
+    } catch (error62) {
+      failures.push({ step: step2, code: "database-provision-failed", message: error62.message.slice(0, 240) });
+    }
+  }
+  /**
+   * Write Railway's own reference expression for every service that declares a reference to this database,
+   * so platfolio never *chooses* the value and never keeps it: the write is the only time it crosses.
+   *
+   * Measured, and it corrects an assumption I made in the design docs: Railway resolves `${{Service.VAR}}`
+   * **on write**, so `variables()` returns the resolved secret. This is therefore NOT a custody mechanism --
+   * it does not make reading safe, and it must not be described to a tenant as "we cannot see your secret".
+   * The custody guarantee comes from never reading variable values anywhere in this provider
+   * (`configVariableNames` takes keys only) and from the D24 tier choice, not from the expression syntax.
+   *
+   * `databaseName` is the physical service name this environment resolved to, and the expression has to spell
+   * THAT, not the plan's logical name: `${{app-db.DATABASE_URL}}` written into staging points at production's
+   * database by name, which is the same leak the duplicated environment had, arrived at by a different route
+   * (D57).
+   */
+  async wireReferences(projectId, environmentId, database, databaseName, envName, environment2, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
+    const rewritten = [];
+    for (const service of environment2.services) {
+      for (const reference of service.references ?? []) {
+        if (reference.database !== database.name) continue;
+        const target2 = serviceIds.get(`${envName}/${service.name}`);
+        if (!target2) continue;
+        const output2 = reference.output ?? "DATABASE_URL";
+        const sourceId = serviceIds.get(`${envName}/${database.name}`);
+        const available = sourceId ? await this.configVariableNames(projectId, environmentId, sourceId) : [];
+        if (sourceId && available.length > 0 && !available.includes(output2)) {
+          failures.push({
+            step: `references.${service.name}.${reference.variable}`,
+            code: "reference-output-missing",
+            message: `database "${database.name}" (service "${databaseName}") exposes no variable named "${output2}"; available: ${[...new Set(available)].sort().slice(0, 12).join(", ")} (names only -- values are redacted by the provider)`
+          });
+          continue;
+        }
+        if (!sourceId || available.length === 0) {
+          notes.push({
+            step: `references.${service.name}.${reference.variable}`,
+            code: "reference-output-unverified",
+            message: `the database service's variable list could not be read, so "${output2}" was written without checking it exists`
+          });
+        }
+        const expression = `\${{${databaseName}.${output2}}}`;
+        await this.upsertVariable(projectId, environmentId, target2, reference.variable, expression, credential);
+        rewritten.push({ service: service.name, variable: reference.variable, expression });
+      }
+    }
+    if (renamedFrom !== void 0 && rewritten.length > 0) {
+      const spelled = rewritten.map((r) => `${r.service}.${r.variable} <- ${r.expression}`).join("; ");
+      const targets = rewritten.map((r) => r.service).join(", ");
+      notes.push({
+        step: stepLabel,
+        code: "legacy-reference-redeploy-required",
+        message: `"${databaseName}" was renamed from "${renamedFrom}", so ${String(rewritten.length)} reference expression(s) were rewritten to the new spelling: ${spelled}. Railway expands a reference at WRITE TIME, so the rewrite is stored but the RUNNING containers still hold the value expanded from the old name. Redeploy each referencing service in "${envName}" before trusting any request that touches this database: ${targets}. Per service: npx tsx scripts/platform-deploy.ts --redeploy=<service> --environment=${envName} --apply. A database request that still works right now is reading the OLD expanded value -- it is not proof the rename is complete (D57, #242)`
+      });
+    }
+  }
+  /**
+   * Provision a volume. `VolumeCreateInput` is { projectId, environmentId, serviceId, mountPath, region }:
+   * a volume is created ATTACHED to a service, so the plan's `volumes[].service` selects the target and
+   * there is no name to request and no separate attach call.
+   *
+   * Verification is deliberately limited to what is observable: `Volume` exposes id/name/project only, and
+   * VolumeInstance (which carries mountPath and serviceId) has no list query on this grant -- a single
+   * `volumeInstance(id)` lookup needs an id we are never handed. So this confirms the volume exists in the
+   * project and notes that mount state is unreadable, rather than inventing a check that always passes.
+   */
+  async provisionVolume(projectId, environmentId, volume, envName, serviceIds, credential, failures, notes) {
+    const step2 = `volumes.${volume.name}`;
+    const serviceId = serviceIds.get(`${envName}/${volume.service}`);
+    if (!serviceId) {
+      failures.push({ step: step2, code: "unknown-service", message: `volume "${volume.name}" targets service "${volume.service}", which is not resolved in "${envName}"` });
+      return;
+    }
+    const instances = await this.volumeInstances(projectId, environmentId, credential);
+    const survivor = instances.find((i) => i.mountPath === volume.mountPath);
+    if (survivor) {
+      if (survivor.serviceId === serviceId) return;
+      try {
+        await this.transport.graphql({
+          operation: "volumeInstanceUpdate",
+          credential,
+          query: "mutation ($environmentId: String!, $volumeId: String!, $input: VolumeInstanceUpdateInput!) { volumeInstanceUpdate(environmentId: $environmentId, volumeId: $volumeId, input: $input) }",
+          variables: { environmentId, volumeId: survivor.volumeId, input: { serviceId, mountPath: volume.mountPath } }
+        });
+        notes.push({ step: step2, code: "volume-reused", message: `volume at ${volume.mountPath} already existed (${survivor.volumeName}); re-attached to "${volume.service}" instead of creating a second disk -- the state from its previous service is intact` });
+      } catch (error62) {
+        failures.push({ step: step2, code: "volume-reattach-failed", message: `existing volume at ${volume.mountPath} could not be attached to "${volume.service}": ${error62.message.slice(0, 160)}` });
+      }
+      return;
+    }
+    try {
+      await this.transport.graphql({
+        operation: "volumeCreate",
+        credential,
+        query: "mutation ($input: VolumeCreateInput!) { volumeCreate(input: $input) { id name } }",
+        variables: { input: { projectId, environmentId, serviceId, mountPath: volume.mountPath } }
+      });
+      const listed = await this.listVolumes(projectId, credential);
+      if (!listed.length) {
+        failures.push({ step: step2, code: "volume-not-listed", message: `volume create returned but the project lists no volumes in ${envName}` });
+        return;
+      }
+      notes.push({ step: step2, code: "volume-mount-unobservable", message: `volume created for "${volume.service}" at ${volume.mountPath}; Railway exposes no volume-instance list on this grant, so the mount itself is not verifiable here` });
+    } catch (error62) {
+      failures.push({ step: step2, code: "volume-create-failed", message: error62.message.slice(0, 240) });
+    }
+  }
+  /**
+   * serviceDelete is slow for template-created services: measured live, deleting the provisioned database
+   * exceeded the transport's 25s request deadline and timed out, leaving an orphan, while ordinary services
+   * deleted inside the window. One retry with a short pause keeps the surface honest -- if both attempts
+   * fail, the reason still lands in DeleteResult.failures rather than in an empty catch.
+   */
+  async deleteServiceWithRetry(environment2, service, credential) {
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const result = await this.transport.graphql({
+          operation: "serviceDelete",
+          credential,
+          query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
+          variables: { environmentId: environment2.id, id: service.id }
+        });
+        if (result.serviceDelete !== true) throw new Error("Railway refused serviceDelete");
+        return;
+      } catch (error62) {
+        lastError = error62;
+        if (attempt === 0) await this.sleep(2e3);
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("serviceDelete failed");
+  }
+  /**
+   * Find surviving resources when the project still exists. An unavailable inventory proves nothing.
+   */
+  async reachableResources(projectId, credential) {
+    try {
+      const [services, bucketNames, volumeNodes, environments] = await Promise.all([
+        this.listServices(projectId, credential),
+        this.buckets(projectId, credential),
+        this.listVolumes(projectId, credential),
+        this.environments(projectId, credential)
+      ]);
+      return /* @__PURE__ */ new Set([
+        ...volumeNodes.map((v) => `volume:${v.name}`),
+        ...bucketNames.map((b) => `bucket:${b}`),
+        ...environments.flatMap((e) => services.map((s) => `service:${e.name}/${s.name}`))
+      ]);
+    } catch {
+      return null;
+    }
+  }
+  /**
+   * The per-environment attachments. `Volume` carries no service and no mount path -- that lives on
+   * `VolumeInstance`, per environment -- which is both why a volume can outlive its service and why the mount
+   * is the only stable identity a plan can match on. An unreadable answer is empty rather than an error: a
+   * volume is created in that case, and the duplicate it might have caused is reported by the read-back below.
+   */
+  async volumeInstances(_projectId, environmentId, credential) {
+    const data = await this.transport.graphql({
+      operation: "environment.volumeInstances",
+      credential,
+      query: "query ($environmentId: String!) { environment(id: $environmentId) { volumeInstances(first: 50) { edges { node { serviceId mountPath volumeId volume { name } } } } } }",
+      variables: { environmentId }
+    }).catch(() => null);
+    return (data?.environment?.volumeInstances?.edges ?? []).map((e) => e.node).filter((n) => Boolean(n.serviceId && n.mountPath && n.volumeId)).map((n) => ({ volumeId: n.volumeId, volumeName: n.volume?.name ?? n.volumeId, serviceId: n.serviceId, mountPath: n.mountPath }));
+  }
+  async listVolumes(projectId, credential) {
+    const volumes = [];
+    let after = null;
+    do {
+      const data = await this.transport.graphql({
+        operation: "project.volumes",
+        credential,
+        query: "query ($projectId: String!, $after: String) { project(id: $projectId) { volumes(first: 100, after: $after) { edges { node { id name } } pageInfo { hasNextPage endCursor } } } }",
+        variables: { projectId, after }
+      });
+      const page = data.project?.volumes;
+      if (!page) throw new Error("Railway project volume inventory is unavailable");
+      volumes.push(...page.edges.map(({ node: node2 }) => ({ id: node2.id, name: node2.name ?? node2.id })));
+      if (!page.pageInfo.hasNextPage) return volumes;
+      const cursor = page.pageInfo.endCursor;
+      if (!cursor || cursor === after) throw new Error("Incomplete Railway volume inventory");
+      after = cursor;
+    } while (after);
+    return volumes;
+  }
+  async buckets(projectId, credential) {
+    try {
+      const data = await this.transport.graphql({
+        operation: "project.buckets",
+        credential,
+        query: "query ($projectId: String!) { project(id: $projectId) { buckets { edges { node { id } } } } }",
+        variables: { projectId }
+      });
+      return (data.project?.buckets?.edges ?? []).map((e) => e.node.id);
+    } catch {
+      return [];
+    }
+  }
+  /**
+   * Does the provider's actual state contain everything the plan declares?
+   *
+   * Deliberately three nested questions rather than one "are the services healthy" sweep, because the failure
+   * this exists to catch is absence, not illness: a missing environment, a service that exists in the project
+   * but was never placed in this environment, and a service placed with no domain bound are all invisible to a
+   * liveness check over the services that happen to be there.
+   */
+  async coverageOf(projectId, environments, workspaceCredential) {
+    const missing = [];
+    const listed = await this.environments(projectId, workspaceCredential);
+    const projectServices = await this.listServices(projectId, workspaceCredential);
+    for (const environment2 of environments) {
+      const env = listed.find((e) => e.name === environment2.name);
+      if (!env) {
+        missing.push(`environment "${environment2.name}"`);
+        continue;
+      }
+      const token = await this.credentials.forEnvironment(projectId, env.name);
+      const placed = await this.environmentInstances(projectId, env.id, token);
+      const physical = physicalNames(
+        environment2.name,
+        [...environment2.services.map((s) => s.name), ...(environment2.databases ?? []).map((d) => d.name)]
+      );
+      for (const kind of ["service", "database"]) {
+        const declared = kind === "service" ? environment2.services : environment2.databases ?? [];
+        for (const resource of declared) {
+          const name2 = physical.get(resource.name) ?? resource.name;
+          const known = projectServices.find((s) => s.name === name2);
+          if (!known) missing.push(`${kind} "${name2}" (project level) for "${environment2.name}"`);
+          else if (!placed.has(known.id)) missing.push(`${kind} "${name2}" is not placed in "${environment2.name}"`);
+        }
+      }
+      for (const domain3 of environment2.domains ?? []) {
+        const assigned = /\.up\.railway\.app$/.test(domain3.host);
+        if (assigned) {
+          const target2 = projectServices.find((s) => s.name === (physical.get(domain3.service) ?? domain3.service));
+          const info = target2 ? placed.get(target2.id) : void 0;
+          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain3.service}" in "${environment2.name}" (plan asserted the generated host "${domain3.host}")`);
+          continue;
+        }
+        const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain3.host));
+        if (!bound) missing.push(`domain "${domain3.host}" in "${environment2.name}"`);
+      }
+    }
+    return { covered: missing.length === 0, missing };
+  }
+  markerOf(description) {
+    if (!description) return null;
+    const index = description.indexOf(MARKER);
+    if (index < 0) return null;
+    return description.slice(index + MARKER.length).split(/[\s,]/)[0] ?? null;
+  }
+  async writeMarker(projectId, planHash2, credential) {
+    await this.transport.graphql({
+      operation: "projectUpdate",
+      credential,
+      // `projectUpdate` returns Project!, so it requires a sub-selection. Without one the API rejects
+      // the whole call at validation time -- which is what E26 hit, and because this write happens at the
+      // END of applyPlan, it meant the marker was never stored and every retry re-deployed everything.
+      query: "mutation ($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { id } }",
+      variables: { id: projectId, input: { description: this.projectDescription(planHash2) } }
+    });
+  }
+};
+
+// packages/contracts/src/secret-writer.ts
+var SecretPresenceSchema = external_exports.enum(["set", "missing", "unverifiable"]);
+
+// packages/contracts/src/binding.ts
+var Name = external_exports.string().regex(/^[a-z0-9]([a-z0-9._-]*[a-z0-9])?$/i, "letters, digits, dot, underscore, hyphen");
+var OutputKindSchema = external_exports.enum(["url", "value", "secret"]);
+var ProvidedOutputSchema = external_exports.object({
+  /** Key used by dependents, e.g. `issuer`, `client_id`, `client_secret`. */
+  output: Name,
+  kind: OutputKindSchema,
+  description: external_exports.string().min(1).optional()
+}).strict();
+var CapabilitySchema = external_exports.object({
+  /** Stable name dependents refer to: `identity`, `search`, `billing-api`. */
+  name: Name,
+  /** A platform instance may provide more than one capability; each needs its own outputs. */
+  outputs: external_exports.array(ProvidedOutputSchema).min(1)
+}).strict();
+var RequiredCapabilitySchema = external_exports.object({
+  capability: Name,
+  /** Where the resolved values go: the inventory entry names they satisfy (D33). */
+  as: external_exports.array(Name).default([]),
+  /** Without this the dependent is incomplete rather than broken; the UI says so rather than failing. */
+  required: external_exports.boolean().default(true)
+}).strict();
+var BoundValueSchema = external_exports.object({
+  output: Name,
+  kind: external_exports.enum(["url", "value"]),
+  /** Public by definition: an issuer URL, a client id, a log endpoint. */
+  value: external_exports.string().min(1)
+}).strict();
+var SecretOutputStateSchema = external_exports.enum(["not-issued", "issued-and-placed", "placement-unknown", "re-issue-required"]);
+var BindingSchema = external_exports.object({
+  dependentInstanceId: Name,
+  capability: Name,
+  /** Resolved supplier, kept so a UI can say which instance a consumer is pointed at. */
+  providerInstanceId: Name.optional(),
+  /**
+   * Hash of the provider's published outputs at bind time. A change here is how "two of three consumers
+   * still point at the old issuer" becomes a state we can show instead of an incident we discover.
+   */
+  providerGeneration: external_exports.string().min(8).optional(),
+  values: external_exports.array(BoundValueSchema).default([]),
+  secretStates: external_exports.array(external_exports.object({ output: Name, state: SecretOutputStateSchema }).strict()).default([])
+}).strict();
+
+// packages/contracts/src/workflow-runner.ts
+var Repo = external_exports.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "owner/repo");
+var Path = external_exports.string().regex(/^[^/].*$/, "repository-relative path, no leading slash");
+var DispatchInputSchema = external_exports.object({
+  repo: Repo,
+  /** File name under .github/workflows, as GitHub's dispatch endpoint wants it. */
+  workflow: external_exports.string().min(1),
+  ref: external_exports.string().min(1).default("main"),
+  /** Strings only: a dispatch input is a value the workflow will read, and most are names or flags. */
+  inputs: external_exports.record(external_exports.string(), external_exports.string()).default({})
+}).strict();
+var RunStateSchema = external_exports.enum(["queued", "in-progress", "success", "failure", "cancelled", "timed-out", "action-required", "unknown"]);
+
+// packages/contracts/src/github-writes.ts
+var Repo2 = external_exports.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "owner/repo");
+
+// packages/contracts/src/identity.ts
+var JwkSchema = external_exports.object({
+  kty: external_exports.string().min(1),
+  use: external_exports.enum(["sig", "enc"]).optional(),
+  alg: external_exports.string().optional(),
+  kid: external_exports.string().min(1),
+  n: external_exports.string().min(1),
+  e: external_exports.string().min(1)
+}).strip();
+var VerifiedClaimsSchema = external_exports.object({
+  subject: external_exports.string().min(1),
+  issuer: external_exports.string().min(1),
+  audience: external_exports.array(external_exports.string()).min(1),
+  clientId: external_exports.string().min(1),
+  scope: external_exports.array(external_exports.string()),
+  expiresAt: external_exports.string().min(1),
+  /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
+  environment: external_exports.string().optional(),
+  /**
+   * The identity provider's own assertion about this person's address (D46), read from the token and never
+   * supplied by the caller. An invitation is accepted by whoever the IdP says owns the address; a request body
+   * claiming "my email is..." would make the root of trust a typed string -- the authorization-by-mailbox
+   * problem D46 explicitly declines to create.
+   */
+  email: external_exports.string().min(3).max(320).optional(),
+  /** `email_verified` in the IdP's vocabulary. Absent means not asserted, which is NOT the same as true. */
+  emailVerified: external_exports.boolean().optional()
+});
+var IdentityConfigSchema = external_exports.object({
+  /** Exact string match against `iss`. No prefix tricks, no tenant wildcard: D4's cross-tenant rule. */
+  issuer: external_exports.string().min(1),
+  /** The audience a token must carry. Keycloak puts the client id here unless an audience mapper adds one. */
+  audience: external_exports.string().min(1),
+  /** Where keys come from. Explicit wins over discovery so a misconfigured issuer cannot fall open. */
+  jwksUri: external_exports.string().min(1).optional(),
+  allowedAlgorithms: external_exports.array(external_exports.enum(["RS256"])).min(1).default(["RS256"]),
+  clockSkewSeconds: external_exports.number().int().min(0).max(120).default(30),
+  cacheTtlSeconds: external_exports.number().int().min(1).default(300)
+}).strict();
+
+// packages/contracts/src/proposal-delivery.ts
+var positive = external_exports.number().int().positive().max(2147483647);
+var httpsLink = external_exports.url().max(500).refine((value) => {
+  const url3 = new URL(value);
+  return url3.protocol === "https:" && !url3.username && !url3.password && !url3.search && !url3.hash;
+});
+var revision = external_exports.number().int().min(0).max(2147483647);
+var sha = external_exports.string().regex(/^[a-f0-9]{40}$/);
+var artifact = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var evidence = external_exports.object({
+  commit: sha,
+  digest: artifact,
+  checks: httpsLink,
+  summary: external_exports.string().trim().min(1).max(1e3)
+}).strict();
+var release = external_exports.object({
+  kind: external_exports.enum(["published", "rehearsal"]),
+  version: external_exports.string().regex(/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/).max(100),
+  notesUrl: httpsLink,
+  commit: sha,
+  digest: artifact,
+  evidenceUrl: httpsLink
+}).strict();
+var ProposalDeliveryInputSchema = external_exports.object({
+  revision,
+  id: external_exports.uuid(),
+  action: external_exports.enum(["start", "stage", "request-changes", "approve", "publish"]),
+  pullRequest: positive.optional(),
+  candidate: evidence.optional(),
+  reason: external_exports.string().trim().min(1).max(1e3).optional(),
+  release: release.optional()
+}).strict();
+var step = ProposalDeliveryInputSchema.extend({ at: external_exports.iso.datetime() }).strict();
+var ProposalDeliverySchema = external_exports.object({
+  revision,
+  issue: positive.optional(),
+  history: external_exports.array(step).max(100),
+  syncedRevision: revision,
+  rehearsalAllowed: external_exports.boolean()
+}).strict();
+var ProposalMilestoneSchema = external_exports.object({
+  id: external_exports.uuid(),
+  state: external_exports.enum(["in-progress", "delivered"]),
+  at: external_exports.iso.datetime(),
+  release: release.pick({ kind: true, version: true, notesUrl: true }).optional()
+}).strict();
+var FeedbackCreditInputSchema = external_exports.object({ credits: positive, teamId: external_exports.string().min(1).max(100).optional() }).strict();
+var reporter = external_exports.string().regex(/^[a-f0-9]{64}$/);
+var FeedbackCreditCommandSchema = external_exports.object({
+  action: external_exports.enum(["inspect", "reserve", "convert", "release"]),
+  reporter,
+  credits: positive.optional(),
+  teamId: FeedbackCreditInputSchema.shape.teamId,
+  proposalId: external_exports.uuid().optional()
+}).strict();
+var FeedbackCreditViewSchema = external_exports.object({
+  state: external_exports.enum(["available", "unavailable", "reserved", "converted", "released", "expired"]),
+  credits: positive.optional(),
+  cycleStart: external_exports.iso.datetime().optional(),
+  accounts: external_exports.array(external_exports.object({
+    teamId: FeedbackCreditInputSchema.shape.teamId,
+    title: external_exports.string().min(1).max(100),
+    available: external_exports.number().int().nonnegative()
+  }).strict()).optional()
+}).strict();
+var ProposalNoticeRecipientsSchema = external_exports.object({ milestoneId: external_exports.uuid(), aliases: external_exports.array(reporter).max(100) }).strict();
+var ProposalNoticeReceiptSchema = external_exports.object({ accepted: external_exports.array(reporter).max(100) }).strict();
+
+// packages/contracts/src/support.ts
+var SupportCodeSchema = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
+var SupportStatusSchema = external_exports.enum(["received", "under-review", "needs-clarification", "proposed", "closed"]);
+var SupportProjectSchema = external_exports.object({
+  id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  role: external_exports.enum(["hub", "private"]),
+  title: external_exports.string().min(1).max(100),
+  intakeOrigin: external_exports.url(),
+  hubOrigin: external_exports.url(),
+  allowedOrigins: external_exports.array(external_exports.url()).min(1).max(24)
+}).strict();
+var SupportHandoffSchema = external_exports.object({
+  origin: external_exports.url().max(256),
+  projectId: external_exports.string().min(1).max(63)
+}).strict();
+var SupportAttachmentSummarySchema = external_exports.object({
+  name: external_exports.string().min(1).max(100),
+  type: external_exports.enum(["image/png", "image/jpeg", "text/plain"])
+}).strict();
+var SupportAttachmentSchema = SupportAttachmentSummarySchema.extend({
+  data: external_exports.string().min(4).max(393216).regex(/^[A-Za-z0-9+/]+={0,2}$/)
+});
+var SupportEntrySchema = external_exports.object({
+  id: external_exports.uuid(),
+  by: external_exports.enum(["submitter", "maintainer"]),
+  automated: external_exports.literal(true).optional(),
+  at: external_exports.iso.datetime({ offset: true }),
+  status: SupportStatusSchema.optional(),
+  message: external_exports.string().min(1).max(4e3).optional()
+}).strict();
+var SupportSubmissionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  type: external_exports.enum(["idea", "issue", "question", "general-feedback"]),
+  message: external_exports.string().min(1).max(8e3),
+  path: external_exports.string().min(1).max(512).regex(/^\/[^?#]*$/),
+  attachments: external_exports.array(SupportAttachmentSchema).max(2)
+}).strict();
+var SupportReportSchema = SupportSubmissionSchema.extend({
+  attachments: external_exports.array(SupportAttachmentSummarySchema).max(2),
+  site: external_exports.url(),
+  submittedAt: external_exports.iso.datetime({ offset: true }),
+  status: SupportStatusSchema,
+  history: external_exports.array(SupportEntrySchema),
+  proposalId: external_exports.uuid().optional(),
+  milestone: ProposalMilestoneSchema.optional()
+});
+var SupportDraftSchema = external_exports.object({
+  id: external_exports.uuid(),
+  revision: external_exports.number().int().nonnegative(),
+  state: external_exports.enum(["review", "approved", "publishing", "published", "blocked"]),
+  kind: external_exports.enum(["bug", "feature", "refactor"]),
+  priority: external_exports.enum(["urgent", "high", "normal", "low"]),
+  rationale: external_exports.string().min(1).max(1e3),
+  title: external_exports.string().min(1).max(160),
+  summary: external_exports.string().min(1).max(2e3),
+  issueTitle: external_exports.string().min(1).max(160),
+  issueBody: external_exports.string().min(1).max(4e3),
+  issueNumber: external_exports.number().int().positive().optional(),
+  relatedCount: external_exports.number().int().positive(),
+  problem: external_exports.string().max(400).optional()
+}).strict();
+var SupportMaintainerReportSchema = SupportReportSchema.extend({
+  issueNumber: external_exports.number().int().positive().optional(),
+  agentEnabled: external_exports.literal(true).optional(),
+  draft: SupportDraftSchema.optional()
+});
+var SupportProposalTextSchema = external_exports.object({
+  title: external_exports.string().min(1).max(160),
+  summary: external_exports.string().min(1).max(2e3)
+}).strict();
+var SupportProposalApprovalSchema = SupportProposalTextSchema.extend({
+  issueNumber: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  distinct: external_exports.literal(true).optional(),
+  draftId: external_exports.uuid().optional(),
+  draftRevision: external_exports.number().int().nonnegative().optional(),
+  issueTitle: external_exports.string().min(1).max(160).optional(),
+  issueBody: external_exports.string().min(1).max(4e3).optional()
+});
+var SupportProposalSchema = SupportProposalTextSchema.extend({
+  id: external_exports.uuid(),
+  status: external_exports.enum(["proposed"]),
+  publishedAt: external_exports.iso.datetime({ offset: true })
+});
+var SupportRepositoryReviewSchema = external_exports.object({
+  issueNumber: external_exports.number().int().positive(),
+  title: external_exports.string().min(1).max(180),
+  open: external_exports.boolean(),
+  priority: external_exports.enum(["urgent", "high", "normal", "low"]),
+  rationale: external_exports.string().min(1).max(1e3)
+}).strict();
+var SupportTemplateDraftSchema = external_exports.object({
+  kind: external_exports.enum(["issue", "pull-request"]),
+  reason: external_exports.string().min(1).max(1e3),
+  markdown: external_exports.string().min(1).max(5e3)
+}).strict();
+var SupportWorkerStatusSchema = external_exports.object({
+  state: external_exports.enum(["disconnected", "idle", "working", "degraded"]),
+  lastRunAt: external_exports.iso.datetime({ offset: true }).optional(),
+  repositoryReviews: external_exports.array(SupportRepositoryReviewSchema).max(20).optional(),
+  templateDrafts: external_exports.array(SupportTemplateDraftSchema).max(2).optional()
+}).strict();
+var SupportWorkerLoginSchema = external_exports.object({
+  verificationUrl: external_exports.url(),
+  userCode: external_exports.string().min(1)
+}).strict();
+
+// packages/contracts/src/proposal-voting.ts
+var credits = external_exports.number().int().min(0).max(2147483647);
+var revision2 = external_exports.number().int().min(0).max(2147483647);
+var allocation = external_exports.object({ proposalId: external_exports.uuid(), credits: credits.min(1) }).strict();
+var ProposalBallotInputSchema = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  revision: revision2,
+  allocations: external_exports.array(allocation).max(100)
+}).strict().refine(
+  (value) => new Set(value.allocations.map((item) => item.proposalId.toLowerCase())).size === value.allocations.length,
+  "List each proposal once"
+);
+var ProposalBallotSchema = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  revision: revision2,
+  allocations: external_exports.array(allocation).max(100),
+  capacity: credits,
+  available: credits
+}).strict();
+var ProposalStatusSchema = external_exports.object({
+  revision: revision2.min(1),
+  decision: external_exports.enum(["clarification-requested", "accepted", "deferred", "declined", "changes-requested"]),
+  explanation: external_exports.string().trim().min(1).max(500).optional()
+}).strict();
+var RankedProposalSchema = SupportProposalSchema.extend({
+  credits: external_exports.number().int().nonnegative(),
+  supporters: external_exports.number().int().nonnegative(),
+  reviewStatus: ProposalStatusSchema.optional(),
+  feedbackCredits: external_exports.number().int().nonnegative().optional(),
+  milestone: ProposalMilestoneSchema.optional()
+}).strict();
+var ProposalRankingSchema = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  proposals: external_exports.array(RankedProposalSchema)
+}).strict();
+var note = external_exports.string().trim().min(1).max(2e3);
+var reviewSnapshot = external_exports.object({
+  cycleStart: external_exports.iso.datetime(),
+  credits: RankedProposalSchema.shape.credits,
+  supporters: RankedProposalSchema.shape.supporters,
+  rank: external_exports.number().int().positive()
+}).strict();
+var ProposalReviewInputSchema = external_exports.object({
+  revision: revision2,
+  decision: ProposalStatusSchema.shape.decision,
+  explanation: ProposalStatusSchema.shape.explanation,
+  feasibility: note,
+  cost: note,
+  risk: note,
+  scope: note,
+  snapshot: reviewSnapshot
+}).strict();
+var ProposalReviewSchema = ProposalReviewInputSchema.extend({
+  reviewedAt: external_exports.iso.datetime()
+}).strict();
+var ProposalReviewQueueSchema = ProposalRankingSchema.extend({
+  proposals: external_exports.array(RankedProposalSchema.extend({ localReview: ProposalReviewSchema.optional() }))
+}).strict();
+
+// packages/contracts/src/development-subscription.ts
+var DevelopmentPlanSchema = external_exports.object({
+  id: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/),
+  title: external_exports.string().trim().min(1).max(100),
+  currency: external_exports.literal("USD"),
+  amountMinor: external_exports.number().int().min(50).max(99999999),
+  monthlyCredits: external_exports.number().int().min(1).max(2147483647)
+}).strict();
+var DevelopmentPriceSchema = external_exports.object({
+  plan: DevelopmentPlanSchema,
+  stripePriceId: external_exports.string().regex(/^price_[A-Za-z0-9]+$/)
+}).strict();
+var LogoUrlSchema = external_exports.url().max(512).refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url3 = new URL(value);
+  return url3.protocol === "https:" && !url3.username && !url3.password;
+});
+var DevelopmentContributorProfileSchema = external_exports.object({
+  description: external_exports.string().trim().max(280),
+  logoUrl: LogoUrlSchema.optional()
+}).strict();
+var DevelopmentSubscriptionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1),
+  projectId: external_exports.string().min(1),
+  scope: external_exports.string().min(1),
+  createdAt: external_exports.iso.datetime(),
+  startsAt: external_exports.iso.datetime(),
+  status: external_exports.enum(["checkout", "scheduled", "active", "past-due", "canceled"]),
+  renews: external_exports.boolean(),
+  next: DevelopmentPriceSchema,
+  sessionRef: external_exports.string().optional(),
+  subscriptionRef: external_exports.string().optional()
+}).strict();
+var DevelopmentPeriodSchema = external_exports.object({
+  subscriptionId: external_exports.uuid(),
+  scope: external_exports.string().min(1),
+  invoiceRef: external_exports.string().regex(/^in_[A-Za-z0-9]+$/),
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  payment: external_exports.enum(["unpaid", "paid", "refunded"]),
+  price: DevelopmentPriceSchema
+}).strict();
+var DevelopmentAllocationSchema = external_exports.object({
+  id: external_exports.uuid(),
+  credits: external_exports.number().int().min(0).max(2147483647),
+  state: external_exports.enum(["active", "recorded"])
+}).strict();
+var DevelopmentProgramSchema = external_exports.object({
+  projectId: external_exports.string().min(1),
+  cycleStart: external_exports.iso.datetime(),
+  cycleEnd: external_exports.iso.datetime(),
+  personalCredits: external_exports.literal(1),
+  plans: external_exports.array(DevelopmentPlanSchema)
+}).strict();
+var DevelopmentContributorCardSchema = external_exports.object({
+  name: external_exports.string().min(1),
+  profile: DevelopmentContributorProfileSchema,
+  rank: external_exports.number().int().min(1),
+  level: external_exports.number().int().min(1).max(5)
+}).strict();
+var TeamDevelopmentSubscriptionSchema = external_exports.object({
+  status: DevelopmentSubscriptionSchema.shape.status.optional(),
+  startsAt: external_exports.iso.datetime().optional(),
+  nextPlan: DevelopmentPlanSchema.optional(),
+  renews: external_exports.boolean().optional(),
+  paidCapacity: external_exports.number().int().nonnegative(),
+  allocatedCredits: external_exports.number().int().nonnegative(),
+  availableCredits: external_exports.number().int().nonnegative(),
+  checkoutUrl: external_exports.url().optional(),
+  optedIn: external_exports.boolean(),
+  profile: DevelopmentContributorProfileSchema.optional()
+}).strict();
+
+// packages/contracts/src/marketplace-offer.ts
+var terms = {
+  title: external_exports.string().min(1).max(160),
+  price: external_exports.object({ amountMinor: external_exports.number().int().min(1).max(99999999), currency: external_exports.string().regex(/^[A-Z]{3}$/) }).strict(),
+  available: external_exports.boolean()
+};
+var MarketplaceMerchantSchema = external_exports.object({
+  name: external_exports.string().min(1).max(160),
+  supportUrl: external_exports.string().url().refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url3 = new URL(value);
+    return url3.protocol === "https:" && !url3.username && !url3.password;
+  })
+}).strict();
+var MarketplaceSellerSchema = external_exports.object({
+  state: external_exports.enum(["not-connected", "onboarding", "ready", "restricted", "disconnected"]),
+  requirements: external_exports.array(external_exports.string()),
+  merchant: MarketplaceMerchantSchema.optional()
+}).strict();
+var MarketplaceOfferInputSchema = external_exports.discriminatedUnion("kind", [
+  external_exports.object({
+    ...terms,
+    kind: external_exports.literal("release"),
+    release: MarketplacePlatformAcquisitionInputSchema,
+    maintenanceDays: external_exports.number().int().min(1).max(3650),
+    connectedSeller: MarketplaceMerchantSchema.optional()
+  }).strict(),
+  external_exports.object({
+    ...terms,
+    kind: external_exports.literal("service"),
+    projectId: MarketplacePlatformAcquisitionInputSchema.shape.platformId,
+    service: external_exports.literal("development-participation"),
+    monthlyPriorityCredits: external_exports.number().int().min(1).max(2147483647)
+  }).strict()
+]);
+var MarketplaceOfferRevisionSchema = external_exports.object({
+  id: external_exports.uuid(),
+  sellerTeamId: external_exports.string().min(1),
+  revision: external_exports.number().int().min(1).max(2147483647),
+  offer: MarketplaceOfferInputSchema
+}).strict();
+
+// packages/contracts/src/marketplace-order.ts
+var MarketplaceCheckoutInputSchema = external_exports.object({
+  requestId: external_exports.uuid(),
+  offerId: MarketplaceOfferRevisionSchema.shape.id,
+  revision: MarketplaceOfferRevisionSchema.shape.revision,
+  purpose: external_exports.enum(["purchase", "renew-maintenance"])
+}).strict();
+var ReceiptSchema = MarketplacePlatformAcquisitionSchema.pick({ id: true, teamId: true, acquiredAt: true }).strict();
+var FulfillmentSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.literal("pending") }).strict(),
+  external_exports.object({ state: external_exports.literal("withheld") }).strict(),
+  external_exports.object({ state: external_exports.literal("fulfilled"), through: external_exports.iso.datetime(), receipt: ReceiptSchema.optional() }).strict()
+]);
+var MarketplaceOrderSchema = external_exports.object({
+  id: external_exports.uuid(),
+  buyerTeamId: external_exports.string().min(1),
+  quote: MarketplaceOfferRevisionSchema,
+  purpose: MarketplaceCheckoutInputSchema.shape.purpose,
+  createdAt: external_exports.iso.datetime(),
+  payment: external_exports.enum(["awaiting-payment", "failed", "expired", "paid", "refund-pending", "partially-refunded", "refunded"]),
+  paidAt: external_exports.iso.datetime().optional(),
+  fulfillment: FulfillmentSchema,
+  connectFeeMinor: external_exports.number().int().positive().optional()
+}).strict();
+var MarketplaceSellerSaleSchema = external_exports.object({
+  id: MarketplaceOrderSchema.shape.id,
+  title: external_exports.string(),
+  createdAt: MarketplaceOrderSchema.shape.createdAt,
+  amountMinor: external_exports.number().int().positive(),
+  currency: external_exports.literal("USD"),
+  feeMinor: external_exports.number().int().positive(),
+  payment: MarketplaceOrderSchema.shape.payment,
+  settlement: external_exports.object({
+    state: external_exports.enum(["pending", "available", "paid-out", "unavailable"]),
+    stripeFeeMinor: external_exports.number().int().optional(),
+    sellerNetMinor: external_exports.number().int().optional(),
+    refundedMinor: external_exports.number().int().nonnegative().optional(),
+    returnedFeeMinor: external_exports.number().int().nonnegative().optional(),
+    payoutRef: external_exports.string().optional(),
+    disputed: external_exports.boolean().optional(),
+    chargeRef: external_exports.string().optional(),
+    balanceRef: external_exports.string().optional(),
+    applicationFeeRef: external_exports.string().optional(),
+    applicationFeeRefundRefs: external_exports.array(external_exports.string()).optional()
+  }).strict().optional()
+}).strict();
+var MarketplaceCheckoutSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.literal("order"), order: MarketplaceOrderSchema, checkoutUrl: external_exports.string().url().optional() }).strict(),
+  external_exports.object({ state: external_exports.literal("acquired"), receipt: ReceiptSchema }).strict(),
+  external_exports.object({ state: external_exports.literal("covered"), release: MarketplacePlatformAcquisitionInputSchema }).strict(),
+  external_exports.object({ state: external_exports.literal("entitled"), through: external_exports.iso.datetime() }).strict()
+]);
+var marketplacePaymentRef = external_exports.string().min(1).max(240);
+var coordinates = { orderId: external_exports.uuid(), sessionRef: marketplacePaymentRef };
+var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("status", [
+  external_exports.object({ ...coordinates, status: external_exports.enum(["awaiting-payment", "failed", "expired"]) }).strict(),
+  external_exports.object({
+    ...coordinates,
+    status: external_exports.enum(["paid", "refund-pending", "partially-refunded", "refunded"]),
+    paymentRef: marketplacePaymentRef,
+    paidAt: external_exports.iso.datetime(),
+    amountMinor: external_exports.number().int().positive(),
+    currency: external_exports.string().regex(/^[A-Z]{3}$/),
+    refundedMinor: external_exports.number().int().nonnegative().optional()
+  }).strict()
+]);
 
 // packages/contracts/src/installation-journal.ts
 var installationEnvironment2 = InstallationLaunchInputSchema.shape.environments.element;
@@ -28046,16 +28877,17 @@ var InstallationJournalSchema = external_exports.object({
 }).strict();
 
 // packages/contracts/src/customer-hosting-commands.ts
-var artifact = external_exports.object({
+var artifact2 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
-  images: MarketplacePlatformReleaseSchema.shape.images
+  images: MarketplacePlatformReleaseSchema.shape.images,
+  receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional()
 }).strict();
 var HostingTargetSchema = external_exports.object({
   id: external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/),
   name: external_exports.string().min(1).max(40).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/),
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
-  artifact: artifact.optional()
+  artifact: artifact2.optional()
 }).strict();
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
@@ -28069,6 +28901,21 @@ var boundEnvironment = external_exports.object({
   service: external_exports.string().min(1).max(64).optional()
 }).strict();
 var command = (action, body) => external_exports.object({ action: external_exports.literal(action), body }).strict();
+var PrivateRegistryKeyInputSchema = external_exports.object({ label: external_exports.string().trim().min(1).max(80) }).strict();
+var PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: external_exports.uuid(), createdAt: external_exports.iso.datetime() });
+var IssuedPrivateRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  password: external_exports.string().regex(/^[a-zA-Z0-9_-]{43}$/)
+});
+var SpokeCiRegistryKeyInputSchema = PrivateRegistryKeyInputSchema.extend({
+  repository: external_exports.string().max(80).regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/)
+});
+var SpokeCiRegistryKeySchema = PrivateRegistryKeySchema.extend({
+  repository: SpokeCiRegistryKeyInputSchema.shape.repository,
+  image: external_exports.string().min(1).max(512)
+});
+var IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
+  password: IssuedPrivateRegistryKeySchema.shape.password
+});
 var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action", [
   command("report", empty),
   command("setup", external_exports.object({ identityPolicy: external_exports.literal(true).optional() }).strict().optional()),
@@ -28097,7 +28944,24 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-public-catalog", empty),
   command("marketplace-platforms", empty),
   command("marketplace-platform-releases", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command("marketplace-purchase-options", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command("marketplace-verify-install", external_exports.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
+  command("marketplace-copy-status", MarketplaceAcquisitionReceiptSchema),
+  command("marketplace-copy-start", MarketplaceAcquisitionReceiptSchema),
+  command("registry-release-status", MarketplaceAcquisitionReceiptSchema),
+  command("registry-release-sync", MarketplaceAcquisitionReceiptSchema),
+  command("registry-keys-list", MarketplaceAcquisitionReceiptSchema),
+  command("registry-key-create", external_exports.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    input: PrivateRegistryKeyInputSchema
+  }).strict()),
+  command("registry-key-revoke", external_exports.object({
+    receipt: MarketplaceAcquisitionReceiptSchema,
+    keyId: PrivateRegistryKeySchema.shape.id
+  }).strict()),
+  command("registry-ci-keys-list", empty),
+  command("registry-ci-key-create", SpokeCiRegistryKeyInputSchema),
+  command("registry-ci-key-revoke", external_exports.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("domains-list", target),
   command("domain-attach", domain2),
@@ -28105,9 +28969,54 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("brand-read", target),
   command("brand-apply", target.extend({ value: external_exports.string().max(60) })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
-  command("hosting-observe", HostingTargetSchema),
+  command("hosting-staging-release", external_exports.object({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: MarketplaceReleasePinSchema,
+    bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))).optional(),
+    recovery: external_exports.object({ probe: MarketplaceRecoveryDeclarationSchema, checkpoint: MarketplaceRecoveryCheckpointSchema }).strict().optional()
+  }).strict()),
+  command("hosting-promote-release", external_exports.object({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: MarketplaceReleasePinSchema,
+    staged: MarketplaceReleasePinSchema,
+    bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
+    stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
+  }).strict()),
+  command("hosting-observe", HostingTargetSchema.extend({ settledOnly: external_exports.literal(true).optional() })),
+  command("hosting-recovery-inventory", external_exports.object({
+    target: HostingTargetSchema,
+    pin: MarketplaceRecoveryInputSchema.shape.expectedPin,
+    plan: InfraPlanSchema,
+    verifyImages: external_exports.boolean(),
+    probe: MarketplaceRecoveryDeclarationSchema.optional()
+  }).strict()),
+  command("hosting-recovery-apply", external_exports.object({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: MarketplaceReleasePinSchema,
+    checkpoint: MarketplaceRecoveryCheckpointSchema,
+    probe: MarketplaceRecoveryDeclarationSchema,
+    bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
+    sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional()
+  }).strict()),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment)
+]);
+var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),
+  external_exports.object({ state: external_exports.literal("saved"), verifiedAt: external_exports.iso.datetime() }).strict()
+]);
+var registryImage = MarketplacePlatformReleaseSchema.shape.images.element;
+var PrivateRegistryReleaseStatusSchema = external_exports.discriminatedUnion("state", [
+  external_exports.object({ state: external_exports.enum(["unconfigured", "available", "syncing", "failed"]) }).strict(),
+  external_exports.object({
+    state: external_exports.literal("ready"),
+    registry: external_exports.url(),
+    verifiedAt: external_exports.iso.datetime(),
+    images: external_exports.array(external_exports.object({ published: registryImage, retained: registryImage }).strict()).min(1).max(24)
+  }).strict()
 ]);
 
 // packages/contracts/src/shared-identity-execution.ts
@@ -28186,6 +29095,7 @@ var PolicyActionSchema = external_exports.enum([
   "audit.read",
   "team.member.manage",
   "marketplace.manage",
+  "support.manage",
   "team.invite",
   "invitation.list",
   "invitation.revoke"
@@ -28255,12 +29165,73 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
   };
 }
 
+// packages/contracts/src/support-issues.ts
+var GitHubSupportIssuesConfigSchema = external_exports.object({
+  appId: external_exports.number().int().positive(),
+  installationId: external_exports.number().int().positive(),
+  repositoryId: external_exports.number().int().positive(),
+  repository: external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/)
+}).strict();
+var issueSchema = external_exports.object({
+  number: external_exports.number().int().positive(),
+  title: external_exports.string(),
+  body: external_exports.string().nullable(),
+  state: external_exports.enum(["open", "closed"]),
+  pull_request: external_exports.unknown().optional(),
+  updated_at: external_exports.string().optional()
+});
+
+// packages/contracts/src/agent.ts
+var text = external_exports.string().trim().min(1).max(1e3);
+var name = external_exports.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
+var tool = external_exports.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
+var AgentDefinitionSchema = external_exports.object({
+  id: name,
+  persona: text,
+  objectives: external_exports.array(text).min(1).max(8),
+  goals: external_exports.array(text).max(8).default([]),
+  measures: external_exports.array(text).min(1).max(8),
+  constraints: external_exports.array(text).max(8),
+  enabled: external_exports.boolean().default(true),
+  intervalMinutes: external_exports.number().int().min(1).max(1440).default(10),
+  sources: external_exports.array(external_exports.object({ name, filter: name.optional() }).strict()).min(1).max(6),
+  tools: external_exports.array(tool).min(1).max(40)
+}).strict().refine((value) => new Set(value.tools).size === value.tools.length, "Choose each tool once").refine(
+  (value) => new Set(value.sources.map((source) => source.name + "/" + (source.filter ?? ""))).size === value.sources.length,
+  "Choose each source and filter once"
+);
+var AgentConfigurationSchema = external_exports.object({
+  concurrency: external_exports.number().int().min(1).max(8).default(3),
+  agents: external_exports.array(AgentDefinitionSchema).max(12)
+}).strict().refine((value) => new Set(value.agents.map((agent) => agent.id)).size === value.agents.length, "Use distinct agent IDs");
+var AgentConfigurationInputSchema = external_exports.object({
+  revision: external_exports.number().int().nonnegative(),
+  yaml: external_exports.string().min(1).max(24e3)
+}).strict();
+var AgentRunSchema = external_exports.object({
+  id: external_exports.uuid(),
+  agent: name,
+  source: name,
+  version: external_exports.string().regex(/^[0-9a-f]{12}$/),
+  status: external_exports.enum(["running", "saved", "no-decision", "retry", "failed", "interrupted"]),
+  startedAt: external_exports.iso.datetime(),
+  finishedAt: external_exports.iso.datetime().optional(),
+  calls: external_exports.number().int().nonnegative(),
+  decisions: external_exports.number().int().nonnegative()
+}).strict();
+var AgentConfigurationViewSchema = AgentConfigurationInputSchema.extend({
+  concurrency: external_exports.number().int().positive(),
+  tools: external_exports.array(external_exports.object({ name: tool, description: external_exports.string(), effect: external_exports.enum(["read", "stage"]) }).strict()),
+  sources: external_exports.array(external_exports.object({ name, filters: external_exports.array(name) }).strict()),
+  runs: external_exports.array(AgentRunSchema).max(20)
+}).strict();
+
 // apps/managed-action/src/runner.ts
 var RELEASE = { version: process.env.PLATFOLIO_ACTION_VERSION ?? "0.0.0-dev", commitSha: process.env.PLATFOLIO_ACTION_SHA ?? "0".repeat(40), imageDigest: `sha256:${"0".repeat(64)}` };
 function readIntent(env) {
-  const get = (name) => {
-    const value = env[`INPUT_${name.toUpperCase()}`]?.trim();
-    if (!value) throw new Error(`managed action: required input ${name} is missing`);
+  const get = (name2) => {
+    const value = env[`INPUT_${name2.toUpperCase()}`]?.trim();
+    if (!value) throw new Error(`managed action: required input ${name2} is missing`);
     return value;
   };
   return parseDispatchIntent({
@@ -28295,7 +29266,7 @@ async function runManagedAction(deps) {
         noop: true,
         services: [],
         domains: [],
-        failures: missing.map((name) => ({ step: "credentials", code: "credential-missing", message: `${name} is not available to this job; the environment secret may not be set, or the job did not run in that environment` }))
+        failures: missing.map((name2) => ({ step: "credentials", code: "credential-missing", message: `${name2} is not available to this job; the environment secret may not be set, or the job did not run in that environment` }))
       }
     });
     deps.setOutput("outcome", refusal.result);
@@ -28382,7 +29353,7 @@ var headers = {
 };
 await runManagedAction({
   env: process.env,
-  missingCredentials: () => ["RAILWAY_TOKEN", "RAILWAY_WORKSPACE_ID"].filter((name) => !process.env[name]),
+  missingCredentials: () => ["RAILWAY_TOKEN", "RAILWAY_WORKSPACE_ID"].filter((name2) => !process.env[name2]),
   async fetchDispatch(intent) {
     const response = await fetch(`${url2}/api/v1/instances/${encodeURIComponent(intent.instanceId)}/dispatches/${encodeURIComponent(intent.dispatchId)}`, { headers });
     if (!response.ok) throw new Error(`plan fetch failed (${String(response.status)}); refusing to act on a plan we could not read`);
@@ -28413,11 +29384,11 @@ await runManagedAction({
     const response = await fetch(`${url2}/api/v1/attestations`, { method: "POST", headers, body: JSON.stringify(attestation) });
     if (!response.ok) console.error(`attestation post failed (${String(response.status)}); the step output still reports the outcome`);
   },
-  setOutput(name, value) {
+  setOutput(name2, value) {
     const file2 = process.env.GITHUB_OUTPUT;
-    if (file2) appendFileSync(file2, `${name}=${value}
+    if (file2) appendFileSync(file2, `${name2}=${value}
 `);
-    console.log(`::set-output name=${name}::${value}`);
+    console.log(`::set-output name=${name2}::${value}`);
   },
   log: (line) => console.log(line),
   now: () => Date.now()

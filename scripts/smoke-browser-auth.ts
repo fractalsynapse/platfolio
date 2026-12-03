@@ -114,6 +114,7 @@ import { parseArgs } from 'node:util';
 import { API_CLIENT_ID, LOGIN_SCOPES, LOOPBACK_UI_ORIGIN, PKCE_CHALLENGE_ATTRIBUTE, PKCE_METHOD, REQUIRED_SCOPE, WEB_CLIENT_ID, browserClientMappers, codeChallenge, createPkcePair, endSessionUrl, isPkceVerifier, refreshSkewSeconds } from './browser-auth.ts';
 import { isLoopback } from './identity-credentials.ts';
 import { OPERATOR_DISPLAY_NAME_ATTRIBUTE } from '../apps/identity/src/operator-profile.ts';
+import { operatorSessionSeconds } from '../apps/identity/src/operator-session.ts';
 
 const { values: flags } = parseArgs({
   options: {
@@ -132,6 +133,7 @@ const { values: flags } = parseArgs({
     'expect-account-unavailable': { type: 'boolean' },
     'expect-verified-email': { type: 'boolean' },
     'expect-profile-attribute': { type: 'string' },
+    'expect-persistent-session': { type: 'boolean' },
     user: { type: 'string', default: process.env.KC_PKCE_USER ?? 'adrian' },
     password: { type: 'string', default: process.env.KC_USER_PASSWORD ?? 'platfolio-dev-only' },
     'admin-user': { type: 'string', default: process.env.KC_ADMIN_USER ?? 'platfolio-admin' },
@@ -152,6 +154,8 @@ const issuer = `${idp}/realms/${realm}`;
 const focusedSignIn = flags['sign-in-only'] || flags['local-owner-profile'];
 const recovery = flags['expect-password-recovery'];
 const registration = flags['expect-registration'];
+const persistentSession = flags['expect-persistent-session'];
+if (persistentSession && !focusedSignIn) throw new Error('Session expectations require a focused sign-in smoke');
 if (recovery !== undefined && (!focusedSignIn || (recovery !== 'email' && recovery !== 'help'))) {
   throw new Error('Password recovery expectations require a focused sign-in smoke and either email or help');
 }
@@ -196,6 +200,7 @@ interface Discovery {
 /* A cookie jar, because the authorization code flow is a browser session and `fetch` has none. Deleting on an
  * empty value or an expired date is what makes the logout assertions mean what they say. */
 const jar = new Map<string, string>();
+const identityCookie = /^KEYCLOAK_IDENTITY(?:=|$)/;
 const saveCookies = (r: Response): void => {
   for (const c of r.headers.getSetCookie()) {
     const [pair] = c.split(';');
@@ -258,6 +263,7 @@ async function authorize(opts: {
   user?: string;
   password?: string;
   scope?: string;
+  silent?: boolean;
 } = {}): Promise<{ verifier: string; code?: string; params: Record<string, string>; loginPageShown: boolean; status: number; page?: string; stateMismatch?: string }> {
   const verifier = opts.verifier ?? newVerifier();
   const state = `st-${Math.random().toString(36).slice(2, 10)}`;
@@ -268,6 +274,7 @@ async function authorize(opts: {
   u.searchParams.set('scope', opts.scope ?? LOGIN_SCOPES);
   u.searchParams.set('state', state);
   u.searchParams.set('nonce', `n-${Math.random().toString(36).slice(2, 10)}`);
+  if (opts.silent) u.searchParams.set('prompt', 'none');
   const challenge = opts.challengeOverride ?? (opts.omitChallenge ? undefined : await challengeFor(verifier));
   if (challenge) u.searchParams.set('code_challenge', challenge);
   if (!opts.omitChallenge) u.searchParams.set('code_challenge_method', opts.methodOverride ?? 'S256');
@@ -277,6 +284,7 @@ async function authorize(opts: {
   let loc = r.headers.get('location');
   if (r.status === 200 && !loc) {
     const html = await r.text();
+    if (opts.silent) return { verifier, params: {}, loginPageShown: false, status: r.status };
     // Keycloak serves either the login form (200) or its own error page (400) at this URL. Recording which one
     // we got is what stops a refusal from being read as a silent success.
     const action = /<form id="kc-form-login"[^>]*action="([^"]+)"/.exec(html)?.[1];
@@ -301,14 +309,24 @@ async function authorize(opts: {
         : registration === 'help' ? link === '#kc-registration-help' && html.includes('id="kc-registration-help"') : !link;
       check('Sign-in presents the expected registration option', Boolean(correct), registration);
     }
+    if (persistentSession) {
+      check('Remember me is checked on the login form', /<input[^>]*name="rememberMe"[^>]*\schecked(?:\s|>)/.test(html), 'default');
+    }
     loginPageShown = true;
     r = await fetch(action.replace(/&amp;/g, '&'), {
       method: 'POST',
       redirect: 'manual',
       headers: { ...cookieHeader(), 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ username: opts.user ?? (flags.user as string), password: opts.password ?? (flags.password as string), credentialId: '', login: 'Sign In' }),
+      body: new URLSearchParams({ username: opts.user ?? (flags.user as string), password: opts.password ?? (flags.password as string), credentialId: '', login: 'Sign In',
+        ...(persistentSession ? { rememberMe: 'on' } : {}) }),
     });
     saveCookies(r);
+    if (persistentSession) {
+      const cookie = r.headers.getSetCookie().find((value) => identityCookie.test(value)) ?? '';
+      const maxAge = Number(/;\s*Max-Age=(\d+)/i.exec(cookie)?.[1]);
+      check('SSO uses a host-only HttpOnly cookie with a 30-day lifetime',
+        maxAge === operatorSessionSeconds && /;\s*HttpOnly\b/i.test(cookie) && !/;\s*Domain=/i.test(cookie), `Max-Age=${maxAge}`);
+    }
     loc = r.headers.get('location');
   }
   if (!loc) return { verifier, params: {}, loginPageShown, status: r.status, page: '(no redirect and no login form)' };
@@ -372,6 +390,19 @@ if (focusedSignIn) {
   const accessToken = token.j.access_token;
   check('candidate exchanged the code with its PKCE verifier', token.status === 200 && typeof accessToken === 'string', `HTTP ${token.status}`);
   if (typeof accessToken !== 'string' || token.status !== 200) report();
+  if (persistentSession) {
+    const refreshSeconds = Number(token.j.refresh_expires_in);
+    check('The persistent session has a 30-day refresh window and short-lived access tokens',
+      Math.abs(refreshSeconds - operatorSessionSeconds) <= 5 && Number(token.j.expires_in) <= 1800,
+      `refresh_expires_in=${refreshSeconds}, expires_in=${Number(token.j.expires_in)}`);
+    // A reopened browser has no in-memory tokens or login flow cookies.
+    for (const name of jar.keys()) if (!identityCookie.test(name)) jar.delete(name);
+    const resumed = await authorize({ silent: true });
+    const resumedToken = resumed.code && await exchange(resumed.code, resumed.verifier);
+    check('The saved cookie restores the same operator without a password', Boolean(resumedToken &&
+      resumedToken.status === 200 && typeof resumedToken.j.access_token === 'string' && !resumed.stateMismatch &&
+      claimsOf(resumedToken.j.access_token).sub === claimsOf(accessToken).sub), 'silent PKCE sign-in');
+  }
   if (flags['local-owner-profile']) {
     const account = `${issuer}/account/?userProfileMetadata=false`;
     const headers = { authorization: `Bearer ${accessToken}`, accept: 'application/json' };

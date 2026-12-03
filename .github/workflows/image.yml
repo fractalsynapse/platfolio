@@ -19,6 +19,10 @@ on:
         description: Deploy this reviewed branch to the isolated hub preview
         type: boolean
         default: false
+      deploy_staging:
+        description: Retry the staging hub deployment from the staging branch
+        type: boolean
+        default: false
 
 # Publishing needs packages: write. Declaring it only on the publish step is invalid when the workflow
 # level does not grant it, and that failure kills the run before any log exists -- which is how a
@@ -42,6 +46,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Verify the requested staging retry
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_staging
+        env:
+          PREVIEW_REQUESTED: ${{ inputs.deploy_preview }}
+          STAGING_ENABLED: ${{ vars.PLATFOLIO_HUB_DEPLOY_ENABLED }}
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/staging ] || [ "$PREVIEW_REQUESTED" = true ] || [ "$STAGING_ENABLED" != true ]; then
+            echo "::error::Select only deploy_staging on the staging branch with staging deployment enabled."
+            exit 1
+          fi
 
       # A build that cannot produce the lockfile-pinned dependency set is not the same artifact CI just
       # tested, so the frozen install inside the image is load-bearing rather than cosmetic.
@@ -72,6 +87,12 @@ jobs:
           docker compose build --build-arg PLATFOLIO_COMMIT="$GITHUB_SHA" site
           echo "image=$SITE_IMAGE" >> "$GITHUB_OUTPUT"
 
+      - name: Build and smoke-test the spoke support worker
+        run: |
+          docker build --file apps/control-plane/Dockerfile --target support-worker \
+            --build-arg PLATFOLIO_COMMIT="$GITHUB_SHA" --tag platfolio-support-worker:build .
+          docker run --rm --network none --entrypoint node platfolio-support-worker:build apps/control-plane/src/support-worker/smoke.ts
+
       - name: Smoke test the site image
         env:
           SITE_IMAGE: ${{ steps.site.outputs.image }}
@@ -88,6 +109,8 @@ jobs:
           test "$status" = '{"status":"ok"}'
           curl --fail --silent "$origin/version.json" > site-version.json
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' site-version.json
+          curl --fail --silent --show-error --head "$origin/support/" > site-support-headers.txt
+          grep -Eiq '^cache-control: no-cache[[:space:]]*$' site-support-headers.txt
           curl --fail --silent "$origin/" > site-landing.html
           grep -Eq 'data-anonymous-session(="true")? hidden' site-landing.html
           test "$(grep -o '>Sign in</a>' site-landing.html | wc -l)" -eq 1
@@ -150,7 +173,7 @@ jobs:
             registration=hidden
             if [ "$role" = hub ]; then registration=help; fi
             KC_PKCE_USER=owner KC_USER_PASSWORD="$PLATFOLIO_INSTALL_OWNER_PASSWORD" \
-              pnpm run identity:pkce:smoke --local-owner-profile --expect-password-recovery=help \
+              pnpm run identity:pkce:smoke --local-owner-profile --expect-persistent-session --expect-password-recovery=help \
               --expect-registration="$registration" --base="$origin" --ui-origin=http://127.0.0.1:4321
             docker stop "$identity" >/dev/null
           done
@@ -167,6 +190,8 @@ jobs:
           legacy_realm="$RUNNER_TEMP/platfolio-realm.json"
           docker run --rm --entrypoint cat "$IDENTITY_IMAGE" /opt/keycloak/platfolio-private/platfolio-realm.json | jq '
             del(.clientScopeMappings.account, .users[0].clientRoles.account)
+            | .rememberMe = false | .ssoSessionIdleTimeout = 1800 | .ssoSessionMaxLifespan = 36000
+            | .ssoSessionIdleTimeoutRememberMe = 0 | .ssoSessionMaxLifespanRememberMe = 0
             | .editUsernameAllowed = false
             | .resetPasswordAllowed = true
             | .registrationAllowed = true
@@ -222,7 +247,7 @@ jobs:
             docker stop "$identity" >/dev/null
             identity="identity-upgrade-repaired-$attempt"
             start_identity "$IDENTITY_IMAGE" start-private --http-enabled=true --hostname-strict=false
-            smoke --expect-verified-email --expect-profile-attribute=upgradeFixture --expect-password-recovery=email --expect-registration=form
+            smoke --expect-verified-email --expect-profile-attribute=upgradeFixture --expect-persistent-session --expect-password-recovery=email --expect-registration=form
             origin="http://$(docker port "$identity" 8080/tcp)"
             admin_login "$origin" > admin-login.html
             css_path="$(grep -Eo '/resources/[^" ]+/login/platfolio/css/auth-[a-f0-9]{16}\.css' admin-login.html)"
@@ -251,8 +276,9 @@ jobs:
           set -e
           node -e "require('http').createServer((q,s)=>{s.writeHead(200,{'content-type':'application/json'});s.end('{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"ci-smoke\",\"alg\":\"RS256\",\"use\":\"sig\",\"n\":\"AKd-pem3OaiXvBmXb-mPAmgLBFLmAWhVNxXfkRDBMUWXQ7oJrbnVjhFHwOTb-wsBAwEAAQ\",\"e\":\"AQAB\"}]}')}).listen(9911)" &
           JWKS_PID=$!
+          trap 'docker rm -f cp-smoke >/dev/null 2>&1 || true; kill "$JWKS_PID" 2>/dev/null || true' EXIT
           sleep 1
-          docker run -d --rm --name cp-smoke -p 8080:8080 \
+          docker run -d --name cp-smoke -p 8080:8080 \
             -e PLATFOLIO_IDENTITY_ISSUER=http://host.docker.internal:9911/realms/platfolio \
             -e PLATFOLIO_IDENTITY_AUDIENCE=platfolio-api \
             -e PLATFOLIO_IDENTITY_JWKS_URI=http://host.docker.internal:9911/realms/platfolio/protocol/openid-connect/certs \
@@ -272,8 +298,6 @@ jobs:
           echo "  unauthenticated GET /api/v1/instances -> $code"
           [ "$code" = "401" ] || { echo "expected 401 from the auth guard, got $code -- routes are not registered or the guard is not applied"; docker logs cp-smoke; exit 1; }
           echo "container healthy"
-          docker stop cp-smoke
-          kill $JWKS_PID 2>/dev/null || true
 
       - name: Smoke test the private installation worker
         run: |
@@ -300,7 +324,10 @@ jobs:
       # PR builds have no publish step. Preview publication is an explicit branch dispatch.
       - name: Publish
         id: publish
-        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
+        if: >-
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/staging' && inputs.deploy_staging) ||
+          (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
         env:
           REGISTRY: ghcr.io
           CR_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -330,6 +357,14 @@ jobs:
           publish api platfolio-control-plane:build "$REGISTRY/$IMAGE_NAME"
           publish site "$SITE_IMAGE" "$SITE_IMAGE"
           publish identity "$IDENTITY_IMAGE" "$IDENTITY_IMAGE"
+          if [ "$GITHUB_REF" = refs/heads/staging ]; then
+            WORKER_IMAGE="$REGISTRY/$IMAGE_NAME:support-$COMMIT_TAG"
+            docker tag platfolio-support-worker:build "$WORKER_IMAGE"
+            pushed=$(docker push "$WORKER_IMAGE")
+            digest=$(printf '%s\n' "$pushed" | sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' | head -1)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf -- '- support worker: `%s@%s`\n' "$WORKER_IMAGE" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Record the release candidate
         if: steps.publish.outcome == 'success'
@@ -356,15 +391,16 @@ jobs:
           if-no-files-found: error
 
   deploy-hub:
-    name: Deploy ${{ github.event_name == 'workflow_dispatch' && 'isolated hub preview' || 'platfolio-hub staging' }}
+    name: Deploy ${{ inputs.deploy_preview && 'isolated hub preview' || 'platfolio-hub staging' }}
     needs: build
     if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true') ||
+      (github.ref == 'refs/heads/staging' && vars.PLATFOLIO_HUB_DEPLOY_ENABLED == 'true' &&
+       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy_staging && !inputs.deploy_preview))) ||
       (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.deploy_preview && vars.PLATFOLIO_HUB_PREVIEW_DEPLOY_ENABLED == 'true')
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'workflow_dispatch' && 'preview-hub' || 'staging-hub' }}
+    environment: ${{ inputs.deploy_preview && 'preview-hub' || 'staging-hub' }}
     concurrency:
-      group: deploy-platfolio-hub-${{ github.event_name == 'workflow_dispatch' && 'preview' || 'staging' }}
+      group: deploy-platfolio-hub-${{ inputs.deploy_preview && 'preview' || 'staging' }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -375,9 +411,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/platfolio-hub-deploy
         with:
-          target: ${{ github.event_name == 'workflow_dispatch' && 'preview' || 'staging' }}
+          target: ${{ inputs.deploy_preview && 'preview' || 'staging' }}
           artifact-id: ${{ needs.build.outputs.candidate-artifact }}
-          railway-token: ${{ github.event_name == 'workflow_dispatch' && secrets.PLATFOLIO_PREVIEW_RAILWAY_TOKEN || github.event_name == 'push' && secrets.RAILWAY_TOKEN || '' }}
+          railway-token: ${{ inputs.deploy_preview && secrets.PLATFOLIO_PREVIEW_RAILWAY_TOKEN || !inputs.deploy_preview && secrets.RAILWAY_TOKEN || '' }}
           owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
         env:
@@ -385,6 +421,21 @@ jobs:
           PLATFOLIO_HUB_SITE_HOST: ${{ vars.PLATFOLIO_HUB_SITE_HOST }}
           PLATFOLIO_HUB_API_HOST: ${{ vars.PLATFOLIO_HUB_API_HOST }}
           PLATFOLIO_HUB_AUTH_HOST: ${{ vars.PLATFOLIO_HUB_AUTH_HOST }}
+          PLATFOLIO_ARTIFACT_R2_ORIGIN: ${{ !inputs.deploy_preview && vars.PLATFOLIO_ARTIFACT_R2_ORIGIN || '' }}
+          PLATFOLIO_ARTIFACT_R2_BUCKET: ${{ !inputs.deploy_preview && vars.PLATFOLIO_ARTIFACT_R2_BUCKET || '' }}
+          PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID || '' }}
+          PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY || '' }}
+          PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: ${{ !inputs.deploy_preview && vars.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS || '' }}
+          PLATFOLIO_STRIPE_MODE: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_MODE || 'off' }}
+          PLATFOLIO_STRIPE_CHECKOUT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_CHECKOUT || '' }}
+          PLATFOLIO_STRIPE_RELEASE_PILOT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_RELEASE_PILOT || '' }}
+          PLATFOLIO_STRIPE_ACCOUNT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_ACCOUNT || '' }}
+          PLATFOLIO_STRIPE_KEY: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_KEY || '' }}
+          PLATFOLIO_STRIPE_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET || '' }}
+          PLATFOLIO_STRIPE_CONNECT_PILOT: ${{ !inputs.deploy_preview && vars.PLATFOLIO_STRIPE_CONNECT_PILOT || '' }}
+          PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: ${{ !inputs.deploy_preview && secrets.PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET || '' }}
+          PLATFOLIO_HUB_ARTIFACT_HOST: ${{ !inputs.deploy_preview && vars.PLATFOLIO_HUB_ARTIFACT_HOST || '' }}
+          PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ !inputs.deploy_preview && vars.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
           PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ vars.PLATFOLIO_INSTALL_OWNER_EMAIL }}
           PLATFOLIO_MAIL_ADMIN_SUBJECT: ${{ vars.PLATFOLIO_MAIL_ADMIN_SUBJECT }}
           PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ vars.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}

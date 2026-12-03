@@ -36,6 +36,7 @@ export interface UseOperationInput<O extends OperationId> {
   readonly params: ParamsOf<O>;
   readonly key?: string;
   readonly enabled?: boolean;
+  readonly anonymous?: boolean;
 }
 
 export interface UseOperationResult<O extends OperationId> {
@@ -73,6 +74,7 @@ const baseOf = <O extends OperationId>(operation: O, params: ParamsOf<O>): Opera
 
 export function useOperation<O extends OperationId>(operation: O, input: UseOperationInput<O>): UseOperationResult<O> {
   const { transport, auth, now } = useSdk();
+  const credentials = input.anonymous ? undefined : auth;
   const params = input.params;
   const key = input.key ?? String(operation);
   const enabled = input.enabled ?? true;
@@ -96,9 +98,9 @@ export function useOperation<O extends OperationId>(operation: O, input: UseOper
 
   const load = React.useCallback(async () => {
     const id = ++requestId.current;
-    const result = await transport.call(operation, { params }, auth);
+    const result = await transport.call(operation, { params }, credentials);
     if (id === requestId.current) settle(result);
-  }, [transport, auth, settle, operation, params]);
+  }, [transport, credentials, settle, operation, params]);
 
   React.useEffect(() => {
     alive.current = true;

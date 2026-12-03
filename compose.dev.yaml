@@ -65,6 +65,17 @@ services:
       # and `x-platfolio.environmentValues.staging` never reaches this stack at all, because the local runtime
       # has no environments.
       PLATFOLIO_ALLOWED_ORIGINS: &development-site-origin http://localhost:5173
+      PLATFOLIO_INSTALLATION_ROLE:
+      PLATFOLIO_SUPPORT_PROJECT:
+      PLATFOLIO_SUPPORT_PUBLISHER:
+      PLATFOLIO_SUPPORT_WORKER_URL:
+      PLATFOLIO_SUPPORT_WORKER_KEY:
+      PLATFOLIO_STRIPE_MODE:
+      PLATFOLIO_STRIPE_CHECKOUT:
+      PLATFOLIO_STRIPE_RELEASE_PILOT:
+      PLATFOLIO_STRIPE_ACCOUNT:
+      PLATFOLIO_STRIPE_KEY:
+      PLATFOLIO_STRIPE_WEBHOOK_SECRET:
       PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
       PLATFOLIO_DB_SCHEMA: platfolio
       # Migrate-on-boot is a local convenience. Production runs `pnpm run db:migrate` as a separate step,
@@ -110,11 +121,39 @@ services:
       mailpit:
         condition: service_started
 
+  support-worker:
+    profiles: [support]
+    image: platfolio-support-worker:dev
+    build:
+      context: .
+      dockerfile: apps/control-plane/Dockerfile
+      target: support-worker
+    environment:
+      PLATFOLIO_INSTALLATION_ROLE: private
+      PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
+      PLATFOLIO_SUPPORT_PROJECT:
+      PLATFOLIO_SUPPORT_PUBLISHER:
+      PLATFOLIO_SUPPORT_GITHUB:
+      PLATFOLIO_SUPPORT_GITHUB_PRIVATE_KEY:
+      PLATFOLIO_SUPPORT_WORKER_KEY:
+      PLATFOLIO_SUPPORT_MODEL_CONTEXT:
+      PLATFOLIO_SUPPORT_CODEX_BINARY:
+      PLATFOLIO_SUPPORT_CODEX_HOME: /var/lib/platfolio/codex
+      PLATFOLIO_SUPPORT_INSTRUCTIONS:
+      PLATFOLIO_AGENT_DEFINITIONS:
+      PLATFOLIO_SUPPORT_APPROVED_ANSWERS:
+    volumes:
+      - support-codex:/var/lib/platfolio/codex
+    depends_on:
+      api:
+        condition: service_healthy
+
   site:
     image: platfolio-site:dev
     ports: ['5173:4321']
     environment: &development-site-config
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
+      PLATFOLIO_INSTALLATION_ROLE:
       PLATFOLIO_URL: http://localhost:8082
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
     build:
@@ -192,10 +231,11 @@ services:
 
 volumes:
   platfolio-pgdata:
+  support-codex:
 
 x-platfolio:
   # Declared, not assumed: these containers exist because a laptop has to provide what a provider
   # would provision (the database) or replace entirely (an SMTP sink). `platform:plan` never reads
   # this file, so nothing here can reach a deployment -- and check-project.ts fails the build if an
   # overlay adds a service without naming it here (D50).
-  devOnlyServices: [main, mailpit]
+  devOnlyServices: [main, mailpit, support-worker]

@@ -10,7 +10,7 @@ import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated
 import { validateRequestBody } from '@platfolio/api-contract';
 import { matchWorkspaceRoute, workspaceReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
-import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope } from '@platfolio/contracts';
+import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope, type Instance } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
 import { hostedStarterLink, hostedStarterObservation } from './hosted-starter.ts';
 import { checkHostedApp, hostedAppStatus } from './hosted-availability.ts';
@@ -21,8 +21,18 @@ import type { StarterLaunch } from './starter-launch.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized } from './respond.ts';
 import { installationLaunch } from './installation-launch.ts';
 import { hostingLifecycle } from './hosting-lifecycle.ts';
+import { githubMarketplace } from './github-marketplace.ts';
 import { platformCatalog } from './platform-catalog.ts';
+import { marketplaceCheckout } from './marketplace-checkout.ts';
+import { supportFeedback } from './support.ts';
+import type { SupportConfig } from './support-config.ts';
+import { developmentSubscriptions } from './development-subscriptions.ts';
+import type { StripeDevelopment } from './stripe-development.ts';
+import type { MarketplaceCheckoutProvider } from '@platfolio/contracts';
+import type { supportWorkerClient } from './support-worker-client.ts';
 import { privateMarketplaceInstall } from './private-marketplace-install.ts';
+import { privateReleaseUpdates } from './private-release-updates.ts';
+import { privateRecoveryCheckpoints } from './private-recovery-checkpoints.ts';
 import { sharedIdentityBinding } from './shared-identity-binding.ts';
 import { identityClient, hasIdentityClient } from './identity-client.ts';
 import { hubSignIn } from './hub-sign-in.ts';
@@ -49,6 +59,12 @@ export interface CapabilityDeps {
   now?: () => Date;
   dispatchTtlMs?: number;
   marketplaceEnabled?: boolean;
+  marketplaceCheckout?: MarketplaceCheckoutProvider;
+  marketplaceCheckoutPolicy?: import('./marketplace-checkout-policy.ts').MarketplaceCheckoutPolicy;
+  marketplaceConnect?: import('./stripe-connect.ts').StripeConnect;
+  developmentSubscriptions?: StripeDevelopment;
+  support?: SupportConfig;
+  supportWorker?: ReturnType<typeof supportWorkerClient>;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: Parameters<typeof installationLaunch>[1];
@@ -103,6 +119,22 @@ const bodyOf = <T>(request: Request): Body<T> => {
 type Scope = { context: KernelContext; claims: VerifiedClaims; personId: string; role: 'owner' | 'member'; teamId: string };
 type ScopedHandler = (scope: Scope, request: Request, params: Record<string, string>) => Promise<Response_>;
 
+async function instanceEnvironments(store: KernelContext['store'], instance: Instance) {
+  const recorded = await store.listInstanceEnvironments(instance.id);
+  if (!instance.lastAppliedPlanHash || instance.templateRef || recorded.length || instance.state !== 'live') return recorded;
+  // OCI installs apply through their worker, so an initial provider-verified plan has no source attestations.
+  const install = await store.getMarketplaceInstall(instance.teamId, instance.name);
+  if (install?.instance.id !== instance.id || !install.receipt.release.bundle) return recorded;
+  const stored = await store.getPlan(instance.id);
+  const plan = stored.ok && InfraPlanSchema.safeParse(stored.value.plan);
+  if (!plan || !plan.success || plan.data.planHash !== instance.lastAppliedPlanHash) return recorded;
+  return Promise.all(plan.data.environments.map(async ({ name }) => {
+    const pin = name === 'staging' || name === 'production' ? await store.getMarketplaceReleasePin(instance.id, name) : undefined;
+    return { instanceId: instance.id, environment: name, state: 'live' as const,
+      appliedPlanHash: pin?.planHash ?? plan.data.planHash, updatedAt: pin?.verifiedAt ?? instance.updatedAt };
+  }));
+}
+
 /**
  * The authorization boundary, resolved once per request.
  *
@@ -113,8 +145,8 @@ type ScopedHandler = (scope: Scope, request: Request, params: Record<string, str
  * Cross-team reads answer 404, not 403. A 403 confirms the record exists, which is a finding in itself; the
  * caller is told nothing about what they cannot see.
  */
-async function resolveScope(context: KernelContext, request: Request, params: Record<string, string>, action: PolicyAction, viaTeamId?: string): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response_ }> {
-  const auth = await authorize(context, request);
+async function resolveScope(context: KernelContext, request: Request, params: Record<string, string>, action: PolicyAction, viaTeamId?: string, localOnly = false): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response_ }> {
+  const auth = await authorize(context, request, localOnly);
   if (auth.ok === false) return { ok: false, response: auth.response };
   // #177: the verified claims resolve to a **person**, and membership is read from the person. Keying teams
   // off a bare `sub` made two realms that mint the same subject string the same person, and left no way to
@@ -163,7 +195,7 @@ function actionFor(operationId: string, action: PolicyAction): void {
 }
 
 /** Wraps a handler so the scope is resolved before it runs. Team-scoped routes are built with this only. */
-export function scoped(method: string, path: string, operationId: string, action: PolicyAction, handler: ScopedHandler): RouteDefinition {
+export function scoped(method: string, path: string, operationId: string, action: PolicyAction, handler: ScopedHandler, localOnly = false): RouteDefinition {
   actionFor(operationId, action);
   return {
     method,
@@ -172,7 +204,7 @@ export function scoped(method: string, path: string, operationId: string, action
     handle: async (request, params, context) => {
       // No default action: a new route cannot exist without naming what it authorises. That is the whole
       // difference between a policy and a habit, and the route-table test enforces the naming.
-      const resolved = await resolveScope(context, request, params, action);
+      const resolved = await resolveScope(context, request, params, action, undefined, localOnly);
       if (resolved.ok === false) return resolved.response;
       return handler(resolved.scope, request, params);
     },
@@ -314,7 +346,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           // production's truth or the average of everything (#179).
           const instances = visible.flat();
           const withEnvs = await Promise.all(instances.map(async (instance) => ({
-            ...instance, environments: await context.store.listInstanceEnvironments(instance.id),
+            ...instance, environments: await instanceEnvironments(context.store, instance),
           })));
           return send('listInstances', 200, withEnvs);
         },
@@ -477,7 +509,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         // resolveScope already proved the instance exists and is the caller's team's; a mismatch here means the
         // row went away mid-request, which is a 404 like any other missing record.
         if (found.ok === false) return notFound('instance', params.instanceId ?? '');
-        return send('getInstance', 200, { ...found.value, environments: await scope.context.store.listInstanceEnvironments(found.value.id) });
+        return send('getInstance', 200, { ...found.value, environments: await instanceEnvironments(scope.context.store, found.value) });
       }),
       scoped('GET', '/api/v1/instances/{instanceId}/environments/{environment}', 'getInstanceEnvironment', 'instance.read', async (scope, _request, params) => {
         const instanceId = params.instanceId ?? '';
@@ -1768,7 +1800,22 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
   const setup = privateSetup(scoped, deps.privateSetup, deps.hubIdentityFetch);
   const extensions = [core, instances, hostingLifecycle(scoped), dispatches, audit, teams, bindings, sharedIdentityBinding(scoped), identityClient(scoped, customer), invitations, secrets, controller, marketplace,
     privateMarketplaceInstall(scoped, customer),
-    platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle), deps.artifacts, customer),
+    privateReleaseUpdates(scoped, customer),
+    privateRecoveryCheckpoints(scoped, customer),
+    githubMarketplace(scoped, deps.marketplaceEnabled ? deps.artifacts : undefined, deps.build.commit),
+    platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle),
+      deps.artifacts, customer, deps.marketplacePublisherTeam, deps.invitationOrigin, deps.marketplaceConnect),
+    marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout, deps.developmentSubscriptions,
+      deps.now, deps.marketplaceConnect, deps.marketplaceCheckoutPolicy),
+    developmentSubscriptions(scoped, deps, authorizeLocal),
+    supportFeedback(scoped, deps.support, async (context, request) => {
+      const auth = await authorizeLocal(context, request);
+      if (!auth.ok) return auth;
+      const resolved = await authorizedPerson(context, auth);
+      return resolved.ok ? { ok: true, personId: resolved.value.person.id, issuer: auth.claims.issuer } :
+        { ok: false, response: { status: 503, body: { error: 'principal-unresolved', message: 'Could not check your account. Try again.' } } };
+    }, deps.hubIdentityFetch, deps.now, deps.supportWorker, deps.notificationDirectory,
+      deps.spokeSignInRegistration?.trust.issuer ?? deps.hubIdentity?.issuer, deps.developmentSubscriptions),
     installationLaunch(scoped, deps.installation, deps.hubBootstrapKey, deps.hubIdentityFetch, deps.hubSignInRegistrar), privateMarketplace, launcher, catalog, availability, notifications,
     notificationEmail(authorizeLocal, now, deps.notificationDirectory, deps.invitationOrigin),
     accountProfile(authorizeLocal, deps.accountIssuer),

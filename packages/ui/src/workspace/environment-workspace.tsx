@@ -1,4 +1,5 @@
 import { MainContext } from '../layout/main-context.tsx';
+import { Stack } from '../layout/index.ts';
 import * as React from 'react';
 import type { InstanceResponse } from '@platfolio/api-contract/generated/types';
 import { ageLabel, useClock } from '../components/freshness.ts';
@@ -14,6 +15,9 @@ import { ServiceSecretPresence } from './service-secret-presence.tsx';
 import { environmentTabs, workspacePaths, type EnvironmentTab, type WorkspaceRoute } from './routes.ts';
 import { WorkspaceLink } from './workspace-link.tsx';
 import { WorkspacePanel } from './workspace-panel.tsx';
+import { StagingMarketplaceRelease } from './staging-marketplace-release.tsx';
+import { ProductionMarketplaceRelease } from './production-marketplace-release.tsx';
+import { StagingRecoveryCheckpoints } from './staging-recovery-checkpoints.tsx';
 
 import { SectionNav } from './section-nav.tsx';
 import { OperationState } from './operation-state.tsx';
@@ -65,8 +69,13 @@ export function EnvironmentWorkspace({ instanceId, canManage, isStarterWeb, isSt
         </WorkspacePanel>
       </MainContext>}
       {route.tab === 'deployments' && <MainContext>
-        <EnvironmentDeployments deployments={state.data.deployments} observation={observation?.text}
-          stale={observation?.mayBeStale} />
+        <Stack>
+          {route.environment === 'staging' && <StagingMarketplaceRelease instanceId={instanceId} canManage={canManage} />}
+          {route.environment === 'staging' && canManage && <StagingRecoveryCheckpoints instanceId={instanceId} />}
+          {route.environment === 'production' && <ProductionMarketplaceRelease instanceId={instanceId} canManage={canManage} />}
+          <EnvironmentDeployments deployments={state.data.deployments} observation={observation?.text}
+            stale={observation?.mayBeStale} />
+        </Stack>
         {state.data.hosting && <WorkspacePanel title="Railway deployment" context>
           <p>Deployment <code>{state.data.hosting.deploymentId.slice(0, 12)}</code></p>
           <p>Project <code>{state.data.hosting.projectId.slice(0, 12)}</code></p>

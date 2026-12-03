@@ -13,6 +13,46 @@ export interface ArtifactConfig {
   origin: string;
   backend: string;
   key: string;
+  r2?: { origin: string; bucket: string };
+}
+
+export function artifactR2Config(env: NodeJS.ProcessEnv): ArtifactConfig['r2'] {
+  const origin = env.PLATFOLIO_ARTIFACT_R2_ORIGIN;
+  const bucket = env.PLATFOLIO_ARTIFACT_R2_BUCKET;
+  if (!origin && !bucket) return;
+  if (!origin || !validR2Origin(origin) || !bucket || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) {
+    throw new Error('Configure the artifact R2 S3 endpoint and private bucket together.');
+  }
+  return { origin, bucket };
+}
+
+function validR2Origin(origin: string) {
+  return /^https:\/\/[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(origin);
+}
+
+/** Accept only a signed R2 read for the same digest. Never forward registry authorization to storage. */
+export function artifactBlobRedirect(location: string | null, digest: string, r2?: NonNullable<ArtifactConfig['r2']>): URL | undefined {
+  if (!location || !digestPattern.test(digest)) return;
+  let url: URL;
+  try { url = new URL(location); } catch { return; }
+  const hex = digest.slice(7);
+  const path = `/docker/registry/v2/blobs/sha256/${hex.slice(0, 2)}/${hex}/data`;
+  if (!validR2Origin(url.origin) || url.username || url.password || url.hash ||
+      (r2 ? url.origin !== r2.origin || url.pathname !== '/' + r2.bucket + path
+        : !url.pathname.endsWith(path)) ||
+      url.searchParams.get('X-Amz-Algorithm') !== 'AWS4-HMAC-SHA256' ||
+      !/^[a-f0-9]{64}$/.test(url.searchParams.get('X-Amz-Signature') ?? '')) return;
+  return url;
+}
+
+export async function requestArtifactBlob(origin: string, image: ArtifactImage, digest: string,
+  init: RequestInit, request = fetch) {
+  const response = await request(`${origin}/v2/${image.repo}/blobs/${digest}`, { ...init, redirect: 'manual' });
+  if (response.status !== 307) return response;
+  const target = artifactBlobRedirect(response.headers.get('location'), digest);
+  await response.body?.cancel();
+  if (!target) throw new Error('The registry returned an unsupported blob download location');
+  return request(target.href, { method: init.method ?? 'GET', signal: init.signal ?? null, redirect: 'error' });
 }
 
 export function artifactConfigFromEnv(env: NodeJS.ProcessEnv): ArtifactConfig | undefined {
@@ -28,7 +68,8 @@ export function artifactConfigFromEnv(env: NodeJS.ProcessEnv): ArtifactConfig | 
       !['https:', 'http:'].includes(internal.protocol) || external.origin === internal.origin) {
     throw new Error('Use distinct origins for the marketplace registry and its private backend.');
   }
-  return { origin, backend, key };
+  const r2 = artifactR2Config(env);
+  return { origin, backend, key, ...(r2 ? { r2 } : {}) };
 }
 
 export function artifactNamespace(platformId: string, version: string): string {
@@ -37,7 +78,7 @@ export function artifactNamespace(platformId: string, version: string): string {
   return namespace;
 }
 
-interface ArtifactImage {
+export interface ArtifactImage {
   repo: string;
   tag: string;
   digest: string;
@@ -86,7 +127,6 @@ export function registryAuthorization(grant: Pick<MarketplaceArtifactGrant, 'use
   return 'Basic ' + Buffer.from(`${grant.username}:${grant.password}`).toString('base64');
 }
 
-interface OciGraph { manifests: Set<string>; blobs: Set<string> }
 type OciDescriptor = { digest?: unknown; size?: unknown; urls?: unknown };
 
 function descriptor(value: OciDescriptor): { digest: string; size: number } {
@@ -97,34 +137,56 @@ function descriptor(value: OciDescriptor): { digest: string; size: number } {
   return { digest: value.digest, size: value.size };
 }
 
-export async function readArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers): Promise<OciGraph> {
-  const result: OciGraph = { manifests: new Set(), blobs: new Set() };
+export async function loadArtifactManifestGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers,
+  signal = AbortSignal.timeout(25_000)) {
+  const entries = new Map<string, { bytes: Buffer; type: string; children: string[] }>();
   const wire = new Headers(headers);
   wire.set('accept', accept);
-  const options = { headers: wire, redirect: 'error', signal: AbortSignal.timeout(25_000) } as const;
+  const options = { headers: wire, redirect: 'error', signal } as const;
   const pending = [{ digest: image.digest, size: undefined as number | undefined }];
   const blobSizes = new Map<string, number>();
+  let manifestBytes = 0;
   while (pending.length) {
     const item = pending.pop()!;
-    if (result.manifests.has(item.digest)) continue;
-    if (result.manifests.size >= 160) throw new Error('Too many nested OCI manifests');
+    const seen = entries.get(item.digest);
+    if (seen) {
+      if (item.size !== undefined && seen.bytes.length !== item.size) throw new Error('OCI manifest sizes disagree');
+      continue;
+    }
+    if (entries.size >= 160) throw new Error('Too many nested OCI manifests');
     const response = await request(`${origin}/v2/${image.repo}/manifests/${item.digest}`, options);
-    if (!response.ok) {
+    if (!response.ok || !response.body) {
       await response.body?.cancel();
       throw new Error('A pinned OCI manifest is missing');
     }
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (bytes.length > 4 * 1024 * 1024 || (item.size !== undefined && bytes.length !== item.size) ||
+    const chunks: Buffer[] = [];
+    const reader = response.body.getReader();
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        manifestBytes += value.byteLength;
+        if (size > 4 * 1024 * 1024 || manifestBytes > 32 * 1024 * 1024) throw new Error('The OCI manifest exceeds release graph limits');
+        chunks.push(Buffer.from(value));
+      }
+    } finally { await reader.cancel(); }
+    const bytes = Buffer.concat(chunks, size);
+    if ((item.size !== undefined && bytes.length !== item.size) ||
         'sha256:' + createHash('sha256').update(bytes).digest('hex') !== item.digest) {
       throw new Error('An OCI manifest did not match its descriptor');
     }
-    const type = response.headers.get('content-type')?.split(';')[0] ?? '';
+    const type = response.headers.get('content-type')?.split(';')[0]?.trim() ?? '';
     const document = JSON.parse(bytes.toString('utf8')) as {
       schemaVersion?: number; manifests?: OciDescriptor[]; config?: OciDescriptor; layers?: OciDescriptor[];
     };
     if (document.schemaVersion !== 2) throw new Error('Unsupported OCI manifest version');
+    let children: string[] = [];
     if (indexes.has(type) && Array.isArray(document.manifests) && document.manifests.length > 0) {
-      pending.push(...document.manifests.map(descriptor));
+      const manifests = document.manifests.map(descriptor);
+      pending.push(...manifests);
+      children = manifests.map(({ digest }) => digest);
     } else if (manifests.has(type) && document.config && Array.isArray(document.layers)) {
       for (const entry of [document.config, ...document.layers].map(descriptor)) {
         const previous = blobSizes.get(entry.digest);
@@ -135,12 +197,28 @@ export async function readArtifactGraph(origin: string, image: ArtifactImage, re
       throw new Error('Unsupported OCI image manifest');
     }
     if (pending.length > 320 || blobSizes.size > 2048) throw new Error('The OCI image exceeds release graph limits');
-    result.manifests.add(item.digest);
+    entries.set(item.digest, { bytes, type, children });
   }
-  for (const [digest, size] of blobSizes) {
-    const response = await request(`${origin}/v2/${image.repo}/blobs/${digest}`, { ...options, method: 'HEAD' });
-    if (!response.ok || response.headers.get('content-length') !== String(size)) throw new Error('An OCI image blob is missing or incomplete');
-    result.blobs.add(digest);
+  return { manifests: entries, blobs: blobSizes };
+}
+
+export async function loadArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {
+  const signal = AbortSignal.timeout(25_000);
+  const graph = await loadArtifactManifestGraph(origin, image, request, headers, signal);
+  const wire = new Headers(headers);
+  wire.set('accept', accept);
+  for (const [digest, size] of graph.blobs) {
+    const response = await requestArtifactBlob(origin, image, digest, {
+      headers: wire, method: 'HEAD', signal,
+    }, request);
+    const complete = response.ok && response.headers.get('content-length') === String(size);
+    await response.body?.cancel();
+    if (!complete) throw new Error('An OCI image blob is missing or incomplete');
   }
-  return result;
+  return graph;
+}
+
+export async function readArtifactGraph(origin: string, image: ArtifactImage, request = fetch, headers?: Headers) {
+  const graph = await loadArtifactGraph(origin, image, request, headers);
+  return { manifests: new Set(graph.manifests.keys()), blobs: new Set(graph.blobs.keys()) };
 }

@@ -14,6 +14,11 @@ import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifa
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
+import { supportConfigFromEnv, type SupportConfig } from './support-config.ts';
+import { supportWorkerClient, supportWorkerFromEnv, type SupportWorkerConnection } from './support-worker-client.ts';
+import { stripeDevelopment } from './stripe-development.ts';
+import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
+import { stripeConnect } from './stripe-connect.ts';
 
 export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
@@ -23,6 +28,9 @@ export interface BootConfig {
   audience: string;
   role?: InstallationRole;
   marketplaceEnabled?: boolean;
+  stripeCheckout?: StripeCheckoutConfig;
+  support?: SupportConfig;
+  supportWorker?: SupportWorkerConnection;
   artifacts?: ArtifactConfig;
   marketplacePublisherTeam?: string;
   installation?: { configuration: RailwayInstallationConfig; returnTo: string };
@@ -74,6 +82,11 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     throw new Error('The hub cannot use a private deployment worker');
   }
   const marketplaceEnabled = role ? role === 'hub' : env.PLATFOLIO_MARKETPLACE_ENABLED === 'true';
+  const support = supportConfigFromEnv(env, role);
+  const supportWorker = supportWorkerFromEnv(env, role);
+  if (supportWorker && support?.role !== 'private') throw new Error('Configure private feedback before connecting its support worker');
+  const stripe = stripeCheckoutConfig(env, allowedOrigins[0]);
+  if (stripe && !marketplaceEnabled) throw new Error('Stripe Checkout is available only on the marketplace hub.');
   const launcher = customerLaunchConfig(env, allowedOrigins);
   const templateCode = env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
   const templateDigest = env.PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA;
@@ -129,6 +142,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv): BootConfig {
     audience: env.PLATFOLIO_IDENTITY_AUDIENCE as string,
     ...(role ? { role } : {}),
     marketplaceEnabled,
+    ...(stripe ? { stripeCheckout: stripe } : {}),
+    ...(support ? { support } : {}),
+    ...(supportWorker ? { supportWorker } : {}),
     ...(artifacts ? { artifacts } : {}),
     ...(env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM ? { marketplacePublisherTeam: env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM } : {}),
     ...(launcher ? { customerLaunch: launcher } : {}),
@@ -263,13 +279,22 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     throw new Error('Private installations cannot provide hub launch or artifact services');
   }
   const storeUrl = process.env.PLATFOLIO_DB_URL;
+  if (config.support && (config.support.role !== config.role || !storeUrl)) {
+    throw new Error('Project feedback requires its configured installation role and persistent storage.');
+  }
+  if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
+  if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.paused === false && !config.stripeCheckout.checkout.pilot) {
+    throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  }
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service
   // was never installed and boot died with `required capability "store" is not present`: true, and useless,
   // because the cause was a missing line of configuration rather than a missing plugin. The container that
   // CI builds has no database, and this is what made that visible.
   const storeConfig = storeUrl
-    ? { driver: 'postgres' as const, connectionString: storeUrl, ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
+    ? { driver: 'postgres' as const, connectionString: storeUrl,
+      ...(config.support ? { expectedMigrations: config.supportWorker ? [1, 37, 38, 39, 41, 42] : [1, 37, 41, 42] } : {}),
+      ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
     : { driver: 'memory' as const };
   if (!storeUrl) {
     process.emitWarning('PLATFOLIO_DB_URL is not set: running on the in-memory store. Nothing survives a restart -- this is development, not a deployment.');
@@ -297,14 +322,20 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
   const hubRegistrar = config.hubSignInKey && config.installation && managedSignInRegistration(
     config.hubSignInKey, config.issuer, new URL(config.installation.configuration.callback).origin, fetchImpl);
   const launch = config.customerLaunch && customerLaunch(config.customerLaunch, fetchImpl);
+  const connectedSeller = marketplaceEnabled && config.stripeCheckout ? stripeConnect(config.stripeCheckout, fetchImpl) : undefined;
   let running: KernelContext | undefined;
-  const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance) => {
+  const infrastructure = config.infrastructure ?? (launch ? [privateHostingPlugin(launch, async (instance, environment) => {
     if (!running) throw new Error('The private installation is starting');
     const saved = await running.store.getMarketplaceInstall(instance.teamId, instance.name);
-    const release = saved?.receipt.release;
-    if (saved?.instance.id !== instance.id || !release?.bundle) return;
+    if (!saved || saved.instance.id !== instance.id || !saved.receipt.release.bundle) return;
+    const active = environment === 'staging' || environment === 'production'
+      ? await running.store.getMarketplaceReleasePin(instance.id, environment) : undefined;
+    const receipt = active && active.receiptId !== saved.receipt.id
+      ? (await running.store.findRetainedMarketplaceRelease(instance.id, active.release))?.receipt : saved.receipt;
+    if (!receipt || active && active.receiptId !== receipt.id) throw new Error('The verified release receipt is unavailable');
+    const release = receipt.release;
     const { platformId, version, descriptorDigest, images } = release;
-    return { selection: { platformId, version, descriptorDigest }, images };
+    return { selection: { platformId, version, descriptorDigest }, images, receiptId: receipt.id };
   })] : []);
   const relayKey = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
   const relay = relayKey && identityMail(config.issuer, relayKey, fetchImpl);
@@ -346,6 +377,12 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
       ...capabilitiesForRole({
         build: config.build,
         marketplaceEnabled,
+        ...(config.support ? { support: config.support } : {}),
+        ...(config.role === 'private' && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),
+        ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl),
+          marketplaceCheckoutPolicy: config.stripeCheckout.checkout ?? { paused: config.stripeCheckout.mode === 'live' } } : {}),
+        ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
+        ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),
         ...(marketplaceEnabled && installation ? { installation } : {}),

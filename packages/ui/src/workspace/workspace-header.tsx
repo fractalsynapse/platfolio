@@ -1,3 +1,5 @@
+import { FeedbackToggle } from '../support/feedback-toggle.tsx';
+import { SupportHostContext } from '../support/support-host-state.ts';
 import { WorkspaceAction } from './workspace-action.tsx';
 import * as React from 'react';
 import type { TeamWithRole } from '@platfolio/api-contract/generated/types';
@@ -19,6 +21,7 @@ interface WorkspaceHeaderProps {
 }
 
 export function WorkspaceHeader({ teams, team, invitationCount, displayName, avatarUrl, signOut, hub = false }: WorkspaceHeaderProps): React.ReactElement {
+  const support = React.useContext(SupportHostContext);
   const active = teams.find(({ name }) => name === team) ?? teams[0];
   return <header className="ui-workspace-header">
     <div className="ui-workspace-header-inner">
@@ -26,6 +29,8 @@ export function WorkspaceHeader({ teams, team, invitationCount, displayName, ava
       <WorkspaceMenu kind="navigation" label="Platfolio navigation" trigger={<span className="ui-workspace-nav-icon" aria-hidden="true" />}>
         <a className="ui-workspace-item ui-hit-primary" href="/">Home</a>
         <a className="ui-workspace-item ui-hit-primary" href={templatePaths.catalog}>Templates</a>
+        {hub && <WorkspaceLink className="ui-workspace-item ui-hit-primary" href={workspacePaths.marketplace}>Marketplace</WorkspaceLink>}
+        {hub && support && <a className="ui-workspace-item ui-hit-primary" href="/proposals">Feedback proposals</a>}
         {active && <div className="ui-workspace-menu-section">
           {teamSectionLinks(active, undefined, true, hub).map(({ href, label }) =>
             <WorkspaceLink key={href} className="ui-workspace-item ui-hit-primary" href={href}>{label}</WorkspaceLink>)}
@@ -48,6 +53,7 @@ export function WorkspaceHeader({ teams, team, invitationCount, displayName, ava
         </WorkspaceLink>
         <WorkspaceAction variant="menu" type="button" onClick={signOut}>Log out</WorkspaceAction>
       </WorkspaceMenu>
+      <FeedbackToggle />
     </nav>
     </div>
   </header>;

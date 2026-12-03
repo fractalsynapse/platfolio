@@ -1,3 +1,4 @@
+import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
   MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
   MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
@@ -9,6 +10,11 @@ import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
 import { HostingProviderIdSchema } from './infra.ts';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
+import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
+import type { MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
+import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
+import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder, MarketplaceOrderRecord, MarketplacePaymentEvent,
+  MarketplacePaymentObservation, MarketplacePaymentWork, MarketplaceSellerBinding } from './marketplace-order.ts';
 
 /**
  * The control plane's records (`Store`), as a capability rather than a table layout (D15: the kernel is the
@@ -557,9 +563,41 @@ export interface Store {
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
   listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;
   createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation): Promise<StoreResult<MarketplacePublisherPlatform>>;
+  getMarketplacePublisherPlatformBySlug(teamId: string, slug: string): Promise<MarketplacePublisherPlatform | undefined>;
   getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
+  getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
+  saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;
+  listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
+  getMarketplaceSellerScope(teamId: string): Promise<MarketplaceSellerBinding | undefined>;
+  setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean): Promise<boolean>;
+  listMarketplaceSellerOrders(teamId: string): Promise<MarketplaceOrderRecord[]>;
+  beginMarketplaceCheckout(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string): Promise<StoreResult<MarketplaceCheckout>>;
+  beginMarketplaceCheckoutWithSeller(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
+    connect?: { teamId: string; scope: string }): Promise<StoreResult<MarketplaceCheckout>>;
+  getDevelopmentSubscription(teamId: string, projectId: string): Promise<DevelopmentSubscription | undefined>;
+  findDevelopmentSubscription(id: string, scope: string): Promise<DevelopmentSubscription | undefined>;
+  recordDevelopmentSubscription(subscription: DevelopmentSubscription): Promise<void>;
+  rememberDevelopmentPrice(scope: string, projectId: string, price: DevelopmentPrice): Promise<boolean>;
+  getDevelopmentPrice(scope: string, projectId: string, stripePriceId: string): Promise<DevelopmentPrice | undefined>;
+  recordDevelopmentPeriod(period: DevelopmentPeriod): Promise<void>;
+  getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string): Promise<DevelopmentPeriod | undefined>;
+  getDevelopmentAllocatedCredits(scope: string, invoiceRef: string): Promise<number>;
+  putDevelopmentAllocation(teamId: string, projectId: string, now: string, allocation: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>>;
+  getDevelopmentContributor(teamId: string, projectId: string): Promise<DevelopmentContributorProfile | undefined>;
+  setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined): Promise<void>;
+  listDevelopmentContributorCapacity(projectId: string, cycleStart: string): Promise<DevelopmentContributorCapacity[]>;
+  getMarketplaceOrder(teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined>;
+  recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string): Promise<StoreResult<MarketplaceOrderRecord>>;
+  /** Bind the provider scope to one existing order. The same order can recover after a lost response. */
+  reserveMarketplacePilotOrder(scope: string, orderId: string): Promise<boolean>;
+  recordMarketplacePayment(teamId: string, orderId: string, evidence: MarketplacePaymentObservation): Promise<StoreResult<MarketplaceOrderRecord>>;
+  fulfillMarketplaceOrder(teamId: string, orderId: string): Promise<StoreResult<MarketplaceOrder>>;
+  enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent): Promise<void>;
+  claimMarketplacePaymentEvent(scope: string): Promise<MarketplacePaymentWork | undefined>;
+  finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean): Promise<void>;
+  withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined>;
   acquireMarketplacePlatformRelease(installationId: string, registryDigest: string,
     release: MarketplacePlatformAcquisitionInput, requiresMaintenance?: boolean): Promise<MarketplacePlatformAcquisitionRecord | undefined>;
   hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;
@@ -582,6 +620,20 @@ export interface Store {
   getInstance(id: string): Promise<StoreResult<Instance>>;
   /** Atomically register verified staging evidence. Never adopt a pre-existing instance or another team's project. */
   recordHostedStarter(input: NewHostedStarter): Promise<StoreResult<Instance>>;
+  getMarketplaceReleasePin(instanceId: string, environment: MarketplaceReleasePin['environment']): Promise<MarketplaceReleasePin | undefined>;
+  listMarketplaceRecoveryCheckpoints(instanceId: string): Promise<MarketplaceRecoveryCheckpoint[]>;
+  getMarketplaceRecoveryCheckpoint(instanceId: string, checkpointId: string): Promise<MarketplaceRecoveryCheckpoint | undefined>;
+  recordMarketplaceRecoveryCheckpoint(instanceId: string, checkpoint: MarketplaceRecoveryCheckpoint): Promise<StoreResult<MarketplaceRecoveryCheckpoint>>;
+  getMarketplaceReleaseUpdate(instanceId: string, operationId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  latestStagingMarketplaceReleaseUpdate(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  latestStagingMarketplaceRecovery(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  latestProductionMarketplacePromotion(instanceId: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  withMarketplaceReleaseExecution<T>(instanceId: string, execute: () => Promise<T>): Promise<T | undefined>;
+  cancelMarketplacePromotion(instanceId: string, operationId: string): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;
+  findMarketplaceReleaseUpdate(instanceId: string, idempotencyKey: string): Promise<MarketplaceReleaseUpdateRecord | undefined>;
+  findRetainedMarketplaceRelease(instanceId: string, release: MarketplacePlatformAcquisitionInput): Promise<VerifiedMarketplaceInstall | undefined>;
+  recordMarketplaceReleaseUpdate(record: MarketplaceReleaseUpdateRecord): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;
+  verifyMarketplaceReleaseUpdate(instanceId: string, operationId: string, evidence: MarketplaceReleasePin): Promise<StoreResult<MarketplaceReleaseUpdateRecord>>;
   getHostedStarter(instanceId: string): Promise<StoreResult<HostedStarter>>;
   recordHostedAppCheck(input: Pick<HostedAppCheck, 'instanceId' | 'deploymentId' | 'checkedAt'> & { passing: boolean }): Promise<void>;
   getHostedAppCheck(instanceId: string): Promise<HostedAppCheck | undefined>;

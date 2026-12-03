@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
-import { applyInventory, deriveObligations, parse, parseInventory, validateInventory } from '../src/index.ts';
+import { applyInventory, checkRegistryObligations, deriveObligations, parse, parseInventory, validateInventory } from '../src/index.ts';
 import type { InventoryEntry, Manifest } from '../src/index.ts';
 
 const manifest = (name: string): Manifest => parse(fs.readFileSync(path.resolve('packages/manifest/test/fixtures', name + '-manifest.yaml'), 'utf8')).manifest!;
@@ -31,6 +31,20 @@ test('a secret entry carrying a value is refused with the reason, not "unrecogni
 
 test('a default on a secret entry is refused the same way', () => {
   assert.deepEqual(codes(parseInventory('- { name: TOKEN, kind: secret, default: x }\n').issues), ['inventory-secret-carries-value']);
+});
+
+test('a private capability may supply a credential without declaring its value or a default', () => {
+  const row = { name: 'OIDC_CLIENT_SECRET', kind: 'output', secret: true, from: 'identity#client_secret' };
+  assert.deepEqual(checkRegistryObligations([row]), []);
+  assert.deepEqual(checkRegistryObligations([{ ...row, value: 'fixture' }]).length, 1);
+  assert.deepEqual(checkRegistryObligations([{ ...row, default: 'fixture' }]).length, 1);
+  const inventory = (extra: string) => `variables:\n- { name: OIDC_CLIENT_SECRET, kind: output, secret: true, from: 'identity#client_secret'${extra} }\n`;
+  assert.deepEqual(parseInventory(inventory('')).issues, []);
+  const after = applyInventory(WEB, parseInventory(inventory('')).entries);
+  assert.deepEqual(after.spec.services.web?.secrets, WEB.spec.services.web?.secrets);
+  for (const extra of [', value: fixture', ', default: fixture']) {
+    assert.deepEqual(codes(parseInventory(inventory(extra)).issues), ['inventory-output-carries-value']);
+  }
 });
 
 test('an entry with no kind is refused: there is no safe default', () => {

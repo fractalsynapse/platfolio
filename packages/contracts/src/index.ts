@@ -165,6 +165,10 @@ export { HostedCustomDomainSchema, type HostedCustomDomain } from './infra.ts';
 export { NotificationRuleSchema, type NotificationRule, type NewNotificationRule } from './persistence.ts';
 
 export { hostingProviders } from './hosting-providers.ts';
+export { MarketplaceCopyStatusSchema } from './customer-hosting-commands.ts';
+export { PrivateRegistryReleaseStatusSchema, type PrivateRegistryReleaseStatus } from './customer-hosting-commands.ts';
+export { PrivateRegistryKeyInputSchema, PrivateRegistryKeySchema, IssuedPrivateRegistryKeySchema } from './customer-hosting-commands.ts';
+export { SpokeCiRegistryKeyInputSchema, SpokeCiRegistryKeySchema, IssuedSpokeCiRegistryKeySchema } from './customer-hosting-commands.ts';
 export { CustomerHostingCommandSchema, PrivateLaunchTemplateSchema, type PrivateLaunchTemplate, HostingTargetSchema, RAILWAY_AUTHORIZATION_CALLBACK, type CustomerHostingCommand, type HostingTarget } from './customer-hosting-commands.ts';
 
 export { InstallationLaunchInputSchema, type InstallationProvider, type InstallationAuthorization, type InstallationObserver, type InstallationLaunchInput } from './installation-provider.ts';
@@ -183,3 +187,48 @@ export {
   MarketplaceInstallInputSchema, MarketplaceInstallSchema, VerifiedMarketplaceInstallSchema,
   matchesMarketplaceRelease, type MarketplaceInstallInput, type VerifiedMarketplaceInstall,
 } from './marketplace-install.ts';
+export * from './marketplace-release-update.ts';
+export * from './marketplace-recovery.ts';
+export {
+  MarketplaceOfferInputSchema, MarketplaceOfferRevisionSchema,
+  type MarketplaceOfferInput, type MarketplaceOfferRevision,
+} from './marketplace-offer.ts';
+export {
+  MarketplaceCheckoutInputSchema, MarketplaceCheckoutSchema, MarketplaceOrderSchema, MarketplacePaymentObservationSchema,
+  type MarketplaceCheckout, type MarketplaceCheckoutInput, type MarketplaceCheckoutProvider,
+  type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentObservation, type MarketplacePaymentEvent,
+  type MarketplacePaymentWork, type MarketplacePaymentTarget,
+} from './marketplace-order.ts';
+export { MarketplaceMerchantSchema, MarketplaceSellerSchema } from './marketplace-offer.ts';
+export { MarketplaceSellerSaleSchema, type MarketplaceSellerBinding } from './marketplace-order.ts';
+
+export * from './development-subscription.ts';
+
+export { SupportAttachmentSchema, SupportAttachmentSummarySchema, SupportCodeSchema, SupportEntrySchema, SupportHandoffSchema,
+  SupportProjectSchema, SupportProposalSchema, SupportProposalTextSchema, SupportReportSchema, SupportStatusSchema, SupportSubmissionSchema,
+  type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportStore } from './support.ts';
+export { SupportMaintainerReportSchema, SupportProposalApprovalSchema, type SupportAgentStore, type SupportCase } from './support.ts';
+export { SupportDraftSchema, SupportWorkerLoginSchema, SupportWorkerStatusSchema, type SupportWork, type SupportWorkInput } from './support.ts';
+export { SupportRepositoryReviewSchema, SupportTemplateDraftSchema } from './support.ts';
+export { supportInputId } from './support.ts';
+export { githubSupportIssues, GitHubSupportIssuesConfigSchema, SupportIssueRequestError,
+  type SupportIssue, type SupportIssueRepository } from './support-issues.ts';
+export {
+  AgentConfigurationInputSchema, AgentConfigurationSchema, AgentConfigurationViewSchema, AgentDefinitionSchema, AgentRunSchema,
+  type AgentConfiguration, type AgentDefinition, type AgentJournal, type AgentRun, type AgentRunClaim,
+  type AgentRunOutcome, type AgentSourceSelection, type AgentTool, type AgentRuntime, type AgentBatch, type AgentSource,
+} from './agent.ts';
+export {
+  ProposalBallotInputSchema, ProposalBallotSchema, ProposalRankingSchema, ProposalReviewInputSchema, ProposalReviewQueueSchema,
+  ProposalReviewSchema, ProposalStatusSchema, ballotValue, proposalOpen, sortProposals,
+  type ProposalBallot, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview,
+  type ProposalStatus, type ProposalVotingStore, type RankedProposal,
+} from './proposal-voting.ts';
+
+export {
+  ProposalDeliveryInputSchema, ProposalDeliverySchema, ProposalMilestoneSchema,
+  FeedbackCreditInputSchema, FeedbackCreditCommandSchema, FeedbackCreditViewSchema, deliveryIssue, publicMilestone,
+  type ProposalDeliveryStore, type ProposalDeliveryStep, type ProposalMilestone, type ProposalNotice, type SupportContact,
+  type FeedbackCredit,
+} from './proposal-delivery.ts';
+export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './proposal-delivery.ts';

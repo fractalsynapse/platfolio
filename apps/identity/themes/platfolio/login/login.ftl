@@ -57,11 +57,7 @@
                             <#if realm.rememberMe && !usernameHidden??>
                                 <div class="checkbox">
                                     <label>
-                                        <#if login.rememberMe??>
-                                            <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox" checked> ${msg("rememberMe")}
-                                        <#else>
-                                            <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"> ${msg("rememberMe")}
-                                        </#if>
+                                        <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
                                     </label>
                                 </div>
                             </#if>
