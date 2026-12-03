@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Deploy the configured Stripe Connect sandbox pilot (#288)
+
+Staging CI carries the approved seller and signing-secret reference into the hub plan and
+checks that the deployed Connect webhook rejects unsigned requests.
+
 ### Added — Stripe Connect sandbox seller pilot (#288)
 
 An approved staging seller can onboard through Stripe, publish a connected-account release

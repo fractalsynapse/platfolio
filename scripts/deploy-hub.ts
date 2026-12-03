@@ -191,7 +191,8 @@ function dnsReport(domains: ApplyResult['domains'], output?: string) {
   else console.log(markdown.join('\n'));
 }
 
-async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string }, sourceCommit: string, releaseTag: string | null) {
+async function checkPublicHub(hosts: { site: string; api: string; identity: string; artifacts?: string },
+  sourceCommit: string, releaseTag: string | null, connectEnabled: boolean) {
   const issuer = 'https://' + hosts.identity + '/realms/platfolio';
   const checks = [
     { label: 'site version', url: `https://${hosts.site}/version.json`, fields: { commit: sourceCommit } },
@@ -214,6 +215,16 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
     pending = pending.filter((_, index) => !outcomes[index]);
   }
   if (pending.length) throw new Error('Public hub checks pending: ' + pending.map(({ label }) => label).join(', ') + '. Check the reported DNS records and HTTPS, then retry this candidate.');
+  if (connectEnabled) {
+    const result = await fetch(`https://${hosts.api}/api/v1/marketplace/connect-webhook`, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+      headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    const failure = await result.json() as { error?: string };
+    if (result.status !== 401 || failure.error !== 'invalid-payment-signature') {
+      throw new Error('The staging Stripe Connect webhook must be enabled and refuse unsigned events.');
+    }
+  }
   if (hosts.artifacts) {
     const probe = await fetch(`https://${hosts.artifacts}/v2/`, { redirect: 'error', signal: AbortSignal.timeout(8_000) });
     await probe.body?.cancel();
@@ -274,8 +285,7 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_SHA: installer.configDigest,
     // Railway must not interpolate the spoke's service references or generated secrets in the hub.
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
-  }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2,
-  stripe && { account: stripe.account, mode: stripe.mode });
+  }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe);
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!values.apply) return;
@@ -336,7 +346,7 @@ async function main() {
     service.name === name && service.environment === environment && service.status === 'live' &&
     (!expected.has(name) || service.image === expected.get(name))));
   if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
-  await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag);
+  await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
   console.log('Railway and public HTTPS checks verified the ' + target + ' hub candidate. Initialize and unseal a new OpenBao before onboarding.');
 }
 
