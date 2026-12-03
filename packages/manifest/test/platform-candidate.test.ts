@@ -138,6 +138,7 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
+    assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CHECKOUT')?.literal, target === 'staging' ? 'open' : 'paused');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_ACCOUNT')?.literal, stripe?.account);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_CONNECT_PILOT')?.literal, seller ? JSON.stringify(seller) : '');
     assert.ok(!JSON.stringify(plan).includes('whsec_fixtureconnect'));
@@ -199,7 +200,17 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
   assert.ok(!r2Plan.volumes?.some(({ service }) => service === storage.name));
   const r2Api = r2Plan.services.find(({ name }) => name === 'api')!;
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
-  assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /only on staging/);
+  assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
+  assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);
+  const productionHosts = { ...hosts, artifacts: 'registry.example.com' };
+  const production = hubPlan('production', pin, productionHosts, 'owner@example.com', undefined, undefined, '1.2.3',
+    { ...r2, bucket: 'fixture-production-releases' }, undefined, 'team-publisher').environments[0]!;
+  const productionApi = production.services.find(({ name }) => name === 'api')!;
+  assert.equal(productionApi.env.find(({ name }) => name === 'PLATFOLIO_ARTIFACT_BACKEND')?.literal,
+    'http://artifact-backend-production.railway.internal:5000');
+  assert.equal(productionApi.env.find(({ name }) => name === 'PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM')?.literal, 'team-publisher');
+  assert.ok(production.domains.some(({ host, service }) => host === productionHosts.artifacts && service === 'artifact-gateway'));
+  assert.ok(!production.domains.some(({ service }) => service === 'artifact-backend'));
 });
 
 test('hub apply allows only the CI event, ref, release, and source for the selected target', async () => {

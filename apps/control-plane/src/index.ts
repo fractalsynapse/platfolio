@@ -283,6 +283,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
     throw new Error('Project feedback requires its configured installation role and persistent storage.');
   }
   if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
+  if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.paused === false && !config.stripeCheckout.checkout.pilot) {
+    throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  }
   // A control plane with no database is a development mode, not a broken one -- but it has to say so. The
   // previous shape omitted the `store` config entirely when PLATFOLIO_DB_URL was unset, so the Store service
   // was never installed and boot died with `required capability "store" is not present`: true, and useless,
@@ -376,7 +379,8 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
         marketplaceEnabled,
         ...(config.support ? { support: config.support } : {}),
         ...(config.role === 'private' && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),
-        ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl) } : {}),
+        ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl),
+          marketplaceCheckoutPolicy: config.stripeCheckout.checkout ?? { paused: config.stripeCheckout.mode === 'live' } } : {}),
         ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),

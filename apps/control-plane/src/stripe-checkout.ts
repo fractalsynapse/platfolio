@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { DevelopmentPriceSchema, type MarketplaceCheckoutProvider, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
 import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
+import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
 
 const checkoutEvents = [
   'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
@@ -18,6 +19,10 @@ const apiVersion = '2025-09-30.clover';
 const restartWindowMs = 23 * 60 * 60_000;
 
 const project = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,127}$/);
+const team = z.string().regex(/^[\w-]{1,128}$/);
+const releasePilot = z.object({ buyerTeamId: team, sellerTeamId: team, offerId: z.uuid().transform(id => id.toLowerCase()),
+  revision: z.number().int().positive(), amountMinor: z.number().int().min(50).max(100) }).strict()
+  .refine(({ buyerTeamId, sellerTeamId }) => buyerTeamId !== sellerTeamId);
 const configSchema = z.object({
   projectId: project,
   prices: z.array(DevelopmentPriceSchema).min(1).max(20),
@@ -42,6 +47,7 @@ export interface StripeCheckoutConfig {
   apiKey: string;
   webhookSecret: string;
   siteOrigin: string;
+  checkout?: MarketplaceCheckoutPolicy;
   development?: DevelopmentConfig;
   connect?: { teamId: string; account: string; supportUrl: string; webhookSecret: string };
 }
@@ -51,13 +57,25 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
   const account = env.PLATFOLIO_STRIPE_ACCOUNT;
   const apiKey = env.PLATFOLIO_STRIPE_KEY;
   const webhookSecret = env.PLATFOLIO_STRIPE_WEBHOOK_SECRET;
+  const checkoutSetting = env.PLATFOLIO_STRIPE_CHECKOUT || undefined;
+  const checkoutApproval = env.PLATFOLIO_STRIPE_RELEASE_PILOT;
   if (env.PLATFOLIO_STRIPE_CONNECT_PILOT && mode !== 'sandbox') throw new Error('Connect pilot requires Stripe sandbox mode.');
   if (mode === 'off' || (!mode && !account && !apiKey && !webhookSecret)) return;
   if ((mode !== 'sandbox' && mode !== 'live') || !account || !/^acct_[A-Za-z0-9]+$/.test(account) ||
-      !apiKey || !new RegExp(`^(sk|rk|rkcs)_${mode === 'live' ? 'live' : 'test'}_[A-Za-z0-9]+$`).test(apiKey) ||
+      !apiKey || !(mode === 'live' ? /^(rk|rkcs)_live_[A-Za-z0-9]+$/ : /^(sk|rk|rkcs)_test_[A-Za-z0-9]+$/).test(apiKey) ||
       !webhookSecret || !/^whsec_[A-Za-z0-9]+$/.test(webhookSecret) || !siteOrigin) {
-    throw new Error('Stripe requires a mode-matched key, account, webhook signing secret, and browser origin.');
+    throw new Error('Stripe requires a mode-matched key, account, webhook signing secret, and browser origin. Live mode requires a restricted key.');
   }
+  if (checkoutSetting && checkoutSetting !== 'open' && checkoutSetting !== 'paused') {
+    throw new Error('Set Stripe checkout to open or paused.');
+  }
+  const approved = checkoutApproval ? (() => {
+    try { return releasePilot.parse(JSON.parse(checkoutApproval)); }
+    catch { throw new Error('Set a valid Stripe release pilot approval for one buyer, seller and offer revision between $0.50 and $1.00 USD.'); }
+  })() : undefined;
+  if (mode === 'live' && checkoutSetting === 'open' && !approved) throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  const checkout: MarketplaceCheckoutPolicy = { paused: (checkoutSetting ?? (mode === 'live' ? 'paused' : 'open')) === 'paused',
+    ...(approved ? { pilot: approved } : {}) };
   const origin = new URL(siteOrigin);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
   if (origin.origin !== siteOrigin || (origin.protocol !== 'https:' && !(mode === 'sandbox' && loopback && origin.protocol === 'http:')) ||
@@ -66,7 +84,7 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
   if (development && mode !== 'sandbox') throw new Error('Development subscriptions require Stripe sandbox mode for the pilot.');
   const connect = env.PLATFOLIO_STRIPE_CONNECT_PILOT ? (() => {
     try {
-      const pilot = z.object({ teamId: z.string().regex(/^[\w-]{1,128}$/),
+      const pilot = z.object({ teamId: team,
         account: z.string().regex(/^acct_[A-Za-z0-9]+$/), supportUrl: z.string().url() }).strict()
         .parse(JSON.parse(env.PLATFOLIO_STRIPE_CONNECT_PILOT ?? ''));
       const link = new URL(pilot.supportUrl);
@@ -76,7 +94,7 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
     } catch { /* Keep configuration values out of errors. */ }
     throw new Error('Connect requires one approved sandbox seller, HTTPS support URL, and a separate webhook secret.');
   })() : undefined;
-  return { account, mode, apiKey, webhookSecret, siteOrigin, ...(development ? { development } : {}), ...(connect ? { connect } : {}) };
+  return { account, mode, apiKey, webhookSecret, siteOrigin, checkout, ...(development ? { development } : {}), ...(connect ? { connect } : {}) };
 }
 
 const reference = {

@@ -3565,6 +3565,7 @@ paths:
       operationId: beginDevelopmentSubscription
       x-platfolio-role: hub
       summary: Start or resume sandbox Checkout for a reviewed monthly plan
+      description: Paused checkout and a restricted one-time release pilot block subscription checkout.
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -3593,6 +3594,7 @@ paths:
       operationId: updateDevelopmentSubscription
       x-platfolio-role: hub
       summary: Confirm next month's capacity or stop renewal at the end of the paid period
+      description: Paused checkout and a restricted one-time release pilot allow stopping renewal, but block plan changes.
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -3753,7 +3755,7 @@ paths:
       operationId: beginMarketplaceCheckout
       x-platfolio-role: hub
       summary: Review existing access or start or resume checkout for the buyer team
-      description: The hub resolves the offer and price. Retry with the same request ID to resume the same order. A replacement requires a new request ID after terminal expiry or failure.
+      description: The hub resolves the offer and price. Retry with the same request ID to resume the same order. Paused checkout does not issue a payment link. A restricted pilot may limit purchases to one approved order, including after terminal expiry or failure.
       security: [{ bearerJwt: [] }]
       requestBody:
         required: true
@@ -3771,7 +3773,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-        '503': { description: Checkout is disabled or temporarily unavailable. Retry with the same request ID., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: 'Checkout is paused, disabled or temporarily unavailable. Retry with the same request ID when it reopens.', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /api/v1/teams/{teamId}/marketplace/orders/{orderId}:
     parameters: &marketplace-order-params
@@ -3800,6 +3802,7 @@ paths:
       operationId: reconcileMarketplaceOrder
       x-platfolio-role: hub
       summary: Refresh payment with the processor and retry fulfillment of this order
+      description: Payment read-back and fulfillment continue while new checkout is paused. Recovering a payment with no known processor session can only open checkout when the current policy allows it.
       security: [{ bearerJwt: [] }]
       responses:
         '200': *marketplace-order-response

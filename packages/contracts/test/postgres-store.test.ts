@@ -48,6 +48,46 @@ test('Postgres serializes provider execution across control-plane processes', { 
   assert.equal(await second.withMarketplaceReleaseExecution('same-install', async () => 'reconciled'), 'reconciled');
 });
 
+test('commerce pilot migration preserves orders and shares one reservation across processes', { skip: !url }, async t => {
+  const schema = `pilot_${Date.now().toString(36)}`;
+  const previous = await mkdtemp(join(tmpdir(), 'platfolio-before-pilot-'));
+  const dir = resolve(import.meta.dirname, '../../../db/migrations');
+  const first = new PostgresStore({ connectionString: dbUrl, schema });
+  const second = new PostgresStore({ connectionString: dbUrl, schema });
+  t.after(async () => {
+    await Promise.all([first.close(), second.close()]);
+    await dropSchema(dbUrl, schema);
+    await rm(previous, { recursive: true, force: true });
+  });
+  const files = (await readdir(dir)).filter(file => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) < 44);
+  await Promise.all(files.map(file => copyFile(join(dir, file), join(previous, file))));
+  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: previous })).at.at(-1), 43);
+  const seller = await first.createTeam({ name: 'pilot-seller' });
+  const buyer = await first.createTeam({ name: 'pilot-buyer' });
+  const other = await first.createTeam({ name: 'pilot-other' });
+  assert.ok(seller.ok && buyer.ok && other.ok);
+  const offerId = randomUUID();
+  assert.ok((await first.saveMarketplaceOfferRevision({ id: offerId, sellerTeamId: seller.value.id, revision: 1,
+    offer: { kind: 'service', service: 'development-participation', projectId: 'platfolio', title: 'Development',
+      available: true, monthlyPriorityCredits: 1, price: { amountMinor: 100, currency: 'USD' } } }, 'fixture')).ok);
+  const scope = 'fixture:pilot';
+  const orders = await Promise.all([buyer.value, other.value].map(async ({ id }) => {
+    const started = await first.beginMarketplaceCheckout(id, { requestId: randomUUID(), offerId, revision: 1, purpose: 'purchase' }, 'fixture', scope);
+    assert.ok(started.ok && started.value.state === 'order');
+    return started.value.order;
+  }));
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [44]);
+  const [one, two] = orders;
+  assert.ok(one && two);
+  const stores = [first, second] as const;
+  const reserved = await Promise.all(orders.map((order, index) => stores[index]!.reserveMarketplacePilotOrder(scope, order.id)));
+  assert.equal(reserved.filter(Boolean).length, 1);
+  for (const [index, order] of orders.entries()) {
+    assert.deepEqual(await second.getMarketplaceOrder(order.buyerTeamId, order.id), { order, providerScope: scope });
+    assert.equal(await second.reserveMarketplacePilotOrder(scope, order.id), reserved[index]);
+  }
+});
+
 test('the release-update migration preserves a pre-Phase 3 OCI receipt and applied plan', { skip: !url }, async (t) => {
   const schema = `release_updates_${Date.now().toString(36)}`;
   const before030 = await mkdtemp(join(tmpdir(), 'platfolio-before-release-updates-'));
@@ -81,7 +121,7 @@ test('the release-update migration preserves a pre-Phase 3 OCI receipt and appli
   const before = await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]);
   const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
-  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]);
+  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]);
   assert.deepEqual(await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]), before);
   assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'migration cannot invent provider evidence');
@@ -159,7 +199,7 @@ test('the commerce migrations preserve existing free and maintenance acquisition
   assert.ok(published);
   assert.equal(marketplacePlatformDescriptorDigest(published), maintained.release.descriptorDigest);
 
-  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43]);
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]);
   assert.deepEqual(await store.listMarketplaceOffers(platform.value.id), []);
   const newOffer = { id: randomUUID(), sellerTeamId: seller.value.id, revision: 1,
     offer: { kind: 'release', release: maintained.release, title: 'Portal maintenance', maintenanceDays: 30, available: true,

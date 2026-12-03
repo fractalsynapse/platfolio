@@ -60,6 +60,7 @@ export interface CapabilityDeps {
   dispatchTtlMs?: number;
   marketplaceEnabled?: boolean;
   marketplaceCheckout?: MarketplaceCheckoutProvider;
+  marketplaceCheckoutPolicy?: import('./marketplace-checkout-policy.ts').MarketplaceCheckoutPolicy;
   marketplaceConnect?: import('./stripe-connect.ts').StripeConnect;
   developmentSubscriptions?: StripeDevelopment;
   support?: SupportConfig;
@@ -1804,7 +1805,8 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     githubMarketplace(scoped, deps.marketplaceEnabled ? deps.artifacts : undefined, deps.build.commit),
     platformCatalog(deps.marketplaceEnabled ?? false, scoped, (suffix, operationId, handle) => registryRoute(registryPath + suffix, operationId, handle),
       deps.artifacts, customer, deps.marketplacePublisherTeam, deps.invitationOrigin, deps.marketplaceConnect),
-    marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout, deps.developmentSubscriptions, deps.now, deps.marketplaceConnect),
+    marketplaceCheckout(scoped, deps.marketplaceEnabled ?? false, deps.marketplaceCheckout, deps.developmentSubscriptions,
+      deps.now, deps.marketplaceConnect, deps.marketplaceCheckoutPolicy),
     developmentSubscriptions(scoped, deps, authorizeLocal),
     supportFeedback(scoped, deps.support, async (context, request) => {
       const auth = await authorizeLocal(context, request);

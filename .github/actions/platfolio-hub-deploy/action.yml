@@ -64,7 +64,7 @@ runs:
         ' "$RUNNER_TEMP/hub-candidate/release-candidate.json" > /dev/null
 
     - name: Verify private R2 artifact delivery
-      if: inputs.target == 'staging'
+      if: inputs.target != 'preview'
       shell: bash
       run: pnpm exec tsx scripts/check-r2-registry.ts
 

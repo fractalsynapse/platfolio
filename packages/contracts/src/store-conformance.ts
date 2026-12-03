@@ -179,7 +179,8 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     mustOk(await store.saveMarketplaceOfferRevision(quote, 'seller'), 'release offer');
     const input = { requestId: randomUUID(), offerId: quote.id, revision: 1, purpose: 'purchase' as const };
     const alias = { ...input, requestId: randomUUID() };
-    const begin = (request: MarketplaceCheckoutInput = input) => store.beginMarketplaceCheckout(buyer.id, request, 'buyer');
+    const providerScope = 'fixture:pilot';
+    const begin = (request: MarketplaceCheckoutInput = input) => store.beginMarketplaceCheckout(buyer.id, request, 'buyer', providerScope);
     const orderOf = (checkout: MarketplaceCheckout): MarketplaceOrder => {
       if (checkout.state !== 'order') throw new Error(`expected checkout order, got ${checkout.state}`);
       return checkout.order;
@@ -196,6 +197,11 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       .map((result) => orderOf(mustOk(result, 'start checkout')));
     if (first!.id !== duplicate!.id || first!.id !== secondTab!.id) throw new Error('retry or second tab created a duplicate order');
     const order = first!;
+    if (await store.reserveMarketplacePilotOrder('fixture:unrelated-scope', order.id) ||
+        (await Promise.all([store.reserveMarketplacePilotOrder(providerScope, order.id),
+          store.reserveMarketplacePilotOrder(providerScope, order.id)])).some(result => !result)) {
+      throw new Error('the pilot allowed a different account or refused an identical retry');
+    }
     const revised = { ...quote, revision: 2, offer: { ...quote.offer, price: { amountMinor: 2000, currency: 'USD' } } };
     mustOk(await store.saveMarketplaceOfferRevision(revised, 'seller'), 'reprice');
     const freshTab = orderOf(mustOk(await begin({ ...input, requestId: randomUUID(), revision: 2 }), 'resume original quote'));
@@ -229,7 +235,8 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     if (await store.acquireMarketplacePlatformRelease(installation, credential, { ...next, version: '1.3.0' }, true) ||
         !await store.hasMarketplaceAcquisition(installation, credential, release)) throw new Error('refund removed a receipt or left purchased coverage active');
     const renewal = orderOf(mustOk(await begin({ ...input, requestId: randomUUID(), revision: 2, purpose: 'renew-maintenance' }), 'renew expired coverage'));
-    return renewal.id !== order.id ? { status: 'pass', detail: 'one order, receipt and contribution per attempt, with isolated refunds' }
+    return renewal.id !== order.id && !await store.reserveMarketplacePilotOrder(providerScope, renewal.id)
+      ? { status: 'pass', detail: 'one order, receipt and contribution per attempt, with isolated refunds and one pilot reservation' }
       : { status: 'fail', detail: 'renewal reused the prior order' };
   });
 
