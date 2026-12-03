@@ -1,6 +1,6 @@
 # Platfolio site map
 
-This map describes the route design for the free private-hosting milestone. The hub offers marketplace browsing, private Platfolio launch, and team administration. Private workspaces manage apps, instances, and environments. The [interactive mockup](design/mockup/README.md) and [wireframes](design/wireframes/README.md) show the remaining workflows.
+This map records the route design for the free private-hosting milestone and serves as an input to route migration. The [product design guide](design.md) proposes the new navigation and interaction language. The redesigned sitemap will be reviewed with its mockups and interface contracts.
 
 ## What the site is for
 
@@ -43,7 +43,7 @@ Use the [published template catalog](../packages/manifest/src/template-catalog.t
 
 Publishing teams can share a reusable platform with a source revision, an optional cover, and a description of the included materials. The current hosting scope defers template sales, paid publisher management, and subscription flows.
 
-The Platfolio authentication theme covers sign-in, account creation, recovery, and email verification when those steps are handled by Keycloak. The local mockup gives each screen a preview route.
+The Platfolio authentication theme covers sign-in, account creation, recovery, and email verification when those steps are handled by Keycloak.
 
 ## Team workspace
 

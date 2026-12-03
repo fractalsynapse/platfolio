@@ -3,6 +3,8 @@
 Decisions and the architecture they imply, for a control plane that sells managed hosting of
 standalone platforms without owning compute and without ever holding a tenant's secrets.
 
+The proposed interaction and visual language for the new workspace lives in the [product design guide](../design.md).
+
 Start with [00](00-target-architecture.md): it states what the system is being built to be, the
 invariants that hold at every stage, and what is deferred versus out of the goal entirely. Read the rest
 in order the first time, or jump straight to the boundary you are touching. Agents should treat 00 as

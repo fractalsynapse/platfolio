@@ -183,9 +183,8 @@ related apps or providing customer-owned cross-project connectivity depends on t
 measurements. [Railway private networking](https://docs.railway.com/networking/private-networking/how-it-works)
 
 The local and staging checks precede production changes and the connected pilot. New API
-operations follow [D41](01-product-and-decisions.md#decision-register). The existing mockup
-is the basis for the private workspace. The hub needs launch, link, browse, publish, and claim
-screens.
+operations follow [D41](01-product-and-decisions.md#decision-register). The [product design guide](../design.md)
+defines the proposed workspace interaction patterns for launch, linking, browsing, publishing, and acquisition.
 
 ## Evidence
 
