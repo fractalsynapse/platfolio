@@ -38,7 +38,7 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
 
   async function status(): Promise<MarketplaceSeller> {
     await platform.verifyAccount();
-    const query = new URLSearchParams([['include[]', 'configuration.merchant'], ['include[]', 'defaults'], ['include[]', 'identity']]);
+    const query = new URLSearchParams([['include[0]', 'defaults'], ['include[1]', 'identity'], ['include[2]', 'configuration.merchant']]);
     const account = connectedAccount.parse(await platform.core('accounts/' + accountId + '?' + query));
     const responsibility = account.defaults?.responsibilities;
     if (account.id !== accountId || account.closed || account.dashboard !== 'full' ||
@@ -59,11 +59,13 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
     const back = new URL(workspacePaths.teamConnections(team), config.siteOrigin).href;
     const result = z.object({ account: z.literal(accountId), livemode: z.literal(false), url: z.string().url() }).parse(await platform.core('account_links', {
       account: accountId, use_case: { type: 'account_onboarding', account_onboarding: {
-        configurations: ['merchant'], return_url: back, refresh_url: back,
+        return_url: back, refresh_url: back,
       } },
     }));
     const url = new URL(result.url);
-    if (url.origin !== 'https://accounts.stripe.com' || url.username || url.password) throw new Error('Unexpected Stripe onboarding URL.');
+    const stripeLink = (url.origin === 'https://accounts.stripe.com' && url.pathname.startsWith('/r/')) ||
+      (url.origin === 'https://connect.stripe.com' && url.pathname.startsWith('/setup/s/'));
+    if (!stripeLink || url.username || url.password) throw new Error('Unexpected Stripe onboarding URL.');
     return url.href;
   }
 

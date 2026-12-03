@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Open Stripe Connect seller onboarding (#288)
+
+The hub uses Stripe's current Accounts v2 request format and opens the Stripe-hosted seller
+onboarding link returned by the sandbox.
+
 ### Fixed — Deploy the configured Stripe Connect sandbox pilot (#288)
 
 Staging CI carries the approved seller and signing-secret reference into the hub plan and
