@@ -3,7 +3,7 @@
 Part of the design set: [product](01-product-and-decisions.md) ·
 [manifest](03-manifest-spec.md) · [execution plane](04-execution-plane-github-workflows.md) ·
 [identity](05-identity.md) · [billing and lifecycle](06-billing-and-lifecycle.md) ·
-[interfaces](07-interfaces-api-mcp-mobile.md) · [distribution](08-distribution-and-licensing.md) ·
+[interface contracts](../design.md#ui-openapi-and-mcp-design-together) · [distribution](08-distribution-and-licensing.md) ·
 [delivery plan](09-delivery-plan.md) · [Cordis kernel](10-cordis-kernel-and-extension-seams.md) ·
 [UI and pages](11-ui-components-and-page-model.md).
 

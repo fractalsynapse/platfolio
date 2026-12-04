@@ -205,7 +205,7 @@ evidence.
    certificate status and retry).
 4. Status/health views built on attestations + probes; audit log on every mutation.
 5. Public API + OpenAPI as the primary surface (the UI consumes the same client per
-   [07](07-interfaces-api-mcp-mobile.md)); MCP tools generated from the capability registry, read-only
+   [OpenAPI](../openapi.yaml)); MCP tools generated from the capability registry, read-only
    first.
 
 *Accept:* one real tenant (you) reaches `active` end-to-end through the UI without staff intervention;

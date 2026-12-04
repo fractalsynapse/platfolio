@@ -8,7 +8,7 @@ description: Use when building or reviewing platfolio UI — components, layouts
 Apply the [project instructions](../../../AGENTS.md) first. **Normative rules: [docs/ui-architecture.md](../../../docs/ui-architecture.md)** —
 this skill is procedure only. Design rationale, the full contracts and the eleven CI gates are
 [11 — UI framework specification](../../../docs/design/11-ui-components-and-page-model.md); the client rule and
-auth posture are [07](../../../docs/design/07-interfaces-api-mcp-mobile.md); the Tier 2 trust boundary is
+auth posture are in the [product OpenAPI draft](../../../docs/openapi.yaml); the Tier 2 trust boundary is
 [10](../../../docs/design/10-cordis-kernel-and-extension-seams.md). Do not restate those here — cite them.
 
 ## What exists before you start (measured)
@@ -122,7 +122,7 @@ Answered — follow the answer, do not re-ask, do not overstep it either:
 Also stop and ask when: a `draftable` field looks credential-shaped but `findValueBearingProps` does not
 reject it (see the two-predicate gap in [docs/ui-architecture.md § Open gaps](../../../docs/ui-architecture.md#open-gaps-this-file-refuses-to-paper-over)
 — it is a real hole, do not paper it over with a name check); a screen needs a capability the API does not
-expose ([07 § The rule](../../../docs/design/07-interfaces-api-mcp-mobile.md#the-rule) — if it can only be
+expose ([the interface contracts](../../../docs/design.md#ui-openapi-and-mcp-design-together) — if it can only be
 reached by clicking, the API is wrong); or a spec command fails on files another agent is mid-edit.
 
 ## Not negotiable, not generalizable
