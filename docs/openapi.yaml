@@ -58,9 +58,15 @@ x-design:
       access. Scope sandbox clocks and events to sandbox accounts and paid invoice periods. Stripe
       fulfillment depends on verified signed events and canonical provider readback, never a browser
       redirect.
-    bootstrapException: Temporary first-owner and registry credentials are narrowly scoped one-time browser
+    bootstrapException: Temporary first-owner, registry, and agent API key credentials are narrowly scoped one-time browser
       deliveries. Generic reads, events, search, errors, audit, caches, and MCP exclude all secret values.
       SMTP and application credentials are write-only in the approved custody boundary.
+    agentApiKeys: An interactive team owner may issue expiring keys for an active grant. A key authenticates
+      the grant's client on exactly one installation and resource audience, REST or MCP. Store a one-way
+      verifier and key metadata. Validate keys at the addressed installation independently of OAuth
+      discovery or token issuance. Enforce the grant, its expiry and revocation, current authority, and the
+      target operation's authorization policy on every request. Key authentication carries delegated
+      authority only. It cannot satisfy an interactive approval or credential management operation.
   futureWork:
     tenantWebhooks: Approved tenants can subscribe to signed scoped lifecycle events with retry and replay. The
       UI event stream can ship independently.
@@ -288,9 +294,10 @@ paths:
       operationId: planAgentGrant
       summary: Review issuing or revoking a scoped product agent grant
       tags: [ Teams ]
-      description: Only an authorized human grants or revokes scope. Validate the registered OAuth client, expiry
-        and authorized optional app and environment. Authorization never gives the agent rights the
-        approving person lacks. Revoke future calls and retain audit evidence.
+      description: Only an authorized human grants or revokes scope. For OAuth validate the registered client.
+        For API key authentication, approval creates a named installation-local client identity with the
+        grant. A separate browser action issues its key. Validate expiry and the authorized app and
+        environment. Revoke future calls and retain audit evidence.
       x-installation: both
       security:
         - InteractiveOperator: []
@@ -322,6 +329,94 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/agent-grants/{agentGrantId}/keys:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      - { name: agentGrantId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+    get:
+      operationId: listAgentApiKeys
+      summary: List the key metadata for an authorized grant
+      tags: [ Teams ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: teams:read, effect: read }
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Key metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentApiKeyPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: issueAgentApiKey
+      summary: Issue one expiring bearer key for REST or MCP
+      description: Require an active grant and bind the key to the installation, its exact client and grant,
+        and the selected resource audience. The key expires by the grant expiry. Issuance delivers the
+        credential once with no caching. An idempotent retry returns metadata for the same key without
+        delivering the value again. If delivery is lost, revoke and replace the key.
+      tags: [ Teams ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: teams:write, effect: handoff }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentApiKeyCreate" }
+      responses:
+        "201":
+          description: Issued key and one-time credential
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentApiKeyIssued" }
+        "200":
+          description: Metadata from an idempotent issuance retry
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentApiKey" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/agent-grants/{agentGrantId}/keys/{agentApiKeyId}:
+    delete:
+      operationId: revokeAgentApiKey
+      summary: Revoke one bearer key while retaining its grant
+      tags: [ Teams ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: teams:write, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: agentGrantId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: agentApiKeyId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "204": { description: Key revoked or already revoked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /account/profile:
@@ -7900,9 +7995,9 @@ components:
     Operator:
       type: http
       scheme: bearer
-      bearerFormat: JWT
-      description: The addressed installation accepts an audience-bound human or delegated grant. Effective
-        authority is resolved at the operation.
+      description: Accepts an audience-bound OAuth access token or an agent API key issued to this
+        installation for its REST audience. Effective authority is resolved at the operation. Keys are
+        delegated credentials and are accepted only where the operation permits delegated authority.
     InteractiveOperator:
       type: http
       scheme: bearer
@@ -9595,6 +9690,7 @@ components:
         id: { $ref: "#/components/schemas/Id" }
         clientId: { $ref: "#/components/schemas/Id" }
         name: { type: string, minLength: 1, maxLength: 120 }
+        authentication: { type: string, enum: [ oauth, api_key ], default: oauth }
         scope: { $ref: "#/components/schemas/Scope" }
         capabilities:
           type: array
@@ -9613,6 +9709,8 @@ components:
           type: string
           enum: [ authorize, revoke ]
         clientId: { $ref: "#/components/schemas/Id" }
+        clientName: { type: string, minLength: 1, maxLength: 120 }
+        authentication: { type: string, enum: [ oauth, api_key ], default: oauth }
         grantId: { $ref: "#/components/schemas/Id" }
         appId: { $ref: "#/components/schemas/Id" }
         environment: { $ref: "#/components/schemas/Slug" }
@@ -9626,7 +9724,17 @@ components:
             properties:
               action: { const: authorize }
           then:
-            required: [ clientId, capabilities, expiresAt ]
+            required: [ capabilities, expiresAt ]
+            if:
+              required: [ authentication ]
+              properties:
+                authentication: { const: api_key }
+            then:
+              required: [ clientName ]
+              not: { required: [ clientId ] }
+            else:
+              required: [ clientId ]
+              not: { required: [ clientName ] }
         - if:
             properties:
               action: { const: revoke }
@@ -9636,6 +9744,39 @@ components:
             required: [ environment ]
           then:
             required: [ appId ]
+    AgentApiKeyCreate:
+      type: object
+      additionalProperties: false
+      required: [ label, audience, expiresAt ]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 120 }
+        audience: { type: string, enum: [ rest, mcp ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    AgentApiKey:
+      type: object
+      additionalProperties: false
+      required: [ id, grantId, label, audience, expiresAt, state ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        grantId: { $ref: "#/components/schemas/Id" }
+        label: { type: string, minLength: 1, maxLength: 120 }
+        audience: { type: string, enum: [ rest, mcp ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { type: string, enum: [ active, expired, revoked ] }
+    AgentApiKeyIssued:
+      type: object
+      additionalProperties: false
+      required: [ metadata, credential ]
+      properties:
+        metadata: { $ref: "#/components/schemas/AgentApiKey" }
+        credential: { type: string, format: password, minLength: 1 }
+    AgentApiKeyPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/AgentApiKey" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
     EventAccepted:
       type: object
       additionalProperties: false

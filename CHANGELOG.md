@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Approved signed-in interface design baseline (#288)
+
+The route-based mockups cover personal settings, notification rules and inbox, the dashboard,
+and hub and private team workspaces in light and dark. The draft contracts include scoped REST
+and MCP API keys as a fallback to OAuth.
+
 ### Added — Approved public interface design baseline (#288)
 
 The route-based mockups cover the public site in light and dark, including anonymous sign-in,
