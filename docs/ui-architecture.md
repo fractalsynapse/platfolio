@@ -11,7 +11,7 @@ file restates the other.
 | To answer | Read |
 | --- | --- |
 | Why a rule exists; the component/layout/signal contracts in full; gates §9.1–§9.11; reviewer pass R1–R10; the native-vehicle fork table | [11](design/11-ui-components-and-page-model.md) |
-| How a client may reach the API at all (props or the generated SDK), auth for clients, the compatibility promise | [07 — interfaces](design/07-interfaces-api-mcp-mobile.md) |
+| How a client may reach the API at all (props or the generated SDK), auth for clients, the compatibility promise | [Product OpenAPI](openapi.yaml) · [MCP](mcp.yaml) |
 | What "pluggable" may mean (Tier 1 vs Tier 2, and why runtime-loaded code is refused) | [10 — kernel and extension seams](design/10-cordis-kernel-and-extension-seams.md) |
 | Procedure for an agent building or reviewing a screen | [ui-architecture skill](../.agents/skills/ui-architecture/SKILL.md) |
 | The HTTP contract every UI data path resolves to | [apps/control-plane/openapi.yaml](../apps/control-plane/openapi.yaml) — spec first, then the handler (D41) |

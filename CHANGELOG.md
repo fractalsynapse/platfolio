@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Approved public interface design baseline (#288)
+
+The route-based mockups cover the public site in light and dark, including anonymous sign-in,
+the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
+contracts are available as drafts for the signed-in design and contract review.
+
 ## [0.9.0]
 
 This release runs production with Stripe off. Paid checkout, recurring billing and seller settlement

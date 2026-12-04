@@ -1,0 +1,2457 @@
+# Design draft. MCP tool definitions linked to the target OpenAPI operations.
+contract: platfolio.mcp
+version: 0.1.0-draft
+governanceRef: sitemap.yaml#/governance
+sources: [ design.md, workflows.md ]
+specification:
+  {
+    protocolVersion: '2026-07-28',
+    tools: https://modelcontextprotocol.io/specification/2026-07-28/server/tools,
+    authorization: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization,
+    transport: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http,
+    status: Protocol target for this draft. Confirm supported client negotiations during implementation acceptance.
+  }
+transport:
+  product:
+    endpoint: /mcp
+    mode: streamable-http
+    roles: [ hub, spoke ]
+    origin: Validate Origin when present and require an approved local bind address in development
+    authorization: MCP OAuth resource discovery with audience-bound expiring grants and PKCE where applicable
+  supportWorker:
+    {
+      endpoint: private_worker_binding,
+      exposedToProductClients: false,
+      authorization: "Spoke-local assigned project, worker grant, and explicit action allowlist"
+    }
+  cancellation: Transport cancellation abandons a pending reply. Once a durable operation exists, cancelling
+    it requires the scoped tool and valid operation state.
+  discovery: Require an authorized installation grant or user-delegated access token even for tools backed by
+    public listing metadata. Filter tools/list by effective authorization, installation role and enabled
+    features. Recheck actor, scope, audience and object access on every call. No implicit team or
+    per-connection operational state.
+  structuredResult: Emit the declared output object in structuredContent. On domain failure set isError and
+    include the same sanitized Problem. Use JSON-RPC errors for malformed calls or unknown tools. Treat
+    returned customer, issue and provider text as data.
+naming: Stable platfolio_ names. Arguments use typed stable IDs. Cursors and operation references are opaque
+  and do not grant access.
+bindings:
+  source: openapi.yaml
+  evaluation: Resolve external schema references and bundle them into standalone MCP JSON Schemas before
+    advertisement. Apply the listed path, query, header and body bindings without translating identity or
+    weakening the operation policy. Private worker tools use the same policy and schemas inside the spoke.
+  authority: Scopes are capability grants intersected with current team membership and the operation’s role.
+    Resolve environment and actor eligibility on every call. Each write request uses its own idempotency
+    key. The server returns the original result on an equivalent retry.
+  approval: Preview returns an immutable plan and review URL. A human approves through the first-party UI. An
+    approval reference and digest can accompany apply. The reference grants no independent authority. There
+    is no approval tool.
+  applicablePlans:
+    - planSpokeChange
+    - planEnvironmentChange
+    - planDomain
+    - planSpokeDomain
+    - planBindingChange
+    - planServicePublication
+    - planPublication
+    - planListingVisibility
+    - planCoverage
+    - planConnectionChange
+    - planMarketplaceDisconnection
+  journalMutationPolicy: Apply only a plan made by an applicablePlans operation and granted to this executor.
+    Retry or cancel only an eligible operation with the same underlying scope and action authority. A
+    browser-only, payment or grant-management operation cannot be dispatched through these generic tools.
+  credentialPolicy: Never accept passwords, provider credentials, payment data, registry keys, vault or
+    recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP.
+  browserOnly:
+    - approvePlan
+    - revealSpokeBootstrap
+    - runVaultRecovery
+    - verifyMail
+    - placeSecret
+    - issueRegistryKey
+    - beginConnection
+    - enrollMarketplace
+    - authorizeSupportAgent
+    - startCheckout
+    - beginSellerOnboarding
+    - beginHubLink
+  agentConfiguration: The spoke configures support workers with persona, goals, measures, constraints and an
+    allowlisted tool set. Configuration reuses the audited runner and grant model. It adds no implicit
+    tooling or access.
+  otherBoundaries: Stripe and provider ingress, raw attachments, and OCI pull/push are native protocol
+    surfaces. Billable purchases, votes, reporter identity, and contributor consent have explicit human
+    workflows. Support worker drafts and clarifications stay in the opted-in publisher’s scope; maintainers
+    approve issue publication and public proposals.
+  parity: One policy path for REST, web, MCP and later mobile clients. Other REST operations can receive MCP
+    exposure only after reviewing their schemas, scope, effects and explicit rationale.
+tools:
+  platfolio_get_installation:
+    description: Read the installation role and effective capabilities
+    audience: product
+    operationId: getInstallation
+    installation: both
+    policy: { scope: public, actor: public, capability: system:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties: {}
+    argumentBindings: {}
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Installation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: workspace
+  platfolio_list_teams:
+    description: List your authorized teams
+    audience: product
+    operationId: listTeams
+    installation: both
+    policy: { scope: installation, actor: session, capability: teams:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/TeamPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: workspace
+  platfolio_get_team:
+    description: Read the selected team and your effective role
+    audience: product
+    operationId: getTeam
+    installation: both
+    policy: { scope: team, actor: member, capability: teams:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Team }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: team
+  platfolio_search:
+    description: Search the authorized scope with grouped result types
+    audience: product
+    operationId: search
+    installation: both
+    policy: { scope: installation, actor: session, capability: system:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ q, scope ]
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        q: { type: string, minLength: 1, maxLength: 200 }
+        scope:
+          type: string
+          enum: [ team, installation, marketplace ]
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { cursor: query:cursor, limit: query:limit, q: query:q, scope: query:scope, teamId: query:teamId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SearchHitPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: workspace
+  platfolio_list_platforms:
+    description: Browse published platform listings by query and kind
+    audience: product
+    operationId: listPlatforms
+    installation: both
+    policy: { scope: public, actor: public, capability: catalog:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        q: { type: string, minLength: 1, maxLength: 140 }
+        kind: { $ref: openapi.yaml#/components/schemas/PlatformKind }
+        publisher: { $ref: openapi.yaml#/components/schemas/Slug }
+    argumentBindings: { cursor: query:cursor, limit: query:limit, q: query:q, kind: query:kind, publisher: query:publisher }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ListingPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace
+  platfolio_get_platform:
+    description: Read the approved platform listing, terms preview, and compatibility
+    audience: product
+    operationId: getPlatform
+    installation: both
+    policy: { scope: public, actor: public, capability: catalog:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ listingId ]
+      properties:
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { listingId: path:listingId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Listing }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace-listing
+  platfolio_list_platform_releases:
+    description: List the published releases visible on the listing
+    audience: product
+    operationId: listPlatformReleases
+    installation: both
+    policy: { scope: public, actor: public, capability: catalog:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ listingId ]
+      properties:
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { listingId: path:listingId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ReleasePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace-listing
+  platfolio_get_platform_release:
+    description: Read public metadata for an exact published release
+    audience: product
+    operationId: getPlatformRelease
+    installation: both
+    policy: { scope: public, actor: public, capability: catalog:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ listingId, releaseId ]
+      properties:
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+        releaseId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { listingId: path:listingId, releaseId: path:releaseId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Release }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace-release
+  platfolio_list_integrations:
+    description: Browse the reviewed, categorized integration catalog
+    audience: product
+    operationId: listIntegrations
+    installation: both
+    policy: { scope: public, actor: public, capability: integration:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        category:
+          type: string
+          enum: [ hosting, source_control_ci, dns_domains, registry, identity, backup_storage, support_ai ]
+        q: { type: string, minLength: 1, maxLength: 160 }
+    argumentBindings: { cursor: query:cursor, limit: query:limit, category: query:category, q: query:q }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/IntegrationPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: integrations
+  platfolio_get_integration:
+    description: Read an integration’s prerequisites and approved capabilities
+    audience: product
+    operationId: getIntegration
+    installation: both
+    policy: { scope: public, actor: public, capability: integration:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ integrationId ]
+      properties:
+        integrationId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { integrationId: path:integrationId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Integration }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: integration
+  platfolio_list_connections:
+    description: List existing reusable integrations and their authorized scopes
+    audience: product
+    operationId: listConnections
+    installation: both
+    policy: { scope: team, actor: member, capability: connect:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        integrationId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit, integrationId: query:integrationId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ConnectionPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: connections
+  platfolio_get_connection:
+    description: Read one connection, the operations that use it, and freshness
+    audience: product
+    operationId: getConnection
+    installation: both
+    policy: { scope: team, actor: member, capability: connect:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, connectionId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        connectionId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, connectionId: path:connectionId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Connection }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: connection
+  platfolio_get_marketplace_connection:
+    description: Read the team-scoped spoke enrollment
+    audience: product
+    operationId: getMarketplaceConnection
+    installation: spoke
+    policy: { scope: team, actor: member, capability: setup:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/MarketplaceConnection }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: connections
+  platfolio_get_registry:
+    description: Read the active registry and pull verification evidence
+    audience: product
+    operationId: getRegistry
+    installation: spoke
+    policy: { scope: team, actor: member, capability: registry:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Registry }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: registry
+  platfolio_list_spoke_packages:
+    description: List verified versions of the dedicated private Platfolio package
+    audience: product
+    operationId: listSpokePackages
+    installation: hub
+    policy: { scope: installation, actor: session, capability: spokes:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SpokePackagePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: new-spoke
+  platfolio_get_spoke_package:
+    description: Read the exact installer package and compatible environments
+    audience: product
+    operationId: getSpokePackage
+    installation: hub
+    policy: { scope: installation, actor: session, capability: spokes:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ releaseId ]
+      properties:
+        releaseId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { releaseId: path:releaseId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SpokePackage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: spoke
+  platfolio_list_spokes:
+    description: List the spoke installations managed by the team
+    audience: product
+    operationId: listSpokes
+    installation: hub
+    policy: { scope: team, actor: member, capability: spokes:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SpokePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: spokes
+  platfolio_get_spoke:
+    description: Read the spoke launch journal, pin, and available workspace link
+    audience: product
+    operationId: getSpoke
+    installation: hub
+    policy: { scope: team, actor: member, capability: spokes:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, spokeId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        spokeId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, spokeId: path:spokeId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Spoke }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: spoke
+  platfolio_list_spoke_domains:
+    description: Read this private installation’s HTTPS and DNS evidence
+    audience: product
+    operationId: listSpokeDomains
+    installation: hub
+    policy: { scope: environment, actor: member, capability: spokes:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, spokeId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        spokeId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        spokeId: path:spokeId,
+        environment: path:environment,
+        cursor: query:cursor,
+        limit: query:limit
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/DomainPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: spoke-domains
+  platfolio_list_apps:
+    description: List apps in the current private team
+    audience: product
+    operationId: listApps
+    installation: spoke
+    policy: { scope: team, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        kind: { $ref: openapi.yaml#/components/schemas/PlatformKind }
+        q: { type: string, minLength: 1, maxLength: 140 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit, kind: query:kind, q: query:q }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/AppPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: apps
+  platfolio_get_app:
+    description: Read an app and its configured environments
+    audience: product
+    operationId: getApp
+    installation: spoke
+    policy: { scope: app, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, appId: path:appId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/App }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app
+  platfolio_list_environments:
+    description: List the app’s environment states
+    audience: product
+    operationId: listEnvironments
+    installation: spoke
+    policy: { scope: app, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, appId: path:appId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/EnvironmentPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app
+  platfolio_get_environment:
+    description: Read desired and applied versions with observed readiness
+    audience: product
+    operationId: getEnvironment
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+    argumentBindings: { teamId: path:teamId, appId: path:appId, environment: path:environment }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Environment }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: environment
+  platfolio_list_deployments:
+    description: Read deployments for the exact app environment
+    audience: product
+    operationId: listEnvironmentDeployments
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: deployment:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        cursor: query:cursor,
+        limit: query:limit
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/DeploymentPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: deployments
+  platfolio_get_deployment:
+    description: Read a deployment’s pin, CI run, and verification evidence
+    audience: product
+    operationId: getDeployment
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: deployment:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, deploymentId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        deploymentId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        deploymentId: path:deploymentId
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Deployment }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: deployment
+  platfolio_get_configuration_status:
+    description: Read nonsensitive settings and secret presence
+    audience: product
+    operationId: getConfiguration
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+    argumentBindings: { teamId: path:teamId, appId: path:appId, environment: path:environment }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Configuration }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: configuration
+  platfolio_list_required_dns_records:
+    description: Read custom domains and independent DNS, HTTPS, and endpoint evidence
+    audience: product
+    operationId: listDomains
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: domains:read, effect: read, feature: custom_domains }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        cursor: query:cursor,
+        limit: query:limit
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/DomainPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app-domains
+  platfolio_list_service_bindings:
+    description: Read connected and requested service bindings for this environment
+    audience: product
+    operationId: listBindings
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: bindings:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        cursor: query:cursor,
+        limit: query:limit
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/BindingPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: dependencies
+  platfolio_discover_shared_services:
+    description: Find eligible running services or installable shared-service releases
+    audience: product
+    operationId: discoverServices
+    installation: both
+    policy:
+      {
+        scope: installation,
+        actor: session,
+        capability: discovery:read,
+        effect: read,
+        feature: cross_spoke_services
+      }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        capability: { type: string, minLength: 1, maxLength: 120 }
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+    argumentBindings:
+      {
+        cursor: query:cursor,
+        limit: query:limit,
+        capability: query:capability,
+        teamId: query:teamId,
+        contractVersion: query:contractVersion
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServiceContractPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: dependencies
+  platfolio_get_shared_service:
+    description: Read a service contract visible to your authorized scope
+    audience: product
+    operationId: getService
+    installation: both
+    policy:
+      {
+        scope: installation,
+        actor: session,
+        capability: discovery:read,
+        effect: read,
+        feature: cross_spoke_services
+      }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ serviceId ]
+      properties:
+        serviceId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { serviceId: path:serviceId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ServiceContract }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: dependencies
+  platfolio_get_backup_status:
+    description: Read continuous app backup protection and gaps
+    audience: product
+    operationId: getBackupStatus
+    installation: spoke
+    policy: { scope: team, actor: member, capability: recovery:read, effect: read, feature: continuous_backups }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/BackupStatus }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: team-backups
+  platfolio_list_restore_points:
+    description: List restore points and their verified artifact and data coverage
+    audience: product
+    operationId: listRestorePoints
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: recovery:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        cursor: query:cursor,
+        limit: query:limit
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/RestorePointPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: lifecycle
+  platfolio_get_restore_point:
+    description: Read exact data scopes, compatible pin, retention, and evidence
+    audience: product
+    operationId: getRestorePoint
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: recovery:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, restorePointId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        restorePointId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        restorePointId: path:restorePointId
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/RestorePoint }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: lifecycle
+  platfolio_list_receipts:
+    description: List precise acquisitions the private team can use
+    audience: product
+    operationId: listReceipts
+    installation: spoke
+    policy: { scope: team, actor: member, capability: acquisition:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ReceiptPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: receipts
+  platfolio_get_receipt:
+    description: Read a receipt and its pin from the correct team
+    audience: product
+    operationId: getReceipt
+    installation: spoke
+    policy: { scope: team, actor: member, capability: acquisition:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, receiptId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        receiptId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, receiptId: path:receiptId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Receipt }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: receipt
+  platfolio_get_retained_release:
+    description: Read retained recipe, image identity and offline readiness
+    audience: product
+    operationId: getRetainedRelease
+    installation: spoke
+    policy: { scope: team, actor: member, capability: acquisition:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, receiptId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        receiptId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, receiptId: path:receiptId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/RetainedRelease }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: receipt
+  platfolio_get_coverage:
+    description: Read future release coverage independently from accrued receipts
+    audience: product
+    operationId: getCoverage
+    installation: spoke
+    policy: { scope: team, actor: member, capability: acquisition:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, listingId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, listingId: path:listingId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Coverage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: receipts
+  platfolio_list_publishing_listings:
+    description: Read drafts and published listings belonging to the publisher
+    audience: product
+    operationId: listPublishingListings
+    installation: spoke
+    policy: { scope: team, actor: member, capability: publisher:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ListingPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: publishing
+  platfolio_list_publishing_releases:
+    description: Read this publisher’s releases and release drafts
+    audience: product
+    operationId: listPublishingReleases
+    installation: spoke
+    policy: { scope: team, actor: member, capability: publisher:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, listingId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, listingId: path:listingId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ReleasePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: listing-editor
+  platfolio_get_order:
+    description: Read a purchased benefit, order evidence, and receipt when fulfilled
+    audience: product
+    operationId: getOrder
+    installation: hub
+    policy: { scope: team, actor: owner, capability: offers:read, effect: read, feature: commerce }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, orderId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        orderId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, orderId: path:orderId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Order }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: order
+  platfolio_list_public_offers:
+    description: Read eligible public offer terms; commerce mode controls checkout
+    audience: product
+    operationId: listOffers
+    installation: hub
+    policy: { scope: public, actor: public, capability: offers:read, effect: read, feature: commerce }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ listingId ]
+      properties:
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { listingId: path:listingId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/OfferPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace-listing
+  platfolio_list_proposals:
+    description: Read public proposals and rank with separate votes and feedback credits
+    audience: product
+    operationId: listProposals
+    installation: hub
+    policy: { scope: public, actor: public, capability: proposals:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        state:
+          type: string
+          enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
+    argumentBindings: { cursor: query:cursor, limit: query:limit, projectId: query:projectId, state: query:state }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ProposalPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: proposals
+  platfolio_get_proposal:
+    description: Read proposal status, canonical link, rank and published delivery
+    audience: product
+    operationId: getProposal
+    installation: hub
+    policy: { scope: public, actor: public, capability: proposals:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ proposalId ]
+      properties:
+        proposalId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { proposalId: path:proposalId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Proposal }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: proposal
+  platfolio_list_contributors:
+    description: Read opt-in supporters ranked by active credit capacity
+    audience: product
+    operationId: listContributors
+    installation: hub
+    policy: { scope: public, actor: public, capability: proposals:read, effect: read, feature: priority_credits }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ projectId ]
+      properties:
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { projectId: path:projectId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ContributorPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: contributors
+  platfolio_list_activity:
+    description: Read team activity with scoped evidence and actor attribution
+    audience: product
+    operationId: listActivity
+    installation: both
+    policy: { scope: team, actor: member, capability: signals:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        type: { type: string, minLength: 1, maxLength: 80 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit, type: query:type }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/EventPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: team-activity
+  platfolio_get_plan:
+    description: Read a scoped immutable review plan and blockers
+    audience: product
+    operationId: getPlan
+    installation: both
+    policy: { scope: resolved_record, actor: session, capability: plan:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ planId ]
+      properties:
+        planId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { planId: path:planId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: review-plan
+  platfolio_get_operation:
+    description: Read status and verification evidence for a resumable operation
+    audience: product
+    operationId: getOperation
+    installation: both
+    policy: { scope: resolved_record, actor: session, capability: plan:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ operationId ]
+      properties:
+        operationId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { operationId: path:operationId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: operation
+  platfolio_plan_spoke_change:
+    description: Review launch, update, add-environment, or removal for a pinned spoke
+    audience: product
+    operationId: planSpokeChange
+    installation: hub
+    policy:
+      {
+        scope: team,
+        actor: owner,
+        capability: spokes:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/SpokePlanInput }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: new-spoke
+  platfolio_plan_deployment:
+    description: Review deploy, promotion, rollback, restore, or app lifecycle change
+    audience: product
+    operationId: planEnvironmentChange
+    installation: spoke
+    policy:
+      {
+        scope: environment,
+        actor: owner,
+        capability: deployment:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/LifecyclePlanInput }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        requestKey: header:Idempotency-Key,
+        input: body
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: environment
+  platfolio_plan_domain:
+    description: Review adding or removing an app hostname
+    audience: product
+    operationId: planDomain
+    installation: spoke
+    policy:
+      scope: environment
+      actor: owner
+      capability: domains:plan
+      effect: preview
+      feature: custom_domains
+      confirmation: Preview only. No provider change or public publication. Show review link.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/DomainPlan }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        requestKey: header:Idempotency-Key,
+        input: body
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app-domains
+  platfolio_plan_spoke_domain:
+    description: Review attaching or detaching a spoke’s web hostname
+    audience: product
+    operationId: planSpokeDomain
+    installation: hub
+    policy:
+      scope: environment
+      actor: owner
+      capability: spokes:plan
+      effect: preview
+      feature: custom_domains
+      confirmation: Preview only. No provider change or public publication. Show review link.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, spokeId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        spokeId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/DomainPlan }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        spokeId: path:spokeId,
+        environment: path:environment,
+        requestKey: header:Idempotency-Key,
+        input: body
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: spoke-domains
+  platfolio_plan_binding:
+    description: Review binding, credential revocation, service replacement, or retirement
+    audience: product
+    operationId: planBindingChange
+    installation: spoke
+    policy:
+      {
+        scope: environment,
+        actor: owner,
+        capability: bindings:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/BindingPlan }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        requestKey: header:Idempotency-Key,
+        input: body
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: dependencies
+  platfolio_plan_service_publication:
+    description: Review the allowlisted service description and audience before offering it
+    audience: product
+    operationId: planServicePublication
+    installation: spoke
+    policy:
+      scope: environment
+      actor: owner
+      capability: bindings:plan
+      effect: preview
+      feature: cross_spoke_services
+      confirmation: Preview only. No provider change or public publication. Show review link.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ServicePublish }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        appId: path:appId,
+        environment: path:environment,
+        requestKey: header:Idempotency-Key,
+        input: body
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: dependencies
+  platfolio_plan_release_publication:
+    description: Review publishing an approved release and its access mode
+    audience: product
+    operationId: planPublication
+    installation: spoke
+    policy:
+      {
+        scope: team,
+        actor: owner,
+        capability: publisher:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/PublicationPlan }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: listing-editor
+  platfolio_plan_listing_visibility:
+    description: Review changing listing availability without altering releases or receipts
+    audience: product
+    operationId: planListingVisibility
+    installation: spoke
+    policy:
+      {
+        scope: team,
+        actor: owner,
+        capability: publisher:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ListingVisibility }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: listing-editor
+  platfolio_plan_coverage:
+    description: Review a maintenance grant or revocation for a specific buyer team
+    audience: product
+    operationId: planCoverage
+    installation: spoke
+    policy:
+      {
+        scope: team,
+        actor: owner,
+        capability: publisher:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/CoverageGrant }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: listing-editor
+  platfolio_plan_connection_change:
+    description: Review an integration version change or disconnection
+    audience: product
+    operationId: planConnectionChange
+    installation: both
+    policy:
+      {
+        scope: team,
+        actor: owner,
+        capability: connect:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ConnectionPlan }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: connections
+  platfolio_plan_marketplace_disconnection:
+    description: Review revocation of future marketplace access with installations retained
+    audience: product
+    operationId: planMarketplaceDisconnection
+    installation: spoke
+    policy:
+      {
+        scope: team,
+        actor: owner,
+        capability: setup:plan,
+        effect: preview,
+        confirmation: Preview only. No provider change or public publication. Show review link.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: connections
+  platfolio_prepare_app_draft:
+    description: Prepare a Compose import, source starter, or exact acquired release
+    audience: product
+    operationId: prepareApp
+    installation: spoke
+    policy:
+      scope: team
+      actor: owner
+      capability: apps:write
+      effect: record
+      confirmation: An explicit delegated capability is required. Creates scoped preparatory state only. Applying
+        a deployment requires a separately approved plan.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/AppCreate }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app-new
+  platfolio_retain_acquired_release:
+    description: Sync the exact acquired release into the selected spoke registry
+    audience: product
+    operationId: retainRelease
+    installation: spoke
+    policy:
+      scope: team
+      actor: owner
+      capability: acquisition:write
+      effect: record
+      confirmation: An explicit delegated capability is required. Creates scoped preparatory state only. Applying
+        a deployment requires a separately approved plan.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, receiptId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        receiptId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/RetainRequest }
+    argumentBindings: { teamId: path:teamId, receiptId: path:receiptId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: receipt
+  platfolio_apply_approved_change:
+    description: Apply exactly the approved immutable plan
+    audience: product
+    operationId: applyPlan
+    installation: both
+    policy:
+      scope: resolved_record
+      actor: session
+      capability: plan:apply
+      effect: apply
+      confirmation: Requires human approval for the immutable plan digest. Applies only the operation class and
+        target allowed for this principal.
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ planId, requestKey, input ]
+      properties:
+        planId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/Apply }
+    argumentBindings: { planId: path:planId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: review-plan
+  platfolio_retry_operation:
+    description: Resume only a reconciled and retryable stage of the saved operation
+    audience: product
+    operationId: retryOperation
+    installation: both
+    policy:
+      {
+        scope: resolved_record,
+        actor: session,
+        capability: plan:retry,
+        effect: retry,
+        confirmation: "Reuse approved, reconciled intent only. Otherwise return a blocker and a fresh human review link."
+      }
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ operationId, requestKey ]
+      properties:
+        operationId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+    argumentBindings: { operationId: path:operationId, requestKey: header:Idempotency-Key }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: operation
+  platfolio_cancel_operation:
+    description: Cancel an operation before its irreversible boundary
+    audience: product
+    operationId: cancelOperation
+    installation: both
+    policy:
+      {
+        scope: resolved_record,
+        actor: session,
+        capability: plan:cancel,
+        effect: cancel,
+        confirmation: Requires the scoped cancellation grant. Cannot undo an irreversible stage.
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ operationId, requestKey ]
+      properties:
+        operationId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+    argumentBindings: { operationId: path:operationId, requestKey: header:Idempotency-Key }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Operation }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: operation
+  platfolio_support_read_issue_evidence:
+    description: Read minimized repository issue evidence for the configured project
+    audience: support_worker
+    operationId: getSupportIssueEvidence
+    installation: spoke
+    policy:
+      {
+        scope: worker_assignment,
+        actor: worker,
+        capability: worker:read,
+        effect: read,
+        feature: support_agent
+      }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, projectId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, projectId: path:projectId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SupportDraftIssueEvidencePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+  platfolio_support_read_intake:
+    description: Read minimized inputs already assigned to this configured worker
+    audience: support_worker
+    operationId: readSupportIntake
+    installation: spoke
+    policy:
+      {
+        scope: worker_assignment,
+        actor: worker,
+        capability: worker:read,
+        effect: read,
+        feature: support_agent
+      }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, projectId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { teamId: path:teamId, projectId: path:projectId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SupportIntakePage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+  platfolio_support_draft_proposal:
+    description: Write a private proposal draft for maintainer review
+    audience: support_worker
+    operationId: writeSupportDraft
+    installation: spoke
+    policy:
+      {
+        scope: worker_assignment,
+        actor: worker,
+        capability: worker:write,
+        effect: record,
+        feature: support_agent
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, projectId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/ProposalWrite }
+    argumentBindings: { teamId: path:teamId, projectId: path:projectId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ProposalDraft }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+  platfolio_support_send_clarification:
+    description: Send a permitted clarification message as the support worker
+    audience: support_worker
+    operationId: sendSupportAgentMessage
+    installation: spoke
+    policy:
+      scope: worker_assignment
+      actor: worker
+      capability: worker:write
+      effect: record
+      feature: support_agent
+      confirmation: Requires the publisher’s opt-in communication policy for an assigned reporter thread. Cannot
+        publish to the hub or GitHub.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, projectId, reportId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        reportId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/MessageWrite }
+    argumentBindings:
+      {
+        teamId: path:teamId,
+        projectId: path:projectId,
+        reportId: path:reportId,
+        requestKey: header:Idempotency-Key,
+        input: body
+      }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/ThreadMessage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+  platfolio_support_draft_repository_template:
+    description: Save a template change as a private draft
+    audience: support_worker
+    operationId: writeSupportTemplate
+    installation: spoke
+    policy:
+      {
+        scope: worker_assignment,
+        actor: worker,
+        capability: worker:write,
+        effect: record,
+        feature: support_agent
+      }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, projectId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/TemplateDraft }
+    argumentBindings: { teamId: path:teamId, projectId: path:projectId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/RepositoryTemplateDraft }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+acceptance:
+  [
+    Every tool resolves to one real operation and bundles a closed JSON Schema for input and typed output.,
+    No browser-only or ingress operation is discoverable as a product tool.,
+    A read-only grant cannot preview or apply mutations. Hub credentials and grants do not authorize
+      unrelated spoke resources.,
+    "An unapproved, stale, or changed plan does not apply. An exact approved retry returns the same
+      operation.",
+    "A publisher worker can draft and clarify, and its grant cannot publish a GitHub issue or public
+      proposal."
+  ]

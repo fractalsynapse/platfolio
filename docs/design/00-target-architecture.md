@@ -43,7 +43,7 @@ data** rather than bespoke code.
 | **Execution through the tenant's own pipeline** | Privileged actions happen in the tenant's CI with the tenant's credentials; platfolio dispatches intent and verifies attested, read-back results ([04](04-execution-plane-github-workflows.md)). |
 | **Identity as a declared dependency** | `OIDC_ISSUER` and friends are resolved by mode: none, bring-your-own OIDC, platfolio-hosted per-team realm. A tenant's platform never learns platfolio exists in order to authenticate. |
 | **Complete lifecycle** | Connect → operate (deploy, observe, limit, rotate, scale) → suspend without data loss → export → leave. Each transition is a named, resumable, idempotent sequence, never a hopeful script. |
-| **One surface, many clients** | The public API is the only implementation path: web dashboard, mobile app, CLI, MCP tools and tenant automation are peers of it, never privileged side channels ([07](07-interfaces-api-mcp-mobile.md)). |
+| **One surface, many clients** | The public API is the only implementation path: web dashboard, mobile app, CLI, MCP tools and tenant automation are peers of it, never privileged side channels ([interface contracts](../design.md#ui-openapi-and-mcp-design-together)). |
 | **Portability as a first-class property** | Multi-architecture images; the same stack runs in plain Docker Compose; the architecture a workload needs is a manifest field, not a packaging project. |
 | **Ejection as a capability** | The export package is tested in CI, not demoed: rendered config, data dumps with restore steps, checksummed archives, secret *inventory* with no values, and a working standalone bring-up. |
 | **Operation without access** | platfolio can run a tenant's stack well while refusing to read what runs in it. In strict mode that is architecture; in managed mode it is a refused call at one boundary, audited — and per E18 the two are never conflated in code, docs or marketing. |
@@ -112,7 +112,7 @@ true before it is built, so "not now" does not silently become "never" or "becau
 | Identity host after MVP ([05 OI1](05-identity.md)) | Per-team realm SSO across a team's platforms | Provisioning is proven stable; realm backup, upgrade sequencing and client rotation are automated, not manual |
 | Flat SKUs, no metered billing (OD1) | Usage-shaped pricing where genuinely warranted | A measured pricing need **and** a decided metering path; never as a way to hide a margin |
 | No preview/ephemeral environments (OD5) | On-demand environments | Per-environment cost and provider ceilings measured, with a sleep/wake behavior tenants accept |
-| Mobile is read-mostly ([07](07-interfaces-api-mcp-mobile.md)) | Approvals and infrastructure writes from mobile | The page-schema and confirmation-intent contract are stable and shared with web; device-flow auth is real |
+| Mobile is read-mostly ([interface contracts](../design.md#ui-openapi-and-mcp-design-together)) | Approvals and infrastructure writes from mobile | The page-schema and confirmation-intent contract are stable and shared with web; device-flow auth is real |
 | CLI deferred | Scriptable tenant automation and agent use | Contracts stop moving; the same capability registry already serves the MCP surface |
 | Vendored framework, upstream lineage undecided (OD9) | Whatever the lineage decision turns out to be | It is decided, deliberately, with the fork's license and provenance checked — not by drifting |
 
@@ -145,7 +145,7 @@ These are not deferred — they contradict § 1 and § 2, and time estimates nev
 | How privileged work actually happens | [04](04-execution-plane-github-workflows.md) |
 | Identity separation and the identity host | [05](05-identity.md) |
 | Money, lifecycle, ejection duties | [06](06-billing-and-lifecycle.md) |
-| Surfaces clients can rely on | [07](07-interfaces-api-mcp-mobile.md) |
+| Surfaces clients can rely on | [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml) |
 | Packaging and licensing of code | [08](08-distribution-and-licensing.md) |
 | Order of work and acceptance | [09](09-delivery-plan.md) |
 | Provider facts, with per-claim verification | [feasibility](../platfolio-feasibility.md), [research/](../research/) |

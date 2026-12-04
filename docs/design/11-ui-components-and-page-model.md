@@ -10,7 +10,7 @@ Implements D10 and D14, extended by the maintainer's direction of this revision:
 reusable components and layouts, built from the ground up for real-time communication, mobile first with
 progressive enhancement as the screen widens, one signals bus between components, one data path through a
 pluggable API SDK — a UI framework that can later unify mobile web, desktop web, mobile apps and desktop
-apps.** Read with [07 interfaces](07-interfaces-api-mcp-mobile.md),
+apps.** Read with [interface contracts](../design.md#ui-openapi-and-mcp-design-together),
 [10 extension seams](10-cordis-kernel-and-extension-seams.md) and the decisions cited inline.
 
 This is a **specification, not a proposal**: every section ends in acceptance that a reviewer or a CI gate
@@ -38,7 +38,7 @@ can run against one screen and fail it on named criteria (§9). Status tags used
   any kind (re-measured 2026-11-15; prefer re-measuring, per the rules doc's own note on stale counts).
   D64 answers UI-OD2: *design the push capability, ship polling first*. §4 names the operations the design
   now requires and the UI still must not ship a "live" UX before they exist
-  ([07 § The rule](07-interfaces-api-mcp-mobile.md#the-rule)).
+  ([OpenAPI](../openapi.yaml)).
 - **Mobile overlays preserve in-progress work across push/pop, backgrounding, and reload — client-side,
   never server-side, and never for secret values** (§5), because D4/D53 do not bend for convenience.
 - **The native vehicle is the maintainer's open decision, and this spec is what makes waiting cheap** (§7):
@@ -55,7 +55,7 @@ a nicer name. The UI seam of
 [10's capability table](10-cordis-kernel-and-extension-seams.md#the-seams-capability-names-not-implementations)
 (`ui.registry`) stays a Tier 1, first-party, code-reviewed registry. Third parties reach the interface
 through page documents referencing the allowlisted component map, or through their own app on the public
-API/MCP — which is the same contract surface an agent uses ([07](07-interfaces-api-mcp-mobile.md)). A
+API/MCP — which is the same contract surface an agent uses ([MCP](../mcp.yaml)). A
 reviewer who reads "pluggable components" in this document and sees a runtime plugin loader has
 misread it, and the §9.6 gate rejects the misreading. This revision adds **no** new code-execution
 surface: overlays, signals and drafts move data, never code.
@@ -99,7 +99,7 @@ export interface ComponentContract<P extends object> {
    *  a stored page document either renders or fails loudly, never silently drifts. */
   readonly id: string;
   /** Prop schema in the same StandardSchemaV1 mechanism as the manifest and the API
-   *  ([07 § Web and mobile portability](07-interfaces-api-mcp-mobile.md#web-astro-and-mobile-portability)):
+   *  ([the UI architecture rules](../ui-architecture.md)):
    *  one validation implementation for server, web form, mobile form. */
   readonly props: StandardSchemaV1<unknown, P>;
   /** The API operations whose results this component may render. Entity types come from the
@@ -116,7 +116,7 @@ export interface ComponentContract<P extends object> {
    *  and the registry rejects a `draftable` entry whose prop path is value-bearing. */
   readonly draftable?: readonly string[];
   /** Pure render: no `fetch`, no storage, no `document`/`window` in the presentational
-   *  part — web-only behavior lives beside it in `packages/ui/src/web/`, per the 07 rule. */
+   *  part — web-only behavior lives beside it in `packages/ui/src/web/`, per the UI architecture rules. */
   readonly render: (props: P) => React.ReactNode;
 }
 ```
@@ -130,8 +130,7 @@ Rules, each with the gate that enforces it (all in §9):
 2. **No direct `fetch`.** No transport, no URL building, no headers in a component. Data arrives as props
    from an island's container, or through the SDK hook layer (§6) — the maintainer's "components
    communicate with the backend directly through the SDK" is implemented as *through the SDK, never around
-   it*; [07](07-interfaces-api-mcp-mobile.md) already permits "props or the generated SDK client plus one
-   state layer".
+   it*.
 3. **No own storage.** A component does not write `localStorage`/`sessionStorage`/IndexedDB itself.
    Persistence goes through the draft store (§5), opted in via `draftable`, so the security review has one
    place to look.
@@ -340,9 +339,9 @@ different statuses:
 | Mechanism | What it costs the platform | Verdict for this spec |
 | --- | --- | --- |
 | **Polling with ETag/304** | Nothing new in lifecycle or auth; freshness = poll interval; the server must emit validators on the existing operations (absent today, a header-semantics change on paths that already exist). | **What the spec assumes for MVP.** The §3 signals fan a single poll result out to every panel, so the UX is "live-ish" with one connection per page. |
-| **SSE** (`GET …/events`) | One long-lived connection per open tab behind the Railway service; browser `EventSource` cannot send an `Authorization` header, so it needs a ticketed-URL auth path — a real identity change beside the endpoint; an event store to cursor into; connection accounting to keep "live" meaningful for a host with no long-lived process (the D62 consequence note). | **The target, and required by D64 rather than optional.** Unidirectional is exactly what this product needs; it is the same shape the 07 webhooks-out rule already implies, pointed at our own UI. Design it in the spec first (§ The dependency, below); ship polling until it exists. |
-| **WebSocket** | Everything SSE costs, plus framing, heartbeats, re-auth on reconnect, and a request path that `api:check` does not validate the way REST is validated (D41) — a second transport with weaker gates. | **Rejected for v1** unless a client→server stream appears; none does. Instance ops are HTTP mutations with idempotency keys ([07 § Public API](07-interfaces-api-mcp-mobile.md#public-api)); they do not need a socket. |
-| **Webhook-to-server-then-push** | The ingest half genuinely exists — attestations *are* inbound lifecycle events, and `postAttestation` / `getLatestAttestation` / `listAudit` are real (measured). The fan-out half (attestation row → connected browser) is SSE plus a cursor; the tenant-facing webhooks themselves are specified in 07 and not built. | **The eventual composite**: attestations already give platfolio a live event log; the missing piece is a way to tell subscribed clients about new rows. |
+| **SSE** (`GET …/events`) | One long-lived connection per open tab behind the Railway service; browser `EventSource` cannot send an `Authorization` header, so it needs a ticketed-URL auth path — a real identity change beside the endpoint; an event store to cursor into; connection accounting to keep "live" meaningful for a host with no long-lived process (the D62 consequence note). | **The target, and required by D64 rather than optional.** The browser needs unidirectional, scope-filtered updates. Design it in the spec first (§ The dependency, below); ship polling until it exists. |
+| **WebSocket** | Everything SSE costs, plus framing, heartbeats, re-auth on reconnect, and a request path that `api:check` does not validate the way REST is validated (D41) — a second transport with weaker gates. | **Rejected for v1** unless a client→server stream appears; none does. Instance ops are HTTP mutations with idempotency keys ([OpenAPI](../openapi.yaml)); they do not need a socket. |
+| **Webhook-to-server-then-push** | The ingest half genuinely exists — attestations *are* inbound lifecycle events, and `postAttestation` / `getLatestAttestation` / `listAudit` are real (measured). The fan-out half (attestation row → connected browser) is SSE plus a cursor; outbound tenant webhooks remain future work. | **The eventual composite**: attestations already give platfolio a live event log; the missing piece is a way to tell subscribed clients about new rows. |
 
 ### The dependency, named, and labelled as not existing
 
@@ -366,7 +365,7 @@ is out of scope by rule**:
   versioning rule), not a header on an existing table.
 
 **Acceptance.** (a) No component contains the word "live" or an unlabelled spinner: every state render
-carries its source and age — a `lastKnownAt` field from the attestation, per the 07 rule that last-known
+carries its source and age — a `lastKnownAt` field from the attestation, per the UI architecture rules that last-known
 state *shows its age*, never a stale "healthy". (b) The SDK exposes exactly one freshness primitive
 (`subscribe`/`poll`, transport-chosen), so swapping conditional-GET for SSE touches §6's transport and
 nothing else — a component that polls with its own timer is a §9.2 failure. (c) Until the operations above
@@ -465,7 +464,7 @@ export interface Transport {
   call<O extends OperationId>(
     op: O, input: { params: ParamsOf<O>; body?: RequestBodyOf<O> },
     auth: AuthSource,
-  ): Promise<Result<SuccessOf<O>>>;      // Result carries the stable error `code`, per 07
+  ): Promise<Result<SuccessOf<O>>>;      // Result carries the stable error `code` from OpenAPI
   freshness?<K extends string>(key: K): FreshnessSource;  // poll-or-stream; §4. Components never see which.
 }
 
@@ -488,13 +487,13 @@ Rules:
    about. The check is mechanical (§9.1): a type-level test asserts every exported query's data type is
    assignable from `SuccessOf<O>` and nothing else.
 2. **Transport swap does not touch components.** Conditional GET/ETag (§4.2), then SSE (§4.3), then an
-   offline queue with `Idempotency-Key` replay (07 mandates the header on mutations) are each a new
+   offline queue with `Idempotency-Key` replay (OpenAPI requires the header on mutations) are each a new
    `Transport`, conformance-tested against the same suite — the rule-of-two from
    [10 § The seams](10-cordis-kernel-and-extension-seams.md#the-seams-capability-names-not-implementations)
    applied to the UI's own plumbing. A test double transport (in-memory, canned responses) is the second
    implementation that proves the seam is not REST-shaped.
 3. **Auth is injected, never ambient** — the same reason the mobile app asks for fewer scopes than the web
-   dashboard ([07 § Auth for clients](07-interfaces-api-mcp-mobile.md#auth-for-clients)): the SDK takes an
+   dashboard ([OpenAPI](../openapi.yaml)): the SDK takes an
    `AuthSource`; the shell (web island, native app) supplies it.
 4. **The API base URL is configuration** (D47): injected via the shell's build/runtime env, never a
    committed literal — the `platfolio.dev` / `preview.platfolio.dev` pair (D62) arrives the way every
@@ -525,7 +524,7 @@ maintainer's decision, not this document's; here is the honest table.
 | Vehicle | Cost | Ceiling | What it does to the contracts above |
 | --- | --- | --- | --- |
 | **Web only until MVP ships** | Zero now. | No store presence, no native push, no offline-kill resilience beyond the browser's own (§5b depends on the OS not eating IndexedDB). | Contracts stay *untested by a second renderer* — the risk is that §§1–3 drift into web-only assumptions quietly, and the "cheap native later" claim becomes the thing that was expensive. Mitigated only by actually running §9 in CI from the first commit. |
-| **React Native (Expo)** | A native renderer for the five layout primitives, a native `SignalBus` implementation, a native `AuthSource` (device flow, 07), and the hard one: enforcing presentational purity becomes load-bearing rather than tidy. Days-to-weeks per panel today; the prior proposal's "the mobile app is a renderer, not a rewrite" is the claim being bought. | Highest: real stores, real push, background persistence that is genuinely first-class. | **Nothing breaks — but nothing forgives either.** `slots`/`consumes`/`produces` map directly; container queries do not exist in RN, so the layout engine passes width as a *prop from the primitive* — which is why §2 forbids components from reading the window: the reinterpretation is only legal because they don't. |
+| **React Native (Expo)** | A native renderer for the five layout primitives, a native `SignalBus` implementation, a native `AuthSource` (device flow for eligible registered clients), and the hard one: enforcing presentational purity becomes load-bearing rather than tidy. Days-to-weeks per panel today; the prior proposal's "the mobile app is a renderer, not a rewrite" is the claim being bought. | Highest: real stores, real push, background persistence that is genuinely first-class. | **Nothing breaks — but nothing forgives either.** `slots`/`consumes`/`produces` map directly; container queries do not exist in RN, so the layout engine passes width as a *prop from the primitive* — which is why §2 forbids components from reading the window: the reinterpretation is only legal because they don't. |
 | **Webview wrapper (Capacitor)** | Lowest native effort: the existing bundle runs inside a shell; the draft store, signals and container queries all work because it is the same browser engine. Native plugins for push/secure storage add the parts the webview lacks. | The ceiling is the webview: per-store reviews increasingly resist it; performance on low-end devices; everything *feels* like the site with a splash screen. | Contracts untouched — deliberately, because Capacitor is the baseline every other vehicle must beat, and the day the app moves off it, §5's IndexedDB keys and §3's table are the migration. |
 | **Native shell over the same web bundle (Tauri, desktop-first)** | Moderate, desktop side: the web stack runs whole; Tauri 2 extends to mobile shells with the same engine caveat as Capacitor, less mature. | Desktop-class: real windows, tray, notifications, one bundle shared with the web deploy (D62's service is literally the same build). | Same as Capacitor for the web core; desktop gets the `split`/`popout-sidebar` path (§2) as its native composition, which is the strongest argument that *layout primitives*, not windows, define the responsive contract. |
 
@@ -557,7 +556,7 @@ so they are, as pass/fail criteria:
 - **Contrast/motion/type:** tokens ship AA contrast for text and 3:1 for non-text indicators; overlay
   transitions respect `prefers-reduced-motion`; layouts hold at 200 % text scaling and at 320 px width.
 - **Keyboard parity:** every capability reachable by pointer is reachable by keyboard — which is the same
-  invariant as 07's "no feature ships in a UI first" at screen level: an intent with no focusable control
+  interface invariant at screen level: an intent with no focusable control
   is the button-shaped form of a capability only reachable by clicking.
 
 **Acceptance.** axe-core runs in CI over every rendered page-document fixture at a 360 px and a 1280 px
@@ -678,7 +677,7 @@ not contradict them, and a framework spec is what "make it testable" needed):
   `findValueBearingProps` and the text projection are measured-real; the React renderer is still to come.
 - **Mobile v1 scope, auth, store prerequisites** — moved under §7 as the native vehicle's obligations,
   unchanged in substance.
-- **Astro + islands as the web shell** ([07 § Web](07-interfaces-api-mcp-mobile.md#web-astro-and-mobile-portability))
+- **Astro + islands as the web shell** ([D65](01-product-and-decisions.md))
   — **decided 2026-11-16 to D65**, not silently inherited. The tension disclosed here was real, and it is now
   the design constraint rather than an objection: Astro owns routing, transitions and content, and the
   dashboard is **one** island that constructs the SDK context and the signal registry exactly once. Either
@@ -693,10 +692,10 @@ not contradict them, and a framework spec is what "make it testable" needed):
 
 - The old "No data fetching inside components" line, read as *props only* — replaced by the explicit two
   sanctioned doors (props from a container, or the SDK hook layer), because the maintainer's brief says
-  components communicate with the backend *directly through the SDK*, and 07 already permitted it
+  components communicate with the backend *directly through the SDK*, through the scoped generated client
   ("props or the generated SDK client plus one state layer"). This is a clarification the old rules already
   allowed, now with the transport seam defined (§6).
-- "Push notifications ride on lifecycle events, never polling" (07's line, echoed in the old mobile scope)
+- "Push notifications ride on lifecycle events, never polling"
   — **as applied to the web UI this is currently impossible** (no push channel exists, §4), so this spec
   assumes conditional-GET polling *labeled by age* until the operations in §4 exist. The sentence survives
   as the target, not as today's behavior; a doc that recited it now would be describing planned behavior as

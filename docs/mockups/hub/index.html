@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Platfolio hub · Design preview</title>
+  <link rel="icon" href="../../../apps/site/public/favicon.ico">
+  <link rel="stylesheet" href="preview.css">
+  <!-- Hero artwork prompt and provenance are in preview.css. -->
+  <script defer src="contracts.js"></script>
+  <script defer src="preview.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to main content</a>
+  <div id="shell" class="shell">
+    <header class="header">
+      <div class="header-inner">
+        <div class="header-brand">
+          <button class="icon-button" data-action="menu" aria-label="Open menu" aria-haspopup="dialog"><i class="icon menu"></i></button>
+          <a class="wordmark" href="#/" aria-label="Platfolio home"><img src="../../../apps/site/public/platfolio-wordmark.png" alt="Platfolio"></a>
+          <span class="hub-label" id="installation-label">Hub</span>
+        </div>
+        <nav class="top-nav" aria-label="Primary" id="top-nav"></nav>
+        <div class="header-tools">
+          <button class="icon-button" data-action="search" aria-label="Search platforms" title="Search platforms"><i class="icon search"></i></button>
+          <button class="icon-button" id="theme-button" data-action="theme" aria-label="Change appearance" title="Change appearance"><i class="icon theme"></i></button>
+          <div id="account"></div>
+        </div>
+      </div>
+    </header>
+    <main id="content" tabindex="-1"></main>
+    <footer class="footer">
+      <div class="footer-inner">
+        <span>Platfolio <span class="footer-dot">·</span> Open source</span>
+        <span class="footer-review"><span>Design preview</span><button class="text-button" data-action="contracts"><i class="icon code" aria-hidden="true"></i> Inspect contracts</button></span>
+      </div>
+    </footer>
+  </div>
+  <dialog class="dialog" id="dialog" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>

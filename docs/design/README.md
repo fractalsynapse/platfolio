@@ -3,6 +3,8 @@
 Decisions and the architecture they imply, for a control plane that sells managed hosting of
 standalone platforms without owning compute and without ever holding a tenant's secrets.
 
+The [product design guide](../design.md) defines the visual language for the new workspace. The [public design baseline](mockups/README.md#public-design-baseline) records the approved public pages.
+
 Start with [00](00-target-architecture.md): it states what the system is being built to be, the
 invariants that hold at every stage, and what is deferred versus out of the goal entirely. Read the rest
 in order the first time, or jump straight to the boundary you are touching. Agents should treat 00 as
@@ -17,7 +19,7 @@ the check before implementing and 01 as the record of what was decided.
 | [04](04-execution-plane-github-workflows.md) | Execution plane | GitHub App + install PR + pinned action + attestation; token custody; failure modes; bring-your-own-CD |
 | [05](05-identity.md) | Identity | Three identity planes and the six invariants that keep platfolio users away from tenant users; the identity host; TreeDX/ArcNexus specifics; and the runbook for rotating the hosted Keycloak's temporary master-realm admin when the maintainer decides to |
 | [06](06-billing-and-lifecycle.md) | Billing and lifecycle | Entitlements, the state machine with Stripe's verified numbers, suspend/delete/eject, abuse, merchant of record, data-protection posture |
-| [07](07-interfaces-api-mcp-mobile.md) | Interfaces | API-first rules, auth grants, the MCP surface, and what makes the mobile app cheap instead of a rewrite |
+| [Sitemap](../sitemap.yaml) · [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml) | Product interface contracts | Draft navigation, operations, authorization and agent commands for the redesign |
 | [08](08-distribution-and-licensing.md) | Distribution and licensing | Artifacts that ship, the reframed binaries promise, provenance, the D18 license decision and what remains under it, self-hosted support policy |
 | [09](09-delivery-plan.md) | Delivery plan | Milestone 0 experiments with pass criteria (E1–E12), M1–M6 with observable acceptance, prerequisites P1–P8, standing risks, pending decisions |
 | [10](10-cordis-kernel-and-extension-seams.md) | Cordis kernel and extension seams | What Cordis actually is (read from source), where it fits, the two-tier extension model that keeps the zero-secret invariant true, twelve capability seams, contract-derived versioning, eight named risks, OD6–OD7 |
