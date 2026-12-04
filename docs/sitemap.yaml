@@ -60,7 +60,7 @@ navigation:
   anonymousAction: sign-in
   globalMenu: [ home, workspace, marketplace, integrations, invitations, help ]
   account: [ account, account-emails, account-password, account-sign-in, account-notifications ]
-  hubTeam: [ team, spokes, hub-publishing, members, team-activity, team-settings ]
+  hubTeam: [ team, hub-publishing, members, team-activity, team-settings ]
   spokeTeam: [ team, apps, team-deployments, connections, members, team-activity, team-settings ]
   app: [ app, app-dependencies ]
   environment: [ environment, deployments, configuration, app-domains, dependencies, lifecycle ]
@@ -390,8 +390,9 @@ routes:
     parent: team-settings
     role: both
     access: team_owner
-    operations: [ listAgentGrants, getAgentGrant, planAgentGrant ]
-    description: Review effective consent and revoke a client without changing application or user credentials.
+    operations: [ listAgentGrants, getAgentGrant, planAgentGrant, listAgentApiKeys, issueAgentApiKey, revokeAgentApiKey ]
+    description: Review the client grant, issue or revoke an expiring REST or MCP API key, and copy the
+      installation endpoint. Display newly issued credentials once in the browser.
   connections:
     label: Connections
     path: /dashboard/teams/{teamSlug}/connections
@@ -460,6 +461,8 @@ routes:
     role: hub
     access: team_member
     operations: [ listSpokes ]
+    navigation: false
+    description: The team Overview displays the private workspace list and links to launch and detail views.
   new-spoke:
     label: Launch private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/new
