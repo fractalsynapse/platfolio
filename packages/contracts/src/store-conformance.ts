@@ -157,6 +157,37 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'fail', detail: 'team spoke directory did not enforce the product scope' };
   });
 
+  await add('workspace review retries and approvals keep one exact owner-scoped intent', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('review-workspaces') }), 'team');
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id }), 'owner').person;
+    const other = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id + '-other' }), 'other owner').person;
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: owner.id, role: 'owner' }), 'attach owner');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: other.id, role: 'owner' }), 'attach other owner');
+    const input = { id: randomUUID(), teamId: team.id, actorId: owner.id, requestKey: 'review-retry',
+      intentDigest: 'intent', digest: 'review-digest', expiresAt: '2026-09-01T00:30:00.000Z', document: { name: 'studio' } };
+    const time = '2026-09-01T00:05:00.000Z';
+    const [first, second] = await Promise.all([store.reserveWorkspaceReview(input), store.reserveWorkspaceReview({ ...input, id: randomUUID() })]);
+    if (!first || first.id !== second?.id || await store.reserveWorkspaceReview({ ...input, intentDigest: 'changed' })) {
+      throw new Error('the request key did not pin the original review');
+    }
+    if (await store.readWorkspaceReview(first.id, other.id) ||
+        await store.approveWorkspaceReview(first.id, other.id, input.digest, randomUUID(), time) ||
+        await store.approveWorkspaceReview(first.id, owner.id, 'stale-recipe', randomUUID(), time) ||
+        await store.approveWorkspaceReview(first.id, owner.id, input.digest, randomUUID(), input.expiresAt)) {
+      throw new Error('another owner, digest or expired plan was accepted');
+    }
+    const approvals = await Promise.all([randomUUID(), randomUUID()].map((id) =>
+      store.approveWorkspaceReview(first.id, owner.id, input.digest, id, time)));
+    if (!approvals[0]?.approvalId || approvals[0].approvalId !== approvals[1]?.approvalId) throw new Error('approval retries diverged');
+    mustOk(await store.changeTeamMember(team.id, other.id, owner.id, 'member'), 'revoke approval authority');
+    if (await store.readWorkspaceReview(first.id, owner.id) ||
+        await store.approveWorkspaceReview(first.id, owner.id, input.digest, randomUUID(), time)) {
+      throw new Error('the former owner can still use the review');
+    }
+    return { status: 'pass', detail: 'one immutable, owner-scoped review and approval' };
+  });
+
   await add('offer revisions serialize, retain published terms, and stay scoped to their seller and target', async () => {
     const store = await fresh();
     const seller = mustOk(await store.createTeam({ name: tName('offer-seller') }), 'seller');

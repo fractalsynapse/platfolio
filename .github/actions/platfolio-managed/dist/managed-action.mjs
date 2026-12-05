@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "10.1.0";
+var CONTRACT_VERSION = "10.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28861,6 +28861,7 @@ var InstallationJournalSchema = external_exports.object({
   workspaceId: safeId,
   provider: external_exports.string().min(1).max(64),
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/),
+  packageReleaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
   requested: external_exports.array(installationEnvironment2).min(1).max(2),
   projectId: safeId.optional(),
   submitted: external_exports.array(installationEnvironment2).max(2),
@@ -28879,7 +28880,7 @@ var InstallationJournalSchema = external_exports.object({
   removedAt: external_exports.iso.datetime().optional(),
   version: external_exports.number().int().min(0),
   leaseUntil: external_exports.iso.datetime()
-}).strict();
+}).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact2 = external_exports.object({

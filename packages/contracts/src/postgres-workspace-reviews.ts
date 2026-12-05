@@ -1,0 +1,45 @@
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
+
+const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId"`;
+type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId'> & { expiresAt: Date; approvalId: string | null };
+const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
+  if (!row) return;
+  const { expiresAt, approvalId, ...fields } = row;
+  return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}) };
+};
+
+export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; membership: string }): WorkspaceReviews {
+  const authorized = (team: string, actor: string) => `EXISTS (SELECT 1 FROM ${tables.membership} m
+    WHERE m.team_id = ${team} AND m.person_id = ${actor} AND m.role = 'owner')`;
+
+  return {
+    async reserveWorkspaceReview(input: WorkspaceReviewRef) {
+      const { id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document } = input;
+      const { rows } = await pool.query<Row>(`INSERT INTO ${tables.reviews} AS prior
+        (id, team_id, actor_id, request_key, intent_digest, plan_digest, expires_at, document)
+        SELECT $1::uuid, $2::text, $3::text, $4, $5, $6, $7::timestamptz, $8::jsonb
+        WHERE ${authorized('$2', '$3')}
+        ON CONFLICT (team_id, actor_id, request_key) DO UPDATE SET request_key = prior.request_key
+          WHERE prior.intent_digest = EXCLUDED.intent_digest
+        RETURNING ${projection}`, [id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document]);
+      return display(rows[0]);
+    },
+    async readWorkspaceReview(id, actorId) {
+      if (!z.uuid().safeParse(id).success) return;
+      const { rows } = await pool.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p
+        WHERE id = $1 AND actor_id = $2 AND ${authorized('p.team_id', '$2')}`, [id, actorId]);
+      return display(rows[0]);
+    },
+    async approveWorkspaceReview(id, actorId, digest, approvalId, now) {
+      if (!z.uuid().safeParse(id).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET approval_id = COALESCE(approval_id, $4::uuid)
+        WHERE id = $1 AND actor_id = $2 AND plan_digest = $3 AND expires_at > $5::timestamptz
+          AND ${authorized('p.team_id', '$2')}
+        RETURNING ${projection}`, [id, actorId, digest, approvalId, now]);
+      return display(rows[0]);
+    },
+  };
+}

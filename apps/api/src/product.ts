@@ -20,6 +20,8 @@ import { bindTeamOperations } from './team-operations.ts';
 import { memberRoutes } from './team-members.ts';
 import { bindWorkspaceReaders } from './workspaces.ts';
 import { bindWorkspaceConnections } from './workspace-connection.ts';
+import { bindWorkspaceReviews } from './workspace-reviews.ts';
+import { bindWorkspaceLaunch } from './workspace-launch.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -58,8 +60,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
+      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, workspace.connections);
+      const reviews = workspace && bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace.connections);
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config),
-        ...(workspace ? [workspace.reader] : [])]
+        ...[workspace?.reader, launch?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicReaders(context, installation))
@@ -77,7 +81,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             const reply = reader ? await reader.call(input) : operatorId && operatorReader
               ? await operatorReader.call(operatorId, input)
               : { status: 403, body: describeProblem(403) };
-            return reply.status === 200
+            return reply.status >= 200 && reply.status < 300
               ? { result: { ok: true, result: reply.body }, isError: false }
               : { result: { ok: false, problem: reply.body }, isError: true };
           },
@@ -102,7 +106,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const app = new Hono();
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
-        ...(workspace ? [workspace.begin] : [])]) {
+        ...(workspace ? [workspace.begin] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? [])]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (workspace) {
@@ -134,6 +138,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       pruneConnections?.unref();
       return async () => {
         clearInterval(pruneConnections);
+        launch?.close();
         workspace?.close();
         for (const unmount of dispose) unmount();
         await mcp.close();

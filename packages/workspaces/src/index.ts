@@ -1,7 +1,7 @@
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import { inspectRailwayInstaller, type RailwayInstallationConfig } from '@platfolio/contracts/railway-installation';
-export { spokeDirectory } from './directory.ts';
+export { presentSpoke, spokeDirectory } from './directory.ts';
 
 type SpokePackage = components['schemas']['SpokePackage'];
 

@@ -22,6 +22,7 @@ import { stripeConnect } from './stripe-connect.ts';
 
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 export { installationAuthorizationCallback };
+export { installationBootstrap } from './installation-bootstrap.ts';
 
 export interface BootConfig {
   issuer: string;

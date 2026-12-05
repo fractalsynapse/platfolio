@@ -7,9 +7,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
-| Next task | P3.1, implement the pinned private workspace launch, resume and update through the rebuilt gateways. |
+| Next task | P3.1, finish DNS and exact-package update review for the pinned private workspace. Then complete first-owner setup in P3.2. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | P2.3 on the rebuild candidate. 53 Playwright cases and 710 repository tests passed with local PostgreSQL. |
+| Latest verified local candidate | P3.1 launch and resume through the Hub UI, REST, MCP and local PostgreSQL. The provider rehearsal uses a local adapter. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) |
@@ -140,6 +140,11 @@ At the end of each work session, update this table and the relevant checklist li
 - The placement test reproduced an image repository getting rewritten to match the environment. The installer now preserves the full image reference and requires the site and API to report the approved source revision. A first deployment with a hub API or missing API role fails verification. The launch and maintenance tests passed with the shared journal runner. [Provider acceptance](../packages/contracts/test/railway-installation.test.ts)
 - For the Railway handoff, exercise single-use state, owner and team scope, the original continuation after success or refusal, explicit selection of a granted workspace, and safe restart when an ephemeral grant expires. Keep provider credentials out of response bodies and operation records. [Provider connection contract](openapi.yaml#L2517)
 - Local HTTP acceptance followed the registered Railway callback URL, observed the redirect to the original team launch route, and refused replay through the product callback. The package test exercised permission loss during authorization, expiry, and rejection of another actor or workspace. [Callback test](../apps/api/test/spoke-packages.test.ts) · [Connection test](../packages/workspaces/test/connections.test.ts)
+- Bind the launch review to the exact release recipe and image digests, the owning installation and team, the named Railway workspace and connection, and one production deployment. The approved review must be durable and reject a changed pin, target, or owner. [Launch review contract](openapi.yaml#L1816)
+- Local PostgreSQL and the in-memory store both preserved one review and one approval during concurrent retries. The live gateway refused a foreign owner, an unapproved target and a changed digest. Two applications of the same approved review returned the same operation and made one provider write. REST and MCP returned the same verified operation and workspace pin. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts) · [Review storage](../db/migrations/013_workspace_reviews.sql)
+- The four Playwright cases passed from the hub team through consent, exact-pin review, approval, interrupted deployment, reconnect to the same saved operation, resume, and the verified workspace detail. The local fixture used the Compose Keycloak and PostgreSQL and made no requests to Railway. The disposable fixture schema and processes were removed afterward and the original Compose site was restarted. [Rehearsal](MAINTAINING.md#rehearse-private-workspace-launch) · [Browser acceptance](../apps/web/test/browser/teams.spec.ts)
+- Both deployable images built and started on loopback. The web status and API installation endpoints passed. The installer endpoint refused anonymous requests, and the Railway callback without saved state returned 404.
+- Custom domain verification, exact-package updates, and the first-sign-in handoff remain open. The hosted launch is still scheduled for the P4 staging checkpoint.
 
 ## P4 · App launch, CI, and release artifacts
 

@@ -5,6 +5,7 @@ import type {
 } from './marketplace-release.ts';
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
+import type { WorkspaceReviews } from './workspace-review.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
@@ -551,6 +552,9 @@ export interface Store {
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
+  reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];
+  readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
+  approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
 
   readonly driver: string;
   describe(): { driver: string; contract: string; schemaReady: boolean };

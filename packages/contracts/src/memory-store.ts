@@ -22,6 +22,7 @@ import {
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
+import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -66,6 +67,7 @@ export interface MemoryStoreOptions {
 export class MemoryStore implements Store {
   readonly driver = 'memory';
   private readonly installationJournals = new Map<string, InstallationJournal>();
+  private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
   private readonly marketplaceLinks = new Map<string, {
     teamId: string;
     disconnected: boolean;
@@ -489,6 +491,29 @@ export class MemoryStore implements Store {
     if (!this.members.has(`${teamId}\u0000${personId}`)) return;
     return [...this.installationJournals.values()]
       .filter((row) => row.teamId === teamId && row.packageReleaseId && !row.removedAt).map(copy);
+  }
+
+  async reserveWorkspaceReview(input: WorkspaceReviewRef) {
+    if (this.members.get(`${input.teamId}\u0000${input.actorId}`)?.role !== 'owner') return;
+    const previous = [...this.workspaceReviews.values()].find((row) => row.teamId === input.teamId &&
+      row.actorId === input.actorId && row.requestKey === input.requestKey);
+    if (previous) return previous.intentDigest === input.intentDigest ? copy(previous) : undefined;
+    if (this.workspaceReviews.has(input.id)) return;
+    this.workspaceReviews.set(input.id, copy(input));
+    return copy(input);
+  }
+
+  async readWorkspaceReview(id: string, actorId: string) {
+    const row = this.workspaceReviews.get(id);
+    if (row?.actorId === actorId && this.members.get(`${row.teamId}\u0000${actorId}`)?.role === 'owner') return copy(row);
+  }
+
+  async approveWorkspaceReview(id: string, actorId: string, digest: string, approvalId: string, now: string) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.digest !== digest || Date.parse(row.expiresAt) <= Date.parse(now) ||
+        this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.approvalId ??= approvalId;
+    return copy(row);
   }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {

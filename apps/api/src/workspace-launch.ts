@@ -1,0 +1,115 @@
+import type { ProductContract } from '@platfolio/api-contract/product';
+import type { components } from '@platfolio/api-contract/product-types';
+import { installationBootstrap, type BootConfig } from '@platfolio/control-plane';
+import type { KernelContext } from '@platfolio/kernel';
+import { presentSpoke, spokePackage } from '@platfolio/workspaces';
+import type { workspaceConnections } from '@platfolio/workspaces/connections';
+import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
+import { leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
+import { InstallationLaunchInputSchema } from '@platfolio/contracts';
+import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
+import { bindProtectedOperation } from './protected-operation.ts';
+import { bindOperatorReader } from './operator-reader.ts';
+import type { Operator } from './operator.ts';
+
+type Operation = components['schemas']['Operation'];
+type Apply = components['schemas']['Apply'];
+
+export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
+  siteOrigin: string, connections: ReturnType<typeof workspaceConnections> | undefined) {
+  const { store } = context;
+  const secret = config.hubBootstrapKey;
+  const bootstrap = secret ? installationBootstrap(secret) : undefined;
+  const release = spokePackage(config.installation?.configuration, config.build);
+  const active = new Set<() => void>();
+
+  const reply = (review: WorkspaceReview, row: InstallationJournal) => {
+    const status = presentSpoke(row);
+    const href = new URL('/dashboard/operations/' + encodeURIComponent(row.id), siteOrigin).href;
+    const body: Operation = {
+      id: row.id, scope: { installationId: review.installationId, teamId: row.teamId, spokeId: row.id, environment: 'production' },
+      action: 'launch_private_workspace', state: status.state, createdAt: review.createdAt, planId: review.id,
+      evidence: status.evidence ?? [], blockers: [], link: { rel: 'operation', href },
+      retryable: status.state === 'failed' || status.state === 'uncertain',
+      ...(status.state === 'succeeded' ? { observed: review.release.pin } : {}),
+    };
+    return { status: 202, body, location: href } as const;
+  };
+
+  const resolve = async (id: string, actorId: string) => {
+    const saved = await store.readWorkspaceReview(id, actorId);
+    if (!saved) return;
+    const review = saved.document as WorkspaceReview;
+    const owner = { teamId: saved.teamId, personId: actorId };
+    const existing = await store.getInstallationJournal(owner.teamId, owner.personId, saved.id);
+    return { review, owner, existing, saved };
+  };
+
+  async function provision({ review, owner, existing }: NonNullable<Awaited<ReturnType<typeof resolve>>>, operator: Operator) {
+    const email = operator.claims.emailVerified ? operator.claims.email : undefined;
+    if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
+    if (!secret || !bootstrap || !release) return { status: 503 } as const;
+    if (review.release.id !== release.id || review.release.pin.recipeDigest !== release.pin.recipeDigest) {
+      return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
+    }
+    if (!email || addressFingerprint(secret, owner.personId, email) !== review.ownerAddressFingerprint) {
+      return { status: 412, reason: 'The verified owner address changed. Review the launch again.' } as const;
+    }
+    const { hostingConnectionId, providerWorkspace, name } = review.intent;
+    const grant = connections?.grant(owner, hostingConnectionId, providerWorkspace);
+    if (!grant?.recover) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
+    const row: InstallationJournal = {
+      ...existing, id: review.id, ...owner, name, workspaceId: providerWorkspace, provider: 'railway',
+      revision: review.release.pin.sourceCommit!, packageReleaseId: release.id,
+      requested: ['production'], submitted: existing?.submitted ?? [], environments: existing?.environments ?? [],
+      events: existing?.events ?? [], state: 'running', managedFirstSignIn: ['production'],
+      version: existing ? existing.version + 1 : 0, leaseUntil: leaseDeadline(),
+    };
+    const launch = InstallationLaunchInputSchema.safeParse({ name, workspaceId: providerWorkspace, ownerEmail: email,
+      environments: row.requested, ...await bootstrap.verifier(row, 'production') });
+    if (!launch.success) return { status: 422, reason: 'Review the workspace name and verified owner address' } as const;
+    const member = await store.getTeamMember(owner.teamId, owner.personId);
+    if (!member.ok) return { status: 404 } as const;
+    if (member.value.role !== 'owner') return { status: 403 } as const;
+    if (!await store.saveInstallationJournal(row)) {
+      const winner = await store.getInstallationJournal(owner.teamId, owner.personId, row.id);
+      return winner ? reply(review, winner) : { status: 409, reason: 'A workspace with this name already exists in the Railway target' } as const;
+    }
+    const run = grant.recover.bind(grant);
+    const apiOrigins = new Map<'production', string>();
+    runInstallation(store, row, active, (observer, _beforeWrite, checkpoint) => run(launch.data, observer, {
+      id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
+      submitted: row.submitted, verified: row.environments.map(({ name }) => name),
+      firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      observeApiOrigin: (environment, origin) => { if (environment === 'production') apiOrigins.set(environment, origin); },
+      beforeWrite: (environment) => checkpoint((current) => environment
+        ? { submitted: [...new Set([...current.submitted, environment])] } : {}),
+    }), apiOrigins);
+    return reply(review, row);
+  }
+
+  const apply = bindProtectedOperation(contract, context, 'applyPlan', async ({ path, operator, body }) => {
+    const record = await resolve(String(path.planId), operator.person.id);
+    if (!record) return { status: 404 };
+    const input = body as Apply;
+    if (input.digest !== record.saved.digest || input.approvalId !== record.saved.approvalId) return { status: 412 };
+    if (record.existing) return reply(record.review, record.existing);
+    if (Date.parse(record.saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the launch again' };
+    return provision(record, operator);
+  });
+
+  const reader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
+    const record = await resolve(String(path.operationId), personId);
+    return record?.existing ? reply(record.review, record.existing) : { status: 404 };
+  });
+
+  const retry = bindProtectedOperation(contract, context, 'retryOperation', async ({ path, operator }) => {
+    const record = await resolve(String(path.operationId), operator.person.id);
+    if (!record?.existing) return { status: 404 };
+    const current = reply(record.review, record.existing);
+    if (!current.body.retryable) return current;
+    return provision(record, operator);
+  });
+
+  return { routes: [apply, retry], reader, close() { for (const stop of active) stop(); } };
+}

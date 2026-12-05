@@ -1,0 +1,65 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../layouts/Workspace.astro';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { readWorkspaceTeams } from '../../../server/team.ts';
+import { openProviderFlow } from '../../../server/provider-flow.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const path = { operationId: Astro.params.operationId! };
+let error: string | undefined;
+const [result, teams] = await Promise.all([client.GET('/operations/{operationId}', { params: { path } }).catch(() => null), readWorkspaceTeams(client)]);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const operation = result.data;
+const team = teams?.find(({ id }) => id === operation.scope.teamId);
+if (!team) return Astro.rewrite('/404');
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'reconnect') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'resume-' + operation.id } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+  } else {
+    const retry = await client.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
+    if (retry?.data) return redirect(Astro.url.pathname);
+    error = retry?.error?.title ?? 'Platfolio couldn’t resume this launch.';
+  }
+}
+const spokeId = operation.scope.spokeId;
+const ready = operation.state === 'succeeded';
+const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
+---
+<Workspace title="Private workspace launch" team={team} teams={teams ?? [team]}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Launch progress</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{ready ? 'Private workspace ready' : 'Private workspace launch'}</h1>
+    <p>{ready ? 'Platfolio verified the production deployment on Railway.' : working ? 'Platfolio is checking the new production deployment.' : 'The launch needs attention before it can continue.'}</p>
+  </header>
+  <section class="workspace-block">
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {operation.evidence.length > 0 && <ul class="panel workspace-list" aria-label="Launch progress">
+      {operation.evidence.map((entry) => <li><div><strong>{entry.reference ?? 'Provider check'}</strong>
+        <span>{entry.result === 'verified' ? 'Verified' : entry.result === 'failed' ? 'Failed' : 'In progress'}</span></div></li>)}
+    </ul>}
+    <div class="workspace-actions">
+      {ready && spokeId && <a class="button primary" href={base + '/spokes/' + encodeURIComponent(spokeId)}>View private workspace</a>}
+      {working && <a class="button secondary" href={Astro.url.pathname}>Refresh progress</a>}
+      {operation.retryable && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" class="button primary">Resume launch</button>
+      </form>}
+      {operation.retryable && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
+      </form>}
+      <a href={base}>Back to team</a>
+    </div>
+  </section>
+</Workspace>

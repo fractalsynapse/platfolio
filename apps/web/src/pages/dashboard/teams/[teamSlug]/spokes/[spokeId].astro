@@ -1,0 +1,31 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const result = await client.GET('/teams/{teamId}/spokes/{spokeId}', { params: {
+  path: { teamId: team.id, spokeId: Astro.params.spokeId! },
+} }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const spoke = result.data;
+---
+<Workspace title={spoke.name} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private Platfolio</p></header>
+  <section class="workspace-block">
+    <h2>Production</h2>
+    <p>{spoke.state === 'succeeded' ? 'Deployment verified' : 'See the launch record for progress and next steps.'}</p>
+    <div class="workspace-actions">
+      {spoke.site && <a class="button primary" href={spoke.site}>Open private workspace</a>}
+      {spoke.launchOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Launch progress</a>}
+    </div>
+  </section>
+</Workspace>

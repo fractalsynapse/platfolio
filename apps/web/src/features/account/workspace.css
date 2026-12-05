@@ -30,6 +30,10 @@
 .workspace-tabs a { padding-bottom: .5rem; color: var(--muted); }
 .workspace-tabs [aria-current='page'] { color: var(--ink); border-bottom: 2px solid var(--primary); }
 .workspace-list form { margin-inline-start: auto; }
+.workspace-launch-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.3rem; align-items: start; }
+.workspace-launch-layout > div > .workspace-kicker { margin-bottom: 1.1rem; }
+.workspace-wrap-code { overflow-wrap: anywhere; }
 @container (width < 40rem) {
   .workspace-switcher summary { max-width: 8rem; font-size: .8rem; padding-inline: .25rem; }
+  .workspace-launch-layout { grid-template-columns: minmax(0, 1fr); }
 }

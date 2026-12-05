@@ -12,6 +12,10 @@ and scoped MCP tools. Team members can read their team's workspace records.
 The installer checks the approved image pins and verifies the running site and
 API builds before reporting a private workspace ready.
 
+The hub team launch flow returns from Railway consent, records approval of the
+exact installer, and shows the saved operation. A retry continues from its last
+provider checkpoint on the original project.
+
 ### Added — Rebuild public discovery and workspace accounts (#288)
 
 The shared Compose environment now serves the new Astro site, Hono API and MCP

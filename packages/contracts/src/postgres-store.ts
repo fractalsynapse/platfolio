@@ -23,6 +23,8 @@ import {
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
+import { postgresWorkspaceReviews } from './postgres-workspace-reviews.ts';
+import type { WorkspaceReviews } from './workspace-review.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
@@ -97,6 +99,7 @@ export class PostgresStore implements Store {
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
   private readonly schema: string;
+  private readonly workspaceReviews: WorkspaceReviews;
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -108,6 +111,7 @@ export class PostgresStore implements Store {
       idleTimeoutMillis: user.idleTimeoutMs ?? 30_000,
       ...(options.connectionString ? { connectionString: options.connectionString } : {}),
     });
+    this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -622,6 +626,10 @@ export class PostgresStore implements Store {
     if (rows.length === 0) return;
     return rows.filter(({ document }) => document !== null).map(({ document }) => InstallationJournalSchema.parse(document));
   }
+
+  reserveWorkspaceReview(...args: Parameters<WorkspaceReviews['reserveWorkspaceReview']>) { return this.workspaceReviews.reserveWorkspaceReview(...args); }
+  readWorkspaceReview(...args: Parameters<WorkspaceReviews['readWorkspaceReview']>) { return this.workspaceReviews.readWorkspaceReview(...args); }
+  approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     if (!z.uuid().safeParse(id).success) return;

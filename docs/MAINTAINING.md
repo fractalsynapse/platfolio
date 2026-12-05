@@ -51,6 +51,45 @@ both themes at wide and compact browser widths. The hub registration test
 opens the Mailpit verification message in a separate browser context.
 Keycloak verifies the address before prompting for the first password.
 
+### Rehearse private workspace launch
+
+Run the local hub with seeded Keycloak and stop only its `site` service to
+free port 5173. Use a separate `platfolio_p3_` database schema for this
+rehearsal. The adapter presents a local consent page and interrupts the
+first deployment after recording the project. It never calls Railway.
+
+In the first shell, run the fixture gateway and consent page.
+
+```sh
+platfolio_fixture_dir=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+  -addext subjectAltName=IP:127.0.0.1 \
+  -keyout "$platfolio_fixture_dir/key.pem" -out "$platfolio_fixture_dir/cert.pem"
+PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
+PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_DB_MIGRATE=true \
+  pnpm exec tsx apps/api/test/fixtures/workspace-launch.ts \
+    "$platfolio_fixture_dir/cert.pem" "$platfolio_fixture_dir/key.pem"
+```
+
+In the second shell, run the web gateway against the fixture API.
+
+```sh
+PLATFOLIO_INSTALLATION_ROLE=hub PLATFOLIO_SITE_ORIGIN=http://localhost:5173 \
+PLATFOLIO_URL=http://127.0.0.1:37882 PLATFOLIO_IDENTITY_ISSUER=http://localhost:8081/realms/platfolio \
+PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
+PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_WEB_SESSION_KEY=$(openssl rand -hex 32) \
+PLATFOLIO_WEB_CACHE_DIR=$(mktemp -d) \
+  pnpm --filter @platfolio/web exec astro dev --host 127.0.0.1 --port 5173
+```
+
+Run the four Playwright theme and viewport cases. Afterward stop the two
+fixture processes and restart the Compose `site` service.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=1 pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'returns from Railway and resumes'
+```
+
 The site and API use the same migration schema within an installation.
 The site encrypts its browser session records with its own key. Railway
 generates that key for each new hub and spoke. Keep the existing value

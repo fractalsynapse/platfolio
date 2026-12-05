@@ -6,7 +6,7 @@ import { describeProblem, productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 
 type Reader = (personId: string, input: Groups) => Promise<
-  | { status: 200 | 201; body: object; etag?: string }
+  | { status: 200 | 201 | 202; body: object; etag?: string; location?: string }
   | { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string }
 >;
 
@@ -42,8 +42,9 @@ export function bindOperatorReader(contract: ProductContract, context: KernelCon
         if (identity.status !== 200) return productProblem(identity.status);
         const reply = await call(identity.operator.person.id, input);
         return Response.json(reply.body, { status: reply.status, headers: {
-          'Cache-Control': 'no-store', 'Content-Type': reply.status === 200 ? 'application/json' : 'application/problem+json',
+          'Cache-Control': 'no-store', 'Content-Type': reply.status < 300 ? 'application/json' : 'application/problem+json',
           ...('etag' in reply && reply.etag ? { ETag: reply.etag } : {}),
+          ...('location' in reply && reply.location ? { Location: reply.location } : {}),
         } });
       } catch {
         return productProblem(503);
