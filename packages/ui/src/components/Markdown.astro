@@ -1,0 +1,15 @@
+---
+import { renderMarkdown } from './markdown.ts';
+interface Props { document: string }
+const html = renderMarkdown(Astro.props.document);
+---
+<div class="document-copy" set:html={html}></div>
+<style>
+  .document-copy { color: var(--ink); overflow-wrap: anywhere; }
+  .document-copy :global(h3), .document-copy :global(h4), .document-copy :global(h5) { margin-block: 1rem .65rem; }
+  .document-copy :global(h3) { border-bottom: 1px solid var(--line); padding-bottom: .55rem; font-size: 1.75rem; }
+  .document-copy :global(p) { margin-block: .5rem; }
+  .document-copy :global(a) { color: var(--link); }
+  .document-copy :global(pre) { padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--subtle); overflow: auto; }
+  .document-copy :global(code) { font-family: var(--mono); }
+</style>

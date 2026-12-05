@@ -120,6 +120,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getMarketplacePublisherPlatform(...args: Parameters<Store['getMarketplacePublisherPlatform']>) { return this.inner.getMarketplacePublisherPlatform(...args); }
   publishMarketplacePlatformRelease(...args: Parameters<Store['publishMarketplacePlatformRelease']>) { return this.inner.publishMarketplacePlatformRelease(...args); }
   listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }
+  readMarketplaceCatalogPublications() { return this.inner.readMarketplaceCatalogPublications(); }
   acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
   hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
   getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }

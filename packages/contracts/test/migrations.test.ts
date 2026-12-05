@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -25,9 +25,12 @@ test('simultaneous startup builds one clean schema and restart keeps stored data
   const { schema, pool, store, cleanup } = fixture();
   t.after(cleanup);
   const options = { connectionString, schema };
+  const migrations = await readdir(new URL('../../../db/migrations/', import.meta.url));
+  const expected = migrations.filter((file) => file.endsWith('.sql')).sort().map((file) => Number(file.slice(0, 3)));
   const runs = await Promise.all([applyMigrations(options), applyMigrations(options)]);
-  assert.deepEqual(runs.map(({ at }) => at), [[1, 2, 3], [1, 2, 3]]);
-  assert.equal(runs.flatMap(({ applied }) => applied).length, 3);
+  assert.ok(expected.length > 0);
+  assert.deepEqual(runs.map(({ at }) => at), [expected, expected]);
+  assert.equal(runs.flatMap(({ applied }) => applied).length, expected.length);
   assert.equal(await store.ping(), true);
   const team = await store.createTeam({ name: 'retained-after-restart' });
   assert.ok(team.ok);

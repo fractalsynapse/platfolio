@@ -1,19 +1,45 @@
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { createMcpHandler, fromJsonSchema, McpServer, type AuthInfo } from '@modelcontextprotocol/server';
+
+interface ProductTool {
+  name: string;
+  description: string;
+  capability: string;
+  annotations: Record<string, boolean>;
+  inputSchema: Record<string, unknown>;
+  outputSchema: Record<string, unknown>;
+  invoke: (args: Record<string, unknown>) => Promise<{ result: Record<string, unknown>; isError: boolean }>;
+}
 
 interface McpOptions {
   apiOrigin: string;
   issuer: string;
   allowedOrigins: readonly string[];
-  authorize: (credential: string) => Promise<boolean>;
+  authorize: (credential: string) => Promise<Pick<AuthInfo, 'clientId' | 'scopes' | 'expiresAt'> | undefined>;
+  tools?: readonly ProductTool[];
 }
 
 export const MCP_PATH = '/mcp';
 export const MCP_METADATA_PATH = '/.well-known/oauth-protected-resource/mcp';
 
-export function productMcp({ apiOrigin, issuer, allowedOrigins, authorize }: McpOptions) {
+export function productMcp({ apiOrigin, issuer, allowedOrigins, authorize, tools = [] }: McpOptions) {
   const resource = new URL(MCP_PATH, apiOrigin).href;
   const metadataUrl = new URL(MCP_METADATA_PATH, apiOrigin).href;
-  const handler = createMcpHandler(() => new McpServer({ name: 'platfolio', version: '0.1.0' }), {
+  const compiled = tools.map((tool) => ({
+    ...tool,
+    inputSchema: fromJsonSchema<Record<string, unknown>>(tool.inputSchema),
+    outputSchema: fromJsonSchema(tool.outputSchema),
+  }));
+  const handler = createMcpHandler(({ authInfo }) => {
+    const server = new McpServer({ name: 'platfolio', version: '0.1.0' });
+    for (const tool of compiled) {
+      if (!authInfo?.scopes.includes(tool.capability)) continue;
+      server.registerTool(tool.name, tool, async (args) => {
+        const { result, isError } = await tool.invoke(args);
+        return { content: [], structuredContent: result, isError };
+      });
+    }
+    return server;
+  }, {
     legacy: 'reject',
     maxRequestBodySize: 1024 * 1024,
   });
@@ -27,13 +53,14 @@ export function productMcp({ apiOrigin, issuer, allowedOrigins, authorize }: Mcp
       const origin = request.headers.get('Origin');
       if (origin && !allowedOrigins.includes(origin)) return new Response(null, { status: 403 });
       const credential = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1];
-      if (!credential || !await authorize(credential)) {
+      const principal = credential && await authorize(credential);
+      if (!credential || !principal) {
         return new Response(null, {
           status: 401,
           headers: { 'WWW-Authenticate': `Bearer resource_metadata="${metadataUrl}"`, 'Cache-Control': 'no-store' },
         });
       }
-      return handler.fetch(request);
+      return handler.fetch(request, { authInfo: { ...principal, token: credential, resource: new URL(resource), resourceMetadataUrl: metadataUrl } });
     },
     close: handler.close,
   };

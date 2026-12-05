@@ -1,0 +1,68 @@
+---
+import Markdown from '@platfolio/ui/components/Markdown.astro';
+import ListingLayout from '../../../features/public/ListingLayout.astro';
+import { labelFor, listingHref, releaseHref, releaseTime } from '../../../features/public/catalog.ts';
+import { productClient } from '../../../server/product.ts';
+
+const listingId = Astro.params.listingId!;
+const sdk = productClient(Astro.request);
+const [record, versions] = await Promise.all([
+  sdk.GET('/platforms/{listingId}', { params: { path: { listingId } } }).catch(() => null),
+  sdk.GET('/platforms/{listingId}/releases', { params: { path: { listingId }, query: { limit: 3 } } }).catch(() => null),
+]);
+if (!record?.data) {
+  Astro.locals.catalogUnavailable = record?.response.status !== 404;
+  return Astro.rewrite('/404');
+}
+const listing = record.data;
+const releaseList = versions?.data?.items ?? [];
+const steps = listing.kind === 'starter_template' ? [
+  ['Deploy a release', 'Start with the latest or choose a version from Releases.'],
+  ['Choose a repository', 'Set up the starter in a repository your team owns.'],
+  ['Review your deployment', 'Choose the environment and where its services run.'],
+] : [
+  ['Choose a release', 'Read the changelog and select the exact version.'],
+  ['Open your workspace', 'Use a private workspace you can deploy to.'],
+  ['Review your deployment', 'Check the selected environment, delivery, and version pin.'],
+];
+---
+<ListingLayout listing={listing} tab="overview">
+  <div class="listing-columns">
+    <div class="listing-primary">
+      <section class="panel panel-body">
+        <h2>How to use it</h2>
+        <div class="usage-steps">
+          {steps.map(([title, description]) => <div><strong>{title}</strong><p>{description}</p></div>)}
+        </div>
+      </section>
+      {listing.presentation?.readmeMarkdown && <section class="panel">
+        <h2 class="listing-readme-label">README</h2>
+        <div class="listing-readme"><Markdown document={listing.presentation.readmeMarkdown} /></div>
+      </section>}
+    </div>
+    <aside class="listing-aside">
+      <section>
+        <h2>About</h2>
+        {listing.summary && <p>{listing.summary}</p>}
+        {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
+        <a href={'/teams/' + encodeURIComponent(listing.publisher.handle)}>Published by {listing.publisher.displayName} <span aria-hidden="true">→</span></a>
+      </section>
+      {!!(listing.presentation?.topics?.length || listing.presentation?.technologies?.length) && <section>
+        <h2>Topics and technology</h2>
+        <div class="listing-tags">
+          {listing.presentation.topics?.map((topic) => <a class="kind-tag" href={'/marketplace?topic=' + encodeURIComponent(topic)}>{labelFor(topic)}</a>)}
+          {listing.presentation.technologies?.map((tech) => <a class="kind-tag" href={'/marketplace?technology=' + encodeURIComponent(tech)}>{labelFor(tech)}</a>)}
+        </div>
+      </section>}
+      <section>
+        <h2>Releases</h2>
+        {releaseList.map((release) => <div class="aside-release">
+          <a href={releaseHref(listing.id, release.id)}>{release.version}</a>
+          {release.id === listing.latestReleaseId && <span class="kind-tag hosted_application">Latest</span>}
+          {release.publishedAt && <time datetime={release.publishedAt}>{releaseTime(release.publishedAt)}</time>}
+        </div>)}
+        <a href={listingHref(listing.id) + '/releases'}>View changelog <span aria-hidden="true">→</span></a>
+      </section>
+    </aside>
+  </div>
+</ListingLayout>

@@ -16,7 +16,7 @@ import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketpl
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAliasSchema, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, MarketplaceReleasePublicationSchema,
-  type MarketplacePlatformAcquisitionInput, type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplaceReleasePublication,
+  type MarketplaceCatalogPublication, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
@@ -803,6 +803,31 @@ export class PostgresStore implements Store {
     return result.rows.map(({ descriptor, ...platform }) => ({
       platform: MarketplacePublisherPlatformSchema.parse(platform),
       descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
+    }));
+  }
+
+  async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
+    const result = await this.pool.query(
+      `SELECT platform.id, platform.variant, platform.slug, platform.title, platform.publisher_team_id AS "publisherTeamId",
+              publisher.name AS publisher, listing.visibility, listing.summary, listing.presentation, listing.published_at AS first_published_at,
+              release.descriptor, meta.id AS release_id, meta.published_at, meta.delivery, meta.compose_digest, meta.changes,
+              (SELECT count(DISTINCT a.team_id) FROM ${this.q('marketplace_platform_acquisitions')} a WHERE a.platform_id = platform.id) AS acquisitions
+       FROM ${this.q('marketplace_listing_metadata')} listing
+       JOIN ${this.q('marketplace_platforms')} platform ON platform.id = listing.platform_id
+       JOIN ${this.q('teams')} publisher ON publisher.id = platform.publisher_team_id
+       JOIN ${this.q('marketplace_platform_releases')} release ON release.platform_id = platform.id
+       JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = release.platform_id AND meta.version = release.version
+       WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL
+         AND listing.published_at <= now() AND meta.published_at <= now()`,
+    );
+    return result.rows.map(({ id, variant, slug, title, publisherTeamId, descriptor, ...row }) => ({
+      platform: MarketplacePublisherPlatformSchema.parse({ id, variant, slug, title, publisherTeamId }),
+      descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
+      publisher: row.publisher, visibility: row.visibility, summary: row.summary, firstPublishedAt: iso(row.first_published_at),
+      releaseId: row.release_id, publishedAt: iso(row.published_at), delivery: row.delivery, acquisitions: Number(row.acquisitions),
+      ...(row.presentation === null ? {} : { presentation: row.presentation as unknown }),
+      ...(row.compose_digest === null ? {} : { composeDigest: row.compose_digest }),
+      ...(row.changes === null ? {} : { changes: row.changes }),
     }));
   }
 

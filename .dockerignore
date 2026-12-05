@@ -9,9 +9,17 @@ node_modules
 docs/*
 !docs/openapi.yaml
 !docs/mcp.yaml
+!docs/sitemap.yaml
+!docs/design/
+docs/design/*
+!docs/design/mockups/
+docs/design/mockups/*
+!docs/design/mockups/assets/
 context
 examples
 .github
 coverage
+test-results
+playwright-report
 *.log
 .tmp

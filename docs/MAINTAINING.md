@@ -31,6 +31,22 @@ Run `pnpm exec tsx scripts/check-local-gateways.ts http://localhost:8082 hub`
 to check the product gateway and retained ingress together. For a private
 Compose instance, use its API origin and pass `spoke` as the expected role.
 
+To check the catalog through the same Compose instance, seed the local
+Keycloak realm and insert the pinned public Starter Web fixture. Use the
+project name shown by `docker compose ls`. The final argument is the
+application schema and defaults to `platfolio`.
+
+```sh
+pnpm exec tsx scripts/seed-local-catalog.ts platfolio
+pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
+pnpm exec playwright install chromium
+pnpm run test:browser
+```
+
+The MCP acceptance registers a temporary client and scope on the local
+issuer and removes them afterward. Playwright runs the public flows in
+both themes at wide and compact browser widths.
+
 Published development ports bind to loopback. The Compose files and
 [environment registry](../environment.yaml) own runtime configuration. The
 optional `support`, `vault`, and `artifacts` profiles live in `compose.dev.yaml`.

@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
-  type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
+  type MarketplaceCatalogPublication, type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
   type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplacePublisherPlatform, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
@@ -612,6 +612,8 @@ export class MemoryStore implements Store {
     return [...this.marketplacePlatforms.values()].flatMap((platform) =>
       [...this.platformReleases.get(platform.id)?.values() ?? []].map((descriptor) => copy({ platform, descriptor })));
   }
+
+  async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> { return []; }
 
   async getMarketplacePublisherRelease(teamId: string, platformId: string, version: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== teamId) return undefined;

@@ -280,6 +280,18 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Stable product installation identifier derived from the deployment target. Local Compose uses the selected project name."
+  - name: PLATFOLIO_INTERNAL_API_ORIGIN
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Compose service origin used by Astro for server-side API calls. Hosted layouts use the configured API origin when no internal route is available."
+  - name: PLATFOLIO_WEB_CACHE_DIR
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Keeps Vite's development cache inside the local Compose container."
   - name: PLATFOLIO_AUDIENCE
     kind: value
     secret: false

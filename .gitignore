@@ -19,6 +19,8 @@ dist/
 # and a runner that installs packages at run time is a supply chain nobody reviewed.
 !.github/actions/**/dist/
 coverage/
+test-results/
+playwright-report/
 *.tsbuildinfo
 
 # Local secrets, when used

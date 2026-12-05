@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `329d6ec68c065069`.
- * MAJOR 8.32.0 -> 9.0.0 (surface diff: 1 removed, 0 widened, 3 added, 0 reordered); acknowledged: The approved clean database baseline replaces caller-configured historical migrations with one shipped ledger.
+ * Derived from the baseline digest `00d8d2e718c01ffc`.
+ * MINOR 9.0.0 -> 9.1.0 (surface diff: 0 removed, 0 widened, 16 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '9.0.0';
+export const CONTRACT_VERSION: string = '9.1.0';

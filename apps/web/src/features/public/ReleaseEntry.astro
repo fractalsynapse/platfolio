@@ -1,0 +1,25 @@
+---
+import Markdown from '@platfolio/ui/components/Markdown.astro';
+import { releaseHref, releaseTime, type Listing, type Release } from './catalog.ts';
+interface Props { listing: Listing; release: Release; detail?: boolean }
+const { listing, release, detail } = Astro.props;
+const url = releaseHref(listing.id, release.id);
+---
+<article class="panel release-entry">
+  <div class="release-meta">
+    {release.publishedAt && <time datetime={release.publishedAt}>{releaseTime(release.publishedAt)}</time>}
+    {release.id === listing.latestReleaseId && <span class="kind-tag hosted_application">Latest</span>}
+  </div>
+  <div class="panel-body">
+    <div class="release-title">
+      <h2>{detail ? release.version : <a href={url}>{release.version}</a>}</h2>
+      {!detail && listing.status !== 'retired' && release.status === 'published' && <a class="button primary compact" href={url + '/deploy'}>Deploy <span aria-hidden="true">→</span></a>}
+    </div>
+    {release.changes ? <Markdown document={release.changes} /> : <p>No changelog was published for this release.</p>}
+    {detail && <dl class="release-pin">
+      <dt>Release pin</dt><dd><code>{release.pin.digest}</code></dd>
+      {release.pin.sourceCommit && <><dt>Source commit</dt><dd><code>{release.pin.sourceCommit}</code></dd></>}
+      {release.pin.images?.map((image) => <><dt>{image.service}</dt><dd><code>{image.digest}</code></dd></>)}
+    </dl>}
+  </div>
+</article>

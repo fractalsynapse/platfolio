@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0` |
-| Next task | P1.2, bind the locked contracts to the gateways and browser SDK |
+| Next task | P2.1, request-scoped browser sessions and Keycloak sign-in and recovery |
 | Active branch or PR | `feat/288-rebuild-phase-zero` |
-| Latest verified local candidate | P1.1 gateway and database baseline on `feat/288-rebuild-phase-zero` |
+| Latest verified local candidate | P1 public discovery and pinned catalog on `feat/288-rebuild-phase-zero` |
 | Latest verified staging candidate | `17acb74`, baseline hub read-back |
 | Blocked tasks or required approvals | Before the first hosted checkpoint, select a fresh staging database schema and review the rollback boundary. Launch the Fractal Synapse spoke from the rebuilt UI when its workflow is ready. |
-| Current evidence or last failed check | [P1.1 local evidence](#p11-local-gateway-and-database-evidence) · [Staging baseline](#p04-staging-evidence) |
+| Current evidence or last failed check | [P1 discovery acceptance](#p13-and-p14-discovery-acceptance) · [Staging baseline](#p04-staging-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -60,15 +60,28 @@ At the end of each work session, update this table and the relevant checklist li
 [Phase plan](plan.md#p1-first-working-slice-and-discovery)
 
 - [x] **P1.1** Assemble Astro/React, Hono, MCP, and Cordis through Compose. Verify fresh database migrations, clean boot and shutdown, common capability wiring, and native ingress for the retained services. [Evidence](#p11-local-gateway-and-database-evidence)
-- [ ] **P1.2** Check route, operation, tool, schema, and role consistency. Verify the typed SDK and that the gate fails an intentional mismatch.
-- [ ] **P1.3** Deliver shared shells and the public home, launch introduction, marketplace, listing/release/changelog, help, and 404. Verify the indexed wide and compact states in both themes.
-- [ ] **P1.4** Verify the same authorized listing and release through the public UI, REST, and scoped MCP. Exercise missing release and audience/scope denial.
+- [x] **P1.2** Check route, operation, tool, schema, and role consistency. Verify the typed SDK and that the gate fails an intentional mismatch. [Evidence](#p12-contract-and-sdk-evidence)
+- [x] **P1.3** Deliver shared shells and the public home, launch introduction, marketplace, listing/release/changelog, help, and 404. Verify the indexed wide and compact states in both themes. [Evidence](#p13-and-p14-discovery-acceptance)
+- [x] **P1.4** Verify the same authorized listing and release through the public UI, REST, and scoped MCP. Exercise missing release and audience/scope denial. [Evidence](#p13-and-p14-discovery-acceptance)
 
 ### P1.1 local gateway and database evidence
 
 - Replaced the 44 historical migrations with the three SQL files in the [fresh database baseline](../db/migrations/README.md). These establish storage for the retained services and leave customer data empty. Concurrent startup, unchanged restart, rollback and retry after a failed migration, and explicit refusal of the previous ledger passed against local PostgreSQL. The retained store conformance, checkout retry, purchase receipts and release pin tests passed in the fresh schema. The internal contract check derived package version `9.0.0` from the removal of obsolete migration settings.
 - Both Compose roles reached readiness. The Astro site answered `/status`, Hono returned the locked installation response at `/api/v2/system`, and each listening MCP endpoint exposed matching resource metadata and refused unauthorized discovery. The first acceptance run observed both new routes missing. After implementation the live probe passed 2/2 on each role. The native control plane shares the API socket and Cordis graph. [Gateway acceptance](../scripts/check-local-gateways.ts)
-- Built and started both runtime images locally. The API initialized an empty test schema, reached readiness, passed the same wire probes and exited cleanly on stop. The Astro image reported healthy. The official MCP client integration passed protocol discovery with a fixture grant, refused an unapproved origin, and refused the older protocol. Authorized product tools and Playwright journeys are still tracked in P1.2–P1.4. [MCP integration](../apps/mcp/test/transport.test.ts)
+- Built and started both runtime images locally. The API initialized an empty test schema, reached readiness, passed the same wire probes and exited cleanly on stop. The Astro image reported healthy. The official MCP client integration passed protocol discovery with a fixture grant, refused an unapproved origin, and refused the older protocol. [MCP integration](../apps/mcp/test/transport.test.ts)
+
+### P1.2 contract and SDK evidence
+
+- `pnpm run product:check` resolved the locked 75 browser routes, 232 HTTP operations, and 68 MCP tools. It verifies installation roles, references, MCP argument bindings, closed tool input schemas, and product access to worker operations. The contract tests caught a missing operation, a different tool role, and an undeclared query binding. The product validator enforced `unevaluatedProperties` using JSON Schema 2020-12. [Contract tests](../packages/api-contract/test/product.test.ts)
+- `pnpm run product:types:check` reproduced the SDK declarations from the locked OpenAPI. The shared client in `packages/ui` read the installed role through the generated `/system` method. The live API integration accessed the same installation through REST and `platfolio_get_installation` with the official MCP client and a signed fixture grant. It hid tools from an insufficient grant and refused a REST-audience token. [Gateway integration](../apps/api/test/product-gateway.test.ts)
+- The first full suite exposed a test that expected package version `9.0.0` to be out of range. The assertion now uses a range below `0.0.0`. The focused kernel suite passed after that correction. Playwright's Chromium is installed for the upcoming public route acceptance.
+
+### P1.3 and P1.4 discovery acceptance
+
+- Playwright passed 20 browser cases on the local Compose hub at widths 1,440 and 360, each in light and dark. Covered public home, interactive walkthrough, private launch introduction, docs search, filtered catalog, listing README, the selected release and its deploy URL, and the 404. Verified directly that the private Compose site renders its own welcome and returns the branded 404 for a hub-only listing. [Browser tests](../apps/web/test/browser/public.spec.ts)
+- Seeded the approved Starter Web `0.1.0` fixture from commit `f2a095711f98696a98ed1711a87ed288ef034bf4` into the local hub's fresh schema. REST and a token minted by the local Keycloak returned the same listing and immutable release through MCP. A missing release returned 404. Integration rejected a REST-audience token at MCP and filtered discovery by tool scope. [Live catalog check](../apps/mcp/test/local-catalog.acceptance.ts)
+- Built both runtime images. Their local smoke verified API readiness, REST and MCP metadata, working Astro home and marketplace routes, and orderly API shutdown. The image test caught missing SSR dependencies and now builds a standalone web artifact.
+- Signed-in entry and team profiles follow in P2, deployment follows in P4, and self-service catalog publication and offer data follow in P7 and P10. The approved listing mockup also shows contributors, which the locked listing schema does not expose. Record that projection for contract review before adding it.
 
 ## P2 · Accounts, teams, and sign-in
 

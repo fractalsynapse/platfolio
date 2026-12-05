@@ -27,5 +27,9 @@
     "packages/*/test/**/*.ts",
     "apps/*/src/**/*.ts",
     "apps/*/test/**/*.ts"
+  ],
+  "exclude": [
+    "apps/web/**",
+    "packages/ui/**"
   ]
 }

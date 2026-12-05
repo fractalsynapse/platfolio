@@ -117,6 +117,20 @@ export interface MarketplacePublishedPlatformRelease {
   descriptor: MarketplacePlatformDescriptor;
 }
 
+export interface MarketplaceCatalogPublication extends MarketplacePublishedPlatformRelease {
+  publisher: string;
+  visibility: 'published' | 'unlisted' | 'retired';
+  summary: string;
+  presentation?: unknown;
+  firstPublishedAt: string;
+  releaseId: string;
+  publishedAt: string;
+  delivery: 'source' | 'hub_registry' | 'public_upstream' | 'private_proxy';
+  composeDigest?: string;
+  changes?: string;
+  acquisitions: number;
+}
+
 export const MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
   platformId: true, version: true, descriptorDigest: true,
 });

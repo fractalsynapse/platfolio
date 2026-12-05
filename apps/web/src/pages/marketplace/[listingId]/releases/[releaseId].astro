@@ -1,0 +1,20 @@
+---
+import ListingLayout from '../../../../features/public/ListingLayout.astro';
+import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
+import { productClient } from '../../../../server/product.ts';
+
+const listingId = Astro.params.listingId!;
+const releaseId = Astro.params.releaseId!;
+const sdk = productClient(Astro.request);
+const [listing, release] = await Promise.all([
+  sdk.GET('/platforms/{listingId}', { params: { path: { listingId } } }).catch(() => null),
+  sdk.GET('/platforms/{listingId}/releases/{releaseId}', { params: { path: { listingId, releaseId } } }).catch(() => null),
+]);
+if (!listing?.data || !release?.data) {
+  Astro.locals.catalogUnavailable = ![listing, release].some((result) => result?.response.status === 404);
+  return Astro.rewrite('/404');
+}
+---
+<ListingLayout listing={listing.data} tab="releases" title={listing.data.title + ' ' + release.data.version} selectedReleaseId={release.data.id}>
+  <ReleaseEntry listing={listing.data} release={release.data} detail />
+</ListingLayout>

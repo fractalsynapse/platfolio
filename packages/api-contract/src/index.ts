@@ -1,12 +1,13 @@
 import { parse as parseYaml } from 'yaml';
 import { Ajv, type ErrorObject, type ValidateFunction } from 'ajv';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import ajvFormatsModule from 'ajv-formats';
 
 // ajv-formats is CommonJS with `exports.default`; under verbatimModuleSyntax the default import binds the
 // module namespace there, so the call sites disagree between Node's interop and TypeScript's. Handle both
 // shapes rather than picking the one that happens to work locally -- ambient-module differences are exactly
 // what makes a check pass on a laptop and fail in CI.
-type FormatsPlugin = (ajv: Ajv) => void;
+type FormatsPlugin = (ajv: Ajv | Ajv2020) => void;
 const addFormats: FormatsPlugin = typeof ajvFormatsModule === 'function'
   ? (ajvFormatsModule as unknown as FormatsPlugin)
   : (ajvFormatsModule as unknown as { default: FormatsPlugin }).default;
@@ -132,7 +133,8 @@ function validatorFor(doc: SpecDocument, schema: unknown) {
   if (!compiled) {
     // Non-strict because OpenAPI owns keywords JSON Schema does not (`example`, `description`, `format`).
     // What that hides is asserted explicitly in checkSpec instead of left to a validator mode.
-    const ajv = new Ajv({ strict: false, allErrors: true });
+    const Validator = doc.jsonSchemaDialect === 'https://json-schema.org/draft/2020-12/schema' ? Ajv2020 : Ajv;
+    const ajv = new Validator({ strict: false, allErrors: true });
     addFormats(ajv);
     const validate = ajv.compile(resolved) as ValidateFunction & { errors?: ErrorObject[] };
     compiled = { validate, get errors() { return validate.errors ?? []; } };
@@ -186,7 +188,7 @@ export function validateResponse(doc: SpecDocument, operationId: string, status:
 
 function jsonSchemaFor(response: SpecDocument): unknown {
   const content = response.content as Record<string, SpecDocument> | undefined;
-  const json = content?.['application/json'];
+  const json = content?.['application/json'] ?? content?.['application/problem+json'];
   return json?.schema;
 }
 
@@ -284,7 +286,7 @@ export function checkSpec(doc: SpecDocument): string[] {
   return problems;
 }
 
-function validateAgainst(doc: SpecDocument, schema: unknown, value: unknown): BodyCheck {
+export function validateAgainst(doc: SpecDocument, schema: unknown, value: unknown): BodyCheck {
   const { validate } = validatorFor(doc, schema);
   const ok = validate(value);
   return { ok, errors: ok ? [] : describeErrors(validate.errors ?? []) };

@@ -1,0 +1,53 @@
+---
+import Public from '../../layouts/Public.astro';
+import '../../features/public/marketing.css';
+import { articles, helpGroups } from '../../features/public/docs-content.ts';
+
+const query = Astro.url.searchParams.get('q')?.slice(0, 140).trim() ?? '';
+const filtered = Object.entries(articles).filter(([, article]) =>
+  (article.title + ' ' + article.summary).toLowerCase().includes(query.toLowerCase()));
+---
+<Public title="Help and documentation">
+  <section class="navy launch-background">
+    <div class="wrap launch-hero docs-hero">
+      <div>
+        <h1 class="public-title">Platfolio documentation</h1>
+        <p class="launch-lead">Set up a private workspace, deploy your apps, and keep them running.</p>
+        <form action="/docs" role="search">
+          <label class="search-field">
+            <span class="visually-hidden">Search guides and how-tos</span>
+            <input type="search" name="q" value={query} maxlength="140" placeholder="Search guides and how-tos" />
+          </label>
+          <button type="submit" class="button primary">Search</button>
+        </form>
+      </div>
+      <article class="panel panel-body">
+        <h2>Launch your first workspace</h2>
+        <p>See what you'll need and follow the steps from Railway authorization to first sign-in.</p>
+        <a href="/docs/launch-private">Read the launch guide <span aria-hidden="true">→</span></a>
+      </article>
+    </div>
+  </section>
+  <section class="section-band subtle">
+    <div class="wrap">
+      <h2 class="section-title benefit-title">{query ? 'Search results' : 'Browse by what you want to do'}</h2>
+      {query ? (
+        filtered.length ? <ul class="help-links">{filtered.map(([slug, article]) => <li><a href={'/docs/' + slug}>{article.title}</a><p>{article.summary}</p></li>)}</ul>
+          : <p>No guides match “{query}”. <a href="/docs">Browse all guides</a>.</p>
+      ) : <div class="tiles">
+        {helpGroups.map((group) => <article class="panel panel-body">
+          <h3>{group.title}</h3><p>{group.summary}</p>
+          <ul class="help-links">{group.topics.map((slug) => <li><a href={'/docs/' + slug}>{articles[slug]?.title}<span aria-hidden="true">→</span></a></li>)}</ul>
+        </article>)}
+      </div>}
+    </div>
+  </section>
+</Public>
+<style>
+  .docs-hero { grid-template-columns: 1.5fr 1fr; }
+  .docs-hero h1 { font-size: clamp(2.55rem, 6vw, 5rem); }
+  .docs-hero article a { color: var(--link); }
+  form { display: flex; gap: .5rem; }
+  .search-field { flex: 1; }
+  @container (width < 42rem) { .docs-hero { grid-template-columns: 1fr; } }
+</style>

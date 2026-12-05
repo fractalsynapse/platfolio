@@ -4,6 +4,15 @@ import react from '@astrojs/react';
 
 export default defineConfig({
   output: 'server',
+  devToolbar: { enabled: false },
   adapter: node({ mode: 'standalone' }),
   integrations: [react()],
+  vite: {
+    plugins: [{
+      name: 'platfolio:standalone-server',
+      apply: 'build',
+      config: () => ({ ssr: { noExternal: true } }),
+    }],
+    ...(process.env.PLATFOLIO_WEB_CACHE_DIR ? { cacheDir: process.env.PLATFOLIO_WEB_CACHE_DIR } : {}),
+  },
 });

@@ -1,0 +1,22 @@
+---
+interface Props {
+  title: string;
+  description: string;
+  link: { label: string; href: string };
+  steps: readonly string[];
+  eyebrow?: string;
+  tint?: 'blue' | 'mint' | 'lilac';
+}
+const { title, description, link, steps, eyebrow, tint = 'blue' } = Astro.props;
+---
+<article class="panel">
+  <div class:list={['card-art', tint]} aria-hidden="true">
+    {steps.map((step, index) => <><span class="step-node">{step}</span>{index + 1 < steps.length && <span>→</span>}</>)}
+  </div>
+  <div class="panel-body">
+    {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+    <h3>{title}</h3>
+    <p>{description}</p>
+    <a href={link.href}>{link.label} <span aria-hidden="true">→</span></a>
+  </div>
+</article>

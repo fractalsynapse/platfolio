@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { productMcp } from '../src/index.ts';
 
+const fixturePrincipal = { clientId: 'fixture', scopes: ['system:read'] };
+
 test('the official MCP client discovers the selected protocol with authority', async (t) => {
   const metadata = { apiOrigin: 'http://localhost:8082', issuer: 'http://localhost:8081/realms/fixture' };
-  const mcp = productMcp({ ...metadata, allowedOrigins: [], authorize: async (token) => token === 'fixture-grant' });
+  const mcp = productMcp({ ...metadata, allowedOrigins: [], authorize: async (token) => token === 'fixture-grant' ? fixturePrincipal : undefined });
   t.after(() => mcp.close());
   const protocol = '2026-07-28';
   const client = new Client({ name: 'platfolio-integration', version: '0.1.0' }, { versionNegotiation: { mode: { pin: protocol } } });
@@ -34,7 +36,7 @@ test('an unapproved Origin is refused before reading credentials or dispatching 
 test('the native endpoint refuses an older MCP client', async (t) => {
   const apiOrigin = 'http://localhost:8082';
   const mcp = productMcp({ apiOrigin, issuer: 'http://localhost:8081/realms/fixture', allowedOrigins: [],
-    authorize: async (token) => token === 'fixture-grant' });
+    authorize: async (token) => token === 'fixture-grant' ? fixturePrincipal : undefined });
   t.after(() => mcp.close());
   const client = new Client({ name: 'older-client', version: '0.1.0' }, { versionNegotiation: { mode: 'legacy' } });
   t.after(() => client.close());

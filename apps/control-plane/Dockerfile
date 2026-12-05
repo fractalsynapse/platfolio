@@ -27,6 +27,7 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/kernel/package.json packages/kernel/
 COPY packages/manifest/package.json packages/manifest/
 COPY packages/api-contract/package.json packages/api-contract/
+COPY packages/catalog/package.json packages/catalog/
 COPY apps/control-plane/package.json apps/control-plane/
 COPY apps/api/package.json apps/api/
 COPY apps/mcp/package.json apps/mcp/
@@ -41,11 +42,12 @@ COPY db ./db
 COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
 COPY packages/api-contract ./packages/api-contract
+COPY packages/catalog ./packages/catalog
 COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane
 COPY apps/api ./apps/api
 COPY apps/mcp ./apps/mcp
-COPY docs/openapi.yaml docs/mcp.yaml ./docs/
+COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
 COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts ./apps/identity/src/
 COPY scripts/customer-installation-worker.ts scripts/customer-launch-run.ts scripts/customer-openbao.ts scripts/customer-railway-oauth.ts scripts/customer-railway.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts ./scripts/
 COPY scripts/customer-marketplace-connection.ts scripts/customer-installation-topology.ts scripts/customer-shared-identity.ts ./scripts/

@@ -105,6 +105,9 @@ services:
     build: !reset null
     working_dir: /workspace/apps/web
     command: ['node', 'node_modules/astro/bin/astro.mjs', 'dev', '--host', '0.0.0.0', '--port', '4321']
+    deploy:
+      resources:
+        limits: { memory: 768M }
     volumes:
       - .:/workspace
     ports: ['127.0.0.1:5173:4321']
@@ -112,7 +115,9 @@ services:
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
       PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       PLATFOLIO_URL: http://localhost:8082
+      PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
+      PLATFOLIO_WEB_CACHE_DIR: /tmp/platfolio-web-cache
 
   identity:
     command: ['start-dev']

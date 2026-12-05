@@ -1,0 +1,12 @@
+package: "@platfolio/catalog"
+version: 0.1.0
+interfaces:
+  listing: ../../../docs/openapi.yaml#/components/schemas/Listing
+  release: ../../../docs/openapi.yaml#/components/schemas/Release
+  listingPage: ../../../docs/openapi.yaml#/components/schemas/ListingPage
+  releasePage: ../../../docs/openapi.yaml#/components/schemas/ReleasePage
+operations: [ listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease ]
+policy:
+  publicDiscovery: Published listings only. Unlisted and retired listings are available by direct identifier.
+  publication: Storage records supply approved metadata and the same private release descriptor used by delivery.
+  projection: Expose published metadata and immutable pins. Keep bundle contents, private source and registry coordinates out of this projection.
