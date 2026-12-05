@@ -3,8 +3,8 @@
  * packages/api-contract/src/generate-types.ts) and it is the only one: nothing here is worth editing by
  * hand, because every line reproduces from the specification.
  *
- * Source: apps/control-plane/openapi.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/0b51c7dea8362e9b
+ * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
+ * Input digest: sha256/730c8e91ed8f6326
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1967,6 +1967,8 @@ export interface Version {
   version: (string | null);
   commit: string;
   buildTime: string;
+  /** Installation role enforced by the running control plane. */
+  installationRole?: 'hub' | 'private';
   providerContract: {
     name: 'infra.provider';
     version: string;

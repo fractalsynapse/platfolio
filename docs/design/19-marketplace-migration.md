@@ -1,5 +1,8 @@
 # Marketplace migration
 
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
 This roadmap extends [the hub and private installation design](18-hub-and-private-installations.md). The
 hub owns public publication, discovery, and acquisitions. Private installations own deployment, runtime
 access, and application configuration. An installed release remains usable with its retained artifacts

@@ -6,7 +6,7 @@ import { resolveNode, type SpecDocument } from './index.ts';
  * The rule this file exists to make mechanical is AGENTS.md's: where a shape is shared with a capability
  * contract, the StandardSchema definition is the source and the spec is *generated or compared against it --
  * never re-invented*. This file was the comparison half, written when the generation half did not exist: nine
- * of the eighteen components in `apps/control-plane/openapi.yaml` restated, by hand, a shape that also existed
+ * of the eighteen components in `apps/control-plane/backend-operation-schemas.yaml` restated, by hand, a shape that also existed
  * as a zod definition in `packages/contracts`, and nothing between them was checked. A field added to one side,
  * or flipped from required to optional, moved the contract and the runtime type apart in silence.
  *

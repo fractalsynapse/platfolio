@@ -11,7 +11,7 @@ import { artifactImages, artifactNamespace, issueArtifactGrant, readArtifactGrap
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send } from './respond.ts';
 import type { customerLaunch } from './customer-launch.ts';
-import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
+import { workspacePaths } from './provider-return-paths.ts';
 
 type Platform = SuccessOf<'listMarketplacePlatforms'>[number];
 type Release = SuccessOf<'listMarketplacePlatformReleases'>[number];

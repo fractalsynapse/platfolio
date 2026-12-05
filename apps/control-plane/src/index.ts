@@ -4,7 +4,7 @@ import { railwayInstallationProvider, type RailwayInstallationConfig } from '../
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import { EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
-import { ROUTE_MANIFEST, capabilitiesForRole, type InstallationRole } from './routes.ts';
+import { hostingIngress, type InstallationRole } from './routes.ts';
 import { describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 import type { StarterLaunch } from './starter-launch.ts';
 import { customerLaunch, customerLaunchConfig, privateHostingPlugin, type CustomerLaunchConfig } from './customer-launch.ts';
@@ -20,7 +20,6 @@ import { stripeDevelopment } from './stripe-development.ts';
 import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from './stripe-checkout.ts';
 import { stripeConnect } from './stripe-connect.ts';
 
-export { ROUTE_MANIFEST };
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 
 export interface BootConfig {
@@ -261,6 +260,10 @@ export function describeBootFailure(error: unknown): string {
 }
 
 export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) {
+  return composeControlPlane(config, fetchImpl, hostingIngress);
+}
+
+export async function composeControlPlane(config: BootConfig, fetchImpl: typeof fetch, extensions: typeof hostingIngress) {
   // Checked before anything starts: refusing after the listener is open would leave a half-booted control plane
   // holding a port, which is worse than not starting.
   if (!config.jwksUri) throw new Error('control-plane cannot start: PLATFOLIO_IDENTITY_JWKS_URI is not set -- identity would refuse every token, and starting in order to refuse everything is not the same as being able to serve');
@@ -374,8 +377,9 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) 
           if (!team.ok) throw new Error('Could not create the first installation workspace');
         },
       }] : []),
-      ...capabilitiesForRole({
+      ...extensions({
         build: config.build,
+        ...(config.role ? { installationRole: config.role } : {}),
         marketplaceEnabled,
         ...(config.support ? { support: config.support } : {}),
         ...(config.role === 'private' && config.supportWorker ? { supportWorker: supportWorkerClient(config.supportWorker, fetchImpl) } : {}),

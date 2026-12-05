@@ -1,53 +1,16 @@
 # platfolio — distribution, packaging and licensing
 
-Implements D11 and the reframed "open source + run locally on different CPU architectures and
-operating systems" goal. Evidence in
-[distribution review](../research/distribution-feasibility-review.md). Status: proposed.
+## Distribution
 
-## What ships as an artifact
+GitHub Actions builds pinned OCI images. CI deploys the hub from its Compose definition
+and Platfolio deployment configuration. The hub launches private workspaces from the
+published image-only Platfolio package. Each private workspace runs its own identity and
+secret services. See [installation roles](18-hub-and-private-installations.md#installation-roles)
+and the [maintenance guide](../MAINTAINING.md) for the release procedure.
 
-| Artifact | Form | Audience |
-| --- | --- | --- |
-| Control plane | **multi-arch OCI images** (`linux/amd64`, `linux/arm64`), digest-pinned, published per release | hosted deploys, self-hosters |
-| Local dev stack | one canonical `docker-compose.yml` generated from the manifest | every developer, including the platform authors |
-| Per-platform integration | `.railway/railway.ts` + workflow files rendered from the manifest | the tenant's repo — this *is* the portability layer |
-| Automation | `actions/platfolio@vN`, pinned by SHA, own release train | the tenant's CI |
-| Installer | small cross-compiled CLI: `platfolio up` = bring up compose; `platfolio connect` = run onboarding | macOS/Windows/Linux users |
-| Templates | Railway template (public for kickbacks; `HIDDEN`/`UNPUBLISHED` supported but kickback-ineligible) | one-click new tenant stacks |
-| Optional | Helm chart, if/when Kubernetes tenants are a real request | — |
-
-### Reframe of the "binaries" requirement
-
-The compile problem is already solved; the dependency problem is not. Verified: `bun build --compile
---target=` documents eight targets (linux glibc+musl × x64/arm64, windows x64/arm64, darwin x64/arm64)
-and full-stack executables embed the front end; `deno compile` cross-compiles to six targets from any
-host and since 2.8 builds Astro itself; Node SEA is Stability 1.1, requires disabling
-snapshot/code-cache for cross-builds, cannot load native addons from the VFS, and doesn't CI-test
-macOS x64 or Alpine. But Postgres and a JVM IdP do not fit inside a binary — Keycloak's own docs ask
-for "at least 750 MB" and its own Postgres — and distribution to macOS/Windows means Apple Developer
-ID **notarization** ($99/yr, mandatory) and Windows code signing ($9.99/mo Artifact Signing or
-$150–300/yr OV, with EV no longer granting instant SmartScreen bypass). Coolify, Dokploy and CapRover
-— the closest comparables — all ship "curl script → Linux server + Docker," none ships a cross-OS
-binary.
-
-**So the promise becomes:** *"one command on any Linux; a signed installer on macOS and Windows that
-manages Docker + Compose; multi-arch images for whatever CPU your workload needs."* Same user story,
-roughly an order of magnitude less maintenance, and — importantly for D8 — the architecture requirement
-that actually matters is **the hosted platforms'** architectures (`architectures: [amd64, arm64]` in
-the manifest, honored by buildx and self-hosted runners), not the control plane's.
-
-If a genuine "run the whole control plane on a laptop with no Docker" tier is ever wanted, the honest
-scope change is `identity.mode: embedded` + a Postgres-compatible local store — and that variant must
-be tested against the same manifests, or it is a second product with a second bug surface.
-
-## Reproducibility and provenance
-
-For every release: corresponding **source** available for each binary (tag + build instructions, and
-a `--version` string carrying commit SHA + runtime version), **SBOM** published, image digests
-recorded in the release attestation, GitHub Actions attestations/SLSA-style provenance where
-available. macOS signing + notarization and Windows signing run in CI, with the signing identity
-documented as an operator requirement in self-hosted builds (do not ship a private key in an
-open-source repo).
+Docker Compose provisions the developer stack. Compose projects in the marketplace may
+reuse their source Compose and supply deployment configuration separately. See
+[Compose-first execution](13-compose-first-and-execution.md).
 
 ## Licensing
 

@@ -17,20 +17,40 @@ export const ROUTE_MANIFEST: RouteManifestEntry[] = buildCapabilities({
 
 export type InstallationRole = 'hub' | 'private';
 
-export function capabilitiesForRole(deps: Parameters<typeof buildCapabilities>[0], role?: InstallationRole) {
+type CapabilityDeps = Parameters<typeof buildCapabilities>[0];
+
+function bindBackendCapabilities(deps: CapabilityDeps, role: InstallationRole | undefined, ingressOnly: boolean) {
   const capabilities = buildCapabilities(deps);
   const document = spec();
   const allowed = new Set<string>();
+  const ingress = new Set<string>();
   for (const { method, path, operationId } of operationsOf(document)) {
-    const configured: unknown = document.paths[path][method.toLowerCase()]['x-platfolio-role'];
+    const operation = document.paths[path][method.toLowerCase()];
+    const configured: unknown = operation['x-platfolio-role'];
     if (configured !== 'hub' && configured !== 'private' && configured !== 'shared') {
       throw new Error(`OpenAPI operation ${operationId} requires an installation role`);
     }
-    if (!role || configured === role || configured === 'shared') allowed.add(operationId);
+    if (!role || configured === role || configured === 'shared') {
+      allowed.add(operationId);
+      if (operation['x-platfolio-ingress'] === true) ingress.add(operationId);
+    }
   }
   return capabilities.flatMap((capability) => {
     if (!capability.routes) return [capability];
-    const routes = capability.routes.filter(({ operationId }) => allowed.has(operationId));
-    return routes.length ? [{ ...capability, routes }] : [];
+    const eligible = capability.routes.filter(({ operationId }) => allowed.has(operationId));
+    if (!eligible.length) return [];
+    const routes = ingressOnly ? eligible.filter(({ operationId }) => ingress.has(operationId)) : eligible;
+    return routes.length || capability.onBoot ? [{ ...capability, routes }] : [];
   });
+}
+
+
+/** Machine ingress for the running control plane. Product operations are not exposed. */
+export function hostingIngress(deps: CapabilityDeps, role?: InstallationRole) {
+  return bindBackendCapabilities(deps, role, true);
+}
+
+/** Backend test harness. This adapter is never selected by the executable. */
+export function capabilitiesForRole(deps: CapabilityDeps, role?: InstallationRole) {
+  return bindBackendCapabilities(deps, role, false);
 }

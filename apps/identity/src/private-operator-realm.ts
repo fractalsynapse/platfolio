@@ -1,6 +1,6 @@
-import { API_CLIENT_ID, CALLBACK_PATH, REQUIRED_SCOPE, WEB_CLIENT_ID } from '../../../packages/ui/src/web/browser-auth-policy.ts';
+import { API_CLIENT_ID, CALLBACK_PATH, REQUIRED_SCOPE, WEB_CLIENT_ID } from './browser-auth-policy.ts';
 import { accountProfileMappers, browserClientMappers, browserClientShape, keycloakAccountClient, keycloakManageOwnAccount } from '../../../scripts/keycloak-browser-client.ts';
-import { installationOwnerHash } from '../../../packages/ui/src/web/installation-owner-policy.ts';
+import { installationOwnerHash } from './installation-owner-policy.ts';
 import { passwordResetAttributes } from './password-recovery.ts';
 import { operatorProfileComponents } from './operator-profile.ts';
 import { operatorSessionSeconds } from './operator-session.ts';

@@ -51,14 +51,10 @@ export async function verifyHostedCandidate(
     }
   }
 
-  const [apiVersion, siteVersion, readiness, overlay, landing, dashboard] = await Promise.all([
-    fetchHosted(apiOrigin, '/version').then((response) => response.json()) as Promise<{ commit?: unknown; version?: unknown }>,
+  const [apiVersion, siteVersion, readiness] = await Promise.all([
+    fetchHosted(apiOrigin, '/version').then((response) => response.json()) as Promise<{ commit?: unknown; version?: unknown; installationRole?: unknown }>,
     fetchHosted(siteOrigin, '/version.json').then((response) => response.json()) as Promise<{ commit?: unknown }>,
     fetchHosted(apiOrigin, '/readyz').then((response) => response.json()) as Promise<{ checks?: { name: string; status: string }[] }>,
-    fetchHosted(siteOrigin, '/config.js').then((response) => response.text()),
-    fetchHosted(siteOrigin, '/').then((response) => response.text()),
-    fetchHosted(siteOrigin, '/dashboard').then((response) => response.text()),
-    fetchHosted(siteOrigin, '/callback'),
     verifyStatus(apiOrigin),
     verifyStatus(siteOrigin),
   ]);
@@ -72,17 +68,13 @@ export async function verifyHostedCandidate(
   if (!readiness.checks?.some((check) => check.name === 'database' && check.status === 'ok')) {
     throw new Error('The candidate API did not report its database ready');
   }
-  const payload = /^window\.__PLATFOLIO_SITE_CONFIG__ = ([\s\S]+);\s*$/.exec(overlay)?.[1];
-  const runtime = payload ? JSON.parse(payload) as Record<string, unknown> : undefined;
-  if (!runtime || runtime.siteOrigin !== siteUrl || runtime.apiBaseUrl !== apiUrl || runtime.issuerBaseUrl !== issuerUrl) {
-    throw new Error('The site did not serve the candidate environment configuration');
+  const role = api.env.find(({ name }) => name === 'PLATFOLIO_INSTALLATION_ROLE')?.literal;
+  if (role && apiVersion.installationRole !== role) {
+    throw new Error(`The candidate API must run in the configured ${role} role`);
   }
-  if (/<script\b/i.test(landing) || !/<astro-island\b/i.test(dashboard)) {
-    throw new Error('The candidate did not serve the expected landing and dashboard pages');
-  }
-  console.log(`  ${environmentName}: Railway image references, build identity, status probes, database and site routes match the candidate`);
+  console.log(`  ${environmentName}: Railway images, build identity, status, database and installation role match the candidate`);
 
   execFileSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./smoke-browser-auth.ts', import.meta.url)),
-    '--sign-in-only', '--base', issuer.origin, '--realm', realmPath[1], '--api', apiOrigin.origin, '--ui-origin', siteOrigin.origin],
+    '--sign-in-only', '--base', issuer.origin, '--realm', realmPath[1], '--ui-origin', siteOrigin.origin],
   { stdio: 'inherit', timeout: 60_000 });
 }

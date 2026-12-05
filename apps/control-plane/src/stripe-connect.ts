@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { MarketplaceSeller, MarketplaceSellerSale } from '@platfolio/api-contract/generated/types';
 import type { MarketplaceOrder, MarketplacePaymentObservation } from '@platfolio/contracts';
-import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
+import { workspacePaths } from './provider-return-paths.ts';
 import { stripeCheckout, stripeConnection, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
 const capability = z.object({ status: z.string() }).nullish();

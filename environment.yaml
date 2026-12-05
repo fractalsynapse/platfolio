@@ -68,7 +68,7 @@ variables:
     secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by scripts/seed-dev-data.ts, scripts/seed-identity.ts, scripts/smoke-identity.ts, scripts/smoke-invitations.ts"
+    note: "referenced by scripts/seed-dev-data.ts, scripts/seed-identity.ts, scripts/smoke-identity.ts"
   - name: KC_BOOTSTRAP_ADMIN_PASSWORD
     kind: secret
     secret: true
@@ -223,12 +223,6 @@ variables:
     environments: [development]
     deployedTo: host:shell
     note: "referenced by scripts/railway-live-conformance.ts"
-  - name: MAILPIT_BASE
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/smoke-invitations.ts"
   - name: MAILPIT_HOST
     kind: value
     secret: false
@@ -559,12 +553,6 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Scoped 32-byte base64url key shared by the spoke API and its support worker for owner device authorization and status."
-  - name: PLATFOLIO_AGENT_MCP_TOKEN
-    kind: secret
-    secret: true
-    environments: all
-    deployedTo: runtime:child-process
-    note: "Generated for each Codex App Server session. Passed directly to that child for its loopback MCP connection."
   - name: PLATFOLIO_SUPPORT_MODEL_CONTEXT
     kind: value
     secret: false
@@ -882,12 +870,6 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "The spoke OCI listener port, 8081 by default. Route the registry hostname to this port."
-  - name: PLATFOLIO_PUBLISH_TOKEN
-    kind: secret
-    secret: true
-    environments: all
-    deployedTo: host:shell
-    note: "Short-lived team-scoped Keycloak bearer for the publisher command, minted by the publisher CI."
   - name: PLATFOLIO_CI_IMAGE
     kind: value
     secret: false
@@ -1025,7 +1007,7 @@ variables:
     environments: all
     required: true
     deployedTo: railway:variable
-    note: "the origin platfolio's own UI is served from, read by `apps/site` (D65). It is not `PLATFOLIO_ALLOWED_ORIGINS`: that is the list the API *admits*, this is the one address this document is published at, and the browser needs it because the realm's redirect URIs are `<origin>/callback` (`CALLBACK_PATH` in `scripts/browser-auth.ts`). A deploy that has not answered this question has no UI to point at, and `apps/site` refuses to build rather than invent one (D47)"
+    note: "Canonical installation site origin used by identity redirect configuration and hosting metadata."
   - name: PLATFOLIO_SMTP_HOST
     kind: value
     secret: false
@@ -1080,14 +1062,6 @@ variables:
     environments: all
     deployedTo: ci:env
     note: "referenced by .github/actions/platfolio-managed/action.yml, .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, packages/manifest/src/render-install.ts"
-  - name: PLATFOLIO_WEB_CLIENT_ID
-    kind: value
-    secret: false
-    environments: all
-    required: false
-    default: "platfolio-web"
-    deployedTo: host:shell
-    note: "which public PKCE client `apps/site` authenticates as. Optional because the default is the policy constant `WEB_CLIENT_ID` in `packages/ui/src/web/browser-auth-policy.ts` -- the same value `identity:seed` writes into the realm -- and a deploy renames it only when its realm renamed the client. Not a secret: a browser client id is public by construction (D4), which is why `secret: false` is stated rather than guessed from the name"
   - name: POSTGRES_DB
     kind: value
     secret: false

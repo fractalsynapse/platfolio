@@ -17,7 +17,7 @@ import { ROUTE_MANIFEST } from '../src/routes.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const spec: SpecDocument = loadSpec(fs.readFileSync(path.resolve(import.meta.dirname, '../openapi.yaml'), 'utf8'));
+const spec: SpecDocument = loadSpec(fs.readFileSync(path.resolve(import.meta.dirname, '../backend-operation-schemas.yaml'), 'utf8'));
 const fixture = createIdentityFixture();
 const scoped = () => signToken(fixture, { scope: 'platfolio.user' });
 const build = { version: '9.9.9', commit: 'a'.repeat(40), buildTime: '2026-11-15T00:00:00.000Z' };

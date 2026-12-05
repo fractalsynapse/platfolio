@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Removed — Superseded operator interfaces (#288)
+
+Removed the first browser application and its SDK. The running control plane serves hosting
+protocols and health checks while the replacement UI, OpenAPI, and MCP interfaces are built
+from the approved design. The support worker invokes its scoped tools through Codex App
+Server. Compose development, provider adapters, stored releases, and Cordis capabilities remain.
+
 ### Added — Approved signed-in interface design baseline (#288)
 
 The route-based mockups cover personal settings, notification rules and inbox, the dashboard,
@@ -612,7 +619,7 @@ must stay green; 41 falsification tests, 41 pass.
 **A `site` service in `compose.yaml` — BLOCKED (item 3).** The entry was written and measured, then reverted;
 `compose.yaml` is byte-identical to how it was found and every gate returned to exit 0. Two independent blockers,
 recorded with their commands and quoted messages in
-[docs/ui-architecture.md § Open gaps](docs/ui-architecture.md#open-gaps-this-file-refuses-to-paper-over):
+[docs/ui-architecture.md § Open gaps](docs/ui-architecture.md):
 `platform:plan` exits 1 with `services.site.image: no-artifact` (a first-party `build:` service with no reported
 digest — the resolver exists on the server path, `capabilities.ts:488-490`, but there is no artifact to resolve, and
 committing a digest by hand is the defect `compose.prod.yaml` has already carried once), and D62's staging origin is
@@ -731,7 +738,7 @@ as an outage.
 `jsx`, `DOM` and `astro/client`; the root program excludes `apps/site` so no file is claimed twice; `typecheck` runs
 three projects. Coverage: 238 source files in the universe, 238 claimed, 5 JSX, one owner each. Two consequences
 are reported rather than smoothed over: `ui:check` is 21 gates (18 pass, 3 NOT RUN), and
-[packages/ui/test/typecheck-coverage.test.ts](packages/ui/test/typecheck-coverage.test.ts) still asserts the literal
+`packages/ui/test/typecheck-coverage.test.ts` still asserts the literal
 `2 project(s)` — seven of its eight cases pass, that one fails, and fixing it belongs to whoever owns that file, not
 to a change that was told not to touch it.
 
@@ -741,7 +748,7 @@ to a change that was told not to touch it.
 They did that in a tree that `node --test` gives to several files at once: `gates-falsify.test.ts` was appending a
 violation to `packages/ui/src/contract.ts` while `typecheck-coverage.test.ts` was asserting that the clean tree is
 green — an assertion whose own failure message says the results "would be meaningless", which was true of a tree it
-did not own. [packages/ui/test/mutation-sandbox.ts](packages/ui/test/mutation-sandbox.ts) now serialises exactly the
+did not own. `packages/ui/test/mutation-sandbox.ts` now serialises exactly the
 part that needs serialising, and self-heals a run that dies mid-mutation.
 
 **The lock.** A critical section is `sandbox.exclusive(label, fn)`: a queue ticket, then a test-and-set on a `lock`
@@ -774,9 +781,9 @@ to write over a third state: if somebody edited a file while it carried a plante
 **What this does not fix, and why that is not a detail.** The lock serialises processes that mutate. It cannot
 protect a process that merely *imports* something the mutators change: by the time a test file's code runs, its whole
 static import graph has already been evaluated in whatever bytes the tree held. Reproduced with the mutation
-provably in flight, [packages/ui/test/layout.test.ts](packages/ui/test/layout.test.ts) failed three assertions —
+provably in flight, `packages/ui/test/layout.test.ts` failed three assertions —
 including `stack declares "size"` — while `gates-falsify.test.ts` sat inside its container-type weakening, in a
-suite that touches no file. [packages/ui/test/components.test.ts](packages/ui/test/components.test.ts) had the same
+suite that touches no file. `packages/ui/test/components.test.ts` had the same
 failure against the invalid-prop-set fixture, and is fixed properly: that fixture is read through `importQuietly()`,
 which waits for the tree and then evaluates the module *fresh*, since a cached import keeps whatever bytes the first
 evaluation saw. The same treatment cannot be given to `layout.test.ts` or the screens and registry suites by editing
@@ -792,7 +799,7 @@ the tree it audits), and the acceptance test that decides whether it landed. Wha
 the interruption hazard: with the flag doing the serialising, the lock and the sidecar are what keep a killed or
 timed-out run from leaving a planted violation for the next person to commit.
 
-Proved by [packages/ui/test/mutation-sandbox.test.ts](packages/ui/test/mutation-sandbox.test.ts), which kills real
+Proved by `packages/ui/test/mutation-sandbox.test.ts`, which kills real
 child processes rather than asserting in prose: `SIGKILL` mid-mutation, `SIGKILL` mid-creation, `SIGKILL` while
 holding the lock, `process.exit()` inside a section, a live holder driving a waiter to the named timeout, a recycled
 pid refused as a holder, two contenders whose timed sections never overlap, a nested section refused instead of
@@ -937,7 +944,7 @@ no `packages/ui` scaffold, no live mutations.
 **D63** *(closing UI-OD6):* *"Go would rather have a packages/ui package that contains ALL reusable UI
 components, colors, spacing, font sizes (CSS), etc..."* One package owns everything reusable; design tokens
 ship as CSS custom properties from `packages/ui`, and there is no `packages/tokens`. Every layer table that
-listed `packages/tokens` now says so ([11](docs/design/11-ui-components-and-page-model.md),
+listed `packages/tokens` now says so ([11](docs/ui-architecture.md),
 [the rules doc](docs/ui-architecture.md), [AGENTS.md](AGENTS.md), the
 [ui-architecture skill](.agents/skills/ui-architecture/SKILL.md)) — with the honesty convention intact:
 D63 decided *contents*, not *delivery*, and `packages/ui` still does not exist. UI-OD6 moved to 11's new
@@ -971,7 +978,7 @@ runbook instead of restating it. This entry changes only prose and registers; no
 
 ### Changed — the shared OpenAPI components are a build artifact (#247)
 
-`apps/control-plane/openapi.yaml` is now generated, for the shapes a capability contract already defines, from
+`apps/control-plane/backend-operation-schemas.yaml` is now generated, for the shapes a capability contract already defines, from
 those definitions. `pnpm run spec:gen` writes them; `pnpm run spec:check` fails the build when the committed
 document is not what the schemas produce, naming the component and the first differing line. `verify` runs the
 gate between `api:check` and `api:types:check`, so a spec edit that was not generated now fails the way a stale
@@ -2088,7 +2095,7 @@ is not.
 
 ### Added — the missing middle is now an API operation, not a shell step (D48)
 
-Two operations, designed in [apps/control-plane/openapi.yaml](apps/control-plane/openapi.yaml) before their
+Two operations, designed in [apps/control-plane/backend-operation-schemas.yaml](apps/control-plane/backend-operation-schemas.yaml) before their
 handlers existed, taking the surface from 30 to **32**:
 
 - **`POST /api/v1/instances/{id}/plan/from-repository`** (`registerPlanFromRepository`) reads
@@ -2336,7 +2343,7 @@ written rather than what it means is a weaker gate than it looks.
 
 - **`api/` is gone; each file moved to the thing it describes.** The directory held three unrelated kinds and
   two of them were a mystery to the person reading the tree, which is the definition of a wrong home:
-  - `api/control-plane.openapi.yaml` → **`apps/control-plane/openapi.yaml`** -- the contract belongs to the app
+  - `api/control-plane.openapi.yaml` → **`apps/control-plane/backend-operation-schemas.yaml`** -- the contract belongs to the app
     that implements it, and D41's "spec precedes handler" reads better when the spec is the first file next to
     the handlers.
   - `api/contracts.api.md` → **`packages/contracts/api.md`** -- it is that package's generated public surface,
@@ -3205,7 +3212,7 @@ tried (`clientRoles` on a client, `federated` on a user, realm-level `clientMapp
   the digest CI published. It round-trips through `parseCompose → applyInventory → buildPlan → validatePlan`
   with zero issues, the overlay regenerates byte-identically (D29's drift gate), and the plan carries secret
   *names* only. First-party and deliberately outside the catalog, which stays identity-free (D28).
-- **First connect runbook** ([14](docs/design/14-first-connect-runbook.md)): the ordered M2 steps with the
+- **First connect runbook** ([14](docs/workflows.md)): the ordered M2 steps with the
   two that need a human at a browser marked, and the assumption each one is meant to falsify.
 
 

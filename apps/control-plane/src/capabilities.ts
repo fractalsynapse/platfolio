@@ -8,7 +8,7 @@ import { ScmNotConfiguredError } from '@platfolio/kernel';
 import { buildPlan, enabledEnvironments, FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, SHARED_IDENTITY_RELEASE, STARTER_WORKER_RELEASE, marketplaceCatalog, marketplaceInstaller, parseCompose, parseComposeDeploymentConfiguration, readTemplate, templateCatalogEntry, validateManifest, validateIdentitySource, validateStarterSource, validateWorkerSource } from '@platfolio/manifest';
 import type { RequestBodyOf, SuccessOf } from '@platfolio/api-contract/generated/types';
 import { validateRequestBody } from '@platfolio/api-contract';
-import { matchWorkspaceRoute, workspaceReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
+import { matchWorkspaceRoute, workspaceReturnPath } from './provider-return-paths.ts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
 import { ArtifactRecordSchema, InfraPlanSchema, secretWriteScope, type Instance } from '@platfolio/contracts';
 import type { customerLaunch } from './customer-launch.ts';
@@ -55,6 +55,7 @@ import { customHostname } from '../../../packages/contracts/src/railway-domains.
  */
 export interface CapabilityDeps {
   build: { version: string | null; commit: string; buildTime: string };
+  installationRole?: 'hub' | 'private';
   /** Injected so the controller can be tested without waiting on a wall clock. */
   now?: () => Date;
   dispatchTtlMs?: number;
@@ -297,6 +298,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         method: 'GET', path: '/version', operationId: 'getVersion',
         handle: async () => send('getVersion', 200, {
           name: 'control-plane', version: deps.build.version, commit: deps.build.commit, buildTime: deps.build.buildTime,
+          ...(deps.installationRole ? { installationRole: deps.installationRole } : {}),
           // Import, never retype: the contract version this build speaks is a fact about the code, and a
           // literal here would silently disagree with packages/contracts the day the contract moves.
           providerContract: { name: CONTRACT_NAME, version: CONTRACT_VERSION },

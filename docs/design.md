@@ -27,7 +27,7 @@ The platform-specific design choices are the explicit environment selector, the 
 
 The application uses an ink-on-slate palette with a blue primary action. Light mode has a pale canvas and white working surface. Dark mode gives the canvas a deep slate and moves the working surface one step lighter. Borders divide dense information. Elevation is reserved for floating menus, sheets, and other overlapping surfaces. Public marketplace covers and the Platfolio mark supply artwork at places where a person is choosing an app or publisher. Use a quieter treatment in the workspace.
 
-The colors below are original proposed role values. Mockups use these roles in both themes from the start. Implementation maps them into [the existing UI token system](../packages/ui/src/tokens.ts) after review. Use the OS theme on first visit and honor an explicit **System**, **Light**, or **Dark** preference. Pair foreground and background by role. [Primer color](https://primer.github.io/design/foundations/color/) · [Pajamas color](https://design.gitlab.com/product-foundations/color/)
+The colors below are original proposed role values. Mockups use these roles in both themes from the start. Implementation maps them into shared CSS custom properties after review. Use the OS theme on first visit and honor an explicit **System**, **Light**, or **Dark** preference. Pair foreground and background by role. [Primer color](https://primer.github.io/design/foundations/color/) · [Pajamas color](https://design.gitlab.com/product-foundations/color/)
 
 ![Light and dark Platfolio palette swatches showing text, links, primary actions, selected and focused controls, and four labeled status colors. The table below gives the exact values.](design/platfolio-color-palette.png)
 
@@ -155,7 +155,7 @@ Show **Connections** as a list of independent provider, vault, marketplace, and 
 
 Start each workflow at the interface. Define how a person or agent identifies a target, learns what will happen, approves the change where required, and verifies the result. Use the three draft contracts for destinations, typed operations, and MCP tools. They share operation IDs and reuse the existing permission checks, deployment journals, provider drivers, and release pins. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [UI architecture](ui-architecture.md)
 
-The drafts govern the first public interfaces after human approval and lock. Implementation reuses the working backend and worker capabilities. [Current control-plane contract](../apps/control-plane/openapi.yaml) · [Support worker MCP adapter](../apps/control-plane/src/support-worker/mcp.ts)
+The drafts govern the first public interfaces after human approval and lock. Implementation reuses the working backend and worker capabilities. [Backend architecture](design/02-architecture.md)
 
 ## Mockup and implementation acceptance
 

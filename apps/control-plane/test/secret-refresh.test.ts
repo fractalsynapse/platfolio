@@ -14,7 +14,7 @@ import { buildCapabilities } from '../src/capabilities.ts';
 import { CONTRACT_VERSION, createIdentityFixture, defaultIdentityConfig, reasonOf, signToken, type StoreResult } from '@platfolio/contracts';
 import { loadSpec, type SpecDocument } from '@platfolio/api-contract';
 
-const spec: SpecDocument = loadSpec(fs.readFileSync(path.resolve(import.meta.dirname, '../openapi.yaml'), 'utf8'));
+const spec: SpecDocument = loadSpec(fs.readFileSync(path.resolve(import.meta.dirname, '../backend-operation-schemas.yaml'), 'utf8'));
 const fixture = createIdentityFixture();
 const token = () => signToken(fixture, { scope: 'platfolio.user' });
 const build = { version: '9.9.9', commit: 'b'.repeat(40), buildTime: '2026-11-15T00:00:00.000Z' };

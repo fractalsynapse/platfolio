@@ -35,7 +35,7 @@ import { generateApiTypes } from '../src/generate-types.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const OUT_REL = 'packages/api-contract/src/generated/types.ts';
-const SPEC_REL = 'apps/control-plane/openapi.yaml';
+const SPEC_REL = 'apps/control-plane/backend-operation-schemas.yaml';
 const committed = fs.readFileSync(path.join(ROOT, OUT_REL), 'utf8');
 const specText = fs.readFileSync(path.join(ROOT, SPEC_REL), 'utf8');
 const spec = loadSpec(specText);

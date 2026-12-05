@@ -1,5 +1,8 @@
 # Phase 2 implementation plan
 
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
 Connect an application to Shared Identity from a private Platfolio installation. A marketplace
 acquisition identifies what to install. The private installation owns the choice of service,
 deployment environment, client registration, and credential placement. The hub remains outside
@@ -8,7 +11,7 @@ and [identity invariants](05-identity.md).
 
 ## 2A — Publish the contract and record a binding locally
 
-Add two operations to [OpenAPI](../../apps/control-plane/openapi.yaml). A team member can publish the
+Add two operations to [OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml). A team member can publish the
 identity output names and kinds from the installed, reviewed Shared Identity release at its saved Git
 revision. Start with the catalog's built-in release. Use the same release validator as the legacy
 installer. A compatible offer already recorded on the instance keeps its existing placement state.

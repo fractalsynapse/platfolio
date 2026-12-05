@@ -35,7 +35,7 @@ import path from 'node:path';
 import { contractSide, regenerate, specComponentNames } from '../packages/api-contract/src/spec-components.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SPEC_PATH = path.join(ROOT, 'apps/control-plane/openapi.yaml');
+const SPEC_PATH = path.join(ROOT, 'apps/control-plane/backend-operation-schemas.yaml');
 const CONTRACTS_MODULE = path.join(ROOT, 'packages/contracts/src/index.ts');
 const MODE: 'write' | 'check' | 'stdout' = process.argv.includes('--write') ? 'write' : process.argv.includes('--stdout') ? 'stdout' : 'check';
 

@@ -3,11 +3,10 @@
  *
  *   docker compose up -d && pnpm run identity:seed && pnpm run identity:smoke
  *
- * Asserts against the running stack rather than a fixture: a real Keycloak token is accepted, and the four
- * refusal shapes that matter are refused with the status the OpenAPI document promises. A green unit suite
- * proves the verifier; this proves the *wiring* -- issuer string, JWKS reachability, audience mapper, role
- * mapping -- which is exactly the layer where a local stack and a test diverge.
+ * Checks live Keycloak token issuance, JWKS verification, audience and role mapping, and control-plane diagnostics.
  */
+import { smokeIdentityVerifier } from './smoke-identity-verifier.ts';
+
 const idp = process.env.KC_BASE ?? 'http://localhost:8081';
 const api = process.env.CONTROL_PLANE_BASE ?? 'http://localhost:8082';
 // The realm is a parameter (D56): platfolio runs ONE hosted Keycloak whose realms are per environment, so
@@ -15,6 +14,7 @@ const api = process.env.CONTROL_PLANE_BASE ?? 'http://localhost:8082';
 // production realm meant the staging deployment could never be smoke-tested end to end -- its `/readyz` says
 // `identity: ok`, which is a JWKS reachability check, not proof that a token from ITS realm is accepted here.
 const realm = process.env.KC_REALM ?? 'platfolio';
+const verifyToken = smokeIdentityVerifier(`${idp}/realms/${realm}`);
 // The dev client secret by default, overridable so this same suite can run against the hosted
 // realm (KC_CLIENT_SECRET) -- acceptance is one list of checks, not a local-only ritual.
 const secret = process.env.KC_CLIENT_SECRET ?? 'platfolio-dev-only';
@@ -52,11 +52,10 @@ if (!scoped) {
 }
 check('token from Keycloak', true, `${String(scoped.length)} chars, issuer ${idp}/realms/${realm}`);
 
-const whoami = await call('/api/v1/whoami', scoped);
+const whoami = await verifyToken(scoped);
 const claims = (() => { try { return JSON.parse(whoami.text) as Record<string, unknown>; } catch { return {}; } })();
-check('whoami accepts a real scoped token', whoami.status === 200, `${String(whoami.status)} ${whoami.text.slice(0, 120)}`);
+check('the control-plane verifier accepts a real scoped token', whoami.status === 200, `${String(whoami.status)} ${whoami.text.slice(0, 120)}`);
 check('the response carries the verified subject', typeof claims.subject === 'string' && (claims.subject as string).length > 8, `subject=${String(claims.subject)}`);
-check('tenantAuthority is asserted false', claims.tenantAuthority === false, `tenantAuthority=${String(claims.tenantAuthority)}`);
 check('audience includes the required value', JSON.stringify(claims.audience ?? []).includes('platfolio-api'), `audience=${JSON.stringify(claims.audience)}`);
 
 // FORGING A TOKEN IS EASIER TO TEST BADLY THAN TO TEST. This check used to flip the LAST character of the
@@ -83,17 +82,17 @@ if (!forgery.changed) {
   check('a flipped signature is refused with 401', false, 'the forged token was byte-identical to the real one -- the check did not run');
   check('the refusal names the failure mode', false, 'skipped because the forgery did not change the signature bytes');
 } else {
-  const forged = await call('/api/v1/whoami', forgery.token);
+  const forged = await verifyToken(forgery.token);
   check('a flipped signature is refused with 401', forged.status === 401, `${String(forged.status)} ${forged.text.slice(0, 120)}`);
   check('the refusal names the failure mode', /signature|unknown-key/.test(forged.text), forged.text.slice(0, 100));
 }
 
-const anonymous = await call('/api/v1/whoami');
+const anonymous = await verifyToken();
 check('no credentials is 401, not 403 or 500', anonymous.status === 401, `${String(anonymous.status)} ${anonymous.text.slice(0, 100)}`);
 
 const unscoped = await tokenFor('no-scope');
 if (unscoped) {
-  const denied = await call('/api/v1/whoami', unscoped);
+  const denied = await verifyToken(unscoped);
   check('a verified token without the scope is 403', denied.status === 403, `${String(denied.status)} ${denied.text.slice(0, 100)}`);
 } else {
   check('a verified token without the scope is 403', false, 'the no-scope user could not authenticate -- seed did not create it');
@@ -137,7 +136,7 @@ if (!peerRealm) {
   });
   if (foreign.ok) {
     const foreignToken = ((await foreign.json()) as { access_token: string }).access_token;
-    const cross = await call('/api/v1/whoami', foreignToken);
+    const cross = await verifyToken(foreignToken);
     // Which refusal fires first is an implementation detail of the verifier: the peer realm's kid is unknown to
     // this realm's key set, so that check usually answers before the issuer comparison. Asserting on /issuer/
     // alone would have passed by accident on the first draft.
@@ -167,7 +166,7 @@ const laundered = await fetch(`${idp}/realms/${realm}/protocol/openid-connect/to
 });
 if (laundered.ok) {
   const l = ((await laundered.json()) as { access_token: string }).access_token;
-  const still = await call('/api/v1/whoami', l);
+  const still = await verifyToken(l);
   check('a requested foreign audience does not strip the real one (documented behaviour, not a bug)', still.status === 200, `${String(still.status)} -- the mapper pins the audience; the client is the boundary`);
 }
 

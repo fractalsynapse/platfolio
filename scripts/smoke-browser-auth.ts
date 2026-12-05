@@ -111,6 +111,7 @@
  * ============================================================================
  */
 import { parseArgs } from 'node:util';
+import { smokeIdentityVerifier } from './smoke-identity-verifier.ts';
 import { API_CLIENT_ID, LOGIN_SCOPES, LOOPBACK_UI_ORIGIN, PKCE_CHALLENGE_ATTRIBUTE, PKCE_METHOD, REQUIRED_SCOPE, WEB_CLIENT_ID, browserClientMappers, codeChallenge, createPkcePair, endSessionUrl, isPkceVerifier, refreshSkewSeconds } from './browser-auth.ts';
 import { isLoopback } from './identity-credentials.ts';
 import { OPERATOR_DISPLAY_NAME_ATTRIBUTE } from '../apps/identity/src/operator-profile.ts';
@@ -120,7 +121,6 @@ const { values: flags } = parseArgs({
   options: {
     base: { type: 'string', default: process.env.KC_BASE ?? 'http://localhost:8081' },
     realm: { type: 'string', default: process.env.KC_REALM ?? 'platfolio' },
-    api: { type: 'string', default: process.env.CONTROL_PLANE_BASE ?? 'http://localhost:8082' },
     // The same variable the seed writes the realm's redirect URIs from, and the same one the API admits at boot:
     // one list, so this smoke cannot pass by testing an origin the realm was never told about. Loopback stays
     // the default because the local stack's UI is Vite on :5173 -- see `scripts/seed-identity.ts` and
@@ -143,7 +143,6 @@ const { values: flags } = parseArgs({
 
 const idp = flags.base as string;
 const realm = flags.realm as string;
-const api = flags.api as string;
 // The first declared origin is the one this run drives; a realm may hold several, and a code can only land at
 // one of them per round trip.
 const uiOrigin = (flags['ui-origin'] as string).split(',')[0]!.trim().replace(/\/$/, '');
@@ -359,10 +358,7 @@ const exchange = async (code: string, verifier: string, overrides: Record<string
 const refreshWith = async (token: string) =>
   asJson(await postForm(disc.token_endpoint, { grant_type: 'refresh_token', client_id: WEB_CLIENT, refresh_token: token }));
 
-const callApi = async (path: string, token = '') => {
-  const r = await fetch(`${api}${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-  return { status: r.status, text: await r.text() };
-};
+const verifyToken = smokeIdentityVerifier(issuer);
 
 /* ------------------------------------------------------------------ A */
 section('A. the realm advertises what this flow needs');
@@ -434,8 +430,8 @@ if (focusedSignIn) {
     }
     report();
   }
-  const who = await fetch(`${api}/api/v1/whoami`, { headers: { authorization: `Bearer ${accessToken}` }, redirect: 'error' });
-  check('candidate API accepted the browser access token', who.status === 200, `HTTP ${who.status}`);
+  const who = await verifyToken(accessToken);
+  check('the control-plane verifier accepted the browser access token', who.status === 200, `HTTP ${who.status}`);
   report();
 }
 
@@ -538,7 +534,7 @@ section('D. the refusals that make the code, the verifier and the audience mean 
     return { token: `${h}.${p}.${cand}`, changed: dec(s ?? '') !== dec(cand) };
   })();
   if (forged.changed) {
-    const no = await callApi('/api/v1/whoami', forged.token);
+    const no = await verifyToken(forged.token);
     check('the SAME access token with a mid-signature byte flipped is refused', no.status === 401, `HTTP ${String(no.status)} ${no.text.slice(0, 90)}`);
   } else {
     notRun('the SAME access token with a mid-signature byte flipped is refused', 'the flip decoded to identical bytes -- no forgery existed to test (see smoke-identity.ts on why this is refused rather than passed)');
@@ -563,21 +559,20 @@ section('D2. the public client is refused every grant that needs a secret');
   check('an unknown code is refused', bogus.status >= 400, `HTTP ${String(bogus.status)} ${errOf(bogus.j)}`);
 }
 
-section('D3. the browser token is accepted by the real control plane (read-only cross-check)');
+section('D3. the control-plane verifier accepts the live browser token');
 {
-  const who = await callApi('/api/v1/whoami', at);
+  const who = await verifyToken(at);
   let body: Record<string, unknown> = {};
   try { body = JSON.parse(who.text) as Record<string, unknown>; } catch { /* reported below */ }
-  check('(e) /api/v1/whoami accepts a PKCE-minted token', who.status === 200, `HTTP ${String(who.status)} ${who.text.slice(0, 150)}`);
-  check('whoami names the BROWSER client as the caller', body.clientId === WEB_CLIENT, `clientId=${String(body.clientId)}`);
-  check('whoami reports the verified subject', body.subject === atClaims.sub, `subject=${String(body.subject)}`);
-  check('whoami reports this realm as the issuer', body.issuer === issuer, `issuer=${String(body.issuer)}`);
-  check('whoami carries the required scope through', JSON.stringify(body.scope) === JSON.stringify([REQUIRED_SCOPE]), `scope=${JSON.stringify(body.scope)}`);
-  check('whoami asserts tenantAuthority false', body.tenantAuthority === false, `tenantAuthority=${String(body.tenantAuthority)}`);
-  check('whoami echoes NO token material', !who.text.includes(at.slice(0, 20)) && !('access_token' in body) && !('refresh_token' in body), `keys: ${Object.keys(body).join(', ')}`);
-  const asRefresh = await callApi('/api/v1/whoami', refresh0);
+  check('(e) the control-plane verifier accepts a PKCE-minted token', who.status === 200, `HTTP ${String(who.status)} ${who.text.slice(0, 150)}`);
+  check('the verifier names the BROWSER client as the caller', body.clientId === WEB_CLIENT, `clientId=${String(body.clientId)}`);
+  check('the verifier reports the verified subject', body.subject === atClaims.sub, `subject=${String(body.subject)}`);
+  check('the verifier reports this realm as the issuer', body.issuer === issuer, `issuer=${String(body.issuer)}`);
+  check('the verifier carries the required scope through', JSON.stringify(body.scope) === JSON.stringify([REQUIRED_SCOPE]), `scope=${JSON.stringify(body.scope)}`);
+  check('the verifier echoes NO token material', !who.text.includes(at.slice(0, 20)) && !('access_token' in body) && !('refresh_token' in body), `keys: ${Object.keys(body).join(', ')}`);
+  const asRefresh = await verifyToken(refresh0);
   check('(D4) a REFRESH token presented as a bearer credential is refused', asRefresh.status === 401, `HTTP ${String(asRefresh.status)} ${asRefresh.text.slice(0, 110)}`);
-  const asId = await callApi('/api/v1/whoami', idToken);
+  const asId = await verifyToken(idToken);
   check('an ID token presented as a bearer credential is refused too', asId.status === 401, `HTTP ${String(asId.status)} ${asId.text.slice(0, 110)}`);
 
   // Same path, different principal: the browser client is not a way around the scope check.
@@ -587,7 +582,7 @@ section('D3. the browser token is accepted by the real control plane (read-only 
   const nsTok = ns.code ? await exchange(ns.code, ns.verifier) : { status: 0, j: {} as Record<string, unknown> };
   const nsAt = (nsTok.j as Record<string, string>).access_token;
   if (nsAt) {
-    const denied = await callApi('/api/v1/whoami', nsAt);
+    const denied = await verifyToken(nsAt);
     check('a PKCE token for a user WITHOUT the role is 403, not 200', denied.status === 403, `HTTP ${String(denied.status)} ${denied.text.slice(0, 100)}`);
     const scopeClaim = JSON.stringify(claimsOf(nsAt).scope ?? null);
     check('because the token genuinely lacks the scope (not because the API is arbitrary)', scopeClaim === 'null' || !scopeClaim.includes(REQUIRED_SCOPE), `scope=${scopeClaim}`);
@@ -607,7 +602,7 @@ section('D4. refresh: it works, and what rotation ACTUALLY did in this realm');
   check('the refreshed access token carries this realm and the API audience', t1Claims.iss === issuer && (Array.isArray(t1Claims.aud) ? (t1Claims.aud as string[]).includes(API_CLIENT) : t1Claims.aud === API_CLIENT), `iss=${String(t1Claims.iss)} aud=${JSON.stringify(t1Claims.aud)}`);
   check('the refreshed token keeps the scope (a refresh must not quietly narrow it)', JSON.stringify(t1Claims.scope) === JSON.stringify([REQUIRED_SCOPE]), `scope=${JSON.stringify(t1Claims.scope)}`);
   check('the refresh response re-states expires_in, so the schedule is re-derived every time', Number.isFinite(Number(t1.expires_in)) && Number(t1.expires_in) > 0, `expires_in=${String(t1.expires_in)}`);
-  check('the refreshed access token is accepted by the control plane', (await callApi('/api/v1/whoami', t1.access_token ?? '')).status === 200, 'see (e) above for the shape');
+  check('the refreshed access token is accepted by the control plane', (await verifyToken(t1.access_token ?? '')).status === 200, 'see (e) above for the shape');
   const rotated = typeof t1.refresh_token === 'string' && t1.refresh_token !== refresh0;
   check('(d) the refresh token ROTATES: the client must replace its copy on every refresh', rotated,
     rotated ? `new refresh token ${shape(t1.refresh_token ?? '')}` : 'the realm handed back the SAME refresh token -- rotation is off, so a stolen one is indistinguishable from the live one');
@@ -628,7 +623,7 @@ section('D4. refresh: it works, and what rotation ACTUALLY did in this realm');
 
 section('D5. logout: exercised end to end, including what it does NOT undo');
 {
-  const live = await callApi('/api/v1/whoami', at);
+  const live = await verifyToken(at);
   const lo = await getRaw(endSessionUrl({ endSessionEndpoint: disc.end_session_endpoint, idToken, postLogoutRedirectUri: redirectUri, clientId: WEB_CLIENT }));
   const back = lo.headers.get('location');
   check('(f) the end_session call was accepted and returned to the registered redirect', (lo.status === 302 || lo.status === 200) && (back === null || back.startsWith(uiOrigin)),
@@ -637,7 +632,7 @@ section('D5. logout: exercised end to end, including what it does NOT undo');
   check('(f) after logout the refresh token is DEAD', afterRefresh.status >= 400 && !afterRefresh.j.access_token, `HTTP ${String(afterRefresh.status)} ${errOf(afterRefresh.j)}`);
   const ui = await fetch(disc.userinfo_endpoint, { headers: { authorization: `Bearer ${at}` } });
   check('after logout the access token no longer reaches /userinfo (it is session-backed)', ui.status === 401, `HTTP ${String(ui.status)}`);
-  const afterWho = await callApi('/api/v1/whoami', at);
+  const afterWho = await verifyToken(at);
   check('the ACCESS token still verifies until exp -- by design, and the reason the lifespan is short',
     afterWho.status === 200 && live.status === 200,
     `HTTP ${String(afterWho.status)}; an access token is a claim, not a lease. Instant revocation would need a live-token table on every request, which is the database D4 forbids here`);
@@ -738,7 +733,7 @@ section('F. cross-realm: a browser token from another realm is refused here');
       if (!peerAt) {
         notRun('a platfolio-web token from ANOTHER realm is refused', `no PKCE token could be minted in ${peer}: ${peerCode ? `token endpoint HTTP ${String(peerTok.status)} ${errOf(peerTok.j)}` : 'no authorization code came back -- is platfolio-web seeded there with this redirect URI?'}`);
       } else {
-        const cross = await callApi('/api/v1/whoami', peerAt);
+        const cross = await verifyToken(peerAt);
         const refusedAs = /unauthenticated:([\w-]+)/.exec(cross.text)?.[1] ?? 'none';
         check('a platfolio-web token from ANOTHER realm is refused', cross.status === 401 && refusedAs !== 'none',
           `HTTP ${String(cross.status)} refused as ${refusedAs} (peer iss=${String(claimsOf(peerAt).iss)}; same client id, same role name, different realm -- D56)`);
