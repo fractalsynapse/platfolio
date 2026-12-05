@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2, finish the external OCI registry connection and provider-side pull acceptance. |
+| Next task | P4.2, finish connecting an external OCI registry after review of the encrypted credential handoff contract. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `563caa9` passed the full P3 repository gate. The approved P4 contracts on `c90f500` passed contract validation. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -213,6 +213,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Cold-pull an acquired release through Docker with the local hub and upstream registry offline. The spoke also prepared a second app from the same verified receipt after marketplace disconnection.
   - [x] Include pinned OCI storage and the authenticated gateway in the private workspace installer. Local renderer and provider tests checked its persistent volume, private storage, exact service inventory, gateway port and authentication. Playwright verified the included registry from Connections. Hosted pulls remain part of P4.4.
   - [ ] Connect and verify an existing OCI registry using an owner-supplied scoped credential. The reviewed page needs a way to submit the endpoint, repository and encrypted credentials. The locked attach operation currently accepts an existing connection ID.
+  - Local repository gate on `fd81119` passed 735 tests with one optional credentialed GitHub probe skipped. The rotation UI and shared-service follow-ups passed focused Playwright, REST and MCP, type, and product contract checks.
 - [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
 
