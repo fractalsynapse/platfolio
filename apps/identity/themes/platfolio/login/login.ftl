@@ -54,24 +54,22 @@
 
                     </div>
 
-                    <div class="${properties.kcFormGroupClass!} ${properties.kcFormSettingClass!}">
-                        <div id="kc-form-options">
-                            <#if realm.rememberMe && !usernameHidden??>
-                                <div class="checkbox">
-                                    <label>
-                                        <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
-                                    </label>
-                                </div>
-                            </#if>
-                            <a tabindex="7" id="kc-forgot-password"
-                               href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
+                    <div id="kc-form-options" class="${properties.kcFormGroupClass!} ${properties.kcFormSettingClass!}">
+                        <#if realm.rememberMe && !usernameHidden??>
+                            <div class="checkbox">
+                                <label>
+                                    <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
+                                </label>
                             </div>
-                      </div>
+                        </#if>
+                        <a tabindex="6" id="kc-forgot-password"
+                           href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
+                    </div>
 
-                      <div id="kc-form-buttons" class="${properties.kcFormButtonsClass!}">
-                          <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
-                          <input tabindex="6" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
-                      </div>
+                    <div id="kc-form-buttons" class="${properties.kcFormButtonsClass!}">
+                        <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
+                        <input tabindex="7" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
+                    </div>
                 </form>
                 <#if !realm.resetPasswordAllowed>
                     <section id="kc-recovery-help" class="platfolio-auth-notice platfolio-auth-help" tabindex="-1" aria-labelledby="kc-recovery-title">
