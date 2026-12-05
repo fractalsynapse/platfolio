@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { InvalidCursor, resolveNode, validateAgainst, validateResponse, type SpecDocument } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { publicCatalog } from '@platfolio/catalog';
+import { integrationCatalog, publicCatalog } from '@platfolio/catalog';
 import { accountProfiles } from '@platfolio/accounts';
 import type { KernelContext } from '@platfolio/kernel';
 
@@ -18,6 +18,8 @@ export function publicReaders(context: KernelContext, installation: Installation
   const profiles = accountProfiles(context.store);
   return {
     getInstallation: async () => installation,
+    listIntegrations: async ({ query }) => integrationCatalog.list(query),
+    getIntegration: async ({ path }) => integrationCatalog.get(String(path.integrationId)),
     listPlatforms: async ({ query }) => (await catalog()).listPlatforms(query),
     getPlatform: async ({ path }) => (await catalog()).getPlatform(String(path.listingId)),
     listPlatformReleases: async ({ path, query }) => (await catalog()).listPlatformReleases(String(path.listingId), query),

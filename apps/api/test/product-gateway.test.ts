@@ -41,10 +41,22 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   const installation = await rest.GET('/system');
   assert.equal(installation.response.status, 200);
   assert.equal(installation.data?.id, env.PLATFOLIO_INSTALLATION_ID);
+  const integrations = await rest.GET('/integrations', { params: { query: { category: 'hosting', limit: 1 } } });
+  assert.deepEqual(integrations.data?.items.map(({ id }) => id), ['railway']);
+  assert.ok(integrations.data?.nextCursor);
+  const nextIntegration = await rest.GET('/integrations', { params: {
+    query: { category: 'hosting', limit: 1, cursor: integrations.data.nextCursor },
+  } });
+  assert.deepEqual(nextIntegration.data?.items.map(({ id }) => id), ['ssh']);
+  assert.equal((await rest.GET('/integrations', { params: { query: { cursor: integrations.data.nextCursor } } })).response.status, 400);
+  const railway = await rest.GET('/integrations/{integrationId}', { params: { path: { integrationId: 'railway' } } });
+  assert.equal(railway.data?.name, 'Railway');
+  assert.equal((await rest.GET('/integrations/{integrationId}', { params: { path: { integrationId: 'unknown-provider' } } })).response.status, 404);
 
   const mcpResource = apiOrigin + '/mcp';
   for (const testGrant of [
     { audience: mcpResource, scope: 'system:read', expected: ['platfolio_get_installation'] },
+    { audience: mcpResource, scope: 'integration:read', expected: ['platfolio_list_integrations', 'platfolio_get_integration'] },
     { audience: mcpResource, scope: 'marketplace:read', expected: [] },
   ]) {
     const token = signToken(issuer, { audience: testGrant.audience, scope: testGrant.scope });
@@ -61,8 +73,15 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
         continue;
       }
       assert.deepEqual((await mcp.listTools()).tools.map(({ name }) => name), testGrant.expected);
-      const system = await mcp.callTool({ name: 'platfolio_get_installation', arguments: {} });
-      assert.deepEqual(system.structuredContent, { ok: true, result: installation.data });
+      if (testGrant.scope === 'integration:read') {
+        const list = await mcp.callTool({ name: 'platfolio_list_integrations', arguments: { category: 'hosting', limit: 1 } });
+        assert.deepEqual(list.structuredContent, { ok: true, result: integrations.data });
+        const detail = await mcp.callTool({ name: 'platfolio_get_integration', arguments: { integrationId: 'railway' } });
+        assert.deepEqual(detail.structuredContent, { ok: true, result: railway.data });
+      } else {
+        const system = await mcp.callTool({ name: 'platfolio_get_installation', arguments: {} });
+        assert.deepEqual(system.structuredContent, { ok: true, result: installation.data });
+      }
     } finally {
       await mcp.close();
     }

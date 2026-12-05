@@ -28,6 +28,7 @@ import { bindPrivateSetup } from './private-setup.ts';
 import { bindSetupMail } from './setup-mail.ts';
 import { setupOperations } from './setup-operations.ts';
 import { bindMarketplaceEnrollment } from './marketplace-enrollment.ts';
+import { bindConnectionDirectory } from './connection-directory.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -74,14 +75,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
+      const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, fetchKeys);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
         return await setupJournal.read(personId, operationId) ?? await launch?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
-        ...(setup?.readers ?? []),
-        operationReader, ...(launch?.readers ?? []), ...[workspace?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
+        ...(setup?.readers ?? []), ...connectionReaders,
+        operationReader, ...(launch?.readers ?? []), ...[reviews?.reader].filter((reader) => reader !== undefined)]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicReaders(context, installation))
@@ -138,7 +140,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
-        ...(workspace ? [workspace.begin] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []), ...bootstrap, ...enrollment, ...setupRoutes]) {
+        ...(workspace ? [workspace.begin, workspace.reauthorize] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []),
+        ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (workspace) {

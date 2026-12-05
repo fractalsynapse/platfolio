@@ -3,6 +3,8 @@ import { paginateById } from '@platfolio/api-contract';
 import { marketplacePlatformDescriptorDigest, type MarketplaceCatalogPublication } from '@platfolio/contracts';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 
+export { integrationCatalog } from './integrations.ts';
+
 type Listing = components['schemas']['Listing'];
 type Release = components['schemas']['Release'];
 type ListingQuery = NonNullable<operations['listPlatforms']['parameters']['query']>;

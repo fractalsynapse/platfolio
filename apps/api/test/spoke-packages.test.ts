@@ -173,6 +173,28 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal((await rest.GET('/teams/{teamId}/connections', { headers: outsiderHeaders, params: { path } })).response.status, 404);
 
     const connection = connections.data!.items[0]!;
+    const connectionPath = { ...path, connectionId: connection.id };
+    const detail = (credentials: typeof headers) => rest.GET('/teams/{teamId}/connections/{connectionId}', {
+      headers: credentials, params: { path: connectionPath },
+    });
+    assert.deepEqual((await detail(headers)).data, connection);
+    assert.equal((await detail(outsiderHeaders)).response.status, 404);
+    const reconnect = (credentials: typeof headers, continuation = 'connection-detail') =>
+      rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+        headers: credentials, params: { path: connectionPath, header: { 'Idempotency-Key': 'fixture-scope-preserving-reconnect' } },
+        body: { continuation },
+      });
+    const interactiveOutsider = { Authorization: 'Bearer ' + signToken(identity, {
+      subject: 'outsider', scope: 'platfolio.user', extra: { azp: 'platfolio-web' },
+    }) };
+    assert.equal((await reconnect(outsiderHeaders)).response.status, 403);
+    assert.equal((await reconnect(interactiveOutsider)).response.status, 404);
+    assert.equal((await reconnect(interactive, 'new-spoke')).response.status, 422);
+    assert.equal((await reconnect(interactive)).response.status, 200);
+    const reauthorized = await fetch(origin + installationAuthorizationCallback + query, { redirect: 'manual' });
+    assert.equal(reauthorized.status, 303);
+    assert.equal(reauthorized.headers.get('location'), env.PLATFOLIO_SITE_ORIGIN + '/dashboard/teams/fixture-team/connections/' + connection.id);
+    assert.equal((await detail(headers)).data?.allowedResources?.[0], 'approved-workspace');
     const review = (name: string, actor = interactive, providerWorkspace = 'approved-workspace') => rest.POST('/teams/{teamId}/spoke-plans', {
       headers: actor, params: { path, header: { 'Idempotency-Key': 'fixture-launch-review' } },
       body: { action: 'launch', name, packageReleaseId: release.id, hostingConnectionId: connection.id, providerWorkspace },

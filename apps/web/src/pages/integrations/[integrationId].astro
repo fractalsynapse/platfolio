@@ -1,0 +1,73 @@
+---
+import Public from '../../layouts/Public.astro';
+import IntegrationMark from '../../features/public/IntegrationMark.astro';
+import { integrationCategories, integrationsHref, readinessLabels } from '../../features/public/integrations.ts';
+import { productClient } from '../../server/product.ts';
+import { installationRole } from '../../server/installation.ts';
+import '../../features/public/catalog.css';
+import '../../features/public/integrations.css';
+
+const role = installationRole();
+const integrationId = Astro.params.integrationId!;
+const result = await productClient(Astro.request).GET('/integrations/{integrationId}', { params: { path: { integrationId } } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+const item = result?.data;
+if (!item) Astro.response.status = 503;
+const railway = item?.id === 'railway';
+---
+<Public title={item?.name ?? 'Integration unavailable'}>
+  {item ? <>
+    <header class="listing-head integration-head">
+      <div class="wrap">
+        <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">›</span>
+          <a href="/integrations">Integrations</a><span aria-hidden="true">›</span><span aria-current="page">{item.name}</span></nav>
+        <div class="integration-intro">
+          <IntegrationMark id={item.id} name={item.name} />
+          <div>
+            <div class="listing-tags"><a href={integrationsHref({ category: item.category })}>{integrationCategories[item.category]}</a>
+              <span class:list={['kind-tag', item.readiness]}>{readinessLabels[item.readiness]}</span></div>
+            <h1 class="public-title">{item.name}</h1>
+            <p>{railway ? 'Run private Platfolio and deploy apps in a Railway account your team controls.' : item.capabilities[0]}</p>
+          </div>
+          {railway && <div class="workspace-actions">
+            <a class="button primary" href={role === 'hub' ? '/run-private' : '/dashboard'}>{role === 'hub' ? 'Run private Platfolio' : 'Open your workspace'} <span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="#access">Review access</a>
+          </div>}
+        </div>
+      </div>
+    </header>
+    <div class="wrap integration-detail">
+      <div class="integration-article">
+        <section>
+          <h2>Use {item.name} with Platfolio</h2>
+          {railway ? <>
+            <h3>Launch a private workspace</h3><p>The hub launches the approved Platfolio package in the Railway workspace you select.</p>
+            <h3>Deploy and operate apps</h3><p>Your private workspace manages app deployments. Reuse a compatible hosting connection for the selected target.</p>
+          </> : <ul>{item.capabilities.map((capability) => <li>{capability}</li>)}</ul>}
+        </section>
+        {item.permissions?.length && <section id="access">
+          <h2>{railway ? 'Access and billing' : 'Access'}</h2>
+          <ul>{item.permissions.map((permission) => <li>{permission}</li>)}</ul>
+          {railway && <p>Railway bills your account for the project’s resources. Review the placement and resources before approving the launch.</p>}
+        </section>}
+        {railway && <section><h2>How authorization works</h2>
+          <ol>
+            <li><strong>Start from your task</strong><p>Open the private workspace launch or the app deployment you’re preparing.</p></li>
+            <li><strong>Review the target and authorize</strong><p>Choose the workspace and review access in Railway when a compatible grant is unavailable.</p></li>
+            <li><strong>Continue where you started</strong><p>Return to the saved launch or deployment action to review and apply the plan.</p></li>
+          </ol>
+        </section>}
+      </div>
+      <aside>
+        <h2>Integration details</h2>
+        <dl class="integration-metadata">
+          <div><dt>Category</dt><dd><a href={integrationsHref({ category: item.category })}>{integrationCategories[item.category]}</a></dd></div>
+          {item.maintainer && <div><dt>Maintained by</dt><dd>{item.maintainer === 'Fractal Synapse' ? <a href="/teams/fractalsynapse">Fractal Synapse <span aria-hidden="true">↗</span></a> : item.maintainer}</dd></div>}
+          {railway && <div><dt>Provider</dt><dd><a href="https://railway.com/">Railway <span aria-hidden="true">↗</span></a></dd></div>}
+        </dl>
+      </aside>
+    </div>
+  </> : <section class="wrap integration-head">
+    <h1>Integration unavailable</h1><p>Platfolio couldn’t load this integration.</p><a href="/integrations">Browse integrations</a>
+  </section>}
+</Public>

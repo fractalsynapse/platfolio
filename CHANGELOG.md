@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Browse integrations and inspect team connections (#288)
+
+Browse the categorized integration catalog, check Railway access requirements,
+and inspect the resources covered by a team connection. Reauthorizing Railway
+on the hub returns to the same connection and preserves its workspace scope.
+
 ### Added — Guide the private owner through mail and vault setup (#288)
 
 The first owner saves and verifies one SMTP relay for account mail and app

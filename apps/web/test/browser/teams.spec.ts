@@ -98,6 +98,17 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('link', { name: 'View private workspace' }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Connections' }).click();
+  await page.getByRole('link', { name: 'Local rehearsal' }).click();
+  await expect(page.getByRole('heading', { name: 'Local rehearsal' })).toBeVisible();
+  await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View workspace' })).toBeVisible();
+  const connection = page.url();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
 });
 
 test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {

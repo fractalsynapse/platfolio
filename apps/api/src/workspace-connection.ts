@@ -1,10 +1,8 @@
-import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { hubInstallationProvider, installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { workspaceConnections } from '@platfolio/workspaces/connections';
-import { bindOperatorReader } from './operator-reader.ts';
 import { productProblem } from './product-problem.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { declaredParameters, operationPath, validateParameters } from './public-operations.ts';
@@ -17,13 +15,6 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
   const installer = hubInstallationProvider(config, request);
   const connections = installer && workspaceConnections(installer.provider);
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
-  const reader = bindOperatorReader(contract, context, 'listConnections', async (personId, { path, query }) => {
-    const owner = { personId, teamId: String(path.teamId) };
-    if (!(await canRead(owner)).ok) return { status: 404 };
-    const items = (connections?.list(owner) ?? []).filter(({ integrationId }) => !query.integrationId || query.integrationId === integrationId);
-    return { status: 200, body: paginateById(items, typeof query.limit === 'number' ? query.limit : 30,
-      typeof query.cursor === 'string' ? query.cursor : undefined, [owner, query.integrationId]) };
-  });
 
   const begin = bindProtectedOperation(contract, context, 'beginConnection', async ({ operator, path, body, headers }) => {
     const owner = { personId: operator.person.id, teamId: String(path.teamId) };
@@ -59,6 +50,23 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       path: destination, ...(resource ? { resource } : {}) });
   });
 
+  const reauthorize = bindProtectedOperation(contract, context, 'reauthorizeConnection', async ({ operator, path, body, headers }) => {
+    const owner = { personId: operator.person.id, teamId: String(path.teamId) };
+    const member = await canRead(owner);
+    if (!member.ok) return { status: 404 };
+    if (member.value.role !== 'owner') return { status: 403 };
+    const connection = connections?.list(owner).find(({ id }) => id === path.connectionId);
+    if (!connection || !connections) return { status: 404 };
+    const workspace = connection.allowedResources?.[0];
+    const continuation = (body as components['schemas']['FlowStart']).continuation;
+    if (!workspace || continuation !== 'connection-detail') return { status: 422, reason: 'Start again from the selected connection.' };
+    const team = await context.store.getTeam(owner.teamId);
+    if (!team.ok) return { status: 404 };
+    const destination = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/connections/' + encodeURIComponent(connection.id);
+    return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: connection.label ?? 'Railway',
+      resource: workspace, path: destination });
+  });
+
   const operation = contract.operations.get('completeIntegration')!;
   const callbackPath = operationPath(contract.base, operation);
   const parameters = declaredParameters(contract.api, operation);
@@ -80,6 +88,6 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       Location: new URL(destination, siteOrigin).href } });
   };
 
-  return { reader, begin, callbackPath, callbackAlias: installationAuthorizationCallback, callback, connections,
+  return { begin, reauthorize, callbackPath, callbackAlias: installationAuthorizationCallback, callback, connections,
     close() { connections?.retire(); } };
 }

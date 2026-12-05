@@ -131,5 +131,5 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     return { status: 200, body: { encryptedRecovery: artifact } };
   });
   return { routes: [setup, choice, enroll, readVault, recover, download], readers: [getConnection],
-    admitted: identity.admitted, invalidate: identity.invalidate };
+    admitted: identity.admitted, invalidate: identity.invalidate, readMarketplace: marketplace };
 }

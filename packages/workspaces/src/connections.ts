@@ -39,7 +39,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
 
   function begin(owner: Owner, origin: Origin) {
     prune();
-    if (!/^\/dashboard\/(?:teams\/[a-z0-9][a-z0-9-]*\/spokes\/(?:new|[a-f0-9-]{36}(?:\/domains)?)|operations\/[a-f0-9-]{36})$/.test(origin.path)) {
+    if (!/^\/dashboard\/(?:teams\/[a-z0-9][a-z0-9-]*\/(?:spokes\/(?:new|[a-f0-9-]{36}(?:\/domains)?)|connections\/railway-[a-f0-9]{64})|operations\/[a-f0-9-]{36})$/.test(origin.path)) {
       return { status: 422 } as const;
     }
     const key = digest([owner.teamId, owner.personId, origin.key]);

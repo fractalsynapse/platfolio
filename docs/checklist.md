@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The local vault recovery contract uses OpenAPI `0.1.2` and sitemap `0.1.1`. |
-| Next task | P3.3, deliver the integration catalog and scoped connection management. P3.2 enrollment passed locally. |
+| Next task | P3.3, complete spoke Railway and GitHub connection handoffs and reviewed disconnection. The catalog, connection reads, and hub Railway reconnect passed locally. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `d2ae0df` covers owner sign-in, SMTP, and encrypted OpenBao setup. The fresh browser, local restart, and API evidence are below. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
-| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) |
+| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) · [P3.3 integration evidence](#p33-integration-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -168,6 +168,12 @@ At the end of each work session, update this table and the relevant checklist li
 - The Railway adapter test confirmed the grant is injected only into the verified project's production worker. The live PostgreSQL hub rejected an expired proof, a different project, and a different team. After the test dropped the response to a successful enrollment, the worker reopened the same link and read the catalog. A revocation then refused a new enrollment and blocked the catalog read. [Adapter test](../packages/contracts/test/railway-installation.test.ts) · [Hub and worker test](../apps/api/test/marketplace-enrollment.test.ts)
 - Live spoke REST recorded an unavailable enrollment and one successful retry despite concurrent requests. The read-only MCP tool returned the same connection as REST. The store check verified a replay of a previous setup choice preserves the newer choice. [Spoke API and MCP test](../apps/api/test/private-setup.test.ts) · [Store conformance](../packages/contracts/src/store-conformance.ts)
 - Playwright skipped enrollment, returned through the private dashboard, and saw the named hub team. A local interruption left the choice selected and offered a retry. The retry connected the exact workspace, which the actual local hub API recorded. The worker subsequently read the saved vault secret after restart with that hub shut down. [Owner browser test](../apps/web/test/browser/private-setup.spec.ts) · [Local rehearsal](MAINTAINING.md#rehearse-private-owner-setup)
+
+### P3.3 integration evidence
+
+- Live HTTP and the scoped MCP client returned identical integration list and detail data. The API applied category filters, rejected a cursor for a different filter, and returned 404 for an unknown integration. Four Playwright cases covered filtering, search, pilot and planned labels, detail links, and the Railway permissions. [Gateway test](../apps/api/test/product-gateway.test.ts) · [Browser test](../apps/web/test/browser/integrations.spec.ts)
+- The scoped connection directory shows authorized resources and links to the private workspaces using a hub Railway connection. The local gateway denied a foreign team's requests and returned renewed consent to the same connection. Four Playwright launch cases reused that connection and verified reauthorization from its detail page. [Workspace gateway test](../apps/api/test/spoke-packages.test.ts) · [Browser test](../apps/web/test/browser/teams.spec.ts)
+- The spoke connection directory projects the verified marketplace link from the worker. Still needed are spoke Railway and GitHub handoffs, the registry entry, and reviewed disconnection with a verified effect. [Connection workflow](design-index.md#25-inspect-repair-or-disconnect-an-integration) · [Railway OAuth](https://docs.railway.com/integrations/oauth/scopes-and-user-consent) · [GitHub App authorization](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps)
 
 ## P4 · App launch, CI, and release artifacts
 

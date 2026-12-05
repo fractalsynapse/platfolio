@@ -65,9 +65,10 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
     if (url.pathname === '/launch') {
       const command = JSON.parse(String(options?.body));
       if (command.action === 'setup') {
-        assert.deepEqual(command.body, { vaultOnly: true });
+        if (command.body !== undefined) assert.deepEqual(command.body, { vaultOnly: true });
         return Response.json({ openBao: vault,
-          openBaoAutoUnseal: 'configured', ...(vault === 'ready' ? {} : { workerKey: workerPublicKey }) });
+          openBaoAutoUnseal: 'configured', ...(command.body ? {} : { railway: 'connect' }),
+          ...(vault === 'ready' ? {} : { workerKey: workerPublicKey }) });
       }
       if (command.action === 'vault-recovery') {
         assert.deepEqual(command.body, { action: 'initialize', encryptedHandoff });
@@ -177,6 +178,10 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   await waitForOperation(link.data.id, 'succeeded');
   const connection = await rest.GET('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders, params: { path: team } });
   assert.deepEqual(connection.data, { state: 'connected', hubTeamId });
+  const directory = await rest.GET('/teams/{teamId}/connections/{connectionId}', { headers: ownerHeaders,
+    params: { path: { ...team, connectionId: 'marketplace' } } });
+  assert.deepEqual(directory.data, { id: 'marketplace', integrationId: 'marketplace', teamId: team.teamId,
+    label: 'Platfolio marketplace', status: 'verified', allowedResources: [hubTeamId] });
   assert.equal(marketplaceWrites, 2);
   assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'ready');
 

@@ -1,0 +1,61 @@
+---
+import Public from '../../layouts/Public.astro';
+import IntegrationMark from '../../features/public/IntegrationMark.astro';
+import { integrationCategories, integrationQuery, integrationsHref, readinessLabels } from '../../features/public/integrations.ts';
+import { productClient } from '../../server/product.ts';
+import { installationRole } from '../../server/installation.ts';
+import '../../features/public/catalog.css';
+import '../../features/public/integrations.css';
+
+const role = installationRole();
+const query = integrationQuery(Astro.url.searchParams);
+const result = await productClient(Astro.request).GET('/integrations', { params: { query } }).catch(() => null);
+if (result?.response.status === 400 && query.cursor) return Astro.redirect(integrationsHref({ category: query.category, q: query.q }));
+if (!result?.data) Astro.response.status = 503;
+const items = result?.data?.items ?? [];
+const categories = Object.entries(integrationCategories) as [keyof typeof integrationCategories, string][];
+---
+<Public title="Integrations" description="Find services your workspace can connect for hosting, source control, domains, and more.">
+  <header class="listing-head integration-head">
+    <div class="wrap">
+      <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">›</span><span aria-current="page">Integrations</span></nav>
+      <h1 class="public-title">Integrations</h1>
+      <p>Find services your workspace can connect for hosting, source control, domains, and more.</p>
+    </div>
+  </header>
+  <div class="wrap integration-layout">
+    <nav class="panel panel-body integration-categories" aria-label="Integration categories">
+      <h2>Categories</h2>
+      <a href={integrationsHref({ q: query.q })} aria-current={!query.category ? 'page' : undefined}>All integrations</a>
+      {categories.map(([category, label]) => <a href={integrationsHref({ category, q: query.q })}
+        aria-current={query.category === category ? 'page' : undefined}>{label}</a>)}
+    </nav>
+    <section aria-label="Integration search results">
+      <form action="/integrations" method="get" class="integration-search">
+        {query.category && <input name="category" value={query.category} type="hidden" />}
+        <label class="search-field"><span class="visually-hidden">Search integrations</span>
+          <input name="q" type="search" maxlength="160" placeholder="Search integrations" value={query.q ?? ''} />
+        </label>
+        <button class="button primary compact" type="submit">Search</button>
+      </form>
+      {result?.data ? <>
+        <p class="catalog-count">{items.length} {items.length === 1 ? 'integration' : 'integrations'}
+          {(query.category || query.q) && <a href="/integrations">Clear filters</a>}</p>
+        {items.length ? <div class="tiles integration-grid">
+          {items.map((item) => <article class="panel panel-body catalog-card integration-card">
+            <div class="integration-card-top"><IntegrationMark id={item.id} name={item.name} />
+              <span class:list={['kind-tag', item.readiness]}>{readinessLabels[item.readiness]}</span></div>
+            <h3><a href={'/integrations/' + encodeURIComponent(item.id)}>{item.name}<span aria-hidden="true">→</span></a></h3>
+            <p>{item.capabilities[0]}</p>
+            <footer>{integrationCategories[item.category]}</footer>
+          </article>)}
+        </div> : <p class="panel panel-body">No integrations match. <a href="/integrations">Clear filters</a></p>}
+        {result.data.nextCursor && <p class="catalog-next"><a class="button secondary"
+          href={integrationsHref({ ...query, cursor: result.data.nextCursor })}>Next page</a></p>}
+      </> : <p class="panel panel-body" role="status">Platfolio couldn’t load integrations. <a href={integrationsHref(query)}>Try again</a></p>}
+      {role === 'hub' && <aside class="catalog-import panel panel-body">
+        <p>Looking for an app or shared service to deploy?</p><a href="/marketplace">Explore the marketplace <span aria-hidden="true">→</span></a>
+      </aside>}
+    </section>
+  </div>
+</Public>

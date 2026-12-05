@@ -22,6 +22,7 @@ const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
 const teamHref = (item: components['schemas']['Team']) => {
   const path = '/dashboard/teams/' + encodeURIComponent(item.slug);
   if (section === 'members') return path + '/members';
+  if (item.role === 'owner' && (section === 'connections' || section.startsWith('connections/'))) return path + '/connections';
   if (item.role === 'owner' && (section === 'settings' || section === 'members/invitations')) return path + '/' + section;
   return path;
 };
