@@ -142,8 +142,9 @@ expected workspace on retry. It reviews disconnection, confirms the removal
 receipt, and reconnects the same workspace. The fresh vault keeps one Railway
 grant version, and the rehearsal checks that the prior version cannot be read.
 It also registers a private GitHub App, returns to the same team, selects a
-repository, and verifies the worker placed the App key in the spoke vault.
-Local fixtures supply the Railway and GitHub responses.
+repository, and reviews disconnection. The worker verifies removal from GitHub
+and retires the App key. The rehearsal checks that OpenBao cannot return the
+original key version. Local fixtures supply the Railway and GitHub responses.
 The rehearsal checks the local registry endpoint, reviews marketplace disconnection
 and verifies revocation on a separate local hub. With that hub shut down, it
 sends a notification email and restarts OpenBao. The worker reads the original
