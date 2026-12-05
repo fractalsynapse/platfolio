@@ -17,7 +17,7 @@ export function presentSpoke(row: InstallationJournal): Spoke {
   };
 }
 
-export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview'>, siteOrigin: string) {
+export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview' | 'listMarketplaceInstallations'>, siteOrigin: string, marketplaceEnabled = false) {
   return {
     async list(personId: string, teamId: string, query: Record<string, unknown>) {
       const records = await store.readTeamSpokeJournals(teamId, personId);
@@ -30,15 +30,21 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'rea
       const row = (await store.readTeamSpokeJournals(teamId, personId))?.find((candidate) => candidate.id === id);
       if (!row) return;
       const spoke = presentSpoke(row);
-      if (!row.updateOperationId) return spoke;
-      const operation = await store.readWorkspaceReview(row.updateOperationId, personId);
-      if (!operation?.operation) return spoke;
-      const domain = 'kind' in operation.document && operation.document.kind === 'domain';
-      return { ...spoke, evidence: [...(spoke.evidence ?? []).slice(-99), {
-        source: 'platfolio' as const, freshness: 'current' as const, reference: domain ? 'Domain setup' : 'Workspace update',
-        link: { rel: domain ? 'workspace-domain' : 'workspace-update', label: domain ? 'Domain progress' : 'Update progress',
-          href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href },
-      }] };
+      const [operation, links] = await Promise.all([
+        row.updateOperationId ? store.readWorkspaceReview(row.updateOperationId, personId) : undefined,
+        marketplaceEnabled && row.projectId ? store.listMarketplaceInstallations(teamId) : undefined,
+      ]);
+      const evidence = [...(spoke.evidence ?? [])];
+      if (operation?.operation) {
+        const domain = 'kind' in operation.document && operation.document.kind === 'domain';
+        evidence.push({ source: 'platfolio', freshness: 'current', reference: domain ? 'Domain setup' : 'Workspace update',
+          link: { rel: domain ? 'workspace-domain' : 'workspace-update', label: domain ? 'Domain progress' : 'Update progress',
+            href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href } });
+      }
+      if (links?.some((link) => link.installationId === row.projectId && link.state === 'disconnected')) {
+        evidence.push({ source: 'platfolio', freshness: 'current', result: 'verified', reference: 'marketplace-disconnected' });
+      }
+      return { ...spoke, evidence: evidence.slice(-100) };
     },
   };
 }

@@ -1,3 +1,4 @@
+import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
   MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
@@ -576,6 +577,8 @@ export interface Store {
   revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean>;
   issueMarketplaceEnrollment(teamId: string, installationId: string, enrollmentDigest: string, expiresAt: string): Promise<boolean>;
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
+  reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest): Promise<MarketplaceReauthorization | undefined>;
+  redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean>;
   listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;
   createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation): Promise<StoreResult<MarketplacePublisherPlatform>>;
   getMarketplacePublisherPlatformBySlug(teamId: string, slug: string): Promise<MarketplacePublisherPlatform | undefined>;

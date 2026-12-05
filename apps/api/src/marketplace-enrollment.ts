@@ -24,23 +24,29 @@ export function bindMarketplaceEnrollment(contract: ProductContract, { store }: 
       if (!validateAgainst(contract.api, idempotency.schema, request.headers.get('Idempotency-Key')).ok ||
           !validateRequestBody(contract.api, name, body).ok) return productProblem(400);
       const { intentId, spokeId } = body as components['schemas']['HubEnrollment'];
-      if (intentId !== grant.intentId || spokeId !== grant.spokeId) return productProblem(403);
+      if (intentId !== (grant.reauthorizationId ?? grant.intentId) || spokeId !== grant.spokeId) return productProblem(403);
       try {
         const [row, review, owner] = await Promise.all([
-          store.getInstallationJournal(grant.hubTeamId, grant.actorId, intentId),
-          store.readWorkspaceReview(intentId, grant.actorId),
+          store.getInstallationJournal(grant.hubTeamId, grant.actorId, grant.intentId),
+          store.readWorkspaceReview(grant.intentId, grant.actorId),
           store.getTeamMember(grant.hubTeamId, grant.actorId),
         ]);
         if (!row?.packageReleaseId || row.projectId !== spokeId || row.removedAt || row.state !== 'ready' ||
             !row.environments.some(({ name }) => name === 'production') || !review?.approvalId || review.teamId !== grant.hubTeamId) {
           return productProblem(404);
         }
-        if (!owner.ok || owner.value.role !== 'owner') return productProblem(403);
+        if (!grant.reauthorizationId && (!owner.ok || owner.value.role !== 'owner')) return productProblem(403);
         const linked = () => store.verifyMarketplaceCredential(spokeId, grant.registryDigest);
         if (!await linked()) {
-          const digest = marketplaceCredentialDigest('enrollment:' + grant.registryDigest);
-          if (await store.issueMarketplaceEnrollment(grant.hubTeamId, spokeId, digest, grant.expiresAt)) {
-            await store.redeemMarketplaceEnrollment(spokeId, digest, grant.registryDigest, new Date().toISOString());
+          const now = new Date().toISOString();
+          if (grant.reauthorizationId) {
+            await store.redeemMarketplaceReauthorization({ id: grant.reauthorizationId, teamId: grant.hubTeamId,
+              installationId: spokeId, registryDigest: grant.registryDigest, now });
+          } else {
+            const digest = marketplaceCredentialDigest('enrollment:' + grant.registryDigest);
+            if (await store.issueMarketplaceEnrollment(grant.hubTeamId, spokeId, digest, grant.expiresAt)) {
+              await store.redeemMarketplaceEnrollment(spokeId, digest, grant.registryDigest, now);
+            }
           }
           if (!await linked()) return productProblem(409, 'The enrollment could not be verified. Retry from the original workspace.');
         }

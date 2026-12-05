@@ -97,11 +97,15 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     const enrollment = body as components['schemas']['MarketplaceEnrollment'];
     const target = await marketplace();
     if (!target.hubTeamId || target.hubTeamId !== enrollment.hubTeamId) return { status: 422, reason: 'Choose the hub team that launched this workspace.' };
-    if (target.state === 'revoked') return { status: 409, reason: 'This grant was revoked. A new authorization from the hub team is required.' };
+    if (target.state === 'revoked' && !enrollment.enrollmentIntentId) return { status: 409, reason: 'This grant was revoked. A new authorization from the hub team is required.' };
     const key = headers.get('Idempotency-Key')!;
+    const command = { hubTeamId: enrollment.hubTeamId, requestKey: key,
+      ...(enrollment.enrollmentIntentId ? { enrollmentIntentId: enrollment.enrollmentIntentId } : {}) };
+    if (!CustomerHostingCommandSchema.safeParse({ action: 'marketplace-connect-managed', body: command }).success) {
+      return { status: 422, reason: 'Open a fresh marketplace authorization on the hub.' };
+    }
     return operations.submit(operator.person.id, 'enroll_marketplace', key, enrollment, async () => {
-      const result = await worker.call('marketplace-connect-managed', { hubTeamId: enrollment.hubTeamId,
-        ...(enrollment.enrollmentIntentId ? { enrollmentIntentId: enrollment.enrollmentIntentId } : {}), requestKey: key });
+      const result = await worker.call('marketplace-connect-managed', command);
       if (!result.ok) return result.status === undefined ? 'uncertain' : 'failed';
       return result.body === 'enrolled' ? 'succeeded' : result.body === 'refused' ? 'failed' : 'uncertain';
     });

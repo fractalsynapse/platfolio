@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { createIdentityFixture, dropSchema } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceEnrollmentPlacement, marketplaceEnrollmentPath, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
 import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
+import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { seedMarketplaceLaunch } from './fixtures/marketplace-launch.ts';
 
@@ -35,7 +36,7 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   let available = true;
   let lostReply = true;
   let lostRevocationReply = true;
-  const bridge = (token: string, data = { spokeId, intentId }) => fetch(new URL(marketplaceEnrollmentPath, local), {
+  const bridge = (token: string, data: { spokeId: string; intentId: string } = { spokeId, intentId }) => fetch(new URL(marketplaceEnrollmentPath, local), {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': 'fixture-enrollment-key' },
     body: JSON.stringify(data),
   });
@@ -108,4 +109,53 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   assert.deepEqual(await restarted.catalog(), []);
   assert.equal(await recovered.canLaunchStarter(), false);
   assert.equal((await recovered.connection()).release?.version, '0.1.0');
+  available = true;
+
+  const rest = createProductClient({ baseUrl: local + '/api/v2' });
+  const headersFor = (subject: string, azp = 'platfolio-web') => ({
+    Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: { azp } }),
+  });
+  const readSpoke = () => rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers: headersFor('launch-owner'),
+    params: { path: { teamId: hubTeamId, spokeId: intentId } } });
+  const before = (await readSpoke()).data;
+  assert.ok(before?.evidence?.some(({ reference }) => reference === 'marketplace-disconnected'));
+  const originalDeployment = await app.ctx.store.getInstallationJournal(hubTeamId, placement.actorId, intentId);
+  const open = (headers = headersFor('launch-owner'), resource = intentId, key = 'marketplace-reauth-fixture-key') =>
+    rest.POST('/teams/{teamId}/connections', { headers,
+      params: { path: { teamId: hubTeamId }, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'marketplace', label: 'Platfolio marketplace', continuation: 'marketplace-setup', resource } });
+  assert.equal((await open(headersFor('unrelated-owner'))).response.status, 404);
+  assert.equal((await open(headersFor('launch-owner', 'fixture-machine'))).response.status, 403);
+  assert.equal((await open(headersFor('launch-owner'), randomUUID())).response.status, 404);
+  const expiredId = randomUUID();
+  const expired = await app.ctx.store.reserveMarketplaceReauthorization({
+    id: expiredId, installationId: spokeId, teamId: hubTeamId, actorId: placement.actorId, requestKey: 'expired-fixture-key',
+    now: new Date(Date.now() - 3000).toISOString(), expiresAt: new Date(Date.now() - 1000).toISOString(),
+  });
+  assert.ok(expired);
+  assert.equal((await bridge(proof.proof(Date.now(), expiredId), { spokeId, intentId: expiredId })).status, 409);
+  const [authorized, duplicate] = await Promise.all([open(), open()]);
+  assert.ok(authorized.data, JSON.stringify(authorized.error));
+  assert.deepEqual(duplicate.data, authorized.data);
+  const renewedId = authorized.data.id;
+  assert.notEqual(renewedId, intentId);
+  assert.equal(authorized.data.href, 'https://fixture-spoke.up.railway.app/dashboard/setup?enrollmentIntentId=' + renewedId);
+  assert.equal((await bridge(proof.proof(), { spokeId, intentId: renewedId })).status, 403);
+  assert.equal((await bridge(proof.proof(Date.now(), renewedId), { spokeId: randomUUID(), intentId: renewedId })).status, 403);
+  assert.equal(await recovered.connectManaged(hubTeamId, intentId, 'old-enrollment-after-revocation'), 'refused');
+  lostReply = true;
+  assert.equal(await recovered.connectManaged(hubTeamId, renewedId, 'new-enrollment-response-lost'), 'unavailable');
+  assert.equal(grant?.revokedBy, planId);
+  const retried = customerMarketplaceConnection(hub, vault, request, proof);
+  assert.equal(await retried.connectManaged(hubTeamId, renewedId, 'new-enrollment-retry'), 'enrolled');
+  assert.equal((await retried.managedStatus()).state, 'connected');
+  assert.equal((await retried.connection()).release?.version, '0.1.0');
+  assert.notEqual(grant?.credential, proof.credential);
+  assert.equal((await revoke(spokeId, proof.credential)).status, 404);
+  assert.equal(await retried.disconnectManaged(target.revision, planId), 'stale');
+  assert.equal(await retried.canLaunchStarter(), true);
+  const after = (await readSpoke()).data;
+  assert.ok(after);
+  assert.equal(after.evidence?.some(({ reference }) => reference === 'marketplace-disconnected'), false);
+  assert.deepEqual(await app.ctx.store.getInstallationJournal(hubTeamId, placement.actorId, intentId), originalDeployment);
 });

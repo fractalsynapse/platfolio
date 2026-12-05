@@ -5,6 +5,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import { workspaceConnections } from '@platfolio/workspaces/connections';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { integrationCallback } from './integration-callback.ts';
+import { beginWorkspaceMarketplaceConnection } from './workspace-marketplace-connection.ts';
 
 type ConnectionCreate = components['schemas']['ConnectionCreate'];
 
@@ -21,6 +22,10 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     if (!member.ok) return { status: 404 };
     if (member.value.role !== 'owner') return { status: 403 };
     const input = body as ConnectionCreate;
+    if (input.integrationId === 'marketplace') {
+      if (!config.marketplaceEnabled || !config.hubBootstrapKey) return { status: 503, reason: 'Marketplace enrollment is unavailable.' };
+      return beginWorkspaceMarketplaceConnection(context, owner, input, headers.get('Idempotency-Key')!);
+    }
     if (input.integrationId !== 'railway') return { status: 422, reason: 'Choose Railway as the workspace provider' };
     if (!connections) return { status: 503, reason: 'Railway is not configured for this hub' };
     let destination: string;

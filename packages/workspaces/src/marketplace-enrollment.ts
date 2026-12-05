@@ -25,6 +25,14 @@ export const marketplaceCredentialDigest = (value: string) => createHash('sha256
 const fields = (value: EnrollmentPlacement) => [value.intentId, value.spokeId, value.hubTeamId, value.actorId, value.hub];
 const grantKey = (secret: string, value: EnrollmentPlacement) => mac(secret, 'platfolio:marketplace-placement:v1:' + JSON.stringify(fields(value)));
 
+function registryCredential(key: string, reauthorizationId?: string) {
+  return mac(key, 'platfolio:marketplace-registry:v1' + (reauthorizationId ? ':' + reauthorizationId : ''));
+}
+
+function freshConsent(value: unknown, launchIntentId: string): value is string {
+  return typeof value === 'string' && uuid.test(value) && value !== launchIntentId;
+}
+
 export function marketplaceEnrollmentPlacement(secret: string, placement: EnrollmentPlacement & { teamLabel?: string }) {
   if (!valid(placement)) throw new Error('Enrollment must match a verified marketplace placement');
   return JSON.stringify({ ...placement, key: grantKey(secret, placement) });
@@ -38,11 +46,16 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
   const { intentId, spokeId, hubTeamId, actorId, key } = value;
   return {
     intentId, spokeId, hubTeamId, teamLabel: typeof value.teamLabel === 'string' && value.teamLabel.length <= 256 ? value.teamLabel : undefined,
-    credential: mac(key, 'platfolio:marketplace-registry:v1'),
-    proof(now = Date.now()) {
+    credential: registryCredential(key),
+    credentialFor(reauthorizationId: string) {
+      if (!freshConsent(reauthorizationId, intentId)) throw new Error('Use a fresh marketplace authorization');
+      return registryCredential(key, reauthorizationId);
+    },
+    proof(now = Date.now(), reauthorizationId?: string) {
+      if (reauthorizationId !== undefined && !freshConsent(reauthorizationId, intentId)) throw new Error('Use a fresh marketplace authorization');
       const iat = Math.floor(now / 1000);
       const payload = Buffer.from(JSON.stringify({ aud: hub + marketplaceEnrollmentPath, sub: spokeId,
-        jti: intentId, hubTeamId, actorId, iat, exp: iat + lifetime })).toString('base64url');
+        jti: intentId, hubTeamId, actorId, iat, exp: iat + lifetime, ...(reauthorizationId ? { reauthorizationId } : {}) })).toString('base64url');
       const data = header + '.' + payload;
       return data + '.' + mac(key, data);
     },
@@ -57,15 +70,16 @@ export function verifyMarketplaceEnrollment(secret: string, hub: string, token: 
     const payload = match[2]!;
     const signature = match[3]!;
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
-      aud: string; sub: string; jti: string; hubTeamId: string; actorId: string; iat: number; exp: number;
+      aud: string; sub: string; jti: string; hubTeamId: string; actorId: string; iat: number; exp: number; reauthorizationId?: string;
     };
     const placement = { intentId: claims.jti, spokeId: claims.sub, hubTeamId: claims.hubTeamId, actorId: claims.actorId, hub };
     const time = Math.floor(now / 1000);
     if (!valid(placement) || claims.aud !== hub + marketplaceEnrollmentPath ||
+        (claims.reauthorizationId !== undefined && !freshConsent(claims.reauthorizationId, placement.intentId)) ||
       !Number.isSafeInteger(claims.iat) || claims.iat > time + 5 || claims.exp <= time || claims.exp !== claims.iat + lifetime) return;
     const key = grantKey(secret, placement);
     if (!timingSafeEqual(Buffer.from(signature), Buffer.from(mac(key, header + '.' + payload)))) return;
-    return { ...placement, expiresAt: new Date(claims.exp * 1000).toISOString(),
-      registryDigest: marketplaceCredentialDigest(mac(key, 'platfolio:marketplace-registry:v1')) };
+    return { ...placement, reauthorizationId: claims.reauthorizationId, expiresAt: new Date(claims.exp * 1000).toISOString(),
+      registryDigest: marketplaceCredentialDigest(registryCredential(key, claims.reauthorizationId)) };
   } catch { return; }
 }

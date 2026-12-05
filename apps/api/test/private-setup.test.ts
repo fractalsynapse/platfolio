@@ -35,6 +35,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let linked = false;
   let marketplaceRevoked = false;
   let marketplaceRevocations = 0;
+  const freshAuthorization = randomUUID();
   let reachable = false;
   let railwayConnected = false;
   let railwayRevoked = false;
@@ -97,6 +98,10 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
       }
       if (command.action === 'marketplace-connect-managed') {
         assert.equal(command.body.hubTeamId, hubTeamId);
+        if (marketplaceRevoked) {
+          if (command.body.enrollmentIntentId !== freshAuthorization) return Response.json('refused');
+          marketplaceRevoked = false;
+        }
         marketplaceWrites++;
         await delay(40);
         linked = reachable;
@@ -452,4 +457,17 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.equal((await enroll('retry-revoked-marketplace')).response.status, 409);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: plan.id } })).structuredContent,
     { ok: true, result: firstReceipt.data });
+  const fresh = (key: string, enrollmentIntentId: string = freshAuthorization) =>
+    rest.POST('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders,
+      params: { path: team, header: { 'Idempotency-Key': key } },
+      body: { enable: true, hubTeamId, enrollmentIntentId } });
+  assert.equal((await fresh(randomUUID(), 'invalid-handoff')).response.status, 422);
+  const authorized = (await fresh(randomUUID())).data;
+  assert.ok(authorized);
+  await waitForOperation(authorized.id, 'succeeded');
+  const after = await rest.GET('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders, params: { path: team } });
+  assert.deepEqual(after.data, { state: 'connected', hubTeamId });
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_marketplace_connection', arguments: team })).structuredContent,
+    { ok: true, result: after.data });
+  assert.equal(marketplaceRevocations, 1);
 });

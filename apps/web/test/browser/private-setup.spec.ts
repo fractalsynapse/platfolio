@@ -4,7 +4,7 @@ import { identity, mailLink, mailpit, site } from './local-mail.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 
-test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page }, info) => {
+test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(150_000);
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
@@ -248,4 +248,27 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(site + '/dashboard/setup');
   await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toBeVisible();
+
+  const renewed = await request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/fixture/marketplace-reauthorization');
+  expect(renewed.status(), await renewed.text()).toBe(200);
+  const flow = await renewed.json() as { href: string };
+  const handoff = new URL(flow.href);
+  expect(handoff.origin).toBe('https://fixture-spoke.up.railway.app');
+  expect(handoff.pathname).toBe('/dashboard/setup');
+  await page.goto(site + handoff.pathname + handoff.search);
+  await expect(page.getByRole('heading', { name: 'Reconnect marketplace' })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm marketplace connection' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Marketplace connected' }).count();
+  }).toBe(1);
+  await page.goto(marketplace);
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
+
+  // End disconnected so the fixture can rehearse offline recovery afterward.
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await page.getByRole('button', { name: 'Disconnect Marketplace' }).click();
+  await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
+
 });

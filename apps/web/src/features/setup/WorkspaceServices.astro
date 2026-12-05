@@ -6,8 +6,9 @@ interface Props {
   setup: components['schemas']['Setup'];
   connection: components['schemas']['MarketplaceConnection'] | undefined;
   error: string | undefined;
+  authorization: string | undefined;
 }
-const { setup, connection, error } = Astro.props;
+const { setup, connection, error, authorization } = Astro.props;
 const complete = setup.currentStep === 'ready';
 const connected = connection?.state === 'connected';
 const revoked = connection?.state === 'revoked';
@@ -18,6 +19,12 @@ const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {connected && <p class="workspace-notice" role="status">Marketplace connected to {hubTeam}.</p>}
   {revoked && <p class="workspace-notice" role="status">Marketplace disconnected. Local workspace setup is complete.</p>}
+  {revoked && (authorization ? <form class="workspace-form" method="post">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <h2>Reconnect marketplace</h2>
+    <p>Reconnect this private workspace to {hubTeam} and resume marketplace access here.</p>
+    <button class="button primary" name="setupAction" value="reauthorize-marketplace">Confirm marketplace connection</button>
+  </form> : <p>Open this workspace on the hub to request a new marketplace authorization.</p>)}
   {failed && <p class="workspace-error" role="status">Platfolio could not verify the marketplace connection. Retry from setup or connect later.</p>}
   {!connected && !revoked && (!complete || connection?.hubTeamId) && <form class="workspace-form" method="post">
     <input type="hidden" name="requestKey" value={randomUUID()} />

@@ -110,7 +110,9 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   function matchesPlacement(grant: MarketplaceGrant | undefined): grant is MarketplaceGrant {
-    return !!grant && !!managed && grant.hub === hub && grant.installationId === managed.spokeId && grant.credential === managed.credential;
+    if (!grant || !managed || grant.hub !== hub || grant.installationId !== managed.spokeId) return false;
+    const credential = grant.reauthorizationId ? managed.credentialFor(grant.reauthorizationId) : managed.credential;
+    return grant.credential === credential;
   }
 
   async function managedStatus(): Promise<components['schemas']['MarketplaceConnection']> {
@@ -131,27 +133,34 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   async function connectManaged(teamId: string, intentId: string | undefined, requestKey: string) {
-    if (!hub || !managed || teamId !== managed.hubTeamId || (intentId && intentId !== managed.intentId)) return 'refused';
+    if (!hub || !managed || teamId !== managed.hubTeamId) return 'refused';
+    const renewal = intentId && intentId !== managed.intentId ? intentId : undefined;
     if (enrolling) return 'unavailable';
     enrolling = true;
     try {
       if (await bao.status() !== 'ready') return 'unavailable';
       const { grant, version } = await bao.readMarketplaceGrant();
-      const { spokeId, credential } = managed;
-      if (grant && (!matchesPlacement(grant) || grant.revokedBy)) return 'refused';
-      if (grant?.claimed) return await claim(grant) ? 'enrolled' : 'refused';
-      const placed = grant ?? { hub, installationId: spokeId, credential, claimed: false };
-      if (!grant) await bao.writeMarketplaceGrant(placed, version);
+      const { spokeId } = managed;
+      if (grant && !matchesPlacement(grant)) return 'refused';
+      if (grant?.claimed && !grant.revokedBy && await claim(grant)) {
+        return !renewal || grant.reauthorizationId === renewal ? 'enrolled' : 'refused';
+      }
+      if (!renewal && (grant?.revokedBy || grant?.reauthorizationId)) return 'refused';
+      const credential = renewal ? managed.credentialFor(renewal) : managed.credential;
+      const placed = { hub, installationId: spokeId, credential, claimed: false,
+        ...(renewal ? { reauthorizationId: renewal } : {}) };
+      if (!grant && !renewal) await bao.writeMarketplaceGrant(placed, version);
       const response = await request(new URL(marketplaceEnrollmentPath, hub), {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
-        headers: { authorization: 'Bearer ' + managed.proof(), 'content-type': 'application/json', 'Idempotency-Key': requestKey },
-        body: JSON.stringify({ intentId: managed.intentId, spokeId }),
+        headers: { authorization: 'Bearer ' + managed.proof(Date.now(), renewal),
+          'content-type': 'application/json', 'Idempotency-Key': requestKey },
+        body: JSON.stringify({ intentId: renewal ?? managed.intentId, spokeId }),
       });
       if ([401, 403, 404, 409].includes(response.status)) return 'refused';
       if (!response.ok) return 'unavailable';
       const checked = await response.json() as components['schemas']['MarketplaceConnection'];
       if (checked.state !== 'connected' || checked.hubTeamId !== teamId || !await claim(placed)) return 'unavailable';
-      await bao.writeMarketplaceGrant({ ...placed, claimed: true }, version + (grant ? 0 : 1));
+      await bao.writeMarketplaceGrant({ ...placed, claimed: true }, version + (!grant && !renewal ? 1 : 0));
       return 'enrolled';
     } catch { return 'unavailable'; }
     finally { enrolling = false; }

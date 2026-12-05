@@ -8,7 +8,7 @@ interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
 export type RailwayGrantRecord = RailwayGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
-export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string }
+export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
 interface SealStatus { type: string; sealed: boolean; migration: boolean }
 const policy = 'platfolio-launcher';

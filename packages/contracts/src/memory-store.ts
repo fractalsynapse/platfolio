@@ -1,3 +1,4 @@
+import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
@@ -75,6 +76,7 @@ export class MemoryStore implements Store {
     teamId: string;
     disconnected: boolean;
     enrollment?: { digest: string; expiresAt: string };
+    reauthorization?: MarketplaceReauthorizationRequest;
     registryDigest?: string;
   }>();
   private readonly teams = new Map<string, Team>();
@@ -676,6 +678,34 @@ export class MemoryStore implements Store {
         Date.parse(found.enrollment.expiresAt) <= Date.parse(now)) return false;
     delete found.enrollment;
     found.registryDigest = registryDigest;
+    return true;
+  }
+
+  async reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest) {
+    const owner = await this.getTeamMember(input.teamId, input.actorId);
+    const link = this.marketplaceLinks.get(input.installationId);
+    if (this.closed || !link?.disconnected || link.teamId !== input.teamId || !owner.ok || owner.value.role !== 'owner') return;
+    const pending = link.reauthorization;
+    if (pending && Date.parse(pending.expiresAt) > Date.parse(input.now)) {
+      if (pending.requestKey !== input.requestKey || pending.actorId !== input.actorId) return;
+      return { id: pending.id, expiresAt: pending.expiresAt };
+    }
+    link.reauthorization = { ...input };
+    return { id: input.id, expiresAt: input.expiresAt };
+  }
+
+  async redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean> {
+    const link = this.marketplaceLinks.get(input.installationId);
+    const pending = link?.reauthorization;
+    if (this.closed || !link?.disconnected || link.teamId !== input.teamId || !pending || pending.id !== input.id ||
+        Date.parse(pending.expiresAt) <= Date.parse(input.now)) return false;
+    const owner = await this.getTeamMember(input.teamId, pending.actorId);
+    // Concurrent requests can only consume the same reservation once.
+    if (!owner.ok || owner.value.role !== 'owner' || link.reauthorization !== pending || !link.disconnected ||
+        link.registryDigest === input.registryDigest) return false;
+    link.disconnected = false;
+    link.registryDigest = input.registryDigest;
+    delete link.reauthorization;
     return true;
   }
 

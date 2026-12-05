@@ -22,6 +22,8 @@ if (!result?.data) return sessionUnavailable();
 const spoke = result.data;
 const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
 const owner = team.role === 'owner';
+const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
+  source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
 const available = owner && spoke.state === 'succeeded'
   ? (await client.GET('/spoke-packages').catch(() => null))?.data?.items[0] : undefined;
 const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
@@ -51,6 +53,16 @@ if (owner && Astro.request.method === 'POST') {
     const handoff = openProviderFlow(result?.data?.href);
     if (handoff) return handoff;
     error = result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+  } else if (action === 'reauthorize-marketplace') {
+    const key = sessionActionKey(Astro.cookies, 'reauthorize-marketplace:' + spoke.id);
+    if (!key) return sessionUnavailable();
+    const result = await client.POST('/teams/{teamId}/connections', {
+      params: { ...params, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'marketplace', label: 'Platfolio marketplace', continuation: 'marketplace-setup', resource: spoke.id },
+    }).catch(() => null);
+    const handoff = openProviderFlow(result?.data?.href);
+    if (handoff) return handoff;
+    error = result?.error?.detail ?? 'Platfolio couldn’t authorize this workspace for marketplace access.';
   } else if (action === 'update') {
     const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
       spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: String(form?.get('proposed') ?? '') } }).catch(() => null);
@@ -90,6 +102,9 @@ if (owner && Astro.request.method === 'POST') {
     <div class="workspace-actions">
       {spoke.site && <a class="button primary" href={spoke.site}>Open private workspace</a>}
       {owner && spoke.site && <a class="button secondary" href={Astro.url.pathname + '/domains'}>Manage domains</a>}
+      {owner && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
+        <button type="submit" name="action" value="reauthorize-marketplace" class="button secondary">Reconnect marketplace</button>
+      </form>}
       {update && <form method="post">
         <input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="expected" value={spoke.packageReleaseId} />

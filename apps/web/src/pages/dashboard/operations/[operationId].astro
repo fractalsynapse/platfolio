@@ -5,6 +5,7 @@ import Workspace from '../../../layouts/Workspace.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
+import { marketplaceAuthorization } from '../../../server/setup-services.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
 import { installationRole } from '../../../server/installation.ts';
 
@@ -26,8 +27,11 @@ const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
 if (!team && !setup) return Astro.rewrite('/404');
 const fromSetup = Astro.url.searchParams.get('from') === 'setup';
+const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
+if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
-const base = team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : fromSetup ? '/dashboard/setup' : '/dashboard/administration';
+const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
+const base = team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : fromSetup ? setupLink : '/dashboard/administration';
 if (team && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };

@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parse } from 'yaml';
-import { createIdentityFixture } from '@platfolio/contracts';
+import { createIdentityFixture, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceEnrollmentPath } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
@@ -161,6 +161,18 @@ try {
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {
+    if (incoming.method === 'POST' && incoming.url === '/fixture/marketplace-reauthorization') {
+      incoming.resume();
+      const token = signToken(hubIdentity, { subject: 'launch-owner', scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
+      void fetch(origin(hubPortInternal) + '/api/v2/teams/' + placement.hubTeamId + '/connections', {
+        method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json',
+          'Idempotency-Key': 'fixture-reauthorize-marketplace' },
+        body: JSON.stringify({ integrationId: 'marketplace', label: 'Platfolio marketplace', continuation: 'marketplace-setup', resource: placement.intentId }),
+      }).then(async (result) => {
+        outgoing.writeHead(result.status, { 'content-type': 'application/json' }).end(await result.text());
+      }).catch(() => outgoing.writeHead(503).end());
+      return;
+    }
     if (interruptEnrollment && incoming.url === marketplaceEnrollmentPath) {
       interruptEnrollment = false;
       incoming.resume();
@@ -203,7 +215,7 @@ try {
     'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser')], { cwd, stdio: 'inherit', detached: true,
     env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
-      PLATFOLIO_TEST_GITHUB_STATE: githubState } });
+      PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {
     browser.once('exit', done);

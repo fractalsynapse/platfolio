@@ -1,3 +1,4 @@
+import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
 import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
@@ -779,6 +780,39 @@ export class PostgresStore implements Store {
        SET enrollment_digest = NULL, enrollment_expires_at = NULL, registry_digest = $3
        WHERE installation_id = $1 AND enrollment_digest = $2 AND enrollment_expires_at > $4 AND NOT disconnected`,
       [installationId, enrollmentDigest, registryDigest, now],
+    );
+    return result.rowCount === 1;
+  }
+
+  async reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest) {
+    const { rows } = await this.pool.query<{ id: string; expiresAt: Date }>(
+      `UPDATE ${this.q('marketplace_links')} AS link
+       SET reauthorization_id = CASE WHEN reauthorization_expires_at > $7::timestamptz THEN reauthorization_id ELSE $3 END,
+           reauthorization_owner = $4, reauthorization_key = $5,
+           reauthorization_expires_at = CASE WHEN reauthorization_expires_at > $7::timestamptz
+             THEN reauthorization_expires_at ELSE $6 END
+       WHERE link.installation_id = $1 AND link.team_id = $2 AND link.disconnected
+         AND (reauthorization_id IS NULL OR reauthorization_expires_at <= $7 OR
+           (reauthorization_owner = $4 AND reauthorization_key = $5))
+         AND EXISTS (SELECT 1 FROM ${this.q('team_members')} member
+           WHERE member.team_id = $2 AND member.person_id = $4 AND member.role = 'owner')
+       RETURNING reauthorization_id AS id, reauthorization_expires_at AS "expiresAt"`,
+      [input.installationId, input.teamId, input.id, input.actorId, input.requestKey, input.expiresAt, input.now],
+    );
+    const row = rows[0];
+    return row && { id: row.id, expiresAt: row.expiresAt.toISOString() };
+  }
+
+  async redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE ${this.q('marketplace_links')} AS link
+       SET disconnected = FALSE, registry_digest = $4, reauthorization_id = NULL, reauthorization_owner = NULL,
+           reauthorization_key = NULL, reauthorization_expires_at = NULL, enrollment_digest = NULL, enrollment_expires_at = NULL
+       WHERE link.installation_id = $1 AND link.team_id = $2 AND link.disconnected
+         AND reauthorization_id = $3 AND reauthorization_expires_at > $5 AND registry_digest IS DISTINCT FROM $4
+         AND EXISTS (SELECT 1 FROM ${this.q('team_members')} member
+           WHERE member.team_id = $2 AND member.person_id = link.reauthorization_owner AND member.role = 'owner')`,
+      [input.installationId, input.teamId, input.id, input.registryDigest, input.now],
     );
     return result.rowCount === 1;
   }

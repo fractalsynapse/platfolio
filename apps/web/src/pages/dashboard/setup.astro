@@ -9,7 +9,7 @@ import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { submitRelay } from '../../server/setup-mail.ts';
-import { setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
+import { marketplaceAuthorization, setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
 
 if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const identity = Astro.locals.identity;
@@ -30,14 +30,17 @@ if (requestedDownload) {
   return Response.json(artifact.data, { headers: { 'Cache-Control': 'no-store',
     'Content-Disposition': 'attachment; filename="platfolio-openbao-recovery.json"', 'X-Content-Type-Options': 'nosniff' } });
 }
-let error: string | undefined;
+const intent = Astro.url.searchParams.get('enrollmentIntentId');
+const authorization = marketplaceAuthorization(Astro.url);
+if (intent) Astro.response.headers.set('Referrer-Policy', 'same-origin');
+let error: string | undefined = intent && !authorization ? 'Open a fresh marketplace authorization on the hub.' : undefined;
 let relay: components['schemas']['MailStatus'] | undefined;
 let vault: components['schemas']['VaultStatus'] | undefined;
 const marketplaceTeam = setupMarketplaceTeam(setup);
 const connection = marketplaceTeam
   ? (await client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null))?.data : undefined;
 if (marketplaceTeam && Astro.request.method === 'POST') {
-  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, connection);
+  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, connection, authorization);
   if (result.response) return result.response;
   error = result.error;
 }
@@ -92,7 +95,7 @@ const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ??
           {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
         : <p class="workspace-error" role="alert">Platfolio couldn’t read the OpenBao worker key. <a href="/dashboard/setup">Try again</a></p>}
       </section>}
-      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} {error} />}
+      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} {error} {authorization} />}
     </div>
     <aside>
       <h2>Setup progress</h2>
