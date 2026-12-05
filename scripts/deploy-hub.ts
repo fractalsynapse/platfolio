@@ -140,6 +140,8 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
     for (const service of [gateway, manifest.spec.services.api!]) service.secrets.push({ name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
   }
   const role = { PLATFOLIO_INSTALLATION_ROLE: 'hub' };
+  // Advance staging onto the new migration ledger within its existing database.
+  const productStore = target === 'staging' ? { PLATFOLIO_DB_SCHEMA: 'platfolio_product' } : {};
   if (stripe) manifest.spec.services.api!.secrets.push(
     { name: 'PLATFOLIO_STRIPE_KEY', source: 'preserve' },
     { name: 'PLATFOLIO_STRIPE_WEBHOOK_SECRET', source: 'preserve' },
@@ -148,7 +150,7 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
     { name: 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET', source: 'preserve' },
   );
   const settings = {
-    api: { host: api, env: { ...role, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
+    api: { host: api, env: { ...role, ...productStore, PLATFOLIO_ALLOWED_ORIGINS: siteOrigin,
       PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_INSTALLATION_ID: project,
       PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
       PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
@@ -160,7 +162,7 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
         teamId: stripe.connect.teamId, account: stripe.connect.account, supportUrl: stripe.connect.supportUrl,
       }) : '',
       ...(releaseTag ? { PLATFOLIO_RELEASE_TAG: releaseTag } : {}), ...launcher } },
-    site: { host: site, env: { ...role, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },
+    site: { host: site, env: { ...role, ...productStore, PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_URL: apiOrigin, PLATFOLIO_IDENTITY_ISSUER: issuer } },
     identity: { host: identity, env: { ...role, KC_HOSTNAME: identityOrigin, KC_HOSTNAME_STRICT: 'true', 'PLATFOLIO_ACCOUNT_POLICY': 'public',
       PLATFOLIO_SITE_ORIGIN: siteOrigin, PLATFOLIO_INSTALL_OWNER_EMAIL: ownerEmail,
       ...(mailAdministrator ? { 'PLATFOLIO_MAIL_ADMIN_SUBJECT': mailAdministrator } : {}) } },
@@ -317,13 +319,16 @@ async function main() {
   const artifactKey = artifacts ? randomBytes(32).toString('base64url') : undefined;
   const identitySecret = (service: string, name: string, value: string) =>
     service === 'identity' ? value : '${{' + physicalServiceName('identity', environment) + '.' + name + '}}';
-  const existing = (await listRailwayProjects({ transport, credential }, workspaceId)).filter(({ name }) => name === project);
+  const workspace = await listRailwayProjects({ transport, credential }, workspaceId);
+  const existing = workspace.filter(({ name }) => name === project);
   if (existing.length > 1 || existing.some(({ workspaceId: bound, environments }) =>
     bound !== workspaceId || environments.edges.length !== 1 || environments.edges[0]?.node.name !== environment)) {
     throw new Error('The named Railway hub must have exactly one ' + environment + ' environment.');
   }
+  const existingId = existing[0]?.id;
+  if (target === 'staging' && !existingId) throw new Error('The staging checkpoint requires the existing platfolio-hub project.');
   const provider = new RailwayInfraProvider({ transport, credentials, workspaceId,
-    project: { instanceId: plan.instanceId, name: project },
+    project: { instanceId: plan.instanceId, name: project, ...(existingId ? { existingId } : {}) },
     deployBudget: 10, deployTimeoutMs: 600_000, deployAfterResources: true,
     initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' ? identitySecret(service, name, relayKey)
       : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' ? identitySecret(service, name, signInKey)
@@ -342,6 +347,11 @@ async function main() {
   });
   const issues = provider.validatePlan(plan);
   if (issues.length) throw new Error(issues.map(({ path, code }) => path.join('.') + ' ' + code).join(', '));
+  if (target === 'staging') {
+    const previous = await provider.readState(plan.instanceId);
+    console.log(JSON.stringify({ previousProject: previous.projectExternalId,
+      previousServices: previous.services.map(({ name, image, deploymentId }) => ({ name, image, deploymentId })) }));
+  }
   const result = await provider.applyPlan(plan);
   dnsReport(result.domains, values['dns-output']);
   if (!result.verified || result.failures.length) {
@@ -355,6 +365,14 @@ async function main() {
     service.name === name && service.environment === environment && service.status === 'live' &&
     (!expected.has(name) || service.image === expected.get(name))));
   if (!ready) throw new Error('Railway did not read back the complete hub running the planned images.');
+  if (target === 'staging') {
+    const priorIds = new Set(workspace.map(({ id }) => id));
+    const after = await listRailwayProjects({ transport, credential }, workspaceId);
+    if (snapshot.projectExternalId !== existingId || after.some(({ id }) => !priorIds.has(id))) {
+      throw new Error('Staging verification found a different project or a new Railway project in the workspace.');
+    }
+    console.log('Verified the existing staging project and found no new Railway projects.');
+  }
   await checkPublicHub(hosts, candidate.sourceCommit, candidate.releaseTag, Boolean(stripe?.connect));
   console.log('Railway and public HTTPS checks verified the ' + target + ' hub candidate. Initialize and unseal a new OpenBao before onboarding.');
 }

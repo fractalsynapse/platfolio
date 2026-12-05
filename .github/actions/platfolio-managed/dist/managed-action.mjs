@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "10.0.0";
+var CONTRACT_VERSION = "10.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27343,6 +27343,9 @@ var RailwayInfraProvider = class {
     const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2);
     if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
     const project = this.toProject(projects[0]);
+    if (this.project?.existingId && project?.id !== this.project.existingId) {
+      throw new Error("The approved Railway project ID no longer matches the target");
+    }
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
     return project;
   }
@@ -28396,6 +28399,7 @@ var VerifiedClaimsSchema = external_exports.object({
   audience: external_exports.array(external_exports.string()).min(1),
   clientId: external_exports.string().min(1),
   displayName: external_exports.string().min(1).max(120).optional(),
+  handleHint: external_exports.string().min(1).max(255).optional(),
   scope: external_exports.array(external_exports.string()),
   expiresAt: external_exports.string().min(1),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */

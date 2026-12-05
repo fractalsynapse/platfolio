@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Rebuild public discovery and workspace accounts (#288)
+
+The shared Compose environment now serves the new Astro site, Hono API and MCP
+over the product contracts. Browse the marketplace and exact releases, sign in
+through Keycloak, and manage teams, invitations, profiles, avatars, and email
+verification. The staging hub uses a fresh product schema in its existing database.
+
 ### Added — Lock the implementation design baseline (#288)
 
 The sitemap, OpenAPI contract, and MCP tool definitions are locked at 0.1.0 with

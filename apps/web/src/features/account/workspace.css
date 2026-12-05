@@ -5,7 +5,7 @@
 .workspace-heading p { color: var(--muted); }
 .workspace-switcher { position: relative; min-inline-size: 0; }
 .workspace-switcher summary { display: flex; align-items: center; gap: .4rem; cursor: pointer; font-weight: 650; padding: .6rem .65rem; }
-.workspace-switcher nav { position: absolute; z-index: 2; inset-inline-start: 0; top: calc(100% + .15rem); min-width: 13rem; padding: .4rem; box-shadow: 0 .5rem 1.5rem #0002; }
+.workspace-switcher nav { position: absolute; z-index: 2; inset-inline-start: 0; top: calc(100% + .15rem); min-width: 13rem; max-block-size: min(60dvh, 32rem); overflow-y: auto; padding: .4rem; box-shadow: 0 .5rem 1.5rem #0002; }
 .workspace-switcher nav a { display: block; padding: .55rem .65rem; border-radius: var(--radius); }
 .workspace-switcher nav a:hover { background: var(--subtle); }
 .workspace-block { max-width: 46rem; margin-block: 1.4rem; }

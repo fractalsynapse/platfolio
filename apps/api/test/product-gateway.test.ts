@@ -93,6 +93,19 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   const owner = signToken(issuer, { scope: 'platfolio.user' });
   const outsider = signToken(issuer, { subject: 'outside-operator', scope: 'platfolio.user' });
   const headers = { Authorization: 'Bearer ' + owner };
+  const profile = await rest.GET('/account/profile', { headers });
+  const etag = profile.response.headers.get('etag');
+  assert.ok(profile.data && etag);
+  const profileRequest = { headers, params: { header: { 'If-Match': etag, 'Idempotency-Key': 'profile-fixture-update' } },
+    body: { ...profile.data, handle: 'fixture-operator', displayName: 'Fixture Operator', public: true } };
+  const publicProfile = () => rest.GET('/profiles/people/{handle}', { params: { path: { handle: 'fixture-operator' } } });
+  assert.equal((await publicProfile()).response.status, 404);
+  const written = await rest.PUT('/account/profile', profileRequest);
+  assert.equal(written.response.status, 200);
+  assert.deepEqual((await rest.PUT('/account/profile', profileRequest)).data, written.data);
+  assert.equal((await rest.PUT('/account/profile', { ...profileRequest,
+    params: { header: { ...profileRequest.params.header, 'Idempotency-Key': 'another-profile-update' } } })).response.status, 412);
+  assert.equal((await publicProfile()).data?.displayName, 'Fixture Operator');
   const create = (displayName: string) => rest.POST('/teams', {
     headers, params: { header: { 'Idempotency-Key': 'team-creation-fixture-key' } },
     body: { slug: 'private-studio', displayName },

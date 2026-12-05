@@ -739,6 +739,11 @@ export interface Store {
    */
   resolvePerson(input: { issuer: string; subject: string; kind?: Person['kind']; label?: string }): Promise<StoreResult<{ person: Person; created: boolean }>>;
   getPerson(id: string): Promise<StoreResult<Person>>;
+  readPersonProfile(personId: string): Promise<import('./person-profile.ts').ProfileSnapshot | undefined>;
+  readPublicPersonProfile(handle: string): Promise<import('./person-profile.ts').PersonProfile | undefined>;
+  readProfileAvatar(id: string, personId?: string): Promise<Uint8Array | undefined>;
+  writePersonProfile(input: import('./person-profile.ts').PersonProfileWrite):
+    Promise<StoreResult<import('./person-profile.ts').ProfileSnapshot>>;
   listPersons(): Promise<Person[]>;
   /** A person may hold several proofs; dropping one must not orphan the teams the person belongs to. */
   linkIdentity(input: { personId: string; issuer: string; subject: string }): Promise<StoreResult<Identity>>;

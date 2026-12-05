@@ -123,7 +123,7 @@ export interface RailwayProviderOptions {
   transport?: RailwayTransport;
   workspaceId: string;
   /** An authorized instance can reserve its own project name in the customer workspace. */
-  project?: { instanceId: string; name: string };
+  project?: { instanceId: string; name: string; existingId?: string };
   /** Ephemeral credentials from the private worker, scoped to an exact fully qualified image pin. */
   registryCredentials?: (image: string) => { username: string; password: string } | undefined;
   releaseHealthFetch?: typeof fetch;
@@ -1241,6 +1241,9 @@ export class RailwayInfraProvider implements InfraProvider {
     const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project) => project.name === name);
     if (projects.length > 1) throw new Error('More than one Railway project matches this instance');
     const project = this.toProject(projects[0]);
+    if (this.project?.existingId && project?.id !== this.project.existingId) {
+      throw new Error('The approved Railway project ID no longer matches the target');
+    }
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error('The named Railway project belongs to another instance');
     return project;
   }

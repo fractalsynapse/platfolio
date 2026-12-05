@@ -28,6 +28,7 @@ COPY packages/kernel/package.json packages/kernel/
 COPY packages/manifest/package.json packages/manifest/
 COPY packages/api-contract/package.json packages/api-contract/
 COPY packages/catalog/package.json packages/catalog/
+COPY packages/accounts/package.json packages/accounts/
 COPY packages/teams/package.json packages/teams/
 COPY apps/control-plane/package.json apps/control-plane/
 COPY apps/api/package.json apps/api/
@@ -44,6 +45,7 @@ COPY packages/contracts ./packages/contracts
 COPY packages/kernel ./packages/kernel
 COPY packages/api-contract ./packages/api-contract
 COPY packages/catalog ./packages/catalog
+COPY packages/accounts ./packages/accounts
 COPY packages/teams ./packages/teams
 COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane

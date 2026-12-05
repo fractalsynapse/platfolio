@@ -153,6 +153,7 @@ if (values['enable-self-service']) {
   if (!roles.some(({ id }) => id === role.id)) await request(composites, 'POST', [role]);
   patch.registrationAllowed = true;
   patch.verifyEmail = true;
+  patch.attributes = { ...patch.attributes, 'platfolio.publicAccounts': 'true' };
 }
 
 await request(basePath, 'PUT', patch);
@@ -163,7 +164,8 @@ if (readback.loginTheme !== theme || (await findClient('account-console'))?.enab
     (values['enable-account-profile'] && !readback.editUsernameAllowed) ||
     (enableRecovery && (!readback.resetPasswordAllowed ||
       Object.entries(passwordResetAttributes).some(([key, seconds]) => readback.attributes?.[key] !== seconds))) ||
-    (values['enable-self-service'] && (!readback.registrationAllowed || !readback.verifyEmail))) {
+    (values['enable-self-service'] && (!readback.registrationAllowed || !readback.verifyEmail ||
+      readback.attributes?.['platfolio.publicAccounts'] !== 'true'))) {
   throw new Error('Keycloak did not read back the expected authentication settings');
 }
 console.log(`Platfolio authentication theme enabled for realm ${realm}${enableRecovery ? ' with password recovery' : ''}.`);

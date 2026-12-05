@@ -1,6 +1,8 @@
 ---
 import Public from './Public.astro';
 import { installationRole } from '../server/installation.ts';
+import { productClient } from '../server/product.ts';
+import { readWorkspaceTeams } from '../server/team.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import '../features/account/workspace.css';
 
@@ -10,7 +12,10 @@ interface Props {
   teams?: components['schemas']['Team'][];
 }
 
-const { title, teams = [], team } = Astro.props;
+const { title, team } = Astro.props;
+const identity = Astro.locals.identity;
+const teams = Astro.props.teams ?? (identity.state === 'authenticated'
+  ? await readWorkspaceTeams(productClient(Astro.request, identity.access)) : undefined) ?? [];
 const role = installationRole();
 const installation = role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio';
 const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';

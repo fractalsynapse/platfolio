@@ -1,0 +1,87 @@
+---
+import { randomUUID } from 'node:crypto';
+import EmailAddress from '../../../features/account/EmailAddress.astro';
+import Account from '../../../layouts/Account.astro';
+import { installationRole } from '../../../server/installation.ts';
+import { siteOrigin } from '../../../server/oidc.ts';
+import { productClient } from '../../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+
+const destination = '/dashboard/account/emails';
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const loaded = await client.GET('/account/emails').catch(() => null);
+const canAdd = installationRole() === 'hub';
+const entries = [...(loaded?.data?.items ?? [])].sort((a, b) => Number(b.primary) - Number(a.primary) || a.address.localeCompare(b.address));
+const selected = entries.find(({ id, primary, verified }) => !primary && verified && id === Astro.url.searchParams.get('primary'));
+let error = loaded?.data ? undefined : 'Platfolio couldn’t load your email addresses. Try again in a moment.';
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form?.get('action');
+  const address = String(form?.get('address') ?? '').trim();
+  const params = { header: { 'Idempotency-Key': String(form?.get('request') ?? '') } };
+  const target = { params: { ...params, path: { emailId: String(form?.get('emailId') ?? '') } } };
+  const submitted = await (async () => {
+    switch (action) {
+      case 'add': return client.POST('/account/emails', { params, body: { address } });
+      case 'verify': return client.POST('/account/emails/{emailId}/verification', target);
+      case 'primary': return client.POST('/account/emails/{emailId}/primary', target);
+      case 'remove': return client.DELETE('/account/emails/{emailId}', target);
+      default: return null;
+    }
+  })().catch(() => null);
+  if (submitted?.response.ok) {
+    const alreadyVerified = submitted.data && 'verified' in submitted.data && submitted.data.verified;
+    const notice = action === 'add' && alreadyVerified ? 'existing' : String(action);
+    return redirect(destination + '?updated=' + encodeURIComponent(notice));
+  }
+  Astro.response.status = submitted?.response.status ?? 503;
+  error = submitted?.error?.title ?? 'Platfolio couldn’t update your email addresses.';
+}
+const notices: Record<string, string> = {
+  add: 'Check the inbox for your verification link.', verify: 'Check this address for a verification link.',
+  primary: 'Primary email updated.', remove: 'Email removed.', existing: 'This address is already verified.',
+};
+const notice = notices[Astro.url.searchParams.get('updated') ?? ''];
+---
+<Account title="Emails">
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Emails</h1>
+    <p>Verify addresses and choose where to receive account email.</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!error && notice && <p class="account-saved" role="status">{notice}</p>}
+  {selected && <section class="panel account-email-review" aria-label="Confirm primary email">
+    <h2>Make this your primary email?</h2>
+    <p>Platfolio will send password reset links and notifications addressed to your primary email to <strong>{selected.address}</strong>.</p>
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="request" value={randomUUID()} />
+      <input type="hidden" name="emailId" value={selected.id} />
+      <button class="button primary" name="action" value="primary">Confirm primary email</button>
+      <a href={destination}>Cancel</a>
+    </form>
+  </section>}
+  {entries.length > 0 && <ul class="panel account-email-list">
+    {entries.map((entry) => <li>
+      <EmailAddress entry={entry} />
+      {(!entry.primary || !entry.verified) && <form method="post" class="workspace-actions">
+        <input type="hidden" name="request" value={randomUUID()} />
+        <input type="hidden" name="emailId" value={entry.id} />
+        {!entry.verified && <button class="button secondary" name="action" value="verify">Send verification link</button>}
+        {!entry.primary && entry.verified && <a class="button secondary" href={destination + '?primary=' + encodeURIComponent(entry.id)}>Make primary</a>}
+        {!entry.primary && <button class="button secondary" name="action" value="remove">Remove</button>}
+      </form>}
+    </li>)}
+  </ul>}
+  {loaded?.data && canAdd && <section class="workspace-block">
+    <h2>Add an email address</h2>
+    <p>Open the verification link in the browser where you’re signed in to this account.</p>
+    <form method="post" class="workspace-form account-inline-form">
+      <input type="hidden" name="request" value={randomUUID()} />
+      <label>Email address <input type="email" name="address" autocomplete="email" required maxlength="254" placeholder="you@example.com" /></label>
+      <button class="button primary" name="action" value="add">Add and send link</button>
+    </form>
+  </section>}
+</Account>

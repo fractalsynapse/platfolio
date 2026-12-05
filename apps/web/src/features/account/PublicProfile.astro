@@ -1,0 +1,23 @@
+---
+import Public from '../../layouts/Public.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+interface Props { profile: components['schemas']['Profile']; person?: boolean }
+const { profile, person } = Astro.props;
+---
+<Public title={profile.displayName}>
+  <section class="wrap listed-profile">
+    <div>
+      {profile.avatarUrl && <img class:list={{ person }} src={profile.avatarUrl} width="80" height="80" alt="" referrerpolicy="no-referrer" />}
+      <div><h1>{profile.displayName}</h1><p>@{profile.handle}</p></div>
+    </div>
+    {profile.bio && <p>{profile.bio}</p>}
+    {profile.website && <a href={profile.website} rel="noopener noreferrer">Visit website <span aria-hidden="true">↗</span></a>}
+  </section>
+</Public>
+<style>
+  .listed-profile { padding-block: 2.5rem 4rem; }
+  .listed-profile > div { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; }
+  .listed-profile p { margin-bottom: .65rem; max-width: 70ch; color: var(--muted); }
+  .listed-profile img { object-fit: cover; border-radius: .65rem; }
+  .listed-profile img.person { border-radius: 50%; }
+</style>

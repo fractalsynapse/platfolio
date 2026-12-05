@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
-| Next task | P2.3, account profile, email verification, preferences, and public projections |
+| Next task | P2.4, deploy the P1/P2 candidate to the existing staging hub and verify it through the browser and gateways |
 | Active branch or PR | `feat/288-rebuild-phase-zero` |
-| Latest verified local candidate | P2.2 team creation, invitations, settings, and member controls on `feat/288-rebuild-phase-zero` |
+| Latest verified local candidate | P2.3 profile, avatar, email verification, and recovery on `feat/288-rebuild-phase-zero` |
 | Latest verified staging candidate | `17acb74`, baseline hub read-back |
-| Blocked tasks or required approvals | Before the first hosted checkpoint, select a fresh staging database schema and review the rollback boundary. Launch the Fractal Synapse spoke from the rebuilt UI when its workflow is ready. |
-| Current evidence or last failed check | [P2.2 local team evidence](#p22-local-team-evidence) · [Staging baseline](#p04-staging-evidence) |
+| Blocked tasks or required approvals | The staging hub is the only authorized hosted target for P2.4. Launch the Fractal Synapse spoke from the rebuilt UI in P3. |
+| Current evidence or last failed check | [P2.3 account evidence](#p23-local-account-evidence) · [P2.4 deployment preparation](#p24-staging-deployment-preparation) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -90,7 +90,7 @@ At the end of each work session, update this table and the relevant checklist li
 
 - [x] **P2.1** Verify session resolution, Keycloak themes and compact recovery, registration, verification, reset, sign-out, expiry, first-owner sign-in, and safe same-task continuation. [Evidence](#p21-local-evidence)
 - [x] **P2.2** Verify dashboard and team switching, invitation and role flows, atomic invitation replacement, and last-owner protection, including concurrent and unauthorized cases. [Evidence](#p22-local-team-evidence)
-- [ ] **P2.3** Verify profiles, optional avatar, multiple verified emails and primary change, appearance, recovery, and approved privacy projections.
+- [x] **P2.3** Verify profiles, optional avatar, multiple verified emails and primary change, appearance, recovery, and approved privacy projections. [Evidence](#p23-local-account-evidence)
 - [ ] **P2.4 · Staging** Verify P1/P2 on the reviewed image candidate. Record hub site and issuer read-back, public UI, mail delivery, role checks, and provider or identity returns.
 
 ### P2.1 local evidence
@@ -105,6 +105,17 @@ At the end of each work session, update this table and the relevant checklist li
 - Sixteen browser checks passed across both themes and widths. They exercised team creation and return through the dashboard, 404 for an unrelated operator, Mailpit-backed invitations with explicit acceptance, public profile publication and withdrawal, and team switching from Settings. The verified recipient saw the team display name before accepting. [Browser checks](../apps/web/test/browser/teams.spec.ts) · [Approved OpenAPI field](design-index.md#contract-review)
 - The live PostgreSQL REST and MCP check read the same scoped team list. It verified simultaneous creation under one request key, conflicting input refusal, atomic invitation replacement and rollback on conflict, and retention of a replacement when email delivery fails. It refused a stale member revision and a sole owner’s removal. Two concurrent owner removals left one owner. [Gateway check](../apps/api/test/product-gateway.test.ts)
 - Team creation and invitation acceptance keep an allowlisted destination. A requested destination scoped to another team falls back to the selected team’s overview. The workspace team picker keeps the current section when the selected membership permits it. Provider-side handoffs build on the same design in P3.
+- The local fixture accumulated more than one default page of teams. The dashboard and team picker now follow API cursors and keep all authorized teams reachable. Settings switching passed in both widths and themes after the fix.
+
+### P2.3 local account evidence
+
+- Profile REST reads and conditional writes use installation-local PostgreSQL. The live gateway check covered persisted revisions, idempotent repeats, stale writes, and opt-in public projection. The local account UI test covered password-manager field hints, avatar upload, public read-back, withdrawal from anonymous readers, and continued access by the profile owner. Public follows and activity use their owning slices as those data sources become available. [Gateway acceptance](../apps/api/test/product-gateway.test.ts) · [Account browser acceptance](../apps/web/test/browser/account.spec.ts)
+- The account browser matrix exercised both themes and screen widths against real Keycloak and Mailpit. It verified a secondary address from a signed link, refused that link in a browser without the matching session, made the verified address primary, sent a reset there, and removed the old secondary address. The existing registration test covers primary verification and changing the password after receiving a reset link. [Account mail test](../apps/web/test/browser/account.spec.ts) · [Registration and recovery](../apps/web/test/browser/session.spec.ts)
+- Uploaded PNG, JPEG and WebP images are bounded and re-encoded without source metadata. The store publishes the current avatar only while its owner makes the profile public. The browser may also use an HTTPS picture link. [Image acceptance](../packages/accounts/test/image.test.ts)
+
+### P2.4 staging deployment preparation
+
+- Deploy through the existing CI hub project in the Internal Platfolio workspace. The plan binds the API and site to the fresh `platfolio_product` schema in the existing PostgreSQL database and retains the previous schema and Keycloak realm. The deploy snapshots current image and deployment IDs before applying the new images and checks the same Railway project ID and workspace inventory afterward. The previous candidate and its schema setting remain the rollback boundary. [Maintenance guide](MAINTAINING.md#official-hub-and-private-spoke-release) · [Baseline CI](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458)
 
 ## P3 · Workspace launch and connections
 

@@ -1,4 +1,5 @@
 import { migrationLedgerIsCurrent } from './migrations.ts';
+import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -31,7 +32,7 @@ import {
   type ArtifactRecord, type AttestationRecord, type AuditEntry, type BindingRecord, type CapabilityOffer, type NewBinding, type NewCapabilityOffer, type NewCapabilityShare, type DispatchRecord, type Instance, type InstanceEnvironmentState, type Invitation, type NewInvitation, type ProviderConnection, type RepoConnection, type Store, type StoreError, type NewInstance, type StoreResult, type Team, type Person, type TeamMember, type TeamRole,
 } from './persistence.ts';
 import { reasonOf } from './persistence.ts';
-import { normaliseEmail, normaliseName } from './persistence.ts';
+import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
 import type { Attestation } from './attestation.ts';
 import { nextAppCheck } from './hosted-availability.ts';
@@ -1203,6 +1204,7 @@ export class PostgresStore implements Store {
 
   async createTeam(input: { name: string }) {
     const name = normaliseName(input.name);
+    if (name.length > 40 || !SLUG_PATTERN.test(name)) return err({ code: 'conflict', reason: SLUG_MESSAGE });
     const admitted = admit(TeamSchema, { id: newId('team'), name, createdAt: new Date().toISOString() }, 'team');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const team = admitted.value;
@@ -1266,6 +1268,58 @@ export class PostgresStore implements Store {
     const { rows: [found] } = await this.pool.query<Row>(
       `SELECT name, profile FROM ${this.q('teams')} WHERE id = $1`, [teamId]);
     if (found) return (found.profile as TeamPresentation | null) ?? initialTeamPresentation({ name: String(found.name) });
+  }
+  async readPersonProfile(personId: string): Promise<ProfileSnapshot | undefined> {
+    const { rows } = await this.pool.query<ProfileSnapshot>(
+      `SELECT profile, revision FROM ${this.q('person_profiles')} WHERE person_id = $1`, [personId]);
+    return rows[0];
+  }
+  async readPublicPersonProfile(handle: string): Promise<PersonProfile | undefined> {
+    const { rows } = await this.pool.query<{ profile: PersonProfile }>(
+      `SELECT profile FROM ${this.q('person_profiles')} WHERE handle = $1 AND profile->'public' = 'true'::jsonb`, [handle]);
+    return rows[0]?.profile;
+  }
+  async readProfileAvatar(id: string, personId?: string): Promise<Uint8Array | undefined> {
+    const { rows } = await this.pool.query<{ avatar_image: Buffer }>(
+      `SELECT avatar_image FROM ${this.q('person_profiles')} WHERE avatar_id = $1
+      AND (person_id = $2 OR profile->'public' = 'true'::jsonb)`, [id, personId ?? null]);
+    return rows[0]?.avatar_image;
+  }
+  async writePersonProfile(input: PersonProfileWrite) {
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      const owner = await client.query(`SELECT id FROM ${this.q('persons')} WHERE id = $1 FOR UPDATE`, [input.personId]);
+      if (!owner.rowCount) return err({ code: 'not-found', what: 'person', id: input.personId });
+      const { rows: [replay] } = await client.query<{ request_hash: string; result: ProfileSnapshot }>(
+        `SELECT request_hash, result FROM ${this.q('person_profile_mutations')} WHERE id = $1 AND person_id = $2`,
+        [input.proof.id, input.personId]);
+      if (replay) return replay.request_hash === input.proof.contentHash ? ok(replay.result) :
+        err({ code: 'conflict', reason: 'The profile request is already in use' });
+      const { rows: [previous] } = await client.query<{ revision: number }>(
+        `SELECT revision FROM ${this.q('person_profiles')} WHERE person_id = $1`, [input.personId]);
+      if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
+      const result = { profile: input.profile, revision: input.revision + 1 };
+      await client.query(`INSERT INTO ${this.q('person_profiles')} AS previous (person_id, handle, profile, revision, avatar_id, avatar_image)
+        VALUES ($1,$2,$3::jsonb,$4,$5,$6) ON CONFLICT (person_id) DO UPDATE
+        SET handle = EXCLUDED.handle, profile = EXCLUDED.profile, revision = EXCLUDED.revision,
+            avatar_id = COALESCE(EXCLUDED.avatar_id, CASE WHEN previous.profile->'avatarUrl' = EXCLUDED.profile->'avatarUrl' THEN previous.avatar_id END),
+            avatar_image = COALESCE(EXCLUDED.avatar_image, CASE WHEN previous.profile->'avatarUrl' = EXCLUDED.profile->'avatarUrl' THEN previous.avatar_image END)`,
+        [input.personId, input.profile.handle, JSON.stringify(result.profile), result.revision,
+          input.avatar?.id ?? null, input.avatar ? Buffer.from(input.avatar.image) : null]);
+      await client.query(`INSERT INTO ${this.q('person_profile_mutations')} (id, person_id, request_hash, result)
+        VALUES ($1,$2,$3,$4::jsonb)`, [input.proof.id, input.personId, input.proof.contentHash, JSON.stringify(result)]);
+      await client.query('COMMIT');
+      committed = true;
+      return ok(result);
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') return err({ code: 'conflict', reason: 'This username is already in use' });
+      throw error;
+    } finally {
+      try { if (!committed) await client.query('ROLLBACK'); }
+      finally { client.release(); }
+    }
   }
   async readPublicTeamPresentation(slug: string): Promise<TeamPresentation | undefined> {
     const { rows } = await this.pool.query<{ profile: TeamPresentation }>(
@@ -2425,7 +2479,7 @@ export class PostgresStore implements Store {
   async setInvitationEmailResult(id: string, result: { receipt?: string; error?: string }) {
     const rows = (await this.pool.query(
       `UPDATE ${this.q('invitations')}
-          SET email_receipt = $2, email_error = $3
+          SET email_receipt = COALESCE($2, email_receipt), email_error = COALESCE($3, email_error)
         WHERE id = $1 RETURNING *`, [id, result.receipt ?? null, result.error ?? null])).rows as Row[];
     const row = rows[0];
     if (!row) return err({ code: 'not-found', what: 'invitation', id });

@@ -5,6 +5,7 @@ import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorPr
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
 import { isDeepStrictEqual } from 'node:util';
+import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
@@ -29,7 +30,7 @@ import { AttestationRecordSchema, AuditEntrySchema, BindingRecordSchema, Capabil
   ArtifactRecordSchema,
   type ArtifactRecord, type AttestationRecord, type AuditEntry, type BindingRecord, type CapabilityOffer, type CapabilityShare, type NewBinding, type NewCapabilityOffer, type NewCapabilityShare, type DispatchRecord, type Instance, type InstanceEnvironmentState, type Invitation, type NewInvitation, type ProviderConnection, type RepoConnection, type Store, type StoreError, type NewInstance, type StoreResult, type Team, type TeamMember, type TeamRole, type Identity, type Person } from './persistence.ts';
 import { reasonOf } from './persistence.ts';
-import { normaliseEmail, normaliseName } from './persistence.ts';
+import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
 import { nextAppCheck } from './hosted-availability.ts';
 import { notificationEventFor } from './notification-events.ts';
@@ -73,6 +74,9 @@ export class MemoryStore implements Store {
   }>();
   private readonly teams = new Map<string, Team>();
   private readonly teamProfiles = new Map<string, TeamPresentation>();
+  private readonly personProfiles = new Map<string, ProfileSnapshot>();
+  private readonly profileAvatars = new Map<string, ProfileAvatar>();
+  private readonly profileMutations = new Map<string, { contentHash: string; result: ProfileSnapshot }>();
   private readonly teamProfileRevisions = new Map<string, number>();
   private readonly teamProfileMutations = new Map<string, { contentHash: string; result: TeamDirectoryEntry }>();
   private readonly teamCreationHashes = new Map<string, string>();
@@ -891,6 +895,7 @@ export class MemoryStore implements Store {
     // Uniqueness mirrored from Postgres's unique index (D45): `team/name` addresses one thing only if the
     // team half cannot collide, and a rule enforced by one driver is a rule the other will forget.
     const name = normaliseName(input.name);
+    if (name.length > 40 || !SLUG_PATTERN.test(name)) return err({ code: 'conflict', reason: SLUG_MESSAGE });
     if ([...this.teams.values()].some((x) => x.name === name)) {
       return err({ code: 'conflict', reason: `a team named "${name}" already exists` });
     }
@@ -933,6 +938,35 @@ export class MemoryStore implements Store {
   async readTeamPresentation(teamId: string): Promise<TeamPresentation | undefined> {
     const team = this.teams.get(teamId);
     if (team) return copy(this.teamProfiles.get(teamId) ?? initialTeamPresentation(team));
+  }
+  async readPersonProfile(personId: string): Promise<ProfileSnapshot | undefined> {
+    const current = this.personProfiles.get(personId);
+    if (current) return copy(current);
+  }
+  async readPublicPersonProfile(handle: string): Promise<PersonProfile | undefined> {
+    const found = [...this.personProfiles.values()].find(({ profile }) => profile.handle === handle && profile.public);
+    if (found) return copy(found.profile);
+  }
+  async readProfileAvatar(id: string, personId?: string): Promise<Uint8Array | undefined> {
+    for (const [owner, avatar] of this.profileAvatars) {
+      if (avatar.id === id && (owner === personId || this.personProfiles.get(owner)?.profile.public)) return avatar.image.slice();
+    }
+  }
+  async writePersonProfile(input: PersonProfileWrite) {
+    if (!this.persons.has(input.personId)) return err({ code: 'not-found', what: 'person', id: input.personId });
+    const replay = this.profileMutations.get(input.proof.id);
+    if (replay) return replay.contentHash === input.proof.contentHash ? ok(copy(replay.result)) :
+      err({ code: 'conflict', reason: 'The profile request is already in use' });
+    const previous = this.personProfiles.get(input.personId);
+    if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
+    const same = [...this.personProfiles].some(([personId, { profile }]) => personId !== input.personId && profile.handle === input.profile.handle);
+    if (same) return err({ code: 'conflict', reason: 'This username is already in use' });
+    const result = { profile: copy(input.profile), revision: input.revision + 1 };
+    this.personProfiles.set(input.personId, result);
+    if (input.avatar) this.profileAvatars.set(input.personId, { ...input.avatar, image: input.avatar.image.slice() });
+    else if (previous?.profile.avatarUrl !== result.profile.avatarUrl) this.profileAvatars.delete(input.personId);
+    this.profileMutations.set(input.proof.id, { result, contentHash: input.proof.contentHash });
+    return ok(copy(result));
   }
   async readPublicTeamPresentation(slug: string): Promise<TeamPresentation | undefined> {
     const team = [...this.teams.values()].find(({ name }) => name === slug);
@@ -1721,8 +1755,7 @@ export class MemoryStore implements Store {
   async setInvitationEmailResult(id: string, result: { receipt?: string; error?: string }) {
     const found = this.invitations.get(id);
     if (!found) return err({ code: 'not-found', what: 'invitation', id });
-    const { emailReceipt: _receipt, emailError: _error, ...current } = found;
-    const updated: Invitation = { ...current, ...(result.receipt ? { emailReceipt: result.receipt } : {}),
+    const updated: Invitation = { ...found, ...(result.receipt ? { emailReceipt: result.receipt } : {}),
       ...(result.error ? { emailError: result.error } : {}) };
     this.invitations.set(id, updated);
     return ok(copy(updated));

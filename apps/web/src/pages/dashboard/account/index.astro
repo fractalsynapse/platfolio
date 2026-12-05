@@ -1,0 +1,106 @@
+---
+import { randomUUID } from 'node:crypto';
+import { avatarInputType, avatarLimit, readBoundedBody } from '@platfolio/api-contract/avatars';
+import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+import { productClient } from '../../../server/product.ts';
+import { siteOrigin } from '../../../server/oidc.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import Account from '../../../layouts/Account.astro';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const loaded = await client.GET('/account/profile').catch(() => null);
+const revision = loaded?.response.headers.get('ETag');
+if (!loaded?.data || !revision) return sessionUnavailable();
+let profile = loaded.data;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
+  const bytes = await readBoundedBody(Astro.request.body, avatarLimit + 4096).catch(() => null);
+  const content = Astro.request.headers.get('Content-Type')!;
+  const form = bytes ? await new Response(bytes, { headers: { 'Content-Type': content } }).formData().catch(() => null) : null;
+  const file = form?.get('avatar');
+  const media = file instanceof File ? avatarInputType(file.type) : undefined;
+  if (file instanceof File && media && file.size > 0 && file.size <= avatarLimit) {
+    const uploaded = await client.POST('/account/avatar', {
+      params: { header: { 'Idempotency-Key': String(form?.get('idempotency') ?? '') } },
+      headers: { 'Content-Type': media },
+      body: '',
+      bodySerializer: () => file,
+    }).catch(() => null);
+    if (uploaded?.data) return redirect('/dashboard/account?saved=avatar');
+    Astro.response.status = uploaded?.response.status ?? 503;
+    error = uploaded?.error?.title ?? 'Platfolio couldn’t upload your profile image.';
+  } else {
+    Astro.response.status = 400;
+    error = 'Choose a PNG, JPEG, or WebP image under 1 MB.';
+  }
+} else if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
+  const form = await Astro.request.formData().catch(() => null);
+  const value = (name: string) => String(form?.get(name) ?? '').trim();
+  const avatarUrl = value('avatarUrl');
+  const website = value('website');
+  const bio = value('bio');
+  profile = {
+    handle: value('handle'), displayName: value('displayName'), public: form?.get('public') === 'yes',
+    ...(avatarUrl ? { avatarUrl } : {}), ...(website ? { website } : {}), ...(bio ? { bio } : {}),
+  };
+  const saved = await client.PUT('/account/profile', { params: { header: {
+    'If-Match': value('revision'), 'Idempotency-Key': value('idempotency'),
+  } }, body: profile }).catch(() => null);
+  if (saved?.data) return redirect('/dashboard/account?saved=1');
+  Astro.response.status = saved?.response.status ?? 503;
+  error = saved?.error?.title ?? 'Platfolio couldn’t save your profile.';
+}
+const saved = Astro.url.searchParams.get('saved');
+---
+<Account title="Profile" name={profile.displayName} {...(profile.avatarUrl ? { avatar: profile.avatarUrl } : {})}>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Profile</h1>
+    <p>Manage your name, avatar, and public profile.</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!error && (saved === '1' || saved === 'avatar') && <p class="account-saved" role="status">{saved === 'avatar' ? 'Avatar saved.' : 'Profile saved.'}</p>}
+  <form class="workspace-form account-profile-form" method="post" autocomplete="off">
+    <input type="hidden" name="revision" value={revision} />
+    <input type="hidden" name="idempotency" value={randomUUID()} />
+    <div class="profile-fields">
+      <div class="profile-details">
+        <label>Display name <input name="displayName" required maxlength="120" value={profile.displayName} /></label>
+        <label>Username
+          <input name="handle" required maxlength="63" pattern={String.raw`[a-z0-9][a-z0-9\-]{0,62}`}
+            autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value={profile.handle} aria-label="Username" />
+          <small>Used in your public profile link. Sign in with your email address.</small>
+        </label>
+        <label>Bio <textarea name="bio" maxlength="1200" rows="4">{profile.bio}</textarea></label>
+        <label>Website <input name="website" type="url" value={profile.website} /></label>
+        <label class="workspace-checkbox"><input type="checkbox" name="public" value="yes" checked={profile.public} /> Show my public profile</label>
+        <p>Your public profile shows the name, username, avatar, bio, and website you enter.</p>
+      </div>
+      <aside class="panel profile-preview">
+        <h2>Avatar</h2>
+        {profile.avatarUrl && <img class="profile-avatar" src={profile.avatarUrl} alt="" width="72" height="72" referrerpolicy="no-referrer" />}
+        <label>Choose an image <input type="file" accept="image/png,image/jpeg,image/webp" form="upload-avatar" name="avatar" required /></label>
+        <button class="button secondary" form="upload-avatar">Upload avatar</button>
+        <label>Avatar image URL <input name="avatarUrl" type="url" value={profile.avatarUrl} /></label>
+        <hr />
+        <h2>Public preview</h2>
+        <strong>{profile.displayName}</strong>
+        <p>@{profile.handle}</p>
+        {profile.bio && <p>{profile.bio}</p>}
+      </aside>
+    </div>
+    <div class="workspace-actions">
+      <button class="button primary" type="submit">Save profile</button>
+      {loaded.data.public && <a href={'/people/' + encodeURIComponent(loaded.data.handle)}>View public profile <span aria-hidden="true">↗</span></a>}
+    </div>
+  </form>
+  <form method="post" enctype="multipart/form-data" id="upload-avatar">
+    <input type="hidden" name="idempotency" value={randomUUID()} />
+  </form>
+  <section class="account-appearance" id="appearance">
+    <div class="workspace-actions"><h2>Appearance</h2><ThemeControl client:load /></div>
+  </section>
+</Account>

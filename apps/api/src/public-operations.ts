@@ -3,6 +3,7 @@ import { InvalidCursor, resolveNode, validateAgainst, validateResponse, type Spe
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { publicCatalog } from '@platfolio/catalog';
+import { accountProfiles } from '@platfolio/accounts';
 import type { KernelContext } from '@platfolio/kernel';
 
 type Installation = components['schemas']['Installation'];
@@ -14,6 +15,7 @@ type Outcome = { status: 200; body: object } | { status: 400 | 404 | 503; body: 
 
 export function publicReaders(context: KernelContext, installation: Installation): Record<string, Reader> {
   const catalog = async () => publicCatalog(await context.store.readMarketplaceCatalogPublications());
+  const profiles = accountProfiles(context.store);
   return {
     getInstallation: async () => installation,
     listPlatforms: async ({ query }) => (await catalog()).listPlatforms(query),
@@ -25,6 +27,7 @@ export function publicReaders(context: KernelContext, installation: Installation
       const profile = await context.store.readPublicTeamPresentation(handle);
       if (profile) return { handle, ...profile };
     },
+    getPublicPerson: async ({ path }) => profiles.published(String(path.handle)),
   };
 }
 

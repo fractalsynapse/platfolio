@@ -91,9 +91,15 @@ that realm. It confirms the active account's primary address before each send.
 CI builds immutable candidate images and tests the control plane, site container,
 Keycloak, and workers. For the exact commit and image digests, use the
 `release-candidate-<attempt>` artifact from the **Image** workflow. The hub uses
-the same deploy job for its staging and production targets. The site's health
-and version endpoints are available during the rebuild. Browser acceptance
-resumes when the redesigned application has a candidate.
+the same deploy job for its staging and production targets. Use the [implementation
+checklist](checklist.md) for the browser and gateway checks each staging candidate owes.
+
+The rebuild's staging hub deploy uses the `platfolio_product` schema for both
+the API and site within the existing PostgreSQL database. Keep the prior
+`platfolio` schema, Keycloak realm, and staging project in place. The initial
+product catalog, profile, and team records start empty. For infrastructure
+rollback, restore the previous candidate's service images and schema settings
+together. Record those deployment IDs before switching the staging hub.
 
 For an approved isolated preview, dispatch **Image** with `deploy_preview`.
 If a staging push produces no Image run or needs an authorized retry, dispatch

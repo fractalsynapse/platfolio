@@ -8,7 +8,7 @@ import { declaredParameters, operationPath, validateParameters, type Groups } fr
 type ProtectedResult =
   | { status: 200 | 201 | 202; body: object; location?: string; etag?: string }
   | { status: 204 }
-  | { status: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 503; reason?: string; code?: ProductProblem['code'] };
+  | { status: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 429 | 503; reason?: string; code?: ProductProblem['code'] };
 
 export interface OperatorInput extends Groups {
   operator: Operator;
@@ -19,6 +19,7 @@ export interface OperatorInput extends Groups {
 export function bindProtectedOperation(
   contract: ProductContract, context: KernelContext, name: string,
   handle: (input: OperatorInput) => Promise<ProtectedResult>,
+  decode?: (request: Request) => Promise<unknown>,
 ) {
   const op = contract.operations.get(name);
   if (!op || !op.security.includes('Operator') && !op.security.includes('InteractiveOperator')) {
@@ -46,8 +47,8 @@ export function bindProtectedOperation(
           if (!validateAgainst(contract.api, header.schema, value).ok) return productProblem(400, 'Check the ' + header.name + ' header');
         }
         const body: unknown = schema.requestBody
-          ? await request.json().catch(() => null) : undefined;
-        if (schema.requestBody && !validateRequestBody(contract.api, name, body).ok) {
+          ? await (decode ? decode(request) : request.json()).catch(() => null) : undefined;
+        if (schema.requestBody && (decode ? body === null : !validateRequestBody(contract.api, name, body).ok)) {
           return productProblem(400, 'Check the submitted details');
         }
         const response = await handle({ ...params.input, body, headers: request.headers, operator: identity.operator });

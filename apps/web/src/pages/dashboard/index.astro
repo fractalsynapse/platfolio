@@ -3,26 +3,27 @@ import Workspace from '../../layouts/Workspace.astro';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { sessionUnavailable } from '../../server/session.ts';
+import { readWorkspaceTeams } from '../../server/team.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const role = installationRole();
 const sdk = productClient(Astro.request, identity.access);
 const [list, invites] = await Promise.all([
-  sdk.GET('/teams').catch(() => null),
+  readWorkspaceTeams(sdk),
   sdk.GET('/account/invitations').catch(() => null),
 ]);
-const teams = list?.data?.items ?? [];
+const teams = list ?? [];
 const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
-if (!list?.data) Astro.response.status = 503;
+if (!list) Astro.response.status = 503;
 ---
 <Workspace title="Your workspaces" teams={teams}>
   <span class="workspace-kicker">{role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio'}</span>
   <header class="workspace-heading">
     <h1 class="workspace-title">Your workspaces</h1>
-    {list?.data && <p>{teams.length ? 'Open a team to pick up where you left off.' : 'Join a team or create one to get started.'}</p>}
+    {list && <p>{teams.length ? 'Open a team to pick up where you left off.' : 'Join a team or create one to get started.'}</p>}
   </header>
-  {!list?.data ? (
+  {!list ? (
     <p class="workspace-error" role="status">Platfolio couldn’t load your teams. <a href="/dashboard">Refresh workspace</a></p>
   ) : teams.length ? (
     <section class="workspace-block">

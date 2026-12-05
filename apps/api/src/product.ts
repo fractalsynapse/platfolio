@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
 import { validateResponse } from '@platfolio/api-contract';
+import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider } from '@platfolio/contracts';
@@ -9,6 +10,9 @@ import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
 import { Hono } from 'hono';
 import { sessionReader } from './operator-session.ts';
+import { accountEmailRoutes } from './account-emails.ts';
+import { accountProfileRoutes } from './account-profiles.ts';
+import { readAvatarAsset } from './avatar-assets.ts';
 import { invitationRoutes } from './invitations.ts';
 import { identifyOperator } from './operator.ts';
 import { describeProblem, productProblem } from './product-problem.ts';
@@ -91,9 +95,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
       });
       const app = new Hono();
-      for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin), ...memberRoutes(contract, context)]) {
+      for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
+        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config)]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
+      app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
       const session = sessionReader(contract, context, id);
       app.get(session.path, (request) => session.read(request.req.raw));
       app.post(teamBindings.create.path, ({ req }) => teamBindings.create.handle(req.raw));
@@ -124,7 +130,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
-      const dispose = [contract.base, MCP_PATH, MCP_METADATA_PATH].map((prefix) => context.server.mountGateway(prefix, listener));
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH].map((prefix) => context.server.mountGateway(prefix, listener));
       return async () => {
         for (const unmount of dispose) unmount();
         await mcp.close();

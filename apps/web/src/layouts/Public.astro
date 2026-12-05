@@ -53,6 +53,7 @@ const current = Astro.url.pathname;
             {navigation.map(({ label, href }) => <a href={href} aria-current={current === href ? 'page' : undefined}>{label}</a>)}
             {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
             <a href="/docs">Help and documentation</a>
+            {Astro.locals.identity.state === 'authenticated' && <a href="/dashboard/account">Account settings</a>}
           </nav>
         </details>
         <a href="/" class="brand" aria-label="Platfolio home"><img src={mark.src} alt="" width={mark.width} height={mark.height} /></a>
@@ -62,6 +63,7 @@ const current = Astro.url.pathname;
           <a href="/docs" aria-current={current === '/docs' ? 'page' : undefined}>Docs</a>
         </nav>}
         <div class="header-end">
+          {workspace && <a class="button secondary compact account-shortcut" href="/dashboard/account">Account</a>}
           <ThemeControl client:load />
           <SignInControl />
         </div>
@@ -80,3 +82,6 @@ const current = Astro.url.pathname;
     </footer>
   </body>
 </html>
+<style>
+  @container (width < 40rem) { .account-shortcut { display: none; } }
+</style>

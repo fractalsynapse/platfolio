@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./generated/types": "./src/generated/types.ts",
     "./product": "./src/product.ts",
+    "./avatars": "./src/avatars.ts",
     "./product-types": "./src/generated/product.d.ts"
   },
   "dependencies": {
