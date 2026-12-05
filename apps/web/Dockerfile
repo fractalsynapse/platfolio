@@ -13,7 +13,7 @@ COPY apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session
 COPY apps/identity/themes/platfolio/login/resources/img ./apps/identity/themes/platfolio/login/resources/img
 COPY packages/ui ./packages/ui
 COPY packages/web-session ./packages/web-session
-COPY packages/api-contract/src/generated/product.d.ts ./packages/api-contract/src/generated/product.d.ts
+COPY packages/api-contract/src ./packages/api-contract/src
 COPY docs/design/mockups/assets ./docs/design/mockups/assets
 RUN pnpm --filter @platfolio/web build
 
