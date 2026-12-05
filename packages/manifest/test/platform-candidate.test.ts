@@ -160,6 +160,7 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     for (const service of [api, site]) {
       assert.equal(service?.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
         target === 'staging' ? 'platfolio_product' : 'platfolio');
+      assert.deepEqual(service?.references, [{ variable: 'PLATFOLIO_DB_URL', database: 'main' }]);
     }
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');

@@ -223,6 +223,17 @@ async function checkPublicHub(hosts: { site: string; api: string; identity: stri
     pending = pending.filter((_, index) => !outcomes[index]);
   }
   if (pending.length) throw new Error('Public hub checks pending: ' + pending.map(({ label }) => label).join(', ') + '. Check the reported DNS records and HTTPS, then retry this candidate.');
+  const siteOrigin = 'https://' + hosts.site;
+  const handoff = await fetch(siteOrigin + '/sign-in?next=%2Fdashboard', {
+    redirect: 'manual', signal: AbortSignal.timeout(10_000),
+  });
+  await handoff.body?.cancel();
+  const authorization = URL.parse(handoff.headers.get('location') ?? '');
+  if (handoff.status !== 303 || authorization?.href.split('?')[0] !== issuer + '/protocol/openid-connect/auth' ||
+      authorization.searchParams.get('redirect_uri') !== siteOrigin + '/callback' ||
+      authorization.searchParams.get('code_challenge_method') !== 'S256') {
+    throw new Error('The hub site could not start the browser session at the expected Keycloak issuer.');
+  }
   if (connectEnabled) {
     const result = await fetch(`https://${hosts.api}/api/v1/marketplace/connect-webhook`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
