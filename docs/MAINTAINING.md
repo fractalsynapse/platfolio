@@ -125,7 +125,7 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=bootstrap pnpm exec playwright test \
 
 Run the isolated spoke with Docker Compose, OpenSSL, and Playwright Chromium
 installed. The fixture starts local PostgreSQL, Keycloak, Mailpit with
-STARTTLS, and OpenBao with a freshly generated static seal key. It uses
+STARTTLS, a private OCI registry, and OpenBao with a freshly generated static seal key. It uses
 loopback ports and sends email to Mailpit. It cleans up its own services
 and volumes and prints the private local directory containing evidence.
 
@@ -139,10 +139,11 @@ reload. It skips marketplace enrollment, resumes it from the workspace and
 retries after an interrupted hub request. From the private team's Connections,
 it returns from Railway consent with a wrong workspace, then verifies the
 expected workspace on retry. Railway responses are supplied by a local fixture.
-The rehearsal confirms the resulting marketplace
-link on a separate local hub, shuts that hub down, sends a message through the
-app notification transport, and restarts OpenBao. The worker verifies the
-original secret using its local credentials.
+The rehearsal checks the local registry endpoint, reviews marketplace disconnection
+and verifies revocation on a separate local hub. With that hub shut down, it
+sends a notification email and restarts OpenBao. The worker reads the original
+secret using local credentials and still reports the revocation. The fixture
+then stops registry storage and verifies that the worker reports degraded health.
 
 ### Browser session storage
 
