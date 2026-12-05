@@ -8,7 +8,7 @@ The maintainer approved the public mockup set on December 3, 2026. It includes t
 
 The maintainer approved the reviewed account, notification inbox, dashboard, and team workspace mockups on December 4, 2026. Rounds 6–9 are the design reference for these screens, including notification rules, critical dashboard alerts, team entry and access, and the agent grant and API key flows. Changes to this baseline go through maintainer review.
 
-The sitemap, OpenAPI, and MCP contracts remain drafts until the reviewed workflows and unresolved contract details are reconciled and approved together. [Product design guide](../../design.md) · [Draft sitemap](../../sitemap.yaml) · [Draft OpenAPI](../../openapi.yaml) · [Draft MCP](../../mcp.yaml)
+The sitemap, OpenAPI, and MCP contracts are locked together at version 0.1.0. This file preserves the review-round notes. Use the design index for the current route and operation mappings. [Design index](../../design-index.md) · [Sitemap](../../sitemap.yaml) · [OpenAPI](../../openapi.yaml) · [MCP](../../mcp.yaml)
 
 The [handoff checklist](remaining.md) tracks shared-state gaps and decisions for architecture and contract review.
 
