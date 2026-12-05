@@ -8,8 +8,8 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
 | Next task | P2.4, deploy the P1/P2 candidate to the existing staging hub and verify it through the browser and gateways |
-| Active branch or PR | `feat/288-rebuild-phase-zero` |
-| Latest verified local candidate | P2.3 profile, avatar, email verification, and recovery on `feat/288-rebuild-phase-zero` |
+| Active branch or PR | [Product rebuild PR #417](https://github.com/fractalsynapse/platfolio/pull/417) merged. Staging session repair on `fix/288-staging-web-session`. |
+| Latest verified local candidate | P2.3 on the rebuild candidate. 53 Playwright cases and 710 repository tests passed with local PostgreSQL. |
 | Latest verified staging candidate | `17acb74`, baseline hub read-back |
 | Blocked tasks or required approvals | The staging hub is the only authorized hosted target for P2.4. Launch the Fractal Synapse spoke from the rebuilt UI in P3. |
 | Current evidence or last failed check | [P2.3 account evidence](#p23-local-account-evidence) · [P2.4 deployment preparation](#p24-staging-deployment-preparation) |
@@ -116,6 +116,7 @@ At the end of each work session, update this table and the relevant checklist li
 ### P2.4 staging deployment preparation
 
 - Deploy through the existing CI hub project in the Internal Platfolio workspace. The plan binds the API and site to the fresh `platfolio_product` schema in the existing PostgreSQL database and retains the previous schema and Keycloak realm. The deploy snapshots current image and deployment IDs before applying the new images and checks the same Railway project ID and workspace inventory afterward. The previous candidate and its schema setting remain the rollback boundary. [Maintenance guide](MAINTAINING.md#official-hub-and-private-spoke-release) · [Baseline CI](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458)
+- The [first rebuild deployment](https://github.com/fractalsynapse/platfolio/actions/runs/47543075513) served the merged build `3ea27c0` on both HTTPS origins. The API reported its fresh database and identity ready with Stripe in sandbox mode. The hosted browser got a 503 before Keycloak. The Railway site service was missing its database reference because the hub overlay replaced the base service settings. The repair declares that reference in the overlay, checks the rendered plans, and probes the actual public sign-in redirect after deployment.
 
 ## P3 · Workspace launch and connections
 

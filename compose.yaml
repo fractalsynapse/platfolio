@@ -203,6 +203,7 @@ x-platfolio-hub:
     site:
       hosting:
         public: true
+        references: *api-database-references
     identity:
       compose:
         entrypoint: ['/opt/keycloak/bin/platfolio-entrypoint.sh']
