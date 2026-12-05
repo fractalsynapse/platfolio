@@ -145,8 +145,10 @@ It also registers a private GitHub App, returns to the same team, selects a
 repository, and reviews disconnection. The worker verifies removal from GitHub
 and retires the App key. The rehearsal checks that OpenBao cannot return the
 original key version. Local fixtures supply the Railway and GitHub responses.
-The rehearsal checks the local registry endpoint, reviews marketplace disconnection
-and verifies revocation on a separate local hub. With that hub shut down, it
+The rehearsal checks the local registry endpoint, reviews marketplace disconnection,
+and verifies revocation on a separate local hub. A fresh hub authorization reconnects
+the same spoke and the browser verifies it from private setup. The rehearsal then
+disconnects that link for the offline check. With the hub shut down, it
 sends a notification email and restarts OpenBao. The worker reads the original
 secret using local credentials and still reports the revocation. The fixture
 then stops registry storage and verifies that the worker reports degraded health.
