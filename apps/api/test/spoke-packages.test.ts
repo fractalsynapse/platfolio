@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { components } from '@platfolio/api-contract/product-types';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
@@ -226,12 +228,21 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const operationId = applied[0].data?.id;
     assert.ok(operationId);
     assert.equal(applied[1].data?.id, operationId);
-    let final;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      final = await rest.GET('/operations/{operationId}', { headers, params: { path: { operationId } } });
-      if (final.data?.state === 'succeeded') break;
-    }
-    assert.equal(final?.data?.state, 'succeeded');
+    const getOperation = (id: string) => rest.GET('/operations/{operationId}', { headers, params: { path: { operationId: id } } });
+    const waitFor = async (id: string, state: 'failed' | 'succeeded') => {
+      const until = Date.now() + 10_000;
+      let latest: components['schemas']['Operation'] | undefined;
+      do {
+        const response = await getOperation(id);
+        assert.equal(response.response.status, 202, JSON.stringify(response.error));
+        latest = response.data;
+        if (latest?.state === state) return latest;
+        if (latest?.state === 'failed' || latest?.state === 'cancelled') break;
+        await delay(50);
+      } while (Date.now() < until);
+      assert.fail(`Expected ${state}, last operation result: ${JSON.stringify(latest)}`);
+    };
+    const final = await waitFor(operationId, 'succeeded');
     assert.equal(deployments, 1);
     const installed = await rest.GET('/teams/{teamId}/spokes', { params: { path }, headers });
     assert.equal(installed.data?.items[0]?.packageReleaseId, release.id);
@@ -276,7 +287,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const spokes = await mcp.callTool({ name: 'platfolio_list_spokes', arguments: path });
     assert.deepEqual(spokes.structuredContent, { ok: true, result: installed.data });
     const observed = await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId } });
-    assert.deepEqual(observed.structuredContent, { ok: true, result: final!.data });
+    assert.deepEqual(observed.structuredContent, { ok: true, result: final });
 
     // Start with a durable, verified launch of an older package in the same Railway workspace.
     const actor = await app.ctx.store.getPersonByIdentity(identity.issuer, subject);
@@ -317,14 +328,6 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       params: { path: updatePath, header: { 'Idempotency-Key': 'fixture-update-application' } },
       body: { digest: update.data!.digest, approvalId: accepted.data!.id } });
     assert.deepEqual((await Promise.all([applyUpdate(), applyUpdate()])).map(({ data }) => data?.id), [update.data.id, update.data.id]);
-    const getOperation = (id: string) => rest.GET('/operations/{operationId}', { headers, params: { path: { operationId: id } } });
-    const waitFor = async (id: string, state: 'failed' | 'succeeded') => {
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const operation = (await getOperation(id)).data;
-        if (operation?.state === state) return operation;
-      }
-      assert.fail(`Operation did not reach ${state}`);
-    };
     const domainPath = { ...path, spokeId: operationId };
     const readDomains = (authorization = headers) => rest.GET('/teams/{teamId}/spokes/{spokeId}/domains', { headers: authorization, params: { path: domainPath } });
     assert.equal((await readDomains(outsiderHeaders)).response.status, 404);
