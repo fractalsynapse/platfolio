@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Removed — Duplicate hosting configuration and retired tools (#288)
+
+The shared Compose file and its development overlay cover the hub, private installer
+and local verification. Cordis continues to use its exact npm pin. The redundant vendor
+tree and the standalone Railway rehearsal scripts have been removed.
+
 ### Removed — Superseded operator interfaces (#288)
 
 Removed the first browser application and its SDK. The running control plane serves hosting

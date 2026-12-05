@@ -1,6 +1,5 @@
 name: Development
 # Feature branches and pull requests targeting staging. Fast gates only: the shared project checks.
-# The E9 experiment installs its own dependencies, so integration and production run it, not here.
 on:
   push:
     branches-ignore:
@@ -36,12 +35,6 @@ jobs:
 
       - name: Full gate set (docs lint, vendored tree, types, tests, contract drift)
         run: pnpm run verify
-
-      - name: Upstream drift (informational, never blocking)
-        run: |
-          pnpm run vendor:check \
-            && echo "vendored ref is the newest upstream tag" \
-            || echo "::notice::a newer upstream tag exists; run vendor-cordis plan/apply when convenient"
 
   # The persistence seam is only a claim if the second implementation runs in CI too. A conformance suite that
   # skips itself for want of a database is how a driver drifts from its interface without anyone noticing --

@@ -19,8 +19,20 @@ Mailpit is available on 8025. The site health endpoint is `/status`. The API
 reports health, readiness, and build identity through `/healthz`, `/readyz`,
 and `/version`. The Compose overlay runs local Postgres and can seed Keycloak with
 `pnpm run identity:seed -- --base=http://localhost:8081`. The Compose files and
-[environment registry](../environment.yaml) own runtime configuration. Support
-worker and artifact services use the available Compose profiles.
+[environment registry](../environment.yaml) own runtime configuration. The shared
+topology is in `compose.yaml`. Local dependencies and the optional
+`support`, `vault`, and `artifacts` profiles live in `compose.dev.yaml`.
+For local registry checks, select the `artifacts` profile and supply
+`PLATFOLIO_ARTIFACT_KEY`, `PLATFOLIO_ARTIFACT_ORIGIN=http://127.0.0.1:19090`,
+and `PLATFOLIO_ARTIFACT_BACKEND=http://artifact-backend:5000`. Set the local
+installation role to `hub` when exercising marketplace behavior.
+
+## Hosted verification costs
+
+Run routine verification with local Compose and the CI test services. Use the named
+staging hub and an existing approved spoke or app for checks that need Railway.
+Provision a temporary hosted project only for an explicitly approved check. Remove
+that project when the check ends and verify its removal and any retained storage.
 
 ## Staging mail relay
 
@@ -108,8 +120,7 @@ the saved event ID and verify payment and fulfillment separately.
 - Record changed intent **before** changing behavior, in the canonical place for that kind of decision:
   accepted decisions go in [design/01 § Decision register](design/01-product-and-decisions.md);
   verified provider constraints go in
-  [platfolio-feasibility.md](platfolio-feasibility.md); vendored-tree facts go in
-  [vendor/CORDIS.md](../vendor/CORDIS.md). Link rather than duplicate.
+  [platfolio-feasibility.md](platfolio-feasibility.md). Link rather than duplicate.
 - Commit coherent changes with a type, description and issue reference. Add a human-readable entry
   under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md) for user- or developer-visible changes.
 - Open a PR against `staging` stating problem, result, **evidence**, limitations, and a non-closing
@@ -137,8 +148,8 @@ the saved event ID and verify payment and fulfillment separately.
 ## Branching and gating
 
 Use `pnpm run verify` against the exact review candidate. The **Development**
-workflow runs on feature branches and PRs to staging. **Integration** adds
-the Cordis E9 experiment on staging and PRs to main. **Production** checks
+workflow runs on feature branches and PRs to staging. **Integration** exercises
+Postgres, mail delivery and the shared kernel tests on staging and PRs to main. **Production** checks
 main and the exact release candidate. Use the **Image** report for the image
 build and runtime evidence.
 
@@ -173,7 +184,6 @@ Integration into `staging` does not close an implementation issue. When a releas
   head is a task branch.
 - Published tag identities are retained; corrections ship as a new version. Refresh candidate scope and
   checks when its sources change.
-- Licences are already on `main` as of `0.2.0` (`LICENSE` Apache-2.0 and `vendor/cordis/LICENSE` MIT), so `production.yml`'s licence requirement is satisfied on both branches; nothing in a release is expected to touch either file.
 
 A release that includes a new platform catalog entry must satisfy that platform's manifest CI gates;
   a release that changes a capability contract states the derived bump and why.
@@ -181,11 +191,5 @@ A release that includes a new platform catalog entry must satisfy that platform'
   `--ack-breaking="<reason>"`, and the run prints the derived bump (`MAJOR` when anything was removed, `MINOR`
   when only added). Before this, `--update` wrote whatever the diff contained and exited 0, so a breaking
   removal and an additive line were indistinguishable in the log.
-- platfolio code and documents are **licensed under Apache-2.0** (D18). `LICENSE` at the root is that
-  grant: never edit, move, or replace it as a side effect of tooling work, and treat any change to it
-  as a maintainer decision. `vendor/cordis/LICENSE` (MIT, © 2021–present Shigma) is a third party's
-  notice and must travel unmodified with the vendored source.
-- Because the grant is Apache-2.0 while the vendored tree is MIT, keep both files distinct and do not
-  relicense `vendor/cordis` content — including in patches — and confirm the inherited scaffold skills
-  need no attribution file: `fractalsynapse/scaffold` publishes no LICENSE of its own (verified 404 on
-  2026-11-08), so no notice is owed for those files.
+- Platfolio's root `LICENSE` grants Apache-2.0. Cordis is a pinned npm dependency
+  with its own MIT notice in the published package.

@@ -1,13 +1,12 @@
 ---
 name: vendored-dependencies
-description: Use when updating, patching, reverting or verifying anything under vendor/ — including the vendored Cordis kernel — or when deciding whether a dependency should be vendored at all.
+description: Use when updating, patching, reverting or verifying anything under vendor/ or deciding whether a dependency should be vendored.
 ---
 
 # Keep vendored code reproducible from upstream
 
-Apply the [project instructions](../../../AGENTS.md). For Cordis specifically, the authoritative
-mechanics are in [vendor/CORDIS.md](../../../vendor/CORDIS.md) and the tool is
-`scripts/vendor-cordis.ts`. Do not duplicate either here.
+Apply the [project instructions](../../../AGENTS.md). Cordis uses an exact npm pin
+under `packages/kernel` under D88.
 
 ## Should this be vendored?
 

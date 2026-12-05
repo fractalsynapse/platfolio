@@ -126,7 +126,7 @@ fork inherits.
 
 ## Follow-up defect found while checking the retired names (measured, not fixed here)
 
-`scripts/platform-deploy.ts --prune-vars` takes the **logical** service name and looks it up against the
+The retired `platform-deploy.ts --prune-vars` command took the **logical** service name and looks it up against the
 provider's **physical** rows, so after D57 it cannot find anything it is asked to prune:
 
 ```

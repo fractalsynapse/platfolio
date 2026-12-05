@@ -271,7 +271,7 @@ test('after a database rename the operator is told which services must be redepl
   assert.match(note.message, /api/, 'the referencing service is named');
   assert.match(note.message, /main-production\.DATABASE_URL/, 'and the new spelling is quoted, so the rewrite is checkable without reading a value');
   assert.match(note.message, /WRITE TIME|write time/, 'the note says WHY a redeploy is needed');
-  assert.match(note.message, /--redeploy=/, 'and gives the command that does it');
+  assert.match(note.message, /Redeploy each referencing service in "production" through Railway/, 'and directs the operator to the affected Railway environment');
 });
 
 /* --------------------------------------------------------------------------------- rows not ours to touch */

@@ -1,7 +1,7 @@
 # D62's site service, expressed as a per-environment domain (D68).
 #
 # This is the stanza the real `compose.yaml` cannot yet carry: the site is a first-party `build:` service with
-# no published digest, so `platform:plan` refuses it for `no-artifact` (D54) -- a blocker OUT of scope here.
+# no published digest, so the hosted renderer refuses it for `no-artifact` (D54) -- a blocker OUT of scope here.
 # The fixture exists to prove the MODEL can express it once the digest lands: production serves the apex
 # `platfolio.dev`, staging serves `preview.platfolio.dev`, and saying both in one file no longer states one
 # environment's host twice. A pinned image stands in for the reported artifact so the file parses offline.

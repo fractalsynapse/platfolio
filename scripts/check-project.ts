@@ -14,8 +14,7 @@
  *      project that declares `jsx` (#259 -- see `checkTypecheckCoverage` below for why that is a gate and
  *      not a note in a README)
  *
- * Scope excludes dependency and scratch trees: node_modules, .cache, .research, and the vendored
- * framework's own documentation (which is upstream's to validate).
+ * Scope excludes dependency and scratch trees such as node_modules, .cache and .research.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -32,8 +31,6 @@ const rootArg = rootIndex === -1 ? undefined : argv[rootIndex + 1];
 const ROOT = path.resolve(rootArg ?? process.cwd());
 
 const EXCLUDED_DIRS = ['node_modules', '.cache', '.research', '.git', '.tmp']; // .tmp: gitignored scratch, incl. agent checkpoints
-/** Vendored trees are excluded except their top-level project documents. */
-const VENDOR_TOP_LEVEL = ['vendor/CORDIS.md'];
 
 const say = (...lines: string[]): void => {
   if (!quiet) console.log(lines.join('\n'));
@@ -60,7 +57,6 @@ function headingsOf(markdown: string): Set<string> {
 function isExcluded(relative: string): boolean {
   const parts = relative.split(path.sep);
   if (parts.some((p) => EXCLUDED_DIRS.includes(p))) return true;
-  if (relative.startsWith(`vendor${path.sep}`) && !VENDOR_TOP_LEVEL.includes(relative.replace(/\\/g, '/'))) return true;
   return false;
 }
 
@@ -249,7 +245,7 @@ const ORG_REF = /fractalsynapse\/([A-Za-z0-9._-]+)/g;
  * The distinction we settled on is that the dev file answers a question the platform file deliberately does
  * not: *what runs on a laptop*. It adds containers for things a provider provisions (the database, Mailpit),
  * published ports, loopback credentials and source mounts -- none of which ever reaches a plan, because
- * `platform:plan` reads `compose.yaml` + `compose.prod.yaml` only.
+ * CI renders the first-party deployment directly from `compose.yaml`.
  *
  * So the gate enforces the pairing rather than deleting one half:
  *

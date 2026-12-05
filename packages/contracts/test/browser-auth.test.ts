@@ -366,7 +366,7 @@ test('platfolio\'s own description answers for its own realms -- production, sta
   }
 
   // Development is a localhost origin in the overlay, read with the same reader as everywhere else. It is not a
-  // second environment of the platform description -- `platform:plan` never reads this file -- but the local
+  // second environment of the platform description -- the hosted renderer never reads this file -- but the local
   // realm and the local API still have to agree on one origin, which is what the shared constant is for.
   const overlay = fs.readFileSync(path.join(root, 'compose.dev.yaml'), 'utf8');
   const dev = declaredEnvironmentsFrom(overlay).find((d) => d.declaredIn === 'services.api environment');

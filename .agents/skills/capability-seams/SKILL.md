@@ -1,6 +1,6 @@
 ---
 name: capability-seams
-description: Use when adding, changing or reviewing a platfolio capability seam (swappable provider), a packages/contracts interface, or code that touches the vendored Cordis framework.
+description: Use when adding, changing or reviewing a platfolio capability seam (swappable provider), a packages/contracts interface, or code that touches the Cordis runtime.
 ---
 
 # Work at the seam, not inside the framework
@@ -40,8 +40,7 @@ interface internal — a seam declared for its own sake is the failure mode name
 
 ## Exclusions
 
-Updating `vendor/cordis` itself belongs to
-[vendored-dependencies](../vendored-dependencies/SKILL.md). Hosting-platform definitions belong to
+Cordis version changes belong in the kernel package. Hosting-platform definitions belong to
 [platform-manifest](../platform-manifest/SKILL.md). Claiming a seam works belongs to
 [tenant-safety-check](../tenant-safety-check/SKILL.md) plus
 [verification](../verification-before-completion/SKILL.md).

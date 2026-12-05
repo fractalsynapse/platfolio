@@ -2,12 +2,14 @@ import { customerInstallationNames, installationWorkerReadiness, privateInstalla
 import { railwayTemplateDigest } from '../packages/contracts/src/railway-template.ts';
 import { RAILWAY_AUTHORIZATION_CALLBACK } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 import type { EnvName } from '../packages/manifest/src/environments.ts';
-import { customerControlPlanePlan } from './launch-customer-control-plane.ts';
+import { parseCompose, validateManifest } from '../packages/manifest/src/index.ts';
 import { openBaoConfig, openBaoData, openBaoImage, openBaoStart, workerData, workerStart } from './customer-installation-topology.ts';
-import { resolveCheckoutCandidate } from './platform-candidate.ts';
+import { readReleaseCandidate, resolveCheckoutCandidate } from './platform-candidate.ts';
 
 const databaseImage = 'postgres:17.11@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f';
 const databaseVolume = '/var/lib/postgresql/data';
@@ -48,6 +50,28 @@ function service(name: string, image: string, values: Record<string, TemplateVar
   };
 }
 
+async function customerControlPlanePlan(candidateFile: string) {
+  const candidate = readReleaseCandidate(candidateFile);
+  const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
+  const { manifest, issues } = parseCompose(compose, {
+    configuration: {
+      platform: parseYaml(compose)['x-platfolio'],
+      omitServices: ['openbao', 'artifact-gateway', 'artifact-backend'],
+    },
+    resolveArtifact(name) {
+      const image = candidate.images[name];
+      if (!image) throw new Error(`Candidate has no pinned image for ${name}`);
+      return `${image.image}@${image.digest}`;
+    },
+  });
+  if (!manifest || issues.length || validateManifest(manifest).length) throw new Error('Candidate did not render the Platfolio platform manifest');
+  const { api, site, identity } = manifest.spec.services;
+  if (!api || !site || !identity || manifest.spec.resources?.database?.kind !== 'postgres') {
+    throw new Error('Platfolio must declare its API, site, identity, and Postgres');
+  }
+  return { sourceCommit: candidate.sourceCommit, api, site, identity };
+}
+
 export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging') {
   const registry = new URL(registryOrigin);
   if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
@@ -85,7 +109,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_PRIVATE_SETUP_KEY: reference(identity, 'PLATFOLIO_PRIVATE_SETUP_KEY'),
         PLATFOLIO_MAIL_RELAY_KEY: reference(identity, 'PLATFOLIO_MAIL_RELAY_KEY'),
         PLATFOLIO_LAUNCH_WORKER_URL: 'http://' + privateHost(worker) + ':8080',
-      }), { port: plan.api.port, health: plan.api.healthPath ?? '/readyz' }),
+      }), { port: plan.api.port, health: '/readyz' }),
       [resourceId(site)]: service(site, plan.site.image + '@' + plan.site.digest, variables({ ...plan.site.env, PORT: String(plan.site.port),
         PLATFOLIO_SITE_ORIGIN: publicOrigin(site), PLATFOLIO_URL: publicOrigin(api), PLATFOLIO_IDENTITY_ISSUER: issuer,
         [privateInstallationRole.name]: privateInstallationRole.value,

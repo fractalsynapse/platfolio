@@ -441,7 +441,7 @@ conflict check. A manifest that cannot be rendered is not mergeable.
   reordering -> nothing), records it in the baseline's `Version:` header, and regenerates
   `packages/contracts/src/generated/contract-version.ts`, which is the only place the string exists and is
   reproduced byte-for-byte from the baseline by the gate. `buildPlan` stamps that value; the plan renderers
-  and `platform-deploy --dry-run` print it. A stored plan keeps the version it was made with as history:
+  and the hub dry run print it. A stored plan keeps the version it was made with as history:
   `InfraPlanSchema.contract` is an unconstrained string on purpose, so old plans remain parseable audit
   records, and applying a plan whose version disagrees with a provider's is refused by the provider, not
   by the schema.

@@ -27,8 +27,7 @@ authorization to access a spoke. Local owner sign-in and recovery work without t
 
 OpenAPI declares role-restricted operations. The composition root selects the routes and Cordis
 extensions for the role before opening the listener. An operation absent from a role returns 404.
-The hub receives no spoke worker or generic tenant hosting provider. Role-less installations remain
-on the legacy compatibility surface during migration.
+The hub receives no spoke worker or generic tenant hosting provider.
 
 ### Hub release pipeline
 
@@ -41,7 +40,7 @@ Railway project, database, Keycloak issuer and OpenBao volume. The preview uses 
 Railway project and GitHub environment with a staging-shaped plan. Preview runs skip spoke
 launch so they can exercise the hub without provisioning customer projects.
 
-The shared deployment job renders the ordinary Compose files with `platfolio.hub.yaml`.
+The shared deployment job renders `compose.yaml` with its first-party hub settings.
 The API, site and identity images are pinned by digest. Staging and production offer the
 image-only spoke package rendered from the same candidate as their hub. Existing spoke and
 app pins advance only through their own update flows.
@@ -191,167 +190,18 @@ defines the proposed workspace interaction patterns for launch, linking, browsin
 
 ## Evidence
 
-Measured on November 24, 2026.
-
-### Local paired runtime
-
-The two installations run with separate Compose projects, networks, Postgres volumes,
-Keycloak realm stores and OpenBao Raft volumes. Both reuse the same API and site images built
-from the checkout. The site's runtime config selects its own API and issuer. The two loopback
-hostnames also give each Keycloak its own browser cookie scope.
-
-| Installation | Site | Control plane | Keycloak | OpenBao |
-| --- | --- | --- | --- | --- |
-| Hub | `http://localhost:18173` | `http://localhost:18082` | `http://localhost:18081` | `http://localhost:18200` |
-| Private | `http://127.0.0.1:19173` | `http://127.0.0.1:19082` | `http://127.0.0.1:19081` | `http://127.0.0.1:19200` |
-
-Build once with the production-shaped Dockerfiles, then run the paired Compose proof.
-
-```sh
-pnpm install --frozen-lockfile
-docker build -f apps/control-plane/Dockerfile -t platfolio-control-plane:hub-spoke-proof .
-docker build -f apps/site/Dockerfile -t platfolio-site:hub-spoke-proof .
-pnpm exec tsx scripts/prove-hub-spoke.ts --run=local-check
-```
-
-Choose an unused run name for fresh volumes. Reusing a run requires its original
-local OpenBao recovery files.
-
-The proof checks pinned images and health for both installations. It verifies an issuer's
-own Keycloak token and refuses the peer token using the control plane's verifier. Each
-OpenBao refuses the peer token and reads its own saved secret after restart and unseal.
-Local sign-in and readiness still work on the private installation while the hub is
-stopped. The command restores the hub before exiting.
-
-## Delivery sequence
-
-The customer-owned launcher and the first free claim are exercised in the pilot below. The
-placement gives the worker and OpenBao one private Railway network and keeps the private
-issuer independent of the hub. Workloads that need a shared service in a different Railway
-project require customer-approved connectivity. A common installation or workspace ID
-alone does not supply a network route.
-
-The next slice is one-use hosted enrollment, scoped machine credentials, and an owner-run
-OpenBao initialization and recovery flow. Optional Keycloak brokering follows the local
-operator flow. It should demonstrate that a marketplace user has no private role until an
-owner assigns one. Paid claims build on the free install path.
-
-The enrollment pilot stored a scoped registry credential in the private installation's
-OpenBao and used a one-time code to register its verifier with the hub. Disconnect
-revoked the credential but preserved the saved, pinned receipt. The
-[workspace launch workflow](../workflows.md#launch-or-resume-a-spoke-from-the-hub)
-defines the operator experience for the redesign.
-
-## Customer launcher and free claim pilot
-
-The operator runs the launcher in a customer-owned Railway workspace. The installation uses
-a project named `platfolio` and each hosted app uses its own project named for that app.
-The pilot uses one staging environment in each project. The customer supplies the workspace credential locally,
-a verified Platfolio CI candidate, and a strong Keycloak bootstrap password in a private
-file. The launcher locates the project in that workspace before applying anything. It
-renders the candidate using the existing Platfolio description, provisions a private
-Postgres for Platfolio and Keycloak, and assigns Railway HTTPS origins to the site, API,
-and issuer. It places OpenBao and the installation worker on the same private network.
-OpenBao uses a persistent volume. The worker verifies a private health response without
-receiving an OpenBao root or recovery credential.
-
-```sh
-pnpm exec tsx scripts/launch-customer-railway.ts --project "$project" --candidate "$candidate"
-pnpm exec tsx scripts/launch-customer-railway.ts --project "$project" --candidate "$candidate" \
-  --identity-bootstrap-file "$bootstrap_file" --apply
-```
-
-Set `RAILWAY_WORKSPACE_ID` and `RAILWAY_TOKEN` in the operator's environment. The launcher
-forwards the workspace token only to Railway and its CLI. The optional candidate-free mode
-runs the private networking portion against an existing customer staging project. For a
-new pilot, finish Keycloak onboarding on the issuer URL returned by the launcher. Review
-and retain OpenBao recovery materials under customer control before storing any secrets.
-Keep untrusted workloads out of a staging network with an uninitialized OpenBao.
-
-The free claim pilot linked a customer installation ID to the owner's hub team and
-persisted a pinned source receipt. The installer read the exact committed source files
-and reused the staging Starter Web service and attached database when present.
-
-Connector requests carry the installation ID and hub team scope. The hub does not receive
-Railway grants, private DNS names, Keycloak administration credentials, OpenBao credentials,
-or information about the app's runtime. A disconnected ID cannot be linked again by replay.
-The installed application has no hub URL or credential in its runtime configuration. An
-acquired release remains in the customer's possession after disconnect.
-
-This owner-driven pilot precedes customer-facing launch workflow integration, machine
-credentials, OpenBao unseal and recovery orchestration, and registry support for other
-release types. The currently reviewed Railway starter deployment is a source build of one
-existing repository. The private control plane's support for managing that deployment will
-use its existing instance and deployment records.
-
-### Pilot results
-
-On November 24, 2026, the launcher placed the private site, API and Keycloak from CI candidate
-`36442bc15a0de5f2dcc6976fd3769dc875744c5d` in the original `platfolio-starter-web` staging
-pilot. That project has since been removed. The private issuer, site and API answered over HTTPS. The six authorization-code and
-PKCE checks passed against the private issuer and API. Platfolio and Keycloak use their own
-private Postgres service, separate from the starter database.
-
-- Railway reported zero public service domains, custom domains or TCP proxies for OpenBao
-  and the installation worker. Within the project, the worker reached OpenBao and received
-  HTTP 501 with `initialized=false` and `sealed=true`. This measured private connectivity.
-  Owner initialization and secret access were outside this test. [Worker deployment](https://railway.com/project/d14c2c1a-0040-457d-b6e0-cc6381b76d68/service/ec9e000b-8b9a-4fd8-ada2-2c0f6a255741?id=f6f726c0-ce9e-4e85-819e-eaece004be25)
-- The local hub issued a free `starter-web` 0.1.0 claim pinned to
-  `f2a095711f98696a98ed1711a87ed288ef034bf4`. The installer read source blobs at that commit
-  and Railway marked the corresponding starter deployment successful. [Starter deployment](https://railway.com/project/d14c2c1a-0040-457d-b6e0-cc6381b76d68/service/61475175-f2c7-4be6-9825-da4662165d59?id=23901917-a3e2-4fad-a124-05d2498fe938)
-- On disconnect, the hub returned HTTP 204, followed by HTTP 404 for a new claim and a
-  replayed connect. With the hub API then stopped, the Railway worker received a healthy
-  starter response over the private network. Railway reported the same deployment ID
-  and a successful state. The retained receipt also produced a fresh successful deployment
-  while the hub API was offline. The hub was restored after both checks. [Offline redeployment](https://railway.com/project/d14c2c1a-0040-457d-b6e0-cc6381b76d68/service/61475175-f2c7-4be6-9825-da4662165d59?id=e88d9aad-8a2c-47d6-8ceb-b21ef9cf3c97)
-
-The local hub ran the new registry code. The private Railway installation used the previously
-published CI candidate, with marketplace operations disabled. Hub enrollment and the private
-installation's sign-in remained independent throughout the pilot.
-
+The [hub plan tests](../../packages/manifest/test/platform-candidate.test.ts)
+cover separate deployment targets and exact artifact pins. The
+[hub sign-in smoke](../../scripts/smoke-hub-sign-in.ts) exercises separate
+local issuers. The previous hosted pilot results are retained in repository history.
 
 ### Browser launch and app removal
 
-The customer runs a local launch preview connected to a single team and Railway workspace.
-A team owner signs in, selects the connected team, and clicks **Launch starter** to install
-`starter-web` from the pinned free release. The launcher provides a Railway HTTPS link and
-creates the database automatically. The public template needs no GitHub grant, custom DNS,
-or app credential. The generated URL is public. Connecting a private repository and setting
-up Railway authorization for a first-time user are future steps.
-
-The launcher checks project ownership and service placement before making changes. It refuses
-an unrelated project that happens to have the same name. Platfolio uses the dependencies in
-`compose.customer.yaml` to wait for Keycloak and then API readiness before starting the site.
-Railway reports the state of each exact deployment. The launcher also checks its HTTPS health
-endpoint. The API readiness endpoint checks identity configuration and the database. OpenBao
-has private ingress only. Its worker can distinguish network reachability from a sealed store.
-This pilot refuses app secret delivery until customer-owned OpenBao authorization is wired.
-
-The browser shows each stage and offers a JSON troubleshooting report. It records the pinned
-release, provider resource IDs and statuses, operation timestamps, and safe recovery messages.
-Credentials, environment values, and raw build output stay out of the report. Keep the journal
-in a private location so a restarted preview can resume setup without duplicating resources.
-
-- **Remove and keep data** stops the app and database deployments and verifies the same volume
-  IDs still exist. The project retains its service settings and volumes. **Restore app** uses
-  that project again. Railway can continue to charge for the retained storage.
-- **Remove and wipe data** requires typing the app name. It deletes the app's Railway project
-  and schedules its storage for deletion under Railway's recovery policy. [Railway volume lifecycle](https://docs.railway.com/volumes/reference)
-
-The pilot's browser operations are owner-scoped and limited to the connected team. The
-workspace grant stays in the local runner. The hosted hub and the published private
-Platfolio candidate do not run this preview runner.
-
-The staging replacement used separate Railway projects named
-[`platfolio`](https://railway.com/project/25da1227-410c-4d3c-9bde-7b5faced4ee0) and
-[`starter-web`](https://railway.com/project/f74ef54e-178a-4dd9-93e9-66da088ca833).
-The old mixed pilot was removed, with three volumes queued for deletion. The local browser
-launched Starter Web, showed the report, and removed the app with data kept. Its public
-endpoint stopped answering and both deployments were gone from the active list. Restore
-started both services with the same project ID and a read-back of the original attached
-volume ID. The test verified the volume identity. It did not inspect stored database rows.
-Private Platfolio passed six browser sign-in checks against its new issuer. Its worker
-reached OpenBao privately while the store was sealed and uninitialized.
+The installation worker checks project ownership and service placement before any
+mutation. It verifies deployment status and the exact resource IDs before it reports
+success. **Keep data** stops application compute and retains the original volumes.
+**Wipe data** deletes only the verified application target, after confirmation.
+Retained Railway volumes can still incur charges.
 
 ### Hosted starter launch
 
@@ -362,26 +212,10 @@ the exact browser callback from the site origin. It creates one operator and dis
 registration. An existing realm is skipped on restart. After the owner signs in and changes
 the initial password, switch the service to `start` and remove the two bootstrap values.
 The owner then creates their team in Platfolio and completes the vault setup.
-The customer Railway launcher also accepts `--owner-bootstrap-file` with a private JSON
-file containing `email` and a generated URL-safe `password`. This starts the private
-realm in the identity service and prints only its public origin.
-
-Set the optional `smtp` object in the same owner file to configure password recovery on a
-new private realm. Supply the installation's STARTTLS relay `host`, numeric `port`,
-`from` address, `user`, and `password`. The themed sign-in screen shows **Forgot password?**
-when recovery is configured. Password reset links expire after 15 minutes. Registration stays closed. To enable the same capability on an
-existing private realm, configure its own SMTP relay and run `configure-auth-theme.ts` with
-`--enable-password-recovery`. Realm import leaves existing users and settings in place.
-
-The customer launcher can run as a private worker in the installation project. Pass a
-CI candidate, the exact installation project ID, and a private `--launch-config-file`
-when applying `launch-customer-railway.ts`. Keep that file in the installation owner's
-credential store. It contains the local owner team's `team` ID and two independent
-random credentials named `workerKey` and
-`openBaoSecret`. The latter authorize the private API relay and the OpenBao worker role,
-respectively. An existing Railway public OAuth `client` ID is optional. The candidate's API
-image runs the worker under a separate entry point.
-A persistent worker volume keeps the launch journal and the encrypted recovery receipt.
+The hub renders the pinned private installation package. The API image also supplies
+the private worker, which keeps its launch journal and encrypted recovery receipt on
+its own volume. Operators configure SMTP within their installation to enable recovery
+mail. The supported realm configuration is described in the [identity guide](05-identity.md).
 
 The Railway OAuth callback is the installation API origin plus `/api/v1/railway/callback`.
 If supplying a client, register the exact callback on that public PKCE client. For a dedicated workspace,

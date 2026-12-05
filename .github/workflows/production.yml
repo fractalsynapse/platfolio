@@ -92,25 +92,6 @@ jobs:
       - name: Full gate set (docs lint, vendored tree, types, tests, contract drift)
         run: pnpm run verify
 
-  experiment-e9:
-    name: E9 kernel experiment
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-
-      - name: Install spike dependencies from its lockfile
-        working-directory: spikes/e9-cordis-kernel
-        run: npm ci --no-audit --no-fund
-
-      - name: Run E9
-        working-directory: spikes/e9-cordis-kernel
-        run: npx -y tsx driver.ts
-
   release-gate:
     name: Release tag policy
     needs: classify_tag

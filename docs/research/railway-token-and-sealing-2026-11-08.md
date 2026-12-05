@@ -182,9 +182,9 @@ run by the maintainer locally rather than by the control plane.
 
 ## E26 — the conformance suite against the live API: what it broke, what it proved
 
-Run with `scripts/railway-live-conformance.ts` (one project, `docker.io/library/nginx` pinned by digest,
+The retired live conformance runner used one project and `docker.io/library/nginx` pinned by digest, with
 one service per environment, everything deleted afterwards; the dev workspace is empty again and the
-minted project token died with the project). Approximate deploy accounting for the session: **~8 of the
+minted project token died with the project. Approximate deploy accounting for the session: **~8 of the
 20/day ceiling** — the Railway dashboard is authoritative, not this estimate.
 
 Five findings, all of which the mock either missed or actively contradicted:
@@ -268,7 +268,7 @@ is waiting on the maintainer's go-ahead rather than being spent unilaterally.
 
 ## E26 confirming run — **reduced-scope conformance passes live** (95s, ≤3 deploys)
 
-After the marker fix, `scripts/railway-live-conformance.ts` with `LIVE_SINGLE_ENV=1 LIVE_DEPLOY_BUDGET=3`:
+After the marker fix, the retired runner completed one environment with a three-deployment budget:
 
 ```
 scope=reduced  ok=true   passed 9  failed 0  not-implemented 0

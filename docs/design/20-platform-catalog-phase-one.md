@@ -128,7 +128,7 @@ private network. Maintenance eligibility gates new acquisition rows, and a pull 
 against an existing receipt. API and database changes are additive. Git-backed releases keep
 their original descriptor digest and installer.
 
-The [OCI hub overlay](../../compose.marketplace-artifacts.yaml) runs the gateway from the same
+The [shared Compose topology](../../compose.yaml) runs the gateway from the same
 control-plane image and persists the native registry backend on its own volume. Set the external
 registry origin and the shared signing key for the hub and gateway. Keep the backend private and
 disable artifact deletion. Restrict production ingress to TLS. Bring the gateway up before
