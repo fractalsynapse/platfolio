@@ -174,7 +174,8 @@ try {
     PLATFOLIO_OPENBAO_URL: origin(vaultPort), PLATFOLIO_OPENBAO_WORKER_SECRET: workerSecret,
     PLATFOLIO_RAILWAY_OAUTH_CALLBACK: origin(apiPort) + '/api/v1/railway/callback',
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
-  await start('worker', ['exec', 'tsx', 'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
+  await start('worker', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
+    'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
     PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig });
   await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);

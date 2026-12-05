@@ -119,4 +119,36 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Send reset link' }).click();
   await expect(page.getByRole('status')).toHaveText('Check your email for a password reset link.');
   expect(new URL(await mailLink(owner, /reset|update your account/i)).origin).toBe(identity);
+
+  await page.goto(site + '/dashboard');
+  await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Connections' }).click();
+  await page.getByRole('link', { name: 'Railway', exact: true }).click();
+  const connection = page.url();
+  await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
+  let code = 'fixture-other-workspace';
+  await page.route((url) => url.origin + url.pathname === connection, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    // Run the real browser action and emulate the provider's consent screen locally.
+    const prepared = await route.fetch({ maxRedirects: 0 });
+    expect(prepared.status()).toBe(303);
+    const consent = new URL(prepared.headers().location!);
+    expect(consent.origin + consent.pathname).toBe('https://backboard.railway.com/oauth/auth');
+    const target = new URL(consent.searchParams.get('redirect_uri')!);
+    expect(target.hostname).toBe('127.0.0.1');
+    expect(consent.searchParams.get('code_challenge_method')).toBe('S256');
+    target.search = new URLSearchParams({ code, state: consent.searchParams.get('state')!, iss: consent.origin }).toString();
+    await route.fulfill({ contentType: 'text/html',
+      body: '<a href="' + target.href.replaceAll('&', '&amp;') + '">Authorize fixture workspace</a>' });
+  });
+  await page.getByRole('button', { name: 'Connect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
+  await expect(page).toHaveURL(connection + '?railway=retry');
+  await expect(page.getByRole('status')).toContainText('Railway did not confirm access to this workspace.');
+  code = 'fixture-approved-workspace';
+  await page.getByRole('button', { name: 'Connect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
+  await expect(page).toHaveURL(connection + '?railway=connected');
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
 });

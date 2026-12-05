@@ -1,19 +1,20 @@
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
+import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import type { bindPrivateSetup } from './private-setup.ts';
+import type { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 
 type Connection = components['schemas']['Connection'];
 
 export function bindConnectionDirectory(contract: ProductContract, context: KernelContext, config: BootConfig, installationId: string,
-  hub: ReturnType<typeof workspaceConnections> | undefined, spoke: ReturnType<typeof bindPrivateSetup>, request: typeof fetch) {
+  hub: ReturnType<typeof workspaceConnections> | undefined, spoke: ReturnType<typeof bindPrivateSetup>,
+  railway: ReturnType<typeof bindSpokeRailwayConnection>) {
   const { store } = context;
   const customer = config.role === 'private' ? config.customerLaunch : undefined;
-  const worker = customer && customerLaunch(customer, request);
 
   async function visible(teamId: string, personId: string): Promise<Connection[] | undefined> {
     if (!(await store.getTeamMember(teamId, personId)).ok) return;
@@ -25,14 +26,9 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
         .filter(({ workspaceId, removedAt }) => !removedAt && item.allowedResources?.includes(workspaceId))
         .slice(0, 100).map((launch) => ({ installationId, teamId, spokeId: launch.id, environment: 'production' })) }));
     }
-    if (!customer || customer.teamId !== teamId || !worker) return [];
-    const [marketplace, hosting] = await Promise.all([spoke?.readMarketplace(), worker.call('setup')]);
-    const rows: Connection[] = [];
-    if (hosting.ok) {
-      const state = (hosting.body as { railway?: unknown } | null)?.railway;
-      if (state === 'connected') rows.push({ id: 'railway', integrationId: 'railway', label: 'Railway', teamId, status: 'verified',
-        evidence: { source: 'worker', freshness: 'current', result: 'verified' } });
-    }
+    if (!customer || customer.teamId !== teamId || !railway) return [];
+    const [marketplace, hosting] = await Promise.all([spoke?.readMarketplace(), railway.status()]);
+    const rows: Connection[] = [hosting];
     if (marketplace?.hubTeamId) rows.push({
       id: 'marketplace', integrationId: 'marketplace', teamId, label: marketplace.evidence?.reference ?? 'Platfolio marketplace',
       status: marketplace.state === 'connected' ? 'verified' : marketplace.state === 'revoked' ? 'revoked' :

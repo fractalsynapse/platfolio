@@ -19,20 +19,25 @@ if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const item = result.data;
 const name = item.label ?? item.integrationId;
-const reauthorize = item.integrationId === 'railway' && installationRole() === 'hub';
-const disconnect = reauthorize && (item.status === 'verified' || item.status === 'expired');
+const reauthorize = item.integrationId === 'railway';
+const hub = installationRole() === 'hub';
+const disconnect = reauthorize && hub && (item.status === 'verified' || item.status === 'expired');
+const start = reauthorize && !hub && item.status !== 'verified';
+const renewal = Astro.url.searchParams.get('railway');
 let error: string | undefined;
 if (reauthorize && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
-  if (form?.get('action') === 'disconnect') {
+  if (form?.get('action') === 'disconnect' && disconnect) {
     const plan = await client.POST('/teams/{teamId}/connection-plans', {
       params: { path: { teamId: team.id }, header }, body: { action: 'disconnect', connectionId: item.id },
     }).catch(() => null);
     if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
     error = plan?.error?.detail ?? 'Platfolio couldn’t prepare the disconnection review.';
   } else {
-    const consent = await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+    const consent = start ? await client.POST('/teams/{teamId}/connections', {
+      params: { path: { teamId: team.id }, header }, body: { integrationId: 'railway', label: name, continuation: 'connection-detail' },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
       params: { path, header }, body: { continuation: 'connection-detail' },
     }).catch(() => null);
     const handoff = openProviderFlow(consent?.data?.href);
@@ -50,6 +55,9 @@ if (reauthorize && Astro.request.method === 'POST') {
     <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}
+  {reauthorize && !hub && renewal === 'retry' && <p class="workspace-error" role="status">
+    Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
+  </p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
@@ -62,7 +70,7 @@ if (reauthorize && Astro.request.method === 'POST') {
   </section>}
   {reauthorize && <form method="post" class="workspace-actions">
     <input type="hidden" name="requestKey" value={randomUUID()} />
-    <button class="button primary" name="action" value="reconnect" type="submit">Reconnect Railway</button>
+    <button class="button primary" name="action" value="reconnect" type="submit">{start ? 'Connect Railway' : 'Reconnect Railway'}</button>
     {disconnect && <button class="button secondary" name="action" value="disconnect" type="submit">Review disconnection</button>}
   </form>}
   {item.integrationId === 'marketplace' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}

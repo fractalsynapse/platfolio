@@ -277,6 +277,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
           await bao.identityPolicyNeedsRecovery().catch(() => false);
         reply(200, { openBao, railway, workerKey: bao.publicKey, canWipeData: !project,
+          ...(railway ? { railwayTarget: project ?? workspace } : {}),
           ...(openBaoAutoUnseal ? { openBaoAutoUnseal } : {}),
           ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}) });
         return;

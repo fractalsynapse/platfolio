@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, RAILWAY_AUTHORIZATION_CALLBACK, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
@@ -34,6 +34,10 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let marketplaceWrites = 0;
   let linked = false;
   let reachable = false;
+  let railwayConnected = false;
+  let railwayBegins = 0;
+  let railwayCallbacks = 0;
+  let railwayState = '';
   const hubTeamId = 'launch-hub-team';
   let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
@@ -67,7 +71,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
       if (command.action === 'setup') {
         if (command.body !== undefined) assert.deepEqual(command.body, { vaultOnly: true });
         return Response.json({ openBao: vault,
-          openBaoAutoUnseal: 'configured', ...(command.body ? {} : { railway: 'connect' }),
+          openBaoAutoUnseal: 'configured', ...(command.body ? {} : { railway: railwayConnected ? 'connected' : 'connect', railwayTarget: 'approved-workspace' }),
           ...(vault === 'ready' ? {} : { workerKey: workerPublicKey }) });
       }
       if (command.action === 'vault-recovery') {
@@ -86,13 +90,26 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         linked = reachable;
         return Response.json(linked ? 'enrolled' : 'unavailable');
       }
+      if (command.action === 'authorize') {
+        railwayBegins++;
+        railwayState = String(railwayBegins).repeat(43);
+        return Response.json({ authorizationUrl: 'https://backboard.railway.com/oauth/auth?state=' + railwayState });
+      }
+      if (command.action === 'callback') {
+        assert.equal(new Headers(options?.headers).get('authorization'), 'Bearer ' + env.PLATFOLIO_LAUNCH_WORKER_KEY);
+        assert.equal(command.body.state, railwayState);
+        railwayCallbacks++;
+        railwayConnected = command.body.code === 'fixture-scope-approved';
+        return Response.json(railwayConnected);
+      }
       return Response.json({ state: 'disconnected' });
     }
     throw new Error('Unexpected provider request');
   };
   const app = await boot(config, fetcher, [productGateway(config, env, fetcher)]);
   t.after(async () => { await app.stop(); await dropSchema(database!, schema); });
-  const rest = createProductClient({ baseUrl: `http://127.0.0.1:${String(app.address.port)}/api/v2` });
+  const origin = `http://127.0.0.1:${String(app.address.port)}`;
+  const rest = createProductClient({ baseUrl: origin + '/api/v2' });
   assert.equal((await rest.GET('/setup', { headers: strangerHeaders })).response.status, 403);
   assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'verify_mail');
   assert.equal((await rest.GET('/teams', { headers: ownerHeaders })).response.status, 503);
@@ -185,12 +202,52 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.equal(marketplaceWrites, 2);
   assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'ready');
 
+  const railwayPath = { ...team, connectionId: 'railway' };
+  const readRailway = () => rest.GET('/teams/{teamId}/connections/{connectionId}', { headers: ownerHeaders, params: { path: railwayPath } });
+  assert.equal((await readRailway()).data?.status, 'pending');
+  assert.deepEqual((await readRailway()).data?.allowedResources, ['approved-workspace']);
+  const startRailway = (headers = ownerHeaders, resource?: string) => rest.POST('/teams/{teamId}/connections', { headers,
+    params: { path: team, header: { 'Idempotency-Key': 'spoke-railway-first-connect' } },
+    body: { integrationId: 'railway', label: 'Railway', continuation: 'connection-detail', ...(resource ? { resource } : {}) },
+  });
+  assert.equal((await startRailway(strangerHeaders)).response.status, 404);
+  assert.equal((await startRailway(headers(owner, 'machine-fixture'))).response.status, 403);
+  assert.equal((await startRailway(ownerHeaders, 'other-workspace')).response.status, 422);
+  const start = await startRailway();
+  assert.ok(start.data, JSON.stringify(start.error));
+  assert.deepEqual((await startRailway()).data, start.data);
+  assert.equal(railwayBegins, 1);
+  const returned = (state: string, code: string, path = RAILWAY_AUTHORIZATION_CALLBACK) => fetch(
+    origin + path + '?' + new URLSearchParams({ state, code, iss: 'https://backboard.railway.com' }), { redirect: 'manual' });
+  assert.equal((await returned('other-state', 'fixture-scope-approved')).status, 404);
+  assert.equal(railwayCallbacks, 0);
+  const wrong = await returned(railwayState, 'wrong-workspace');
+  assert.equal(wrong.status, 303);
+  const workspaceSlug = new URL(wrong.headers.get('location')!).pathname.split('/')[3];
+  assert.ok(workspaceSlug);
+  const destination = env.PLATFOLIO_SITE_ORIGIN + '/dashboard/teams/' + workspaceSlug + '/connections/railway';
+  assert.equal(wrong.headers.get('location'), destination + '?railway=retry');
+  assert.equal((await returned(railwayState, 'fixture-scope-approved')).status, 404);
+  assert.equal((await readRailway()).data?.status, 'pending');
+  const consent = await rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', { headers: ownerHeaders,
+    params: { path: railwayPath, header: { 'Idempotency-Key': 'spoke-railway-retry' } }, body: { continuation: 'connection-detail' },
+  });
+  assert.ok(consent.data, JSON.stringify(consent.error));
+  assert.equal((await returned(railwayState, 'fixture-scope-approved', '/api/v2/callbacks/integrations/railway')).headers.get('location'),
+    destination + '?railway=connected');
+  assert.equal((await readRailway()).data?.status, 'verified');
+  assert.equal(railwayCallbacks, 2);
+
   const mcp = new Client({ name: 'private-setup-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
-  const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp', scope: 'platfolio.user setup:read' });
+  const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp', scope: 'platfolio.user setup:read connect:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
     requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
   }));
   const observed = await mcp.callTool({ name: 'platfolio_get_marketplace_connection', arguments: team });
   assert.deepEqual(observed.structuredContent, { ok: true, result: connection.data });
+  const railwayObserved = await mcp.callTool({ name: 'platfolio_get_connection', arguments: railwayPath });
+  const railwayResult = railwayObserved.structuredContent as { ok?: boolean; result?: { status?: string } } | undefined;
+  assert.equal(railwayResult?.ok, true);
+  assert.equal(railwayResult?.result?.status, 'verified');
 });

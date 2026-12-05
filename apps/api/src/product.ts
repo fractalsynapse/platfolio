@@ -30,6 +30,7 @@ import { setupOperations } from './setup-operations.ts';
 import { bindMarketplaceEnrollment } from './marketplace-enrollment.ts';
 import { bindConnectionDirectory } from './connection-directory.ts';
 import { bindConnectionReviews } from './connection-reviews.ts';
+import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -69,6 +70,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
+      const spokeRailway = bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys);
+      const providerFlow = workspace ?? spokeRailway;
       const connectionReviews = workspace?.connections && bindConnectionReviews(contract, context, siteOrigin, id, workspace.connections);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
         customDomainsEnabled, connectionReviews);
@@ -78,7 +81,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
-      const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, fetchKeys);
+      const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
@@ -144,14 +147,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
-        ...(workspace ? [workspace.begin, workspace.reauthorize] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []),
+        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []),
         ...(connectionReviews ? [connectionReviews.route] : []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
-      if (workspace) {
-        app.get(workspace.callbackPath, ({ req }) => workspace.callback(req.raw, req.param('integrationId') ?? ''));
-        app.get(workspace.callbackAlias, ({ req }) => workspace.callback(req.raw, 'railway'));
+      if (providerFlow) {
+        app.get(providerFlow.callbackPath, ({ req }) => providerFlow.callback(req.raw, req.param('integrationId') ?? ''));
+        app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
       }
       app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
       app.get(session.path, (request) => session.read(request.req.raw));
@@ -171,14 +174,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(workspace ? [workspace.callbackAlias] : [])]
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();
       return async () => {
         clearInterval(pruneConnections);
         launch?.close();
-        workspace?.close();
+        providerFlow?.close();
         for (const unmount of dispose) unmount();
         await mcp.close();
       };
