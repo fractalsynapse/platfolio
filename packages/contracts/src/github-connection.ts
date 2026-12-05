@@ -29,6 +29,23 @@ export const GithubDisconnectTargetSchema = z.object({
 }).strict();
 export const GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: z.uuid() });
 
+export type GithubRegistration = z.infer<typeof GithubRegistrationSchema>;
+export type GithubConnectionStatus = z.infer<typeof GithubConnectionStatusSchema>;
+export type GithubDisconnectTarget = z.infer<typeof GithubDisconnectTargetSchema>;
+export type GithubDisconnect = z.infer<typeof GithubDisconnectSchema>;
+
+export const GithubAccountSchema = z.object({ login: z.string(), type: z.enum(['User', 'Organization']) });
+export const GithubAppIdentitySchema = z.object({ id: z.number().int().positive(), slug: z.string(), name: z.string(),
+  owner: GithubAccountSchema, external_url: z.string().url(), public: z.literal(false) });
+export const GithubAppInstallationSchema = z.object({ id: z.number().int().positive(), account: GithubAccountSchema,
+  app_id: z.number().int().positive(), repository_selection: z.enum(['all', 'selected']),
+  suspended_at: z.string().nullable(), updated_at: z.string() });
+export const GithubAppInstallationsSchema = z.array(GithubAppInstallationSchema);
+export const GithubInstallationRepositoriesSchema = z.object({ total_count: z.number().int().nonnegative(),
+  repositories: z.array(z.object({ full_name: repositoryName })).max(100) });
+export type GithubAccount = z.infer<typeof GithubAccountSchema>;
+export type GithubAppInstallation = z.infer<typeof GithubAppInstallationSchema>;
+
 const provider = new GithubAppProvider();
 
 export function githubConnectionOwner(resource: string | undefined): GithubConnectionOwner | undefined {

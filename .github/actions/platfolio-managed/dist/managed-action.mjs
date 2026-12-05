@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.6.0";
+var CONTRACT_VERSION = "11.7.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29003,6 +29003,28 @@ var GithubDisconnectTargetSchema = external_exports.object({
   repositories: external_exports.array(repositoryName).max(100)
 }).strict();
 var GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: external_exports.uuid() });
+var GithubAccountSchema = external_exports.object({ login: external_exports.string(), type: external_exports.enum(["User", "Organization"]) });
+var GithubAppIdentitySchema = external_exports.object({
+  id: external_exports.number().int().positive(),
+  slug: external_exports.string(),
+  name: external_exports.string(),
+  owner: GithubAccountSchema,
+  external_url: external_exports.string().url(),
+  public: external_exports.literal(false)
+});
+var GithubAppInstallationSchema = external_exports.object({
+  id: external_exports.number().int().positive(),
+  account: GithubAccountSchema,
+  app_id: external_exports.number().int().positive(),
+  repository_selection: external_exports.enum(["all", "selected"]),
+  suspended_at: external_exports.string().nullable(),
+  updated_at: external_exports.string()
+});
+var GithubAppInstallationsSchema = external_exports.array(GithubAppInstallationSchema);
+var GithubInstallationRepositoriesSchema = external_exports.object({
+  total_count: external_exports.number().int().nonnegative(),
+  repositories: external_exports.array(external_exports.object({ full_name: repositoryName })).max(100)
+});
 var provider = new GithubAppProvider();
 
 // packages/contracts/src/customer-hosting-commands.ts

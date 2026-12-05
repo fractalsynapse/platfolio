@@ -3,7 +3,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { GITHUB_CONNECTION_CALLBACK, GithubConnectionStatusSchema, type GithubDisconnectSchema, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
+import { GITHUB_CONNECTION_CALLBACK, GithubConnectionStatusSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
   type GithubConnectionOwner } from '../../../packages/contracts/src/github-connection.ts';
 import { integrationCallback } from './integration-callback.ts';
 import type { OperatorInput } from './protected-operation.ts';
@@ -92,7 +92,7 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     return { status: 200, body: flow } as const;
   }
 
-  async function disconnect(input: import('zod').infer<typeof GithubDisconnectSchema>) {
+  async function disconnect(input: GithubDisconnect) {
     if (completing) return 'unavailable';
     completing = true;
     generation++;
