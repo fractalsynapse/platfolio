@@ -6,6 +6,8 @@ uses it to host private apps for their own teams. The hub and private installati
 same release, platform description, and installer. Configuration enables the public registry
 and launcher on the hub. The hub can use the same system to operate itself and services it offers.
 
+The redesigned private workspace launches one production deployment under [D86](01-product-and-decisions.md#decision-register). The deployment and recovery notes in this document also record earlier pilot topologies. Follow the current [private workspace launch workflow](../workflows.md#launch-or-resume-a-spoke-from-the-hub) for the redesign.
+
 ## Installation roles
 
 [D77 and D78](01-product-and-decisions.md#decision-register) define the official hub and private spoke

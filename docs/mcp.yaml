@@ -552,7 +552,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: new-spoke
   platfolio_get_spoke_package:
-    description: Read the exact installer package and compatible environments
+    description: Read the exact production installer package
     audience: product
     operationId: getSpokePackage
     installation: hub
@@ -646,23 +646,21 @@ tools:
     audience: product
     operationId: listSpokeDomains
     installation: hub
-    policy: { scope: environment, actor: member, capability: spokes:read, effect: read }
+    policy: { scope: team, actor: member, capability: spokes:read, effect: read }
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
       type: object
       additionalProperties: false
-      required: [ teamId, spokeId, environment ]
+      required: [ teamId, spokeId ]
       properties:
         teamId: { $ref: openapi.yaml#/components/schemas/Id }
         spokeId: { $ref: openapi.yaml#/components/schemas/Id }
-        environment: { $ref: openapi.yaml#/components/schemas/Slug }
         cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
         limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
     argumentBindings:
       {
         teamId: path:teamId,
         spokeId: path:spokeId,
-        environment: path:environment,
         cursor: query:cursor,
         limit: query:limit
       }
@@ -1614,7 +1612,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: operation
   platfolio_plan_spoke_change:
-    description: Review launch, update, add-environment, or removal for a pinned spoke
+    description: Review launch, update, or removal for a pinned spoke
     audience: product
     operationId: planSpokeChange
     installation: hub
@@ -1750,7 +1748,7 @@ tools:
     operationId: planSpokeDomain
     installation: hub
     policy:
-      scope: environment
+      scope: team
       actor: owner
       capability: spokes:plan
       effect: preview
@@ -1760,18 +1758,16 @@ tools:
     inputSchema:
       type: object
       additionalProperties: false
-      required: [ teamId, spokeId, environment, requestKey, input ]
+      required: [ teamId, spokeId, requestKey, input ]
       properties:
         teamId: { $ref: openapi.yaml#/components/schemas/Id }
         spokeId: { $ref: openapi.yaml#/components/schemas/Id }
-        environment: { $ref: openapi.yaml#/components/schemas/Slug }
         requestKey: { type: string, minLength: 16, maxLength: 160 }
         input: { $ref: openapi.yaml#/components/schemas/DomainPlan }
     argumentBindings:
       {
         teamId: path:teamId,
         spokeId: path:spokeId,
-        environment: path:environment,
         requestKey: header:Idempotency-Key,
         input: body
       }
