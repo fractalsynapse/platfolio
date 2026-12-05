@@ -22,6 +22,7 @@ import { bindWorkspaceReaders } from './workspaces.ts';
 import { bindWorkspaceConnections } from './workspace-connection.ts';
 import { bindWorkspaceReviews } from './workspace-reviews.ts';
 import { bindWorkspaceLaunch } from './workspace-launch.ts';
+import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -63,6 +64,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, id, workspace.connections, customDomainsEnabled);
       const reviews = workspace && bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace.connections);
+      const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
         ...(launch?.readers ?? []), ...[workspace?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
@@ -107,7 +109,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const app = new Hono();
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
-        ...(workspace ? [workspace.begin] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? [])]) {
+        ...(workspace ? [workspace.begin] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []), ...bootstrap]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (workspace) {

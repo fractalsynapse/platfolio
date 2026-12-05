@@ -52,10 +52,12 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return { review, owner, existing, saved };
   };
 
-  async function update(review: Extract<WorkspaceReview, { target: object }>, owner: { teamId: string; personId: string }) {
+  async function update(review: Extract<WorkspaceReview, { target: object }>, owner: { teamId: string; personId: string }, retry: boolean) {
     const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === review.target.id);
     const target = review.target;
     if (!row) return { status: 404 } as const;
+    if (row.updateOperationId === review.id && (!retry || ['ready', 'running'].includes(journalState(row)))) return reply(review, row);
+    if (retry && row.updateOperationId !== review.id) return { status: 409, reason: 'A newer operation changed this workspace' } as const;
     const ready = row.state === 'ready' || (row.updateOperationId === review.id && presentSpoke(row).state !== 'applying');
     if (target.projectId !== row.projectId || target.workspaceId !== row.workspaceId || target.name !== row.name || !ready ||
         review.intent.expectedReleaseId !== row.packageReleaseId ||
@@ -90,7 +92,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     if (review.release.id !== release.id || review.release.pin.recipeDigest !== release.pin.recipeDigest) {
       return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }
-    if ('target' in review) return update(review, owner);
+    if ('target' in review) return update(review, owner, Boolean(existing));
     if (!secret || !bootstrap) return { status: 503 } as const;
     const email = operator.claims.emailVerified ? operator.claims.email : undefined;
     if (!email || addressFingerprint(secret, owner.personId, email) !== review.ownerAddressFingerprint) {

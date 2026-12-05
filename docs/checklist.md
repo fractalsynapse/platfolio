@@ -7,9 +7,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
-| Next task | P3.2, connect the first-owner handoff to the private setup flow, then verify SMTP, local OpenBao, and marketplace enrollment. |
+| Next task | P3.2, connect the private first sign-in callback to guided setup, then verify SMTP, local OpenBao, and marketplace enrollment. The hub password handoff is wired. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | P3.1 launch, resume, exact-package update, and custom-domain review and evidence through the hub UI, REST, MCP, and local PostgreSQL. The provider rehearsal uses a local adapter. |
+| Latest verified local candidate | `f89829f` passed the full verify gate for launch, update, and domain setup. The owner password handoff has separate local gateway and browser evidence below. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) |
@@ -150,6 +150,13 @@ At the end of each work session, update this table and the relevant checklist li
 - The local PostgreSQL gateway recorded one attachment and one removal despite repeated applies. The probe recorded evidence without a provider mutation. REST and MCP returned the same DNS records and refused a foreign team read. The Railway adapter tests verified project, environment, service, target port, and domain ID, including a lost response after an accepted write. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts) · [Provider acceptance](../packages/contracts/test/railway-installation.test.ts)
 - Four launch cases and four domain cases passed in Playwright across light and dark themes and wide and compact layouts. Reconnect returned to Domains. The fixture emitted an exact CNAME, then reported DNS verified and HTTPS failed. Domain removal preserved the original workspace URL and release pin. The rehearsal used Compose Keycloak and PostgreSQL. It made no provider calls and removed its fixture schema afterward. [Browser acceptance](../apps/web/test/browser/teams.spec.ts) · [Rehearsal](MAINTAINING.md#rehearse-private-workspace-launch)
 - The endpoint check uses the verified Railway ingress and the custom hostname's TLS name to match the deployed version. Custom-hostname sign-in and real certificate issuance remain hosted checks. Keep the provider hostname as the sign-in entry until custom-hostname sign-in is independently verified. The hosted launch is scheduled for P4.4 and complete workspace domain acceptance follows in P5.2. [Railway domain API](https://docs.railway.com/integrations/api/manage-domains)
+- The full `pnpm run verify` gate for `f89829f` passed with local PostgreSQL. It passed 720 tests and skipped the optional live Git probe. The locked sitemap, OpenAPI, and MCP files match staging.
+
+### P3.2 implementation acceptance
+
+- The first-party hub page reveals the first-sign-in password after verifying the launch owner, the owner's original verified email, recent Keycloak authentication, and the spoke's own password status. The hub records only a disclosure digest and its expiry. A request in the same browser can recover its response during the five-minute proof window. The private Keycloak retires the password when the owner changes it. The action has no MCP tool. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts) · [First sign-in design](design-index.md#22-complete-first-sign-in-mail-and-vault-readiness)
+- The local Compose Keycloak authorization-code flow supplied the original `auth_time` in the API access token. Refresh preserved that value. Four owner handoff cases passed in Playwright and showed the temporary password only after the first-party action. Another browser signed in as the same owner could not repeat the handoff. The fixture represents the private API's password readiness. The real password change and private setup steps remain to be exercised. [Browser acceptance](../apps/web/test/browser/teams.spec.ts)
+- Live REST against local PostgreSQL returned the same disclosure on concurrent retries with the same key. It refused a foreign team member, old authentication, a changed verified email, a different request key, and read-back after the spoke reported password retirement. The same run verified the pinned update and domain operation retries. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts)
 
 ## P4 · App launch, CI, and release artifacts
 

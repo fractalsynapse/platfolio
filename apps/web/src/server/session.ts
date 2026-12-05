@@ -65,7 +65,13 @@ export async function resolveRequestIdentity(request: Request, cookies: AstroCoo
   }
 }
 
-export async function startSignIn(cookies: AstroCookies, destination: string): Promise<Response> {
+export function sessionActionKey(cookies: AstroCookies, action: string): string | undefined {
+  const handle = cookies.get(sessionCookie)?.value;
+  if (!isOpaqueCredential(handle)) return;
+  return createHash('sha256').update(JSON.stringify([action, handle])).digest('hex');
+}
+
+export async function startSignIn(cookies: AstroCookies, destination: string, confirm = false): Promise<Response> {
   try {
     const previous = cookies.get(browserCookie)?.value;
     const browser = isOpaqueCredential(previous) ? previous : opaqueCredential();
@@ -74,7 +80,7 @@ export async function startSignIn(cookies: AstroCookies, destination: string): P
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     await sessions().beginAuthorization(state, browser, { verifier, destination }, new Date(Date.now() + handoffSeconds * 1000));
     cookies.set(browserCookie, browser, { ...cookieOptions(), maxAge: handoffSeconds });
-    const force = cookies.get('platfolio-confirm-sign-in')?.value === '1';
+    const force = confirm || cookies.get('platfolio-confirm-sign-in')?.value === '1';
     return redirect(operatorIdentity().authorize({ state, challenge, ...(force ? { prompt: 'login' } : {}) }));
   } catch {
     return sessionUnavailable();

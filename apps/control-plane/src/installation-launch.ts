@@ -5,6 +5,7 @@ import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import type { InstallationAuthorization, InstallationAuthorizationRequest, InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
+import { readInstallationSetupStatus } from '../../../packages/contracts/src/installation-setup-status.ts';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec } from './respond.ts';
 import { signInRegistrationPath, type managedSignInRegistration } from './hub-sign-in-registration.ts';
@@ -143,13 +144,11 @@ export function installationLaunch(scopedRoute: typeof scoped, config?: { provid
       scopedOwner('GET', collection + '/{launchId}/first-sign-in/{environment}', 'getHubInstallationFirstSignIn', 'marketplace.manage', async ({ teamId, personId, context }, _req, params) => {
         const row = await context.store.getInstallationJournal(teamId, personId, params.launchId ?? '');
         const name = params.environment;
-        if (!bootstrap || !row || row.removedAt || (name !== 'staging' && name !== 'production') || !row.managedFirstSignIn?.includes(name)) return absent();
+        if (!bootstrap || !row || row.packageReleaseId || row.removedAt || (name !== 'staging' && name !== 'production') || !row.managedFirstSignIn?.includes(name)) return absent();
         const origin = row.environments.find((item) => item.name === name)?.apiOrigin;
         if (!origin || !/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(origin)) return absent();
         try {
-          const response = await request(origin + '/api/v1/setup', { redirect: 'error', signal: AbortSignal.timeout(4000) });
-          if (!response.ok) throw new Error('Private setup status is unavailable');
-          const setup = await response.json() as SuccessOf<'getPrivateSetup'>;
+          const setup = await readInstallationSetupStatus(origin, request);
           return setup.temporaryPasswordActive === true && setup.smtpRequired === true
             ? { ...send('getHubInstallationFirstSignIn', 200, { temporaryPassword: bootstrap.password(row, name) }), headers: noCache }
             : absent();

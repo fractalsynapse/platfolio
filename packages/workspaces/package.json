@@ -2,7 +2,14 @@
   "name": "@platfolio/workspaces",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./runner": "./src/runner.ts", "./connections": "./src/connections.ts", "./plan-review": "./src/plan-review.ts", "./domains": "./src/domains.ts" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./runner": "./src/runner.ts",
+    "./connections": "./src/connections.ts",
+    "./plan-review": "./src/plan-review.ts",
+    "./domains": "./src/domains.ts",
+    "./bootstrap": "./src/bootstrap.ts"
+  },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*"

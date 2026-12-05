@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "10.5.0";
+var CONTRACT_VERSION = "10.6.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28402,6 +28402,8 @@ var VerifiedClaimsSchema = external_exports.object({
   handleHint: external_exports.string().min(1).max(255).optional(),
   scope: external_exports.array(external_exports.string()),
   expiresAt: external_exports.string().min(1),
+  /** The issuer's original authentication time. A refreshed token does not prove a new sign-in. */
+  authenticatedAt: external_exports.iso.datetime().optional(),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
   environment: external_exports.string().optional(),
   /**
@@ -28874,6 +28876,7 @@ var InstallationJournalSchema = external_exports.object({
   submitted: external_exports.array(installationEnvironment2).max(2),
   environments: external_exports.array(readyEnvironment).max(2),
   managedFirstSignIn: external_exports.array(installationEnvironment2).max(2).optional(),
+  bootstrapDisclosure: external_exports.object({ digest: external_exports.string().regex(/^[a-f0-9]{64}$/), expiresAt: external_exports.iso.datetime() }).strict().optional(),
   events: external_exports.array(external_exports.object({
     at: external_exports.iso.datetime(),
     step: external_exports.string().min(1).max(120),

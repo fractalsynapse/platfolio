@@ -45,6 +45,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     let updates = 0;
     let domainWrites = 0;
     let domainAttached = false;
+    let temporaryPasswordActive = true;
+    let setupChecks = 0;
     if (scenario === 'verified') config.hubBootstrapKey = 'h'.repeat(43);
     if (scenario === 'verified') config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
       id: 'railway', revision, authorize: () => ({ state: 'provider-fixture-state',
@@ -94,7 +96,13 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
           };
         } }),
     } };
-    const keys: typeof fetch = async () => Response.json({ keys: [identity.jwk] });
+    const keys: typeof fetch = async (url, options) => {
+      if (String(url) !== 'https://private-api.up.railway.app/api/v1/setup') return Response.json({ keys: [identity.jwk] });
+      assert.equal(options?.redirect, 'error');
+      assert.equal(options?.headers, undefined);
+      setupChecks++;
+      return Response.json({ smtpRequired: true, smtpConfigured: false, temporaryPasswordActive });
+    };
     const database = process.env.PLATFOLIO_DB_URL;
     const schema = 'workspace_gateway_' + randomUUID().replaceAll('-', '');
     if (database) {
@@ -206,6 +214,29 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const installed = await rest.GET('/teams/{teamId}/spokes', { params: { path }, headers });
     assert.equal(installed.data?.items[0]?.packageReleaseId, release.id);
     assert.equal(installed.data?.items[0]?.site, 'https://private-site.up.railway.app');
+
+    const now = Math.floor(Date.now() / 1000);
+    const webIdentity = (authTime: number, actor = subject, email = 'workspace-owner@example.test') => ({
+      Authorization: 'Bearer ' + signToken(identity, { subject: actor, scope: 'platfolio.user', email,
+        emailVerified: true, extra: { azp: 'platfolio-web', auth_time: authTime } }),
+    });
+    const reveal = (authorization = webIdentity(now), key = 'fixture-first-sign-in') => rest.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', {
+      headers: authorization, params: { path: { ...path, spokeId: operationId }, header: { 'Idempotency-Key': key } },
+    });
+    assert.equal((await reveal(webIdentity(now, 'outsider'))).response.status, 404);
+    assert.equal((await reveal(webIdentity(now - 3600))).response.status, 403);
+    assert.equal((await reveal(webIdentity(now, subject, 'other@example.test'))).response.status, 403);
+    assert.equal(setupChecks, 0);
+    const [disclosure, repeatedDisclosure] = await Promise.all([reveal(), reveal()]);
+    assert.ok(disclosure.data, JSON.stringify(disclosure.error));
+    assert.equal(disclosure.response.headers.get('cache-control'), 'no-store');
+    assert.equal(disclosure.data.username, 'workspace-owner@example.test');
+    assert.ok(disclosure.data.temporaryPassword.length > 30);
+    assert.ok(Date.parse(disclosure.data.expiresAt) > Date.now());
+    assert.equal(repeatedDisclosure.data?.temporaryPassword === disclosure.data.temporaryPassword, true);
+    assert.equal((await reveal(webIdentity(now), 'another-browser-session')).response.status, 409);
+    temporaryPasswordActive = false;
+    assert.equal((await reveal()).response.status, 409);
 
     const mcp = new Client({ name: 'installer-acceptance', version: '0.1.0' }, {
       versionNegotiation: { mode: { pin: '2026-07-28' } },

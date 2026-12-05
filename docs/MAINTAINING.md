@@ -111,6 +111,16 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=domains pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'workspace domains use the reviewed hostname'
 ```
 
+To check the first-owner handoff on those same fixture workspaces, run the
+case below once per fresh fixture schema. It verifies the reveal in the
+original browser and refusal in a second browser. The fixture reports the
+temporary password as active and routes no requests to the private site.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=bootstrap pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'first sign-in shows the temporary password'
+```
+
 The site and API use the same migration schema within an installation.
 The site encrypts its browser session records with its own key. Railway
 generates that key for each new hub and spoke. Keep the existing value

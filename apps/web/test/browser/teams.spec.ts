@@ -158,7 +158,9 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
   const records = page.getByRole('list', { name: 'Required DNS records' });
   await expect(records).toContainText('CNAME · workspace');
   await expect(records).toContainText('target.up.railway.app');
-  await expect(page.getByRole('button', { name: 'Copy CNAME value for workspace' })).toBeVisible();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy CNAME value for workspace' }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('target.up.railway.app');
   await page.getByRole('button', { name: 'Verify DNS and HTTPS' }).click();
   await complete();
   const checks = page.getByRole('list', { name: 'Domain checks' });
@@ -172,6 +174,32 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
   await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
   await expect(page.locator('code').first()).toHaveText(installed);
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+});
+
+test('first sign-in shows the temporary password only inside the owner’s setup session', async ({ page, browser }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'bootstrap', 'Uses a saved private workspace and the setup fixture.');
+  await signIn(page, 'adrian');
+  await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  const workspace = page.url();
+  await expect(page.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show temporary password' }).click();
+  await expect(page.getByText('adrian@example.com', { exact: true })).toBeVisible();
+  const password = page.getByLabel('Temporary password', { exact: true });
+  await expect(password).toHaveAttribute('type', 'password');
+  expect((await password.inputValue()).length).toBeGreaterThan(30);
+  await expect(page.getByRole('link', { name: 'Sign in to private Platfolio' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app/sign-in');
+  const anotherSession = await browser.newContext();
+  try {
+    const second = await anotherSession.newPage();
+    await signIn(second, 'adrian');
+    await second.goto(workspace);
+    await second.getByRole('button', { name: 'Show temporary password' }).click();
+    await expect(second.getByRole('alert')).toContainText('already shown');
+    await expect(second.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+  } finally {
+    await anotherSession.close();
+  }
 });
 
 test('a verified invitee sees the named team and explicitly accepts membership', async ({ page, browser }) => {

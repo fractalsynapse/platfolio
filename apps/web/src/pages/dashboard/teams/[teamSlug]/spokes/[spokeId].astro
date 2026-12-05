@@ -1,8 +1,10 @@
 ---
 import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../server/installation.ts';
-import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { redirect, sessionActionKey, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
@@ -24,17 +26,32 @@ const available = owner && spoke.state === 'succeeded'
   ? (await client.GET('/spoke-packages').catch(() => null))?.data?.items[0] : undefined;
 const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
 let error: string | undefined;
+let firstSignInError: string | undefined;
 let reconnect = false;
+let confirm = false;
+let firstSignIn: components['schemas']['BootstrapCredential'] | undefined;
 if (owner && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
-  if (form?.get('action') === 'reconnect') {
+  const action = form?.get('action');
+  if (action === 'confirm-identity') return startSignIn(Astro.cookies, Astro.url.pathname, true);
+  if (action === 'first-sign-in') {
+    const key = sessionActionKey(Astro.cookies, 'first-sign-in:' + spoke.id);
+    if (!key) return sessionUnavailable();
+    const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params: {
+      path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': key },
+    } }).catch(() => null);
+    firstSignIn = result?.data;
+    confirm = result?.error?.code === 'verification_required';
+    if (!firstSignIn) firstSignInError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
+    Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+  } else if (action === 'reconnect') {
     const result = await client.POST('/teams/{teamId}/connections', { params,
       body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-' + spoke.id } }).catch(() => null);
     const handoff = openProviderFlow(result?.data?.href);
     if (handoff) return handoff;
     error = result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
-  } else {
+  } else if (action === 'update') {
     const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
       spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: String(form?.get('proposed') ?? '') } }).catch(() => null);
     if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
@@ -46,6 +63,24 @@ if (owner && Astro.request.method === 'POST') {
 <Workspace title={spoke.name} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private Platfolio</p></header>
+  {owner && spoke.site && spoke.state === 'succeeded' && <section class="workspace-block">
+    <h2>First sign-in</h2>
+    <p>Use your verified hub email and the temporary password for your first private sign-in. The private workspace will ask you to choose a new password.</p>
+    {firstSignInError && <p class="workspace-error" role="alert">{firstSignInError}</p>}
+    {firstSignIn ? <div class="workspace-form">
+      <p>Sign in as <strong>{firstSignIn.username}</strong>.</p>
+      <label for="first-sign-in-password">Temporary password</label>
+      <input id="first-sign-in-password" type="password" readonly value={firstSignIn.temporaryPassword} autocomplete="off" />
+      <div class="workspace-actions">
+        <CopyText target="first-sign-in-password" label="Copy temporary password" text="Copy temporary password" />
+        <a class="button primary" href={spoke.site + '/sign-in'} rel="noreferrer">Sign in to private Platfolio</a>
+      </div>
+    </div> : <form class="workspace-form" method="post">
+      <button class="button primary" type="submit" name="action" value={confirm ? 'confirm-identity' : 'first-sign-in'}>
+        {confirm ? 'Confirm hub sign-in' : 'Show temporary password'}
+      </button>
+    </form>}
+  </section>}
   <section class="workspace-block">
     <h2>Production</h2>
     <p>{spoke.state === 'succeeded' ? 'Deployment verified' : 'Open the operation for progress and next steps.'}</p>
@@ -59,7 +94,7 @@ if (owner && Astro.request.method === 'POST') {
         <input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="expected" value={spoke.packageReleaseId} />
         <input type="hidden" name="proposed" value={update.id} />
-        <button type="submit" class="button secondary">Review update</button>
+        <button type="submit" name="action" value="update" class="button secondary">Review update</button>
       </form>}
       {reconnect && <form method="post">
         <input type="hidden" name="key" value={randomUUID()} />

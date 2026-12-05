@@ -1,5 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
+import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../../server/provider-flow.ts';
@@ -37,17 +38,17 @@ if (Astro.request.method === 'POST') {
       body: { integrationId: 'railway', label: 'Railway', continuation: 'domains-' + path.spokeId } }).catch(() => null);
     const handoff = openProviderFlow(result?.data?.href);
     if (handoff) return handoff;
-    error = result?.error?.detail ?? 'Platfolio couldn’t reconnect Railway.';
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
   } else if (action === 'probe') {
     const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/domain-probes', { params: { path, header }, body: { domainId } }).catch(() => null);
     if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
-    error = result?.error?.detail ?? 'Platfolio couldn’t check the domain.';
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t check the domain.';
     reconnect = result?.response.status === 422;
   } else if (enabled && (action === 'attach' || action === 'detach')) {
     const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/domain-plans', { params: { path, header },
       body: { action, hostname, service: 'site', ...(action === 'detach' ? { currentDomainId: domainId } : {}) } }).catch(() => null);
     if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
-    error = result?.error?.detail ?? 'Platfolio couldn’t prepare the domain review.';
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the domain review.';
     reconnect = result?.response.status === 422;
   }
 }
@@ -77,9 +78,9 @@ const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', f
     <h3>Required DNS records</h3>
     {domain.records.length ? <>
       <p>Create these records in your DNS provider. Use its CNAME flattening option for an apex hostname.</p>
-      <ul class="panel workspace-list" aria-label="Required DNS records">{domain.records.map(({ type, name, value }) => <li>
-        <div><strong>{type} · {name}</strong><code class="workspace-wrap-code">{value}</code></div>
-        <button type="button" class="button secondary" data-copy-record={value} aria-label={'Copy ' + type + ' value for ' + name}>Copy value</button>
+      <ul class="panel workspace-list" aria-label="Required DNS records">{domain.records.map(({ type, name, value }, index) => <li>
+        <div><strong>{type} · {name}</strong><code id={`dns-${domain.id}-${index}`} class="workspace-wrap-code">{value}</code></div>
+        <CopyText target={`dns-${domain.id}-${index}`} label={'Copy ' + type + ' value for ' + name} text="Copy value" />
       </li>)}</ul>
     </> : <p>Railway has not returned the required records yet. Check again shortly.</p>}
     <form class="workspace-form" method="post">
@@ -102,15 +103,3 @@ const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', f
     </form>
   </section>}
 </Workspace>
-<script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-record]')) {
-    button.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(button.dataset.copyRecord ?? '');
-        button.textContent = 'Copied';
-      } catch {
-        button.textContent = 'Select the record to copy';
-      }
-    });
-  }
-</script>

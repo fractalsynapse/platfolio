@@ -31,6 +31,7 @@ export function workspaceDomainOperations(context: KernelContext, connections: R
   async function run(review: DomainReview, owner: Owner, retry = false): Promise<{ row: InstallationJournal } | DomainFailure> {
     const row = await read(owner, review.target.id);
     if (!row) return { status: 404 } as const;
+    if (row.updateOperationId === review.id && (!retry || ['ready', 'running'].includes(journalState(row)))) return { row };
     const current = workspaceDomainTarget(row);
     const command = review.command;
     const { projectId, workspaceId, name, siteOrigin } = review.target;
