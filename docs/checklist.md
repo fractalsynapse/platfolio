@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
-| Next task | P2.4, deploy the P1/P2 candidate to the existing staging hub and verify it through the browser and gateways |
-| Active branch or PR | [Product rebuild PR #417](https://github.com/fractalsynapse/platfolio/pull/417) and [staging sign-in repair PR #418](https://github.com/fractalsynapse/platfolio/pull/418) merged. Hosted form repair on `fix/288-hosted-browser-origin`. |
+| Next task | P3.1, implement the pinned private workspace launch, resume and update through the rebuilt gateways. |
+| Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | P2.3 on the rebuild candidate. 53 Playwright cases and 710 repository tests passed with local PostgreSQL. |
-| Latest verified staging candidate | `a7b4857`, existing hub deployment, anonymous browser gate, owner verification, and same-page sign-in passed. |
-| Blocked tasks or required approvals | Staging still requires real password reset and team administration checks after the hosted form-origin correction. Launch the Fractal Synapse spoke from the rebuilt UI in P3. |
-| Current evidence or last failed check | [P2.3 account evidence](#p23-local-account-evidence) · [P2.4 deployment preparation](#p24-staging-deployment-preparation) |
+| Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
+| Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
+| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -91,7 +91,7 @@ At the end of each work session, update this table and the relevant checklist li
 - [x] **P2.1** Verify session resolution, Keycloak themes and compact recovery, registration, verification, reset, sign-out, expiry, first-owner sign-in, and safe same-task continuation. [Evidence](#p21-local-evidence)
 - [x] **P2.2** Verify dashboard and team switching, invitation and role flows, atomic invitation replacement, and last-owner protection, including concurrent and unauthorized cases. [Evidence](#p22-local-team-evidence)
 - [x] **P2.3** Verify profiles, optional avatar, multiple verified emails and primary change, appearance, recovery, and approved privacy projections. [Evidence](#p23-local-account-evidence)
-- [ ] **P2.4 · Staging** Verify P1/P2 on the reviewed image candidate. Record hub site and issuer read-back, public UI, mail delivery, role checks, and provider or identity returns.
+- [x] **P2.4 · Staging** Verify P1/P2 on the reviewed image candidate. Record hub site and issuer read-back, public UI, mail delivery, role checks, and provider or identity returns. [Evidence](#p24-staging-deployment-preparation)
 
 ### P2.1 local evidence
 
@@ -121,6 +121,9 @@ At the end of each work session, update this table and the relevant checklist li
 - Playwright checked the staging home, marketplace, docs, real 404 and direct Keycloak return at wide and compact widths in both themes. The sign-in page linked to registration and password recovery on the staging issuer. The live API reported Stripe sandbox mode and the fresh catalog, and the MCP resource metadata and anonymous refusal matched the expected API and issuer.
 - Configured the new staging realm with the existing relay. The owner received the first verification email and verified the primary address from a fresh link after the first expired. A compact browser sign-in returned directly to Emails, showed the primary address as verified, set the secure 30-day session cookie, and preserved sign-in while opening the dashboard.
 - The staging Password and Create team forms both returned 403 from Astro's origin middleware before reaching the page handler. Reproduced the same rejection in the production web container by forwarding an HTTPS browser origin over HTTP. The repair checks all unsafe browser methods against the installation's configured origin before routing, and the image check exercises same-origin submissions and refuses foreign, missing and cross-site origins.
+- The maintainer completed staging registration with the separate test account, verified the email link, chose a password, and reached an empty dashboard. On `a0a9aec`, the owner's verified browser session survived navigation and submitted recovery through Password. The owner created Fractal Synapse through the UI and saw the team owner role. An anonymous visitor received 404 on its public profile while the team remained private. The hosted app accepted a same-origin POST and returned 403 for a foreign origin.
+- Repeated the four public Playwright theme and width checks on `a0a9aec` against the live staging endpoints. The [image and deploy run](https://github.com/fractalsynapse/platfolio/actions/runs/47547288704) and [integration run](https://github.com/fractalsynapse/platfolio/actions/runs/47547288748) both passed. The deploy read back the existing Railway hub without any new projects. The [release candidate](https://github.com/fractalsynapse/platfolio/actions/runs/47547288704/artifacts/15944681432) holds the exact digests.
+- The maintainer confirmed the hub password reset email arrived. In a separate browser as the verified Gmail test account, opening the private Fractal Synapse dashboard URL showed Page unavailable. The owner kept access through the dashboard. The hosted provider consent and spoke launch are exercised by P3/P4.
 
 ## P3 · Workspace launch and connections
 
@@ -129,6 +132,12 @@ At the end of each work session, update this table and the relevant checklist li
 - [ ] **P3.1** Launch, resume, and review update of a pinned private workspace with one production environment. Verify named target, DNS/TLS evidence, and unaffected app pins.
 - [ ] **P3.2** Complete first-owner setup, unified installation SMTP, local OpenBao restart/recovery, and scoped marketplace enrollment. Exercise interrupted setup and resume.
 - [ ] **P3.3** Verify provider catalog, connection reuse and reconnect, scoped return, disconnection impact and actual access changes.
+
+### P3.1 implementation acceptance
+
+- Workspace launch uses the verified installer recipe shipped by hub CI. Prove that the hub API and MCP return the same recipe pin and image digests, that an invalid recipe cannot be selected, and that the spoke exposes no hub installer catalog. The browser must launch the pinned recipe through a hub team and show the verified production workspace. [Design index](design-index.md#21-launch-or-resume-a-spoke-from-the-hub)
+- Local HTTP and MCP verified the same package pin and the team workspace directory. Changed recipes and mutable image references are refused. Only current team members can read their active workspace records. The same storage conformance suite passed in memory and against the local Compose PostgreSQL. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts) · [Store conformance](../packages/contracts/src/store-conformance.ts)
+- The placement test reproduced an image repository getting rewritten to match the environment. The installer now preserves the full image reference and requires the site and API to report the approved source revision. A first deployment with a hub API or missing API role fails verification. The launch and maintenance tests passed with the shared journal runner. [Provider acceptance](../packages/contracts/test/railway-installation.test.ts)
 
 ## P4 · App launch, CI, and release artifacts
 

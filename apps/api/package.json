@@ -8,6 +8,7 @@
     "@platfolio/catalog": "workspace:*",
     "@platfolio/accounts": "workspace:*",
     "@platfolio/teams": "workspace:*",
+    "@platfolio/workspaces": "workspace:*",
     "@platfolio/contracts": "workspace:*",
     "@platfolio/control-plane": "workspace:*",
     "@platfolio/kernel": "workspace:*",

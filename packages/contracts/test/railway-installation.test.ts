@@ -9,7 +9,7 @@ import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railwa
 import type { RailwayTransport } from '../src/railway-transport.ts';
 
 const names = ['private-site', 'private-api', 'private-identity', 'private-db', 'openbao', 'installation-worker'];
-const image = 'example.test/candidate@sha256:' + 'c'.repeat(64);
+const image = 'example.test/private-site-staging@sha256:' + 'c'.repeat(64);
 const raw = { services: Object.fromEntries(names.map((name, index) => [index, {
   name: name + '-staging', source: { image },
   ...(index < 3 ? { networking: { serviceDomains: {} } } : {}),
@@ -21,7 +21,7 @@ const workspaceId = 'workspace-owned';
 const projectId = 'project-owned';
 const input = { workspaceId, name: 'platfolio', ownerEmail: 'owner@example.test', verifier: 'fixture-verifier', salt: 'fixture-salt' };
 
-function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after-submit' = 'none', apiRole?: 'hub' | 'private') {
+function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after-submit' = 'none', apiRole: 'hub' | 'private' | 'missing' = 'private') {
   const approved = [{ id: workspaceId, name: 'Owner workspace' }];
   const environments: { name: string; id: string }[] = [];
   const deployments = new Map<string, RailwayTemplateConfig>();
@@ -29,7 +29,6 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   let created: object | undefined;
   let challenge = '';
   let interrupted = false;
-  let siteRoleChecks = 0;
   const revisions = new Map<string, number>();
   const request: typeof fetch = async (url, options) => {
     if (url === railwayIssuer + '/oauth/token') {
@@ -38,21 +37,12 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.equal(createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url'), challenge);
       return Response.json({ access_token: 'fixture-oauth-grant', expires_in: 3600, scope: 'openid workspace:admin' });
     }
-    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|config\.js|realms\/platfolio)$/);
+    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio)$/);
     assert.equal(options?.redirect, 'error');
     assert.equal(options?.headers, undefined);
     if (/\/version(?:\.json)?$/.test(String(url))) {
-      const installationRole = String(url).endsWith('/version') ? apiRole : undefined;
+      const installationRole = String(url).endsWith('/version') && apiRole !== 'missing' ? apiRole : undefined;
       return Response.json({ commit: 'a'.repeat(40), installationRole });
-    }
-    if (String(url).endsWith('/config.js')) {
-      assert.equal(url, 'https://private-site-staging.up.railway.app/config.js');
-      assert.equal(revisions.get('private-site-staging'), 1);
-      const site = Object.values(deployments.get('env-staging')?.services ?? {}).find(({ name }) => name === 'private-site-staging');
-      const variables = site?.variables as { PLATFOLIO_INSTALLATION_ROLE?: { defaultValue?: string } } | undefined;
-      const role = variables?.PLATFOLIO_INSTALLATION_ROLE;
-      const overlay = ++siteRoleChecks === 1 ? {} : { installationRole: role?.defaultValue };
-      return new Response('window.__PLATFOLIO_SITE_CONFIG__ = ' + JSON.stringify(overlay) + ';\n');
     }
     return String(url).endsWith('/readyz') ? Response.json({ checks: [{ name: 'database', status: 'ok' }] }) : new Response(null, { status: 200 });
   };
@@ -166,7 +156,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   const observer: InstallationObserver = {
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
-  return { grant, calls, deployments, environments, observer, completed, get siteRoleChecks() { return siteRoleChecks; } };
+  return { grant, calls, deployments, environments, observer, completed };
 }
 
 for (const environments of [['staging'], ['production'], ['staging', 'production']] satisfies InstallationEnvironment[][]) {
@@ -179,6 +169,7 @@ for (const environments of [['staging'], ['production'], ['staging', 'production
     for (const name of environments) {
       const services = Object.values(run.deployments.get('env-' + name)?.services ?? {});
       assert.deepEqual(services.map((service) => service.name), names.map((logical) => logical + '-' + name));
+      assert.ok(services.every((service) => (service.source as { image: string }).image === image));
       const identity = services.find((service) => service.name === 'private-identity-' + name);
       assert.match(JSON.stringify(identity), new RegExp('private-db-' + name));
       assert.match(JSON.stringify(identity), /fixture-verifier/);
@@ -190,23 +181,12 @@ for (const environments of [['staging'], ['production'], ['staging', 'production
   });
 }
 
-for (const apiRole of ['hub', 'private'] as const) {
-  test(`maintenance verifies a ${apiRole} role without consulting the old site`, async () => {
+for (const apiRole of ['hub', 'missing'] as const) {
+  test(`installer refuses an API reporting a ${apiRole} role at first launch`, async () => {
     const run = fixture('none', apiRole);
     const grant = await run.grant;
-    assert.ok(grant.recover && grant.maintain);
-    const observe = {
-      async step() {},
-      async project(id: string) { run.observer.project(id); },
-      async environment(name: InstallationEnvironment, origin: string) { run.observer.environment(name, origin); },
-    };
-    await grant.recover({ ...input, environments: ['staging'] }, observe,
-      { id: 'marked-launch', verified: [], submitted: [], async beforeWrite() {} });
-    const target = { id: 'marked-launch', projectId, workspaceId, name: input.name, requested: ['staging'] as const };
-    const update = grant.maintain(target, { action: 'update', environment: 'staging' }, observe, async () => {});
-    if (apiRole === 'hub') await assert.rejects(update, /did not become ready/);
-    else await update;
-    assert.equal(run.siteRoleChecks, 0);
+    await assert.rejects(grant.launch({ ...input, environments: ['production'] }, run.observer), /did not become ready/);
+    assert.deepEqual(run.completed, []);
   });
 }
 
@@ -295,9 +275,9 @@ test('maintenance updates the installed environment in place and wipes only the 
   const registry = { name: spokeRegistryBackendName('staging'), source: { image: 'registry:3@sha256:' + '9'.repeat(64) } };
   stagingServices.registry = structuredClone(registry);
   const supportWorker = { name: 'support-worker-staging',
-    source: { image: 'example.test/candidate:support-sha-' + 'b'.repeat(40) + '@sha256:' + 'e'.repeat(64) } };
+    source: { image: image.split('@')[0] + ':support-sha-' + 'b'.repeat(40) + '@sha256:' + 'e'.repeat(64) } };
   const update = { action: 'update', environment: 'staging' } as const;
-  stagingServices.supportWorker = { ...supportWorker, source: { image: supportWorker.source.image.replace('candidate:', 'untrusted:') } };
+  stagingServices.supportWorker = { ...supportWorker, source: { image: supportWorker.source.image.replace('private-site-staging:', 'untrusted:') } };
   await assert.rejects(grant.maintain(target, update, observe, async () => {}), /different service layout/);
   stagingServices.supportWorker = { ...supportWorker, networking: { serviceDomains: {} } };
   await assert.rejects(grant.maintain(target, update, observe, async () => {}), /different service layout/);
@@ -312,7 +292,6 @@ test('maintenance updates the installed environment in place and wipes only the 
   assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },
     PLATFOLIO_INSTALLATION_ROLE: { defaultValue: 'private' } });
   assert.equal(run.calls.filter((name) => name === 'variableUpsert').length, 2);
-  assert.equal(run.siteRoleChecks, 2, 'wait for the new site to serve the repaired role');
   assert.deepEqual(run.deployments.get('env-production'), production);
   assert.deepEqual(Object.values(staging?.services ?? {}).find(({ name }) => name === 'openbao-staging'), existingVault);
   assert.equal(run.calls.filter((name) => name === 'templateDeployV2').length, 2);

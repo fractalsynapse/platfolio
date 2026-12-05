@@ -485,6 +485,12 @@ export class MemoryStore implements Store {
     return [...this.installationJournals.values()].filter((row) => row.teamId === teamId && row.personId === personId).map(copy);
   }
 
+  async readTeamSpokeJournals(teamId: string, personId: string) {
+    if (!this.members.has(`${teamId}\u0000${personId}`)) return;
+    return [...this.installationJournals.values()]
+      .filter((row) => row.teamId === teamId && row.packageReleaseId && !row.removedAt).map(copy);
+  }
+
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     const row = this.installationJournals.get(id);
     return row?.teamId === teamId && row.personId === personId ? copy(row) : undefined;

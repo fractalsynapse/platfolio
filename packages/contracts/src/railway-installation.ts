@@ -41,11 +41,14 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
       if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([field, inner]) => [field, renamed(inner)]));
       return value;
     };
-    const placed = renamed(service) as {
-      name: string; source?: { image?: string }; networking?: { serviceDomains?: object };
+    const { source, ...settings } = service;
+    const placed = renamed(settings) as {
+      name: string; networking?: { serviceDomains?: object };
       variables?: Record<string, unknown>; deploy?: { healthcheckPath?: string };
     };
-    if (!placed.source?.image || !/@sha256:[a-f0-9]{64}$/.test(placed.source.image) ||
+    const image = (source as { image?: unknown } | undefined)?.image;
+    if (typeof image !== 'string' || Object.keys(source as object).some((key) => key !== 'image') ||
+        !/^[^@\s]+@sha256:[a-f0-9]{64}$/.test(image) ||
         (Boolean(placed.networking?.serviceDomains) !== Object.hasOwn(healthPaths, logical)) ||
         (!Object.hasOwn(healthPaths, logical) && placed.networking !== undefined) ||
         (logical === 'worker' && placed.deploy?.healthcheckPath !== installationWorkerReadiness)) throw new Error('The installer service layout is invalid');
@@ -62,9 +65,28 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
       delete variables.PLATFOLIO_LAUNCH_APP_PROJECT;
     }
     if (hubSignInRegistration && logical === 'api') set('PLATFOLIO_HUB_SIGN_IN_REGISTRATION', hubSignInRegistration);
-    return [key, placed];
+    // Placement changes service references. The approved registry address and image bytes stay pinned.
+    return [key, { ...placed, source: { image } }];
   }));
   return { ...config, services } satisfies RailwayTemplateConfig;
+}
+
+/** Returns only the image inventory from the exact verified installer that provisioning can use. */
+export function inspectRailwayInstaller(config: RailwayInstallationConfig) {
+  if (!config.installer || !/^[a-f0-9]{40}$/.test(config.revision) ||
+      railwayTemplateDigest(config.installer) !== config.templateDigest) return;
+
+  try {
+    const names = customerInstallationNames('staging');
+    const { services } = forEnvironment(config.installer, 'staging');
+    return roles.map((service) => {
+      const image = Object.values(services).find((item) => item.name === names[service])!.source.image;
+      const [repository, digest] = image.split('@') as [string, string];
+      return { service, repository, digest };
+    });
+  } catch {
+    return;
+  }
 }
 
 type Service = {
@@ -101,14 +123,15 @@ async function readServices(access: RailwayAccess, projectId: string, environmen
 }
 
 async function readyOrigin(access: RailwayAccess, projectId: string, environmentId: string, environment: InstallationEnvironment,
-  config: ReturnType<typeof forEnvironment>, request: typeof fetch, sleep: (ms: number) => Promise<unknown>, revision?: string) {
+  config: ReturnType<typeof forEnvironment>, request: typeof fetch, sleep: (ms: number) => Promise<unknown>,
+  revision: string, allowInstalledExtras = false) {
   const names = customerInstallationNames(environment);
   const expected = Object.values(config.services);
   const apiImage = expected.find(({ name }) => name === names.api)?.source?.image;
   for (let attempt = 0; attempt < 84; attempt++) {
     const entries = await readServices(access, projectId, environmentId);
-    const registry = revision && entries.find((entry) => isSpokeRegistryBackend(entry, environment));
-    const supportWorker = revision && entries.find((entry) => isSpokeSupportWorker(entry, environment, apiImage));
+    const registry = allowInstalledExtras && entries.find((entry) => isSpokeRegistryBackend(entry, environment));
+    const supportWorker = allowInstalledExtras && entries.find((entry) => isSpokeSupportWorker(entry, environment, apiImage));
     if (entries.some((entry) => entry !== registry && entry !== supportWorker && !expected.some(({ name }) => entry.serviceName === name))) {
       throw new Error('Unexpected service in the installation environment');
     }
@@ -138,20 +161,11 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
               const ready = await response.json() as { checks?: { name: string; status: string }[] };
               if (!ready.checks?.some(({ name, status }) => name === 'database' && status === 'ok')) return false;
             }
-            if (!revision || logical === 'identity') return true;
+            if (logical === 'identity') return true;
             const build = await probe(logical === 'site' ? '/version.json' : '/version');
             if (!build.ok) return false;
             const metadata = await build.json() as { commit?: string; installationRole?: unknown };
-            if (metadata.commit !== revision) return false;
-            if (logical === 'site') return true;
-            if (metadata.installationRole !== undefined) return metadata.installationRole === privateInstallationRole.value;
-            // Previously published spokes reported their role through the site.
-            const siteDomain = entries.find(({ serviceName }) => serviceName === names.site)?.domains.serviceDomains[0]?.domain;
-            if (!siteDomain || !/^[a-z0-9-]+\.up\.railway\.app$/.test(siteDomain)) return false;
-            const legacy = await request(`https://${siteDomain}/config.js`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
-            if (!legacy.ok) return false;
-            const json = /^window\.__PLATFOLIO_SITE_CONFIG__ = ([\s\S]+);\s*$/.exec(await legacy.text())?.[1];
-            return json !== undefined && (JSON.parse(json) as { installationRole?: string } | null)?.installationRole === privateInstallationRole.value;
+            return metadata.commit === revision && (logical === 'site' || metadata.installationRole === privateInstallationRole.value);
           }).catch(() => false);
         return healthy ? { logical, origin } : undefined;
       }));
@@ -261,7 +275,7 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
       await recovery?.beforeWrite(plan.name);
       await deployRailwayTemplate(access, { projectId: id, environmentId: placement.id, workspaceId, templateId, serializedConfig: plan.config });
     }
-    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep);
+    const origin = await readyOrigin(access, id, placement.id, plan.name, plan.config, request, sleep, config.revision);
     recovery?.observeApiOrigin?.(plan.name, origin.api);
     await environment(plan.name, origin.site);
     await step(label, 'READY');
@@ -365,6 +379,6 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     if (!verified) throw new Error('The new deployment could not be verified');
     await observe.step(label, 'READY');
   }
-  const origin = await readyOrigin(access, project.id, placement.id, action.environment, plan, request, sleep, config.revision);
+  const origin = await readyOrigin(access, project.id, placement.id, action.environment, plan, request, sleep, config.revision, true);
   await observe.environment(action.environment, origin.site);
 }

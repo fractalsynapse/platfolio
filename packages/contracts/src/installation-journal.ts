@@ -14,6 +14,7 @@ export const InstallationJournalSchema = z.object({
   workspaceId: safeId,
   provider: z.string().min(1).max(64),
   revision: z.string().regex(/^[a-f0-9]{40}$/),
+  packageReleaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
   requested: z.array(installationEnvironment).min(1).max(2),
   projectId: safeId.optional(),
   submitted: z.array(installationEnvironment).max(2),
@@ -32,5 +33,6 @@ export const InstallationJournalSchema = z.object({
   removedAt: z.iso.datetime().optional(),
   version: z.number().int().min(0),
   leaseUntil: z.iso.datetime(),
-}).strict();
+}).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId ||
+  (requested.length === 1 && requested[0] === 'production'), { message: 'A product workspace has one production environment' });
 export type InstallationJournal = z.infer<typeof InstallationJournalSchema>;

@@ -1,12 +1,13 @@
-import { InvalidCursor, validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
+import { validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { teamDirectory } from '@platfolio/teams';
 import type { KernelContext } from '@platfolio/kernel';
 import { identifyOperator } from './operator.ts';
+import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
-import { describeProblem, productProblem } from './product-problem.ts';
-import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
+import { productProblem } from './product-problem.ts';
+import { declaredParameters, operationPath, type Groups } from './public-operations.ts';
 
 type TeamCreate = components['schemas']['TeamCreate'];
 
@@ -21,30 +22,7 @@ export function bindTeamOperations(contract: ProductContract, context: KernelCon
     getTeam: (personId: string, { path }: Groups) => teams.get(personId, { id: String(path.teamId) }),
   };
   const { api, base } = contract;
-  const routes = Object.entries(reads).map(([name, read]) => {
-    const op = contract.operations.get(name);
-    if (!op || op.method !== 'GET' || op.policy.capability !== 'teams:read') throw new Error('Expected a declared team read');
-    const parameters = declaredParameters(api, op);
-    return {
-      name, path: operationPath(base, op),
-      async read(personId: string, raw: Groups) {
-        const checked = validateParameters(api, parameters, raw);
-        if (!checked.valid) return { status: 400 as const, body: describeProblem(400, 'Check the ' + checked.name + ' parameter') };
-        try {
-          const result = await read(personId, checked.input);
-          if (!('body' in result)) return { status: result.status, body: describeProblem(result.status, result.reason) };
-          if (!validateResponse(api, op.operationId, result.status, result.body).ok) {
-            return { status: 503 as const, body: describeProblem(503) };
-          }
-          return result;
-        } catch (error) {
-          return error instanceof InvalidCursor
-            ? { status: 400 as const, body: describeProblem(400, 'Restart the team list from its first page') }
-            : { status: 503 as const, body: describeProblem(503) };
-        }
-      },
-    };
-  });
+  const routes = Object.entries(reads).map(([name, read]) => bindOperatorReader(contract, context, name, read));
   const create = contract.operations.get('createTeam');
   if (!create || create.method !== 'POST' || create.policy.capability !== 'teams:write') throw new Error('Expected a declared team creation');
   const idempotency = declaredParameters(api, create).find(({ name }) => name === 'Idempotency-Key');

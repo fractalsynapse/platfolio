@@ -1,0 +1,10 @@
+{
+  "name": "@platfolio/workspaces",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./runner": "./src/runner.ts" },
+  "dependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/contracts": "workspace:*"
+  }
+}

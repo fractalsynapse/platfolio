@@ -1,0 +1,13 @@
+package: "@platfolio/workspaces"
+version: 0.1.0
+interfaces:
+  package: ../../../docs/openapi.yaml#/components/schemas/SpokePackage
+  packagePage: ../../../docs/openapi.yaml#/components/schemas/SpokePackagePage
+  workspace: ../../../docs/openapi.yaml#/components/schemas/Spoke
+  workspacePage: ../../../docs/openapi.yaml#/components/schemas/SpokePage
+operations: [ listSpokePackages, getSpokePackage, listSpokes, getSpoke ]
+policy:
+  source: The hub's verified installer artifact binds the source revision, canonical recipe digest, and image pins.
+  projection: Export release identity and image digests. Exclude provider configuration, installer variables, and authorization material.
+  role: A hub operator or a scoped tool acting for a known hub operator can read the package.
+  journals: Active product installations are visible through current team membership. Checkpoints and leases fence concurrent or resumed work.

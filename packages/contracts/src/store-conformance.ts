@@ -131,6 +131,32 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'fail', detail: 'installation name reservation did not follow removal' };
   });
 
+  await add('product spoke records are visible to team members and hide foreign teams', async () => {
+    const store = await fresh();
+    const team = mustOk(await store.createTeam({ name: tName('scoped-workspaces') }), 'team');
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id }), 'owner').person;
+    const member = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id + '-member' }), 'member').person;
+    const outsider = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: team.id + '-outsider' }), 'outsider').person;
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: owner.id, role: 'owner' }), 'attach owner');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: member.id, role: 'member' }), 'attach member');
+    const empty = await store.readTeamSpokeJournals(team.id, member.id);
+    const current: InstallationJournal = {
+      id: randomUUID(), teamId: team.id, personId: owner.id, provider: 'fixture', workspaceId: team.id,
+      name: 'product-workspace', revision: 'a'.repeat(40), packageReleaseId: 'fixture-installer-a',
+      requested: ['production'], submitted: [], environments: [], events: [], state: 'running', version: 0,
+      leaseUntil: new Date().toISOString(),
+    };
+    const saved = await store.saveInstallationJournal(current);
+    const unpublished = { ...current, id: randomUUID(), name: 'backend-workspace', packageReleaseId: undefined };
+    const hidden = await store.saveInstallationJournal(unpublished);
+    const records = await store.readTeamSpokeJournals(team.id, member.id);
+    const count = (await store.readTeamSpokeJournals(team.id, owner.id))?.length;
+    const foreign = await store.readTeamSpokeJournals(team.id, outsider.id);
+    return saved && hidden && empty?.length === 0 && count === 1 && records?.length === 1 && records[0]?.id === current.id && !foreign
+      ? { status: 'pass', detail: 'shared team scope hides foreign and unpublished records' }
+      : { status: 'fail', detail: 'team spoke directory did not enforce the product scope' };
+  });
+
   await add('offer revisions serialize, retain published terms, and stay scoped to their seller and target', async () => {
     const store = await fresh();
     const seller = mustOk(await store.createTeam({ name: tName('offer-seller') }), 'seller');

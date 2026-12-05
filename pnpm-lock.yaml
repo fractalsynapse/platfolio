@@ -217,6 +217,9 @@ importers:
       '@platfolio/teams':
         specifier: workspace:*
         version: link:../../packages/teams
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
       hono:
         specifier: 4.13.23
         version: 4.13.23
@@ -242,6 +245,9 @@ importers:
       '@platfolio/manifest':
         specifier: workspace:*
         version: link:../../packages/manifest
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
       jose:
         specifier: 6.2.16
         version: 6.2.16
@@ -408,6 +414,15 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+
+  packages/workspaces:
+    dependencies:
+      '@platfolio/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
 packages:
 

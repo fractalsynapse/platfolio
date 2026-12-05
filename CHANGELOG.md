@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Read private workspace releases and records (#288)
+
+Hub operators can read the pinned private Platfolio installer through the API
+and scoped MCP tools. Team members can read their team's workspace records.
+The installer checks the approved image pins and verifies the running site and
+API builds before reporting a private workspace ready.
+
 ### Added — Rebuild public discovery and workspace accounts (#288)
 
 The shared Compose environment now serves the new Astro site, Hono API and MCP

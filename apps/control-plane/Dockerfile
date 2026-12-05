@@ -30,6 +30,7 @@ COPY packages/api-contract/package.json packages/api-contract/
 COPY packages/catalog/package.json packages/catalog/
 COPY packages/accounts/package.json packages/accounts/
 COPY packages/teams/package.json packages/teams/
+COPY packages/workspaces/package.json packages/workspaces/
 COPY apps/control-plane/package.json apps/control-plane/
 COPY apps/api/package.json apps/api/
 COPY apps/mcp/package.json apps/mcp/
@@ -47,6 +48,7 @@ COPY packages/api-contract ./packages/api-contract
 COPY packages/catalog ./packages/catalog
 COPY packages/accounts ./packages/accounts
 COPY packages/teams ./packages/teams
+COPY packages/workspaces ./packages/workspaces
 COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane
 COPY apps/api ./apps/api

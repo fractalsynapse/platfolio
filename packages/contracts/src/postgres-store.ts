@@ -613,6 +613,16 @@ export class PostgresStore implements Store {
     return result.rows.map(({ document }) => InstallationJournalSchema.parse(document));
   }
 
+  async readTeamSpokeJournals(teamId: string, personId: string) {
+    const { rows } = await this.pool.query<{ document: unknown }>(
+      `SELECT j.document FROM ${this.q('team_members')} m
+        LEFT JOIN ${this.q('installation_journals')} j ON j.team_id = m.team_id
+          AND j.document->>'packageReleaseId' IS NOT NULL AND j.document->>'removedAt' IS NULL
+        WHERE m.team_id = $1 AND m.person_id = $2`, [teamId, personId]);
+    if (rows.length === 0) return;
+    return rows.filter(({ document }) => document !== null).map(({ document }) => InstallationJournalSchema.parse(document));
+  }
+
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     if (!z.uuid().safeParse(id).success) return;
     const result = await this.pool.query(
