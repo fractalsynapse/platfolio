@@ -202,6 +202,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Import an unchanged Compose file at a full GitHub commit from a spoke-approved repository. Local Playwright used the repository selector, reopened the saved file after disconnecting GitHub, and found the app in the disconnection review. Live REST and MCP returned the same draft on retry.
   - [x] Issue a spoke-scoped receipt for an exact release and read the receipt back locally. Live HTTP and MCP verified the public projection, same receipt after restart with the hub offline, changed-key rejection, and grant revocation on the private artifact path.
   - [x] Browse the hub catalog from the spoke and prepare an exact acquired OCI release. Local Playwright selected Starter Web OCI 0.1.0, opened its saved receipt, and verified the release images through the private worker before the app became ready.
+  - [x] Verify Shared Identity as a separate shared-service acquisition. The live REST gateway recorded its receipt, MCP prepared its exact OCI release, and the app read-back preserved the shared-service kind and pin.
   - [x] Hand off the reviewed starter and its CI workflow to a selected repository. Local MCP prepared the exact review, only the first-party owner could approve and apply it, and Playwright confirmed the copied source and Actions link. Running the workflow with registry access continues in P4.2 and P4.3.
   - [ ] Connect approved environment mappings to deployment planning and verify ownership of reusable storage during the P4.3 deployment exercise.
 
