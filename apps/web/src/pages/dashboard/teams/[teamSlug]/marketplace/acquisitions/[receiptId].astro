@@ -1,0 +1,43 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const owner = team.role === 'owner';
+const result = await client.GET('/teams/{teamId}/receipts/{receiptId}', { params: {
+  path: { teamId: team.id, receiptId: Astro.params.receiptId! },
+} }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const receipt = result.data;
+---
+<Workspace title="Acquired release" team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={owner} />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/marketplace/acquisitions'}>Acquisitions</a> / <span aria-current="page">Acquired release</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">{receipt.releaseId}</h1>
+    {owner && receipt.pin.kind === 'release' &&
+      <a class="button primary" href={teamPath + '/apps/new?receipt=' + encodeURIComponent(receipt.id)}>Prepare app</a>}
+  </header>
+  <dl class="panel workspace-facts">
+    <div><dt>Status</dt><dd>Acquired</dd></div>
+    <div><dt>Type</dt><dd>{receipt.pin.kind === 'source' ? 'Source starter' : 'Image release'}</dd></div>
+    <div><dt>Acquired on</dt><dd><time datetime={receipt.acquiredAt}>{new Date(receipt.acquiredAt).toISOString().slice(0, 10)}</time></dd></div>
+    <div><dt>Release digest</dt><dd class="workspace-wrap-code"><code>{receipt.pin.digest}</code></dd></div>
+    {receipt.pin.sourceCommit && <div><dt>Source commit</dt><dd><code>{receipt.pin.sourceCommit}</code></dd></div>}
+  </dl>
+  {receipt.pin.images && receipt.pin.images.length > 0 && <section class="workspace-block">
+    <h2>Images in this release</h2>
+    <ul class="panel workspace-list">{receipt.pin.images.map(({ service, digest }) => <li><div>
+      <strong>{service}</strong><span class="workspace-wrap-code"><code>{digest}</code></span>
+    </div></li>)}</ul>
+  </section>}
+</Workspace>

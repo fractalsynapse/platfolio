@@ -15,7 +15,15 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
 const appId = Astro.url.searchParams.get('draft');
-const githubSource = Astro.url.searchParams.get('source') === 'github';
+const receiptId = Astro.url.searchParams.get('receipt');
+const requestedRelease = !appId && !receiptId ? Astro.url.searchParams.get('release') : null;
+const receiptResult = !appId && receiptId ? await client.GET('/teams/{teamId}/receipts/{receiptId}', {
+  params: { path: { teamId: team.id, receiptId } },
+}).catch(() => null) : undefined;
+if (receiptResult?.response.status === 404) return Astro.rewrite('/404');
+if (receiptId && !appId && !receiptResult?.data) return sessionUnavailable();
+const receipt = receiptResult?.data;
+const githubSource = !requestedRelease && !receipt && Astro.url.searchParams.get('source') === 'github';
 const github = !appId && githubSource
   ? await client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'github' } } }).catch(() => null)
   : undefined;
@@ -37,7 +45,19 @@ if (Astro.request.method === 'POST' && !appId) {
   displayName = String(form?.get('displayName') ?? '').trim();
   if (form) requestKey = String(form.get('requestKey') ?? '');
   let selected: components['schemas']['AppSource'] | undefined;
-  if (githubSource) {
+  if (requestedRelease && form) {
+    const result = await client.POST('/teams/{teamId}/receipts', {
+      params: { path: { teamId: team.id }, header: { 'Idempotency-Key': requestKey } },
+      body: { releaseId: requestedRelease },
+    }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions/' +
+      encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t acquire the selected release.';
+  } else if (receipt?.pin.kind === 'release') {
+    selected = { kind: 'acquisition', receiptId: receipt.id, releaseId: receipt.releaseId };
+  } else if (receipt) {
+    error = 'This receipt is for a source starter.';
+  } else if (githubSource) {
     repository = String(form?.get('repository') ?? '');
     commit = String(form?.get('commit') ?? '').trim().toLowerCase();
     composePath = String(form?.get('composePath') ?? '').trim();
@@ -86,16 +106,18 @@ if (appId) {
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the environment.';
   }
 }
-const title = inspection ? 'Inspect Compose services' : 'Add app';
+const fromAcquisition = inspection?.sourceKind === 'acquisition';
+const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect Compose services')
+  : requestedRelease ? 'Acquire release' : receipt ? 'Prepare acquired app' : 'Add app';
 ---
 <Workspace title={title} team={team} teams={teams}>
   <TeamNavigation slug={team.slug} owner />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Apps</a> / <span aria-current="page">{app?.displayName ?? 'Add app'}</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">{title}</h1>
-    <p>{app ? app.displayName : githubSource ? 'Choose the GitHub commit and Compose file you use for development.' : 'Upload the Compose file you use for development.'}</p>
+    <p>{app ? app.displayName : requestedRelease ? 'Save this release to ' + team.displayName + '’s acquisitions.' : receipt ? receipt.releaseId : githubSource ? 'Choose the GitHub commit and Compose file you use for development.' : 'Upload the Compose file you use for development.'}</p>
   </header>
-  {!app && <nav class="workspace-actions" aria-label="Compose source">
+  {!app && !receipt && !requestedRelease && <nav class="workspace-actions" aria-label="Compose source">
     <a href={base + '/new'} aria-current={!githubSource ? 'page' : undefined}>Upload a file</a>
     <a href={base + '/new?source=github'} aria-current={githubSource ? 'page' : undefined}>Import from GitHub</a>
   </nav>}
@@ -103,20 +125,24 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
   {inspection ? <>
     {inspection.issues.length ? <ul class="workspace-error" aria-label="Source issues">
       {inspection.issues.map(({ field, message }) => <li>{field && <strong>{field} </strong>}{message}</li>)}
-    </ul> : <p class="workspace-notice" role="status">Compose inspected. {inspection.services.length} {inspection.services.length === 1 ? 'service' : 'services'} found.</p>}
+    </ul> : <p class="workspace-notice" role="status">{fromAcquisition ? 'Release images verified.' : 'Compose inspected.'}
+      {' '}{inspection.services.length} {inspection.services.length === 1 ? 'service' : 'services'} found.</p>}
     <div class="workspace-launch-layout">
       <section class="workspace-block">
         <h2>Detected services</h2>
         <ul class="panel workspace-list">
           {inspection.services.map((service) => <li><div><strong>{service.name}</strong>
-            <span>{service.source === 'build' ? 'Build from source' : service.image ?? 'Image unresolved'}</span>
+            <span>{service.source === 'build' ? 'Build from source' : service.source === 'release' ? 'Pinned release image' : service.image ?? 'Image unresolved'}</span>
             {service.containerPorts.length > 0 && <span>Container ports {service.containerPorts.join(', ')}</span>}
             {service.volumes.length > 0 && <span>Volumes {service.volumes.join(', ')}</span>}
             {service.inputs.length > 0 && <span>Inputs {service.inputs.join(', ')}</span>}
           </div></li>)}
         </ul>
       </section>
-      <ComposeSource definition={inspection} source={source} />
+      {fromAcquisition ? <section class="panel">
+        <h2>Acquired release</h2><p>{inspection.releaseId}</p>
+        <p class="workspace-wrap-code"><code>{app?.source?.digest}</code></p>
+      </section> : <ComposeSource definition={inspection} source={source} />}
     </div>
     {app && <>
       {app.environments.length > 0 && <ul class="workspace-actions" aria-label="App environments">
@@ -134,14 +160,18 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
       <a class="button secondary" href={base}>Back to apps</a>
       {app?.latestOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(app.latestOperationId)}>View preparation</a>}
     </div>
-  </> : githubSource && !repos.length ? <section>
+  </> : requestedRelease ? <form class="workspace-form" method="post">
+    <input type="hidden" name="requestKey" value={requestKey} />
+    <p><strong>Release</strong> <code>{requestedRelease}</code></p>
+    <button type="submit" class="button primary">Acquire release</button>
+  </form> : githubSource && !repos.length ? <section>
     <p>Connect GitHub and grant access to the repository that contains your Compose file.</p>
     <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/github'}>Open GitHub connection</a>
-  </section> : <form class="workspace-form" method="post" enctype={githubSource ? undefined : 'multipart/form-data'}>
+  </section> : <form class="workspace-form" method="post" enctype={githubSource || receipt ? undefined : 'multipart/form-data'}>
     <input name="requestKey" type="hidden" value={requestKey} />
     <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
     <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" required /></label>
-    {githubSource ? <>
+    {receipt ? null : githubSource ? <>
       <label>Repository <select name="repository" required>
         <option value="">Select a repository</option>
         {repos.map((repo) => <option value={repo} selected={repo === repository}>{repo}</option>)}
@@ -149,6 +179,6 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
       <label>Commit SHA <input name="commit" value={commit} pattern="[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?" maxlength="64" required /></label>
       <label>Compose path <input name="composePath" value={composePath} maxlength="300" required /></label>
     </> : <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>}
-    <button type="submit" class="button primary">Inspect Compose</button>
+    <button type="submit" class="button primary">{receipt ? "Verify release images" : "Inspect Compose"}</button>
   </form>}
 </Workspace>

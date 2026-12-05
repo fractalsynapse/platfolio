@@ -8,9 +8,9 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
 
 export function bindAppEnvironments(contract: ProductContract, context: KernelContext,
-  inspect: ReturnType<typeof appDrafts>['inspect'], siteOrigin: string,
+  inspect: ReturnType<typeof appDrafts>['inspect'],
   hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>) {
-  const environments = appEnvironments(context.store, inspect, hostingConnected, siteOrigin);
+  const environments = appEnvironments(context.store, inspect, hostingConnected);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
   const target = (personId: string, path: Record<string, unknown>) =>

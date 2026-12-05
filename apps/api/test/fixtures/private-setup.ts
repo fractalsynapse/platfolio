@@ -17,6 +17,7 @@ import { identityMail, privateSetupMailKey } from '../../../control-plane/src/id
 import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
 import { productGateway } from '../../src/product.ts';
+import { fixtureMarketplaceOci } from './oci-marketplace.ts';
 import { seedMarketplaceLaunch } from './marketplace-launch.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -89,6 +90,7 @@ let hasConfig = false;
 let failed = false;
 let hub: Awaited<ReturnType<typeof boot>> | undefined;
 let proxy: Server | undefined;
+let marketplaceOci: ReturnType<typeof fixtureMarketplaceOci> | undefined;
 async function stopHub() {
   if (proxy) {
     const server = proxy;
@@ -97,10 +99,13 @@ async function stopHub() {
   }
   await hub?.stop();
   hub = undefined;
+  await marketplaceOci?.stop();
+  marketplaceOci = undefined;
 }
 try {
-  const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort] =
-    await ports(10) as [number, number, number, number, number, number, number, number, number, number];
+  const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort,
+    hubRegistryPort, hubRegistryBackendPort] = await ports(12) as
+    [number, number, number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
   const owner = randomUUID();
@@ -146,10 +151,14 @@ try {
   const hubOrigin = origin(hubPort);
   const hubIdentity = createIdentityFixture();
   const hubSecret = randomBytes(32).toString('base64url');
+  marketplaceOci = fixtureMarketplaceOci(origin(hubRegistryPort), origin(hubRegistryBackendPort));
+  await marketplaceOci.start();
   const hubEnv = { HOST: '127.0.0.1', PORT: '0', PLATFOLIO_INSTALLATION_ROLE: 'hub',
     PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_API_ORIGIN: hubOrigin, PLATFOLIO_SITE_ORIGIN: hubOrigin,
     PLATFOLIO_IDENTITY_ISSUER: hubIdentity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: hubIdentity.audience,
-    PLATFOLIO_IDENTITY_JWKS_URI: hubIdentity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: hubSecret };
+    PLATFOLIO_IDENTITY_JWKS_URI: hubIdentity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: hubSecret,
+    PLATFOLIO_ARTIFACT_ORIGIN: marketplaceOci.config.origin, PLATFOLIO_ARTIFACT_BACKEND: marketplaceOci.config.backend,
+    PLATFOLIO_ARTIFACT_KEY: marketplaceOci.config.key };
   // Only the private API child uses the disposable PostgreSQL. The bridge has a separate hub store.
   delete process.env.PLATFOLIO_DB_URL;
   delete process.env.PLATFOLIO_DB_SCHEMA;
@@ -158,6 +167,7 @@ try {
   const hubConfig = configFromEnv(hubEnv);
   hub = await boot(hubConfig, keys, [productGateway(hubConfig, hubEnv, keys)]);
   const { placement, workerConfig } = await seedMarketplaceLaunch(hub.ctx.store, hubIdentity.issuer, hubOrigin, hubSecret);
+  await marketplaceOci.publish(hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {

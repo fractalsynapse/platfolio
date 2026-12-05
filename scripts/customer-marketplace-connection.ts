@@ -252,6 +252,15 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return acquired;
   }
 
+  async function browseProduct(path: string, query: Record<string, string | number>) {
+    if (!hub) return { status: 503 } as const;
+    const url = new URL('/api/v2' + path, hub);
+    for (const [name, value] of Object.entries(query)) url.searchParams.set(name, String(value));
+    const response = await request(url, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) return { status: response.status === 404 ? 404 as const : 503 as const };
+    return { status: 200, body: await response.json() as unknown } as const;
+  }
+
   async function acquireProduct(input: components['schemas']['Acquire'], requestKey: string) {
     if (!hub || !managed || await bao.status() !== 'ready') return { status: 409 } as const;
     const { grant } = await bao.readMarketplaceGrant();
@@ -295,5 +304,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, acquireProduct, pullGrant };
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, pullGrant };
 }

@@ -1,0 +1,66 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const owner = team.role === 'owner';
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/marketplace';
+const selected = Astro.url.searchParams.get('listing');
+const search = Astro.url.searchParams.get('q')?.trim();
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const [list, listing, releases] = await Promise.all([
+  selected ? undefined : client.GET('/platforms', { params: { query: {
+    limit: 30, ...(cursor ? { cursor } : {}), ...(search ? { q: search } : {}),
+  } } }).catch(() => null),
+  selected ? client.GET('/platforms/{listingId}', { params: { path: { listingId: selected } } }).catch(() => null) : undefined,
+  selected ? client.GET('/platforms/{listingId}/releases', {
+    params: { path: { listingId: selected }, query: { limit: 30, ...(cursor ? { cursor } : {}) } },
+  }).catch(() => null) : undefined,
+]);
+if (listing?.response.status === 404) return Astro.rewrite('/404');
+const unavailable = selected ? !listing?.data || !releases?.data : !list?.data;
+const nextCursor = selected ? releases?.data?.nextCursor : list?.data?.nextCursor;
+const showKind = { starter_template: 'Source starter', hosted_application: 'Hosted application', shared_service: 'Shared service' };
+const next = new URLSearchParams();
+if (selected) next.set('listing', selected);
+if (search) next.set('q', search);
+if (nextCursor) next.set('cursor', nextCursor);
+---
+<Workspace title={listing?.data?.title ?? 'Marketplace'} team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={owner} />
+  {selected && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> /
+    <span aria-current="page">{listing?.data?.title ?? 'Platform'}</span></nav>}
+  <header class="workspace-heading">
+    <h1 class="workspace-title">{listing?.data?.title ?? 'Marketplace'}</h1>
+    <a class="button secondary" href={base + '/acquisitions'}>Acquisitions</a>
+  </header>
+  {unavailable ? <p class="workspace-error" role="status">The hub catalog is unavailable. You can still open your team’s acquisitions.</p>
+    : listing?.data && releases?.data ? <>
+      <p>{listing.data.summary}</p>
+      <span>{showKind[listing.data.kind]}</span>
+      <section class="workspace-block">
+        <h2>Releases</h2>
+        <ul class="panel workspace-list">
+          {releases.data.items.map((release) => <li><div><strong>{release.version}</strong>
+            {release.publishedAt && <time datetime={release.publishedAt}>{new Date(release.publishedAt).toISOString().slice(0, 10)}</time>}
+          </div>{owner && <a class="button secondary" href={teamPath + '/apps/new?release=' + encodeURIComponent(release.id)}>Select release {release.version}</a>}</li>)}
+        </ul>
+      </section>
+    </> : <>
+      <form class="workspace-form" method="get"><label>Search platforms <input name="q" value={search ?? ''} maxlength="120" /></label>
+        <button class="button secondary" type="submit">Search</button></form>
+      {list?.data?.items.length ? <ul class="panel workspace-list">
+        {list.data.items.map((item) => <li><div><a href={base + '?listing=' + encodeURIComponent(item.id)}>{item.title}</a>
+          <span>{showKind[item.kind]} · {item.publisher.displayName}</span><span>{item.summary}</span></div></li>)}
+      </ul> : <p>No platforms match this search.</p>}
+    </>}
+  {nextCursor && <a href={base + '?' + next}>Next page</a>}
+</Workspace>

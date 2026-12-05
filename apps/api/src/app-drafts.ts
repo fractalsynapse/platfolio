@@ -1,13 +1,13 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { appDrafts, type ReadCompose } from '@platfolio/deployments/drafts';
+import { appDrafts, type AppDraftInputs } from '@platfolio/deployments/drafts';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindRecordTool } from './record-tool.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
-export function bindAppDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, readCompose?: ReadCompose) {
-  const drafts = appDrafts(context.store, siteOrigin, installationId, readCompose);
+export function bindAppDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, inputs: AppDraftInputs) {
+  const drafts = appDrafts(context.store, siteOrigin, installationId, inputs);
   const scope = (personId: string, teamId: unknown) => ({ personId, teamId: String(teamId) });
   const draftReader = (operation: string, read: (target: ReturnType<typeof scope>, id: string) => Promise<object | undefined>,
     parameter = 'appId') =>

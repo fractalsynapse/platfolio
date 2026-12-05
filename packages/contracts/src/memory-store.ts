@@ -2,7 +2,7 @@ import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionReq
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
-import { AppDraftSchema, type AppDraft } from './app-draft.ts';
+import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
@@ -1588,7 +1588,7 @@ export class MemoryStore implements Store {
     const existing = this.appEnvironments.get(name);
 
     if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
-    if (app.compose.digest !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if (appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
     if (updating && !existing) return { status: 'missing' };
     if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
     if (!updating) {

@@ -8,6 +8,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
+import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -34,6 +35,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
     pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + 'b'.repeat(64),
       sourceCommit: descriptor.source.revision } };
+  const oci = fixtureOciAcquisition();
+  let imageChecks = 0;
+  let imagesVerified = false;
   let marketplaceCalls = 0;
   let marketplaceOnline = true;
   const keys: typeof fetch = async (input, init) => {
@@ -41,6 +45,15 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
+    if (command.action === 'marketplace-verify-receipt') {
+      assert.equal(command.body.target.teamId, teamId);
+      assert.deepEqual(command.body.receipt, oci.acquisition);
+      imageChecks++;
+      return Response.json({ verified: imagesVerified });
+    }
+    if (command.action === 'marketplace-product-acquire' && command.body.releaseId === oci.receipt.releaseId) {
+      return Response.json(oci);
+    }
     assert.equal(command.action, 'marketplace-product-acquire');
     assert.equal(command.body.releaseId, releaseId);
     marketplaceCalls++;
@@ -179,6 +192,41 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await readMappings(environment, 'outside-team')).response.status, 404);
   assert.deepEqual((await raw(auth('draft-owner'))).data?.text, text);
 
+  const ociOrder = await client().POST('/teams/{teamId}/receipts', {
+    headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': randomUUID() } },
+    body: { releaseId: oci.receipt.releaseId },
+  });
+  assert.equal(ociOrder.response.status, 201);
+  const ociKey = randomUUID();
+  const prepareOci = (version = oci.receipt.releaseId) => client().POST('/teams/{teamId}/apps', {
+    headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': ociKey } },
+    body: { slug: 'oci-starter-web', displayName: 'OCI Starter Web', source: {
+      kind: 'acquisition', receiptId: oci.receipt.id, releaseId: version,
+    } },
+  });
+  assert.equal((await prepareOci('another-release')).response.status, 404);
+  assert.equal(imageChecks, 0);
+  assert.equal((await prepareOci()).response.status, 503);
+  imagesVerified = true;
+  const verified = await prepareOci();
+  assert.equal(verified.response.status, 202, JSON.stringify(verified.error));
+  assert.ok(verified.data?.scope.appId);
+  assert.equal(verified.data.state, 'succeeded');
+  assert.deepEqual((await prepareOci()).data, verified.data);
+  assert.equal(imageChecks, 2);
+  const ociPath = { teamId, appId: verified.data.scope.appId };
+  const ociDefinition = await client().GET('/teams/{teamId}/apps/{appId}/deployment-definition',
+    { headers: auth('draft-owner'), params: { path: ociPath } });
+  assert.equal(ociDefinition.data?.sourceKind, 'acquisition');
+  assert.equal(ociDefinition.data?.releaseId, oci.receipt.releaseId);
+  assert.equal(ociDefinition.data?.definitionDigest, oci.receipt.pin.kind === 'release' ? oci.receipt.pin.recipeDigest : '');
+  assert.deepEqual(ociDefinition.data?.services, [{ name: 'web', source: 'release', containerPorts: [8080], volumes: [], inputs: [] }]);
+  const ociSource = await client().GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose',
+    { headers: auth('draft-owner'), params: { path: ociPath } });
+  assert.equal(ociSource.response.status, 404);
+  const ociApp = await client().GET('/teams/{teamId}/apps/{appId}', { headers: auth('draft-owner'), params: { path: ociPath } });
+  assert.equal(ociApp.data?.kind, 'hosted_application');
+  assert.deepEqual(ociApp.data?.source, oci.receipt.pin);
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
@@ -196,6 +244,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: ociPath })).structuredContent,
+    { ok: true, result: ociDefinition.data });
+  assert.doesNotMatch(JSON.stringify(ociDefinition.data), /ghcr\.io|x-platfolio/);
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
     input: { ...mapping, services: [] },

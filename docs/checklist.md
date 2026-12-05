@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.1, implement exact-release acquisition and starter repository/CI handoff. |
+| Next task | P4.1, complete the reviewed starter repository and CI handoff. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `563caa9` passed the full P3 repository gate. The approved P4 contracts on `c90f500` passed contract validation. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -201,7 +201,8 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Create an app environment draft and save its hosting mappings beside the original Compose file. Local Playwright saved HTTPS, a managed database, a new persistent volume, and a database output reference, then rejected an edit from a stale tab. Live HTTP and MCP verified scoped revision checks, restart, and idempotent retry.
   - [x] Import an unchanged Compose file at a full GitHub commit from a spoke-approved repository. Local Playwright used the repository selector, reopened the saved file after disconnecting GitHub, and found the app in the disconnection review. Live REST and MCP returned the same draft on retry.
   - [x] Issue a spoke-scoped receipt for an exact release and read the receipt back locally. Live HTTP and MCP verified the public projection, same receipt after restart with the hub offline, changed-key rejection, and grant revocation on the private artifact path.
-  - [ ] Complete the starter repository and CI handoff, acquisition screens, and exact OCI app preparation. Verify each start through its normal UI and API or MCP entry point.
+  - [x] Browse the hub catalog from the spoke and prepare an exact acquired OCI release. Local Playwright selected Starter Web OCI 0.1.0, opened its saved receipt, and verified the release images through the private worker before the app became ready.
+  - [ ] Complete the reviewed starter repository and CI handoff through its normal UI and API or MCP entry point.
   - [ ] Connect approved environment mappings to deployment planning and verify ownership of reusable storage during the P4.3 deployment exercise.
 
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
@@ -215,6 +216,8 @@ At the end of each work session, update this table and the relevant checklist li
 - A full gate initially exhausted the workspace domain test's fixed request count while the asynchronous operation was still working. The test now waits for a recorded terminal result within a bounded deadline and reports any failed state. The focused live workspace, Compose, and GitHub checks passed 8/8. The full repository gate at `611332a` passed 732 tests with one optional credentialed GitHub probe skipped. [Workspace domain acceptance](../apps/api/test/spoke-packages.test.ts)
 
 - The hub acquisition proof binds the caller's enrolled spoke, release, request key and optional order. Local tests replayed one receipt, rejected unauthorized descriptor reads, and recovered the receipt after grant rotation. The spoke persisted the verified descriptor and scoped receipt in PostgreSQL. The same receipt remained readable and reusable after a spoke restart with the worker's marketplace path unavailable. [Hub bridge acceptance](../apps/api/test/marketplace-enrollment.test.ts) · [Spoke receipt acceptance](../apps/api/test/app-drafts.test.ts)
+
+- The local browser rehearsal used a disposable hub artifact gateway and the spoke's local OCI registry. It caught a pull grant request that included fields beyond the release selection. After correcting the request, the worker verified and copied the exact image graph before the prepared app appeared. Operator read-back exposed the pinned release, and direct Compose access was unavailable for the acquired package. [Private owner browser rehearsal](../apps/web/test/browser/private-setup.spec.ts) · [Exact release preparation](../apps/api/test/app-drafts.test.ts)
 
 ## P5 · Daily operations and recovery
 

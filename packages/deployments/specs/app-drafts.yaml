@@ -6,8 +6,9 @@ source:
   identity: SHA-256 of the original bytes
   repository: Optional provenance from a repository selected in the spoke's GitHub connection
   repositoryEvidence: Exact Git commit, relative path, and verified Git blob bytes
-  readAuthority: Interactive team owner
-  projection: Service names, image references, container ports, volume names, input names and validation issues
+  acquiredRelease: A verified local receipt and exact recipe digest. The private worker verifies the images before preparing the app.
+  readAuthority: Interactive team owner for uploaded and connected repository sources
+  projection: Service names, container ports, volume names, input names, release identity, and validation issues. Source imports may include image references.
 persistence:
   scope: Installation database and owning team
   reservation: Unique app slug within the team

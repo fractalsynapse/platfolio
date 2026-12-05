@@ -111,14 +111,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
-      const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, spokeGithub?.readCompose) : undefined;
-      const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect, siteOrigin,
+      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys) : undefined;
+      const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
+        readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
+      }) : undefined;
+      const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect,
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
         });
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool };
-      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys) : undefined;
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -132,7 +134,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         operationReader, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
-      const readers = new Map(Object.entries(publicReaders(context, installation))
+      const readers = new Map(Object.entries(publicReaders(context, installation, acquisitions?.browse))
         .map(([operation, handler]) => [operation, bindPublicReader(contract, operation, handler)] as const)
         .filter(([, binding]) => binding.operation.installation === 'both' || binding.operation.installation === role));
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {

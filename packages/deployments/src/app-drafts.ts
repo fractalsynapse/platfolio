@@ -3,7 +3,9 @@ import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import { GithubComposeSourceSchema, type GithubComposeSource, type GithubComposeFile } from '../../contracts/src/github-connection.ts';
-import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import { appDraftDefinitionDigest, type AppDraft } from '../../contracts/src/app-draft.ts';
+import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
+import { acquiredDeployment } from './acquired-release.ts';
 import { inspectComposeSource, type ComposeIssue } from '@platfolio/manifest';
 
 type App = components['schemas']['App'];
@@ -11,8 +13,11 @@ type AppCreate = components['schemas']['AppCreate'];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 type Operation = components['schemas']['Operation'];
 export type AppDraftScope = { teamId: string; personId: string };
-type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' | 'findAppDraftByRequest' | 'listAppEnvironments'>;
+type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' | 'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition'>;
 export type ReadCompose = (scope: AppDraftScope, source: GithubComposeSource) => Promise<GithubComposeFile | undefined>;
+
+export type VerifyAcquisition = (scope: AppDraftScope, target: { id: string; name: string }, receipt: SpokeAcquiredRelease['acquisition']) => Promise<boolean>;
+export type AppDraftInputs = { readCompose?: ReadCompose | undefined; verifyAcquisition?: VerifyAcquisition | undefined };
 
 const sha256 = (text: string) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 
@@ -24,43 +29,62 @@ function projectedIssues(issues: ComposeIssue[]): Definition['issues'] {
   }));
 }
 
-function sourceReference(compose: AppDraft['compose']): components['schemas']['ComposeSourceReference'] {
+function sourceReference(compose: NonNullable<AppDraft['compose']>): components['schemas']['ComposeSourceReference'] {
   const { filename, digest, repositorySource } = compose;
   return { filename, digest, ...(repositorySource ? { repository: repositorySource.repository, commit: repositorySource.commit } : {}) };
 }
 
-function definition(draft: AppDraft): Definition {
-  const { digest, text, repositorySource } = draft.compose;
+function inspectCompose(draft: NonNullable<AppDraft['compose']>): Definition {
+  const { digest, text, repositorySource } = draft;
   const inspected = inspectComposeSource(text);
-  return { sourceKind: repositorySource ? 'compose' : 'compose_document', definitionDigest: digest, compose: sourceReference(draft.compose),
+  return { sourceKind: repositorySource ? 'compose' : 'compose_document', definitionDigest: digest, compose: sourceReference(draft),
     services: inspected.services.slice(0, 100), issues: projectedIssues(inspected.issues) };
 }
 
-export function appDrafts(store: DraftStore, siteOrigin: string, installationId: string, readCompose?: ReadCompose) {
-  function operation(draft: AppDraft, inspection: Definition = definition(draft)): Operation {
+export function appDrafts(store: DraftStore, siteOrigin: string, installationId: string, inputs: AppDraftInputs = {}) {
+  async function receiptDefinition(draft: AppDraft) {
+    if (!draft.acquisition) return;
+    const acquired = await store.readSpokeAcquisition(draft.teamId, draft.acquisition.receiptId);
+    const release = acquired && acquiredDeployment(acquired);
+    if (release?.definition.definitionDigest === draft.acquisition.recipeDigest &&
+      release.definition.releaseId === draft.acquisition.releaseId) return release;
+    throw new Error('The app no longer matches its verified acquisition');
+  }
+
+  async function definition(draft: AppDraft) {
+    if (draft.compose) return inspectCompose(draft.compose);
+    return (await receiptDefinition(draft))!.definition;
+  }
+
+  async function operation(draft: AppDraft): Promise<Operation> {
+    const inspection = await definition(draft);
     const blockers = inspection.issues;
     return {
       id: draft.operationId, scope: { installationId, teamId: draft.teamId, appId: draft.id },
       action: 'prepare_app', state: blockers.length ? 'failed' : 'succeeded', createdAt: draft.createdAt, blockers,
       evidence: [{ source: 'platfolio', freshness: 'current', observedAt: draft.createdAt, result: blockers.length ? 'failed' : 'verified',
-        reference: draft.compose.digest }],
+        reference: appDraftDefinitionDigest(draft) }],
       link: { rel: 'operation', href: new URL('/dashboard/operations/' + draft.operationId, siteOrigin).href },
     };
   }
 
   async function present(draft: AppDraft): Promise<App> {
-    const environments = await store.listAppEnvironments(draft.teamId, draft.id);
-    const { repositorySource, digest } = draft.compose;
+    const [environments, release] = await Promise.all([
+      store.listAppEnvironments(draft.teamId, draft.id), receiptDefinition(draft),
+    ]);
+    const repositorySource = draft.compose?.repositorySource;
+    const composeDigest = draft.compose?.digest;
+    const source: App['source'] = release?.source ?? (repositorySource && composeDigest ? {
+      kind: 'source', sourceCommit: repositorySource.commit, composeDigest,
+      digest: sha256(JSON.stringify([repositorySource.repository, repositorySource.commit, repositorySource.composePath, composeDigest])),
+    } : undefined);
     return { id: draft.id, teamId: draft.teamId, slug: draft.slug, displayName: draft.displayName, kind: draft.kind,
-      state: definition(draft).issues.length ? 'preparing' : 'ready', environments: environments.map(({ name }) => name),
-      latestOperationId: draft.operationId,
-      ...(repositorySource ? { source: { kind: 'source', sourceCommit: repositorySource.commit, composeDigest: digest,
-        digest: sha256(JSON.stringify([repositorySource.repository, repositorySource.commit, repositorySource.composePath, digest])) } } : {}),
-    };
+      state: draft.compose && inspectCompose(draft.compose).issues.length ? 'preparing' : 'ready',
+      environments: environments.map(({ name }) => name), latestOperationId: draft.operationId, ...(source ? { source } : {}) };
   }
 
-  function accepted(draft: AppDraft) {
-    const body = operation(draft);
+  async function accepted(draft: AppDraft) {
+    const body = await operation(draft);
     return { status: 202, body, location: body.link.href } as const;
   }
 
@@ -68,11 +92,33 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     return { status: 409, reason: 'The app name or request key already belongs to a different draft.' } as const;
   }
 
+  async function prepareAcquisition(scope: AppDraftScope, input: AppCreate, selected: components['schemas']['AcquiredInput'], key: string) {
+    const requestDigest = sha256(key);
+    const inputDigest = sha256(JSON.stringify([input.slug, input.displayName, selected.receiptId, selected.releaseId]));
+    const prior = await store.findAppDraftByRequest(scope.teamId, scope.personId, requestDigest);
+    if (prior) return prior.inputDigest === inputDigest ? accepted(prior) : conflict();
+    const record = await store.readSpokeAcquisition(scope.teamId, selected.receiptId);
+    if (!record || record.receipt.releaseId !== selected.releaseId) return { status: 404 } as const;
+    let release: ReturnType<typeof acquiredDeployment>;
+    try { release = acquiredDeployment(record); }
+    catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
+    if (!release) return { status: 422, reason: 'Start a source project to use this starter template.' } as const;
+    const id = randomUUID();
+    if (!await inputs.verifyAcquisition?.(scope, { id, name: input.slug }, record.acquisition)) {
+      return { status: 503, reason: 'Platfolio couldn’t verify the acquired images. Check registry access and retry.' } as const;
+    }
+    const saved = await store.reserveAppDraft({ id, teamId: scope.teamId, authorId: scope.personId, operationId: randomUUID(),
+      slug: input.slug, displayName: input.displayName, kind: release.kind, requestDigest, inputDigest, createdAt: new Date().toISOString(),
+      acquisition: { receiptId: selected.receiptId, releaseId: selected.releaseId, recipeDigest: release.definition.definitionDigest } });
+    return saved ? accepted(saved) : conflict();
+  }
+
   async function prepare(scope: AppDraftScope, input: AppCreate, requestKey: string) {
     const member = await store.getTeamMember(scope.teamId, scope.personId);
     if (!member.ok) return { status: 404 } as const;
     if (member.value.role !== 'owner') return { status: 403 } as const;
     const selected = input.source;
+    if (selected.kind === 'acquisition') return prepareAcquisition(scope, input, selected, requestKey);
     if (selected.kind !== 'compose' && selected.kind !== 'compose_document') {
       return { status: 422, reason: 'Choose Compose source to prepare this app.' } as const;
     }
@@ -90,7 +136,7 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       ? [sourceInput.repository.toLowerCase(), sourceInput.commit, sourceInput.composePath] : null]));
     const prior = await store.findAppDraftByRequest(scope.teamId, scope.personId, requestDigest);
     if (prior) return prior.inputDigest === inputDigest ? accepted(prior) : conflict();
-    const found = sourceInput && await readCompose?.(scope, sourceInput);
+    const found = sourceInput && await inputs.readCompose?.(scope, sourceInput);
     if (sourceInput && !found) {
       return { status: 422, reason: 'Check GitHub repository access, the full commit SHA, and the Compose path, then retry.' } as const;
     }
@@ -144,7 +190,7 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       if (!member.ok) return { status: 404 } as const;
       if (member.value.role !== 'owner') return { status: 403 } as const;
       const draft = await store.findAppDraft(scope.teamId, { id: appId });
-      if (!draft || sha256(draft.compose.text) !== draft.compose.digest) return { status: 404 } as const;
+      if (!draft?.compose || sha256(draft.compose.text) !== draft.compose.digest) return { status: 404 } as const;
       return { status: 200, body: { source: sourceReference(draft.compose), text: draft.compose.text } } as const;
     },
     async readOperation(personId: string, operationId: string) {

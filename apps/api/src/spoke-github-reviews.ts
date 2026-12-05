@@ -18,7 +18,8 @@ export function bindSpokeGithubReviews(contract: ProductContract, context: Kerne
       const repo = await store.getRepoConnection(id);
       return repo.ok && allowed.has(repo.value.repo.toLowerCase()) ? { id, name, repo: repo.value.repo } : undefined;
     }));
-    for (const { id, displayName: name, compose: { repositorySource } } of drafts) {
+    for (const { id, displayName: name, compose } of drafts) {
+      const repositorySource = compose?.repositorySource;
       if (repositorySource && allowed.has(repositorySource.repository.toLowerCase())) {
         uses.push({ id, name, repo: repositorySource.repository });
       }

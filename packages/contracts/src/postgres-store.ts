@@ -2107,7 +2107,8 @@ export class PostgresStore implements Store {
     try {
       await client.query('BEGIN');
       const { rows: [scope] } = await client.query<{ role: string; digest: string }>(
-        `SELECT m.role, a.document -> 'compose' ->> 'digest' AS digest FROM ${this.q('app_drafts')} a
+        `SELECT m.role, COALESCE(a.document -> 'compose' ->> 'digest',
+             a.document -> 'acquisition' ->> 'recipeDigest') AS digest FROM ${this.q('app_drafts')} a
            JOIN ${this.q('team_members')} m ON m.team_id = a.team_id
            WHERE a.id = $1 AND a.team_id = $2 AND m.person_id = $3 FOR UPDATE OF a, m`,
         [appId, teamId, input.actorId]);

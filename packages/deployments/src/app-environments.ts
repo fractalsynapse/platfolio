@@ -74,7 +74,7 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
 }
 
 export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: CheckConnection, siteOrigin: string) {
+  hostingConnected: CheckConnection) {
   async function read(address: Address) {
     if (!(await store.getTeamMember(address.teamId, address.personId)).ok) return;
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
@@ -124,8 +124,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       const result = await write(address, input, key);
       if ('reason' in result || typeof result.status === 'number') return result;
       if (result.status !== 'saved') return failure(result);
-      const location = new URL('/api/v2/teams/' + address.teamId + '/apps/' + address.appId +
-        '/environments/' + result.draft.name, siteOrigin).href;
+      const location = '/api/v2/teams/' + address.teamId + '/apps/' + address.appId + '/environments/' + result.draft.name;
       return { status: 201, location, body: describe(result.draft) } as const;
     },
     async readMappings(address: Address) {

@@ -13,17 +13,23 @@ export type Operation = ProductContract['operations'] extends ReadonlyMap<string
 type Reader = (input: Groups) => Promise<object | undefined>;
 type Outcome = { status: 200; body: object } | { status: 400 | 404 | 503; body: Problem };
 
-export function publicReaders(context: KernelContext, installation: Installation): Record<string, Reader> {
+export type RemoteCatalog = (path: string, query: Groups['query']) => Promise<object | undefined>;
+
+export function publicReaders(context: KernelContext, installation: Installation, remoteCatalog?: RemoteCatalog): Record<string, Reader> {
   const catalog = async () => publicCatalog(await context.store.readMarketplaceCatalogPublications());
   const profiles = accountProfiles(context.store);
   return {
     getInstallation: async () => installation,
     listIntegrations: async ({ query }) => integrationCatalog.list(query),
     getIntegration: async ({ path }) => integrationCatalog.get(String(path.integrationId)),
-    listPlatforms: async ({ query }) => (await catalog()).listPlatforms(query),
-    getPlatform: async ({ path }) => (await catalog()).getPlatform(String(path.listingId)),
-    listPlatformReleases: async ({ path, query }) => (await catalog()).listPlatformReleases(String(path.listingId), query),
-    getPlatformRelease: async ({ path }) => (await catalog()).getPlatformRelease(String(path.listingId), String(path.releaseId)),
+    listPlatforms: async ({ query }) => remoteCatalog ? remoteCatalog('/platforms', query) : (await catalog()).listPlatforms(query),
+    getPlatform: async ({ path, query }) => remoteCatalog ? remoteCatalog('/platforms/' + path.listingId, query)
+      : (await catalog()).getPlatform(String(path.listingId)),
+    listPlatformReleases: async ({ path, query }) => remoteCatalog ? remoteCatalog('/platforms/' + path.listingId + '/releases', query)
+      : (await catalog()).listPlatformReleases(String(path.listingId), query),
+    getPlatformRelease: async ({ path, query }) => remoteCatalog
+      ? remoteCatalog('/platforms/' + path.listingId + '/releases/' + path.releaseId, query)
+      : (await catalog()).getPlatformRelease(String(path.listingId), String(path.releaseId)),
     getPublicTeam: async ({ path }) => {
       const handle = String(path.teamSlug);
       const profile = await context.store.readPublicTeamPresentation(handle);

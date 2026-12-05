@@ -20,7 +20,13 @@ export const AppDraftSchema = z.object({
     text: z.string().min(1).max(1048576),
     digest,
     repositorySource: GithubComposeSourceSchema.optional(),
-  }).strict(),
-}).strict();
+  }).strict().optional(),
+  acquisition: z.strictObject({ receiptId: identifier, releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+    recipeDigest: digest }).optional(),
+}).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), 'Provide one source definition');
 
 export type AppDraft = z.infer<typeof AppDraftSchema>;
+
+export function appDraftDefinitionDigest(draft: AppDraft) {
+  return draft.compose?.digest ?? draft.acquisition!.recipeDigest;
+}

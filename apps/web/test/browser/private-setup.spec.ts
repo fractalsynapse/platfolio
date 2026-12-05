@@ -288,10 +288,28 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(marketplace);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Marketplace', exact: true }).click();
+  await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
+  await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Acquire release' })).toBeVisible();
+  await page.getByRole('button', { name: 'Acquire release' }).click();
+  await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
+  const ociReceipt = page.url();
+  await page.getByRole('link', { name: 'Prepare app' }).click();
+  await page.getByLabel('App name', { exact: true }).fill('Starter Web OCI');
+  await page.getByLabel('App URL name').fill('starter-web-oci');
+  await page.getByRole('button', { name: 'Verify release images' }).click();
+  await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Release images verified.');
+  await expect(page.getByText('Pinned release image')).toBeVisible();
+  await page.goto(marketplace);
   // End disconnected so the fixture can rehearse offline recovery afterward.
   await page.getByRole('button', { name: 'Review disconnection' }).click();
   await page.getByRole('button', { name: 'Disconnect Marketplace' }).click();
   await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
+  await page.goto(ociReceipt);
+  await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
+
 
   await page.goto(connections);
   await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Apps', exact: true }).click();

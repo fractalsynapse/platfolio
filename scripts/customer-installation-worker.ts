@@ -9,7 +9,7 @@ import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-sh
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
-import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
+import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
@@ -87,6 +87,7 @@ function registryReleaseStatus(status: PrivateRegistryReleaseStatus | undefined)
 }
 const retainMarketplaceRelease = registryRetention && ((receipt: Parameters<typeof registryRetention.retain>[0],
   grant: Awaited<ReturnType<typeof marketplace.pullGrant>>) => registryRetention.retain(receipt, () => Promise.resolve(grant)));
+const marketplaceOperations = customerMarketplaceOperations(team, marketplace, retainMarketplaceRelease);
 const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
 const sourceHosting = railwayStarterHosting(oauth.credential);
 const launch = customerLaunchRun(team, join(directory, 'launch.json'), sourceHosting);
@@ -269,19 +270,12 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         if (!await registryKeys.revoke(command.body.receipt, command.body.keyId)) return reply(404, null);
         reply(200, true);
         return;
-      case 'marketplace-product-acquire': {
-        const { requestKey, releaseId, orderId } = command.body;
-        const result = await marketplace.acquireProduct({ releaseId, ...(orderId ? { orderId } : {}) }, requestKey);
-        reply(result.status, 'body' in result ? result.body : null);
-        return;
-      }
+      case 'marketplace-product-browse':
+      case 'marketplace-product-acquire':
+      case 'marketplace-verify-receipt':
       case 'marketplace-verify-install': {
-        const { target, release } = command.body;
-        if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }
-        let maintenanceRequired = false;
-        const receipt = await marketplace.acquire(release, () => { maintenanceRequired = true; });
-        if (!receipt) { reply(409, maintenanceRequired ? { error: 'maintenance-required' } : null); return; }
-        reply(200, await verifyMarketplaceInstall(target, receipt, undefined, undefined, () => marketplace.pullGrant(release), retainMarketplaceRelease));
+        const result = await marketplaceOperations(command);
+        reply(result.status, result.body ?? null);
         return;
       }
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.12.0";
+var CONTRACT_VERSION = "12.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28673,8 +28673,13 @@ var AppDraftSchema = external_exports.object({
     text: external_exports.string().min(1).max(1048576),
     digest: digest3,
     repositorySource: GithubComposeSourceSchema.optional()
-  }).strict()
-}).strict();
+  }).strict().optional(),
+  acquisition: external_exports.strictObject({
+    receiptId: identifier,
+    releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+    recipeDigest: digest3
+  }).optional()
+}).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), "Provide one source definition");
 
 // packages/contracts/src/proposal-delivery.ts
 var positive = external_exports.number().int().positive().max(2147483647);
@@ -29220,11 +29225,19 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-platforms", empty),
   command("marketplace-platform-releases", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command("marketplace-purchase-options", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command("marketplace-product-browse", external_exports.strictObject({
+    path: external_exports.string().regex(/^\/platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?$/),
+    query: external_exports.partialRecord(
+      external_exports.enum(["q", "kind", "publisher", "topic", "technology", "price", "sort", "cursor", "limit"]),
+      external_exports.union([external_exports.string().max(2048), external_exports.number().int()])
+    )
+  })),
   command("marketplace-product-acquire", external_exports.strictObject({
     releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     orderId: external_exports.uuid().optional(),
     requestKey: external_exports.string().min(16).max(160)
   })),
+  command("marketplace-verify-receipt", external_exports.strictObject({ target: HostingTargetSchema, receipt: MarketplaceAcquisitionReceiptSchema })),
   command("marketplace-verify-install", external_exports.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command("marketplace-copy-status", MarketplaceAcquisitionReceiptSchema),
   command("marketplace-copy-start", MarketplaceAcquisitionReceiptSchema),

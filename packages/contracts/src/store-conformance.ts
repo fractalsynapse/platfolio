@@ -1427,7 +1427,7 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     if (await store.reserveAppDraft({ ...input, inputDigest: 'sha256:' + 'd'.repeat(64) })) throw new Error('A changed source replayed as the same intent');
     if (await store.findAppDraft(peer.id, { id: one.id })) throw new Error('A different team received the app draft');
     const stored = await store.findAppDraftByOperation(one.operationId);
-    if (stored?.compose.text !== input.compose.text || (await store.listAppDrafts(team.id)).length !== 1) {
+    if (stored?.compose?.text !== input.compose.text || (await store.listAppDrafts(team.id)).length !== 1) {
       throw new Error('Draft source or operation linkage changed');
     }
     const environment = { teamId: team.id, appId: one.id, name: 'production', revision: '"initial"',

@@ -32,7 +32,7 @@ const [read, definitionResult, original, connections] = await Promise.all([
   owner ? client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'railway' } } }) : undefined,
 ]).catch(() => []);
 if (read?.response.status === 404) return Astro.rewrite('/404');
-if (!read?.data || !definitionResult?.data || owner && !original?.data) return sessionUnavailable();
+if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
 const definition = definitionResult.data;
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
 const sourceHref = appsPath + '/new?draft=' + encodeURIComponent(app.data.id);
@@ -75,7 +75,10 @@ if (Astro.request.method === 'POST') {
     {definition.issues.map(({ message }) => <li>{message}</li>)}
   </ul>}
   <div class="workspace-launch-layout hosting-layout">
-    <ComposeSource definition={definition} source={original?.data} expanded />
+    {definition.sourceKind === 'acquisition' ? <section class="panel">
+      <h2>Acquired release</h2><p>{definition.releaseId}</p>
+      <p class="workspace-wrap-code"><code>{app.data.source?.digest}</code></p>
+    </section> : <ComposeSource definition={definition} source={original?.data} expanded />}
     {owner ? <form class="workspace-form hosting-editor" method="post">
       <h2>Platfolio hosting settings</h2>
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
