@@ -1,6 +1,6 @@
-# Design draft. MCP tool definitions linked to the target OpenAPI operations.
+# Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.0-draft
+version: 0.1.0
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -9,7 +9,7 @@ specification:
     tools: https://modelcontextprotocol.io/specification/2026-07-28/server/tools,
     authorization: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization,
     transport: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http,
-    status: Protocol target for this draft. Confirm supported client negotiations during implementation acceptance.
+    status: Protocol target for this contract. Confirm supported client behavior during implementation acceptance.
   }
 transport:
   product:
@@ -69,6 +69,8 @@ bindings:
   journalMutationPolicy: Apply only a plan made by an applicablePlans operation and granted to this executor.
     Retry or cancel only an eligible operation with the same underlying scope and action authority. A
     browser-only, payment or grant-management operation cannot be dispatched through these generic tools.
+  journalReadPolicy: Apply the underlying operation's authorization to journal reads. Keep interactive
+    app access, payment, and account management plans and evidence out of product tool results.
   credentialPolicy: Agent API keys authenticate the HTTP transport only. Never accept them in tool arguments or
     return them in tool results. Never accept passwords, provider credentials, payment data, registry keys,
     vault or recovery secrets, OAuth codes, arbitrary shell commands, or raw provider logs in MCP.
@@ -88,13 +90,20 @@ bindings:
     - startCheckout
     - beginSellerOnboarding
     - beginHubLink
+    - replaceInvitation
+    - inviteAppUser
+    - planAppAccessChange
+    - planCoverageRenewal
   agentConfiguration: The spoke configures support workers with persona, goals, measures, constraints and an
     allowlisted tool set. Configuration reuses the audited runner and grant model. It adds no implicit
     tooling or access.
   otherBoundaries: Stripe and provider ingress, raw attachments, and OCI pull/push are native protocol
     surfaces. Billable purchases, votes, reporter identity, and contributor consent have explicit human
     workflows. Support worker drafts and clarifications stay in the opted-in publisher’s scope; maintainers
-    approve issue publication and public proposals.
+    approve issue publication and public proposals. App user rosters, enrollment and revocation stay in
+    the owning spoke's interactive app-access flow. Notification recipients and personal follows are
+    account UI settings. Invoice payment, automatic renewal changes, and service delivery are scoped
+    buyer flows. Generic change tools cannot invoke them.
   parity: One policy path for REST, web, MCP and later mobile clients. Other REST operations can receive MCP
     exposure only after reviewing their schemas, scope, effects and explicit rationale.
 tools:
@@ -219,7 +228,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: workspace
   platfolio_list_platforms:
-    description: Browse published platform listings by query and kind
+    description: Search published platforms by kind, publisher, topic, technology, and price
     audience: product
     operationId: listPlatforms
     installation: both
@@ -234,7 +243,13 @@ tools:
         q: { type: string, minLength: 1, maxLength: 140 }
         kind: { $ref: openapi.yaml#/components/schemas/PlatformKind }
         publisher: { $ref: openapi.yaml#/components/schemas/Slug }
-    argumentBindings: { cursor: query:cursor, limit: query:limit, q: query:q, kind: query:kind, publisher: query:publisher }
+        topic: { $ref: openapi.yaml#/components/schemas/Slug }
+        technology: { $ref: openapi.yaml#/components/schemas/Slug }
+        price: { $ref: openapi.yaml#/components/schemas/MarketplacePriceFilter }
+        sort: { $ref: openapi.yaml#/components/schemas/MarketplaceSort }
+    argumentBindings:
+      { cursor: query:cursor, limit: query:limit, q: query:q, kind: query:kind, publisher: query:publisher,
+        topic: query:topic, technology: query:technology, price: query:price, sort: query:sort }
     outputSchema:
       oneOf:
         - type: object
@@ -309,7 +324,7 @@ tools:
           properties:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
-    uiRoute: marketplace-listing
+    uiRoute: marketplace-releases
   platfolio_get_platform_release:
     description: Read public metadata for an exact published release
     audience: product
@@ -610,7 +625,7 @@ tools:
           properties:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
-    uiRoute: spokes
+    uiRoute: team
   platfolio_get_spoke:
     description: Read the spoke launch journal, pin, and available workspace link
     audience: product
@@ -1429,7 +1444,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: marketplace-listing
   platfolio_list_proposals:
-    description: Read public proposals and rank with separate votes and feedback credits
+    description: Search public proposals with priority, newest, and supporter ordering
     audience: product
     operationId: listProposals
     installation: hub
@@ -1445,7 +1460,10 @@ tools:
         state:
           type: string
           enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
-    argumentBindings: { cursor: query:cursor, limit: query:limit, projectId: query:projectId, state: query:state }
+        q: { type: string, minLength: 1, maxLength: 140 }
+        sort: { $ref: openapi.yaml#/components/schemas/ProposalSort }
+    argumentBindings:
+      { cursor: query:cursor, limit: query:limit, projectId: query:projectId, state: query:state, q: query:q, sort: query:sort }
     outputSchema:
       oneOf:
         - type: object
@@ -1462,7 +1480,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: proposals
   platfolio_get_proposal:
-    description: Read proposal status, canonical link, rank and published delivery
+    description: Read the reviewed public proposal document, progress, and published delivery
     audience: product
     operationId: getProposal
     installation: hub
@@ -1491,7 +1509,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: proposal
   platfolio_list_contributors:
-    description: Read opt-in supporters ranked by active credit capacity
+    description: Read opt-in supporters in descending order of trailing 12-month paid credits, with four
+      public tiers and private credit totals
     audience: product
     operationId: listContributors
     installation: hub

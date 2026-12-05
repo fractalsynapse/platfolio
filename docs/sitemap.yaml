@@ -1,8 +1,14 @@
-# Design draft. Role-aware browser routes and shared contract governance.
+# Locked contract. Role-aware browser routes and shared contract governance.
 contract: platfolio.sitemap
-version: 0.1.0-draft
+version: 0.1.0
 governance:
-  state: draft
+  state: locked
+  approval:
+    revision: b986011f586211c4645d05d66da5ffc4582216e3
+    reviewedVersion: 0.1.0-draft
+    version: 0.1.0
+    approver: Platfolio maintainer
+    approvedOn: '2026-12-05'
   appliesTo: [ sitemap.yaml, openapi.yaml, mcp.yaml ]
   sources: [ design.md, workflows.md ]
   lock:
@@ -76,7 +82,8 @@ navigation:
     control: Header icon with the accessible name Feedback
     wide: Right drawer including independent iframe navigation. Push the complete shell, preserve focus return
       and freeze its state while the pane is active.
-    compact: Keep the underlying state intact under the feedback sheet.
+    compact: Dock the iframe below the complete shell and resize the shell to the remaining height. The
+      pane uses its own scroll region. Freeze the host state and return focus on close in both layouts.
     panes: [ feedback-submit, feedback-list ]
 routes:
   home:
@@ -97,17 +104,27 @@ routes:
     role: hub
     access: public
     operations: [ listPlatforms ]
+    query: [ q, kind, publisher, topic, technology, price, sort ]
   marketplace-listing:
     label: Platform
     path: /marketplace/{listingId}
     parent: marketplace
     role: hub
     access: public
-    operations: [ getPlatform, listPlatformReleases, listOffers ]
+    operations: [ getPlatform, listPlatformReleases, listOffers, listPlatformFollows, followPlatform, unfollowPlatform ]
+    followsRequire: signed_in
+  marketplace-releases:
+    label: Releases
+    path: /marketplace/{listingId}/releases
+    parent: marketplace-listing
+    role: hub
+    access: public
+    operations: [ getPlatform, listPlatformReleases ]
+    description: Show published times and changelog entries, with a link and Deploy action for each release.
   marketplace-release:
     label: Release
     path: /marketplace/{listingId}/releases/{releaseId}
-    parent: marketplace-listing
+    parent: marketplace-releases
     role: hub
     access: public
     operations: [ getPlatformRelease ]
@@ -168,6 +185,7 @@ routes:
     role: hub
     access: public
     operations: [ listProposals ]
+    query: [ projectId, state, q, sort ]
   proposal:
     label: Proposal
     path: /proposals/{proposalId}
@@ -185,6 +203,8 @@ routes:
         setTeamVote
       ]
     mutationsRequire: eligible signed-in voter or team owner for team credits
+    description: Show the reviewed proposal document before public progress. Preserve this proposal in the
+      sign-in continuation when a visitor chooses Vote.
   contributors:
     label: Contributors
     path: /contributors
@@ -209,15 +229,16 @@ routes:
     role: both
     access: verified_handoff
     navigation: false
-    flow: Verify issuer and PKCE state, recover the canonical continuation and reauthorize it. For verified
-      email in a different browser, show verified outcome and start a new valid sign-in when needed.
+    flow: Verify issuer and PKCE state, recover the canonical continuation and reauthorize it. A confirmed
+      email verification opened in a different browser shows success and offers direct sign-in with a
+      fresh authorization flow. Keep the verified continuation when still available and authorized.
   workspace:
     label: Your workspaces
     path: /dashboard
     parent: home
     role: both
     access: signed_in
-    operations: [ getSession, listTeams, listInvitations ]
+    operations: [ getSession, listTeams, listInvitations, listNotifications ]
     no_team: Create a team or accept an invitation, then automatically resume the authorized original action.
   new-team:
     label: Create team
@@ -240,32 +261,16 @@ routes:
     parent: workspace
     role: both
     access: signed_in
-    operations:
-      [
-        listNotifications,
-        markNotification,
-        listNotificationRules,
-        getNotificationRule,
-        createNotificationRule,
-        updateNotificationRule,
-        removeNotificationRule
-      ]
-    roleOperations:
-      spoke:
-        [
-          listNotificationRules,
-          getNotificationRule,
-          createNotificationRule,
-          updateNotificationRule,
-          removeNotificationRule
-        ]
+    operations: [ listNotifications, markNotification ]
+    rulesDestination: account-notifications
+    query: [ view, event ]
   account:
     label: Profile
     path: /dashboard/account
     parent: workspace
     role: both
     access: signed_in
-    operations: [ getProfile, updateProfile, uploadAvatar ]
+    operations: [ getProfile, updateProfile, uploadAvatar, listPlatformFollows ]
   account-emails:
     label: Emails
     path: /dashboard/account/emails
@@ -296,7 +301,12 @@ routes:
     parent: account
     role: both
     access: signed_in
-    operations: [ getNotificationPreferences, setNotificationPreferences ]
+    operations:
+      [ getNotificationPreferences, setNotificationPreferences, listNotificationRules,
+        getNotificationRule, createNotificationRule, updateNotificationRule, removeNotificationRule, listEmails,
+        listPlatformFollows ]
+    description: Choose a verified recipient or follow the verified primary address. If an explicitly selected
+      address is removed or unverified, show an email delivery warning and allow reassignment. Keep inbox delivery.
   owner-setup:
     label: Finish private workspace setup
     path: /dashboard/setup
@@ -363,13 +373,14 @@ routes:
     access: team_member
     operations: [ listMembers, getMember, changeMemberRole, removeMember ]
     mutationAccess: team_owner
+    description: Explain the scope of a role change or removal and protect the last owner.
   team-invitations:
     label: Team invitations
     path: /dashboard/teams/{teamSlug}/members/invitations
     parent: members
     role: both
     access: team_owner
-    operations: [ listTeamInvitations, inviteMember, resendInvitation, revokeInvitation ]
+    operations: [ listTeamInvitations, inviteMember, resendInvitation, revokeInvitation, replaceInvitation ]
   team-activity:
     label: Activity
     path: /dashboard/teams/{teamSlug}/activity
@@ -454,19 +465,10 @@ routes:
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
-  spokes:
-    label: Spokes
-    path: /dashboard/teams/{teamSlug}/spokes
-    parent: team
-    role: hub
-    access: team_member
-    operations: [ listSpokes ]
-    navigation: false
-    description: The team Overview displays the private workspace list and links to launch and detail views.
   new-spoke:
     label: Launch private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/new
-    parent: spokes
+    parent: team
     role: hub
     access: team_owner
     operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange ]
@@ -475,7 +477,7 @@ routes:
   spoke:
     label: Private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}
-    parent: spokes
+    parent: team
     role: hub
     access: team_member
     operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, planSpokeChange ]
@@ -512,9 +514,12 @@ routes:
     parent: orders
     role: hub
     access: team_owner
-    operations: [ getOrder, reconcileOrder, startCheckout ]
+    operations: [ getOrder, listOrderInvoices, reconcileOrder, quoteOffer, startCheckout, planCoverageRenewal ]
     feature: commerce
     continuation: A browser payment return always opens this order. It never determines fulfillment.
+    description: Show the exact acquired release, paid-through coverage, confirmed invoice status, and
+      the next charge separately. Cancelling renewal is a reviewed change. An eligible unpaid invoice
+      opens its own payment recovery across a verified provider handoff.
   subscriptions:
     label: Development subscriptions
     path: /dashboard/teams/{teamSlug}/development
@@ -629,8 +634,13 @@ routes:
     parent: environment
     role: spoke
     access: team_member
-    operations: [ getConfiguration, setConfiguration, placeSecret ]
+    operations:
+      [ getConfiguration, setConfiguration, placeSecret, getAppAccess, listAppAccessGrants,
+        inviteAppUser, planAppAccessChange ]
     mutationAccess: team_owner
+    ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
+      Invite users into the app, or review a change to registration or revocation. The app or its issuer
+      serves end-user sign-in, invitation acceptance, and registration outside Platfolio operator routes.
   app-domains:
     label: Domains
     path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/domains
@@ -683,7 +693,9 @@ routes:
     parent: team
     role: spoke
     access: team_member
-    operations: [ listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease, getMarketplaceConnection ]
+    operations:
+      [ listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease, getMarketplaceConnection,
+        listPlatformFollows, followPlatform, unfollowPlatform ]
     description: Retain the exact selection when moving into the authorized acquisition or deployment.
       Distinguish public browsing from connected team access.
   receipts:
@@ -882,12 +894,13 @@ identityProvider:
       template: error.ftl
       states: [ invalid_email_link, expired_email_link, authorization_failed ]
       behavior: Explain the next valid step, such as requesting a fresh link or returning to the intended
-        installation. Keep credentials and token details out of the message.
+        installation. Keep credentials and token details out of the message. Validation and expired-link
+        recovery must be usable on compact screens with the primary recovery action visible.
 workflowReview:
-  discover: [ home, marketplace, marketplace-listing, workspace, invitations ]
+  discover: [ home, marketplace, marketplace-listing, marketplace-releases, workspace, invitations ]
   prepareWorkspace: [ run-spoke, new-spoke, spoke, owner-setup, connections, registry ]
   deploy: [ app-new, marketplace-release, receipt, environment, review-plan, operation ]
-  operate: [ apps, team-deployments, deployment, configuration, app-domains, spoke-domains, notifications ]
+  operate: [ apps, team-deployments, deployment, configuration, app-domains, spoke-domains, notifications, account-notifications ]
   connectServices: [ dependencies, account-sign-in, configuration ]
   ship: [ deployments, deployment, review-plan, operation, listing-editor ]
   recover: [ team-backups, installation-recovery, lifecycle, review-plan, operation ]

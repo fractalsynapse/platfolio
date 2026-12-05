@@ -11,17 +11,35 @@ A hub launches pinned private workspaces. Their local teams operate applications
 infrastructure connections, artifacts, credentials and recovery. Preserve the working
 Compose development stack, Cordis kernel and provider adapters.
 
-| What you are changing | Source |
-| --- | --- |
-| Product design and reviewed screens | [Design guide](docs/design.md), [palette](docs/design/platfolio-color-palette.png), [mockups](docs/design/mockups/README.md) |
-| Workflows | [Service design](docs/workflows.md) |
-| Product interfaces | [Sitemap](docs/sitemap.yaml), [OpenAPI](docs/openapi.yaml), [MCP](docs/mcp.yaml) |
-| Hosting boundaries | [Architecture](docs/design/02-architecture.md), [Cordis seams](docs/design/10-cordis-kernel-and-extension-seams.md) |
-| Decisions and delivery | [Decision register](docs/design/01-product-and-decisions.md), [maintenance policy](docs/MAINTAINING.md) |
+Use the [retained hosting architecture](docs/design/02-architecture.md) and [Cordis seams](docs/design/10-cordis-kernel-and-extension-seams.md)
+when connecting new work to existing capabilities. Follow the [decision register](docs/design/01-product-and-decisions.md)
+and [maintenance policy](docs/MAINTAINING.md) for design decisions and delivery.
 
-The product interface contracts are drafts under human review. Treat existing backend
-operation schemas and provider callbacks as implementation evidence. Start product
-work from the design contracts and obtain approval before changing a locked contract.
+## Reference the design for every product change
+
+Before designing, implementing, testing, or reviewing a product feature, find its
+workflow and affected pages in the design index. Follow its links to the relevant
+contract entries and route-based mockups. Read the sources below for the decisions
+they own. When a workflow crosses the web, HTTP, and MCP, review the three interfaces
+together. Use the same references to define acceptance and check the implementation.
+
+| Source | What it defines | When to reference it |
+| --- | --- | --- |
+| [Design index](docs/design-index.md) | Cross-reference from workflows to routes, operations, tools, and reviewed screens | Start every feature or review here. Find the intended workflow, route ID, related interfaces, and exact mockups. |
+| [Product design](docs/design.md) | Visual language, navigation, page anatomy, terminology, and interaction conventions | Use when designing or reviewing presentation, component behavior, and account, team, or app context. |
+| [Color palette](docs/design/platfolio-color-palette.png) | Visual reference for the shared light and dark semantic color roles | Check when adding or changing a visual state, token mapping, or theme. Use the design guide for exact color values. |
+| [Workflow guide](docs/workflows.md) | User goals, ordered steps, scope and ownership, blockers, and completion evidence | Use before designing entry, handoff, approval, recovery, or acceptance for a feature. |
+| [Sitemap](docs/sitemap.yaml) | Locked browser routes, route IDs, roles, navigation, and continuations | Use before changing an entry point, address, scope, navigation item, or return path. |
+| [OpenAPI](docs/openapi.yaml) | Locked HTTP operations, schemas, errors, authorization, and outcomes | Use before adding or calling an HTTP operation, composing data loading, or testing a payload or failure. |
+| [MCP](docs/mcp.yaml) | Locked tool names, inputs, output, routing and approval boundaries | Use before adding or calling a tool or changing any shared operation that an agent can invoke. |
+| [Application architecture](docs/architecture.md) | Application and package boundaries, Cordis composition, gateway roles, and delivery sequence | Use before choosing a module, integration seam, state owner, or cross-gateway approach. |
+| [Route-based mockups](docs/design/mockups/README.md) | Reviewed screen images and example states in light and dark, with wide and compact variants where available | Open the exact screens linked from the design index before building or reviewing the affected pages. Include the first blocker and verified outcome where applicable. |
+| [UI architecture](docs/ui-architecture.md) | Reusable shells, layouts, components, state patterns, and runtime rules | Use before selecting or adding a UI pattern. Review the relevant mockup family and reuse its existing composition across pages. |
+
+Treat retained backend schemas and callbacks as implementation evidence. The sitemap,
+OpenAPI, and MCP specifications are locked together. Follow their [human approval rule](docs/sitemap.yaml#L4)
+for any contract edit. If a mockup or existing behavior disagrees with a contract,
+record the mismatch and use the applicable review process to resolve it.
 
 ## Testing happens on real projects (D49)
 

@@ -153,13 +153,13 @@ Show **Connections** as a list of independent provider, vault, marketplace, and 
 
 ## UI, OpenAPI, and MCP design together
 
-Start each workflow at the interface. Define how a person or agent identifies a target, learns what will happen, approves the change where required, and verifies the result. Use the three draft contracts for destinations, typed operations, and MCP tools. They share operation IDs and reuse the existing permission checks, deployment journals, provider drivers, and release pins. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [UI architecture](ui-architecture.md)
+Start each workflow at the interface. Define how a person or agent identifies a target, learns what will happen, approves the change where required, and verifies the result. Use the three locked contracts for destinations, typed operations, and MCP tools. They share operation IDs and reuse the existing permission checks, deployment journals, provider drivers, and release pins. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [UI architecture](ui-architecture.md)
 
-The drafts govern the first public interfaces after human approval and lock. Implementation reuses the working backend and worker capabilities. [Backend architecture](design/02-architecture.md)
+Version 0.1.0 governs the first public interfaces. Follow the sitemap’s human approval rule for contract changes. Implementation reuses the working backend and worker capabilities. [Backend architecture](design/02-architecture.md)
 
 ## Mockup and implementation acceptance
 
-The [page mockup index](design/mockups/README.md) records the approved baselines and groups the images by web and identity path. Its review notes record gaps to resolve before locking the three interface contracts.
+The [page mockup index](design/mockups/README.md) records the approved baselines and groups the images by web and identity path. The design index links the current contracts and page states. The mockup handoff checklist records remaining visual review items.
 
 1. **Design review.** Review the palette and typography, wide and narrow shell, account and team profile anatomy, and the five hosting journeys. Build component studies after accepting the language. Include light and dark, 360 px and wide layouts, error and stale states, and a keyboard-only walkthrough. Use the same sample app, environment labels, and profile data across the studies. In the walkthrough, ask a new operator to find a failed staging deploy from the app, confirm which version production is running, and find the primary email setting from the avatar menu. Record navigation steps and points of confusion during review.
 2. **Interface contract review.** Complete the role-aware sitemap, Keycloak screens, screen and component inventory, OpenAPI operation map, and product MCP tool catalog. For each operation, list actor, scope, input, response, errors, and confirmation rules. Test that a user can explain which environment will be affected before clicking apply, and that another team's URLs and tool calls reveal no private data.

@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Lock the implementation design baseline (#288)
+
+The sitemap, OpenAPI contract, and MCP tool definitions are locked at 0.1.0 with
+the maintainer’s approved revision recorded in the sitemap. The design index links
+workflows to routes, operations, tools, and mockup states. The application and UI
+architecture guides define gateway boundaries and reusable patterns for implementation.
+
 ### Changed — Clean up the redesign foundation (#288)
 
 The local setup guide explains how to start, seed, verify, and stop the stack.
