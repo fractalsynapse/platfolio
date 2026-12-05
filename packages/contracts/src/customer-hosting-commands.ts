@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ManagedRegistryKeyInputSchema } from './spoke-registry-key.ts';
 import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
@@ -114,6 +115,13 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-disconnect-target', empty),
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('registry-status', empty),
+  command('registry-managed-keys', empty),
+  command('registry-managed-key-issue', z.strictObject({
+    intent: ManagedRegistryKeyInputSchema,
+    requestDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    receipt: MarketplaceAcquisitionReceiptSchema.optional(),
+  })),
+  command('registry-managed-key-revoke', z.strictObject({ id: z.uuid() })),
   command('github-connection-status', empty),
   command('github-starter-inspect', GithubStarterSourceSchema),
   command('github-starter-publish', GithubStarterPublishSchema),

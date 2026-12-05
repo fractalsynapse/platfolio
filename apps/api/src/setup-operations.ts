@@ -14,15 +14,18 @@ const reports = {
     uncertain: 'Check the seal status before trying the migration again.' },
   enroll_marketplace: { reference: 'Hub marketplace connection', failure: 'The hub did not authorize this workspace. Check the original hub team and retry from setup.',
     uncertain: 'Platfolio could not verify the marketplace. Retry from setup or connect later.' },
+  provision_registry: { reference: 'Spoke registry endpoint', failure: 'The included registry could not be reached from the spoke worker.',
+    uncertain: 'Check the registry connection and retry from your workspace.' },
 };
 export const setupDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-export function setupOperations({ store }: KernelContext, installationId: string, siteOrigin: string) {
+export function setupOperations({ store }: KernelContext, installationId: string, siteOrigin: string, teamId?: string) {
   function present(row: SetupOperation) {
     const state = row.state === 'applying' && Date.parse(row.expiresAt) <= Date.now() ? 'uncertain' : row.state;
     const href = new URL('/dashboard/operations/' + encodeURIComponent(row.id), siteOrigin).href;
     const report = reports[row.action];
-    const body: components['schemas']['Operation'] = { id: row.id, scope: { installationId }, action: row.action,
+    const scope = { installationId, ...(row.action === 'provision_registry' && teamId ? { teamId } : {}) };
+    const body: components['schemas']['Operation'] = { id: row.id, scope, action: row.action,
       state, createdAt: row.createdAt, ...(row.finishedAt ? { updatedAt: row.finishedAt } : {}),
       evidence: [{ source: 'provider', freshness: 'current', observedAt: row.finishedAt ?? row.createdAt,
         result: state === 'succeeded' ? 'verified' : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending',

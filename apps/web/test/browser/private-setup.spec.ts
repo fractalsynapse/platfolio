@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
+import { saveDisposableRetainedPullKey, verifyPrivateRegistryKeys } from './private-registry.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 
@@ -234,6 +235,13 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Included private registry', { exact: true })).toBeVisible();
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
+  await page.getByRole('button', { name: 'Verify included registry' }).click();
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Registry endpoint verified' }).count();
+  }).toBe(1);
+  await page.getByRole('link', { name: 'Back to container registry' }).click();
+  await verifyPrivateRegistryKeys(page, request);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Connections' }).click();
   await page.getByRole('link', { name: 'Fixture team', exact: true }).click();
   const marketplace = page.url();
@@ -283,6 +291,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Pulls from upstream', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByText(/The copy could not be verified/).count();
+  }, { timeout: 10_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Back to acquired release' }).click();
+  await page.getByRole('button', { name: 'Retry registry copy' }).click();
   await expect.poll(async () => {
     await page.reload();
     return page.getByRole('heading', { name: 'Release available offline' }).count();
@@ -341,6 +355,13 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(ociReceipt);
   await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
   await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Prepare app' }).click();
+  await page.getByLabel('App name', { exact: true }).fill('Starter Web offline');
+  await page.getByLabel('App URL name').fill('starter-web-offline');
+  await page.getByRole('button', { name: 'Verify release images' }).click();
+  await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
+  await page.goto(ociReceipt);
+  await saveDisposableRetainedPullKey(page);
 
 
   await page.goto(connections);

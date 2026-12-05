@@ -33,10 +33,11 @@ const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
       <input type="checkbox" name="marketplace" checked={!complete} />
       <span>Connect to the Platfolio marketplace <small class="muted">Hub team {hubTeam}</small></span>
     </label> : <p>Marketplace enrollment is unavailable for this workspace. You can finish setup now.</p>}
-    {setup.registry !== 'ready' && <div>
+    <div>
       <h2>Container registry</h2>
-      <p class="muted">The included private registry can be set up when an app needs it.</p>
-    </div>}
+      <p class="muted">{setup.registry === 'ready' ? 'The included private registry is configured for this workspace.'
+        : 'Check the included registry from Connections before deploying an app that needs it.'}</p>
+    </div>
     <div class="workspace-actions">
       <button class="button primary" name="setupAction" value="services">{complete ? 'Save marketplace choice' : failed ? 'Retry marketplace connection' : 'Finish setup'}</button>
       {connection?.hubTeamId && !complete && <button class="button secondary" name="setupAction" value="skip-marketplace">Finish setup and connect later</button>}

@@ -93,8 +93,16 @@ test('the shared composition renders the pinned private installer with its own r
   const api = services.find(({ name }) => name === 'private-api-production');
   const site = services.find(({ name }) => name === 'private-site-production');
   const vault = services.find(({ name }) => name === 'openbao-production');
+  const storage = services.find(({ name }) => name === 'spoke-registry-backend-production');
+  const worker = services.find(({ name }) => name === 'installation-worker-production');
   assert.equal(installer.sourceCommit, commit);
-  assert.equal(services.length, 6, 'the spoke package includes its database, API, site, identity, OpenBao and worker');
+  assert.equal(services.length, 7, 'the spoke package includes its private registry storage');
+  assert.ok(storage);
+  assert.ok(storage.source.image.startsWith('registry:3@sha256:'));
+  assert.equal(storage.networking, undefined);
+  assert.ok(Object.values(storage.volumeMounts ?? {}).some(({ mountPath }) => mountPath === '/var/lib/registry'));
+  assert.deepEqual(worker?.networking?.serviceDomains, { '<hasDomain>': { port: 8081 } });
+  assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
   assert.equal(api?.source.image, image + '@' + digestA);
   assert.equal(api?.deploy?.healthcheckPath, '/readyz');
   assert.equal(site?.deploy?.healthcheckPath, '/status');

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "12.2.0";
+var CONTRACT_VERSION = "13.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29175,6 +29175,23 @@ var InstallationJournalSchema = external_exports.object({
   leaseUntil: external_exports.iso.datetime()
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
+// packages/contracts/src/spoke-registry-key.ts
+var RegistryRepositorySchema = external_exports.string().min(1).max(255).regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
+var ManagedRegistryKeyInputSchema = external_exports.strictObject({
+  repository: RegistryRepositorySchema,
+  access: external_exports.enum(["pull", "push_pull"]),
+  expiresAt: external_exports.iso.datetime({ offset: true })
+});
+var ManagedRegistryKeySchema = ManagedRegistryKeyInputSchema.extend({
+  id: external_exports.uuid(),
+  revokedAt: external_exports.iso.datetime().optional()
+});
+var ManagedRegistryCredentialSchema = external_exports.strictObject({
+  key: ManagedRegistryKeySchema,
+  username: external_exports.uuid(),
+  token: external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/)
+});
+
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact3 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -29284,6 +29301,13 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-disconnect-target", empty),
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("registry-status", empty),
+  command("registry-managed-keys", empty),
+  command("registry-managed-key-issue", external_exports.strictObject({
+    intent: ManagedRegistryKeyInputSchema,
+    requestDigest: external_exports.string().regex(/^[a-f0-9]{64}$/),
+    receipt: MarketplaceAcquisitionReceiptSchema.optional()
+  })),
+  command("registry-managed-key-revoke", external_exports.strictObject({ id: external_exports.uuid() })),
   command("github-connection-status", empty),
   command("github-starter-inspect", GithubStarterSourceSchema),
   command("github-starter-publish", GithubStarterPublishSchema),

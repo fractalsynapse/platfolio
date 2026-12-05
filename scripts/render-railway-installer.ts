@@ -1,4 +1,4 @@
-import { customerInstallationNames, installationWorkerReadiness, privateInstallationRole } from '../packages/contracts/src/customer-installation-services.ts';
+import { customerInstallationNames, installationWorkerReadiness, privateInstallationRole, spokeRegistryPort } from '../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../packages/contracts/src/railway-template.ts';
 import { RAILWAY_AUTHORIZATION_CALLBACK } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { createHash } from 'node:crypto';
@@ -53,9 +53,10 @@ function service(name: string, image: string, values: Record<string, TemplateVar
 async function customerControlPlanePlan(candidateFile: string) {
   const candidate = readReleaseCandidate(candidateFile);
   const compose = await readFile(new URL('../compose.yaml', import.meta.url), 'utf8');
+  const configuration = parseYaml(compose);
   const { manifest, issues } = parseCompose(compose, {
     configuration: {
-      platform: parseYaml(compose)['x-platfolio'],
+      platform: configuration['x-platfolio'],
       omitServices: ['openbao', 'artifact-gateway', 'artifact-backend'],
     },
     resolveArtifact(name) {
@@ -69,14 +70,19 @@ async function customerControlPlanePlan(candidateFile: string) {
   if (!api || !site || !identity || manifest.spec.resources?.database?.kind !== 'postgres') {
     throw new Error('Platfolio must declare its API, site, identity, and Postgres');
   }
-  return { sourceCommit: candidate.sourceCommit, api, site, identity };
+  const storage = configuration.services['artifact-backend'] as { image: string; environment: Record<string, string>; volumes: string[] };
+  const mount = storage.volumes[0]?.split(':')[1];
+  if (!mount?.startsWith('/') || !Number.isInteger(Number(storage.environment.PORT))) {
+    throw new Error('Platfolio must declare the OCI storage listener and persistent mount');
+  }
+  return { sourceCommit: candidate.sourceCommit, api, site, identity, storage: { ...storage, mount } };
 }
 
 export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging') {
   const registry = new URL(registryOrigin);
   if (registry.protocol !== 'https:' || registry.origin !== registryOrigin) throw new Error('Use an exact HTTPS marketplace origin');
   const plan = await customerControlPlanePlan(candidateFile);
-  const { database, identity, site, api, worker, vault } = customerInstallationNames(environment);
+  const { database, identity, site, api, worker, vault, registry: storage } = customerInstallationNames(environment);
   const issuer = publicOrigin(identity) + '/realms/platfolio';
   const ownerSubject = reference(identity, 'PLATFOLIO_INSTALL_OWNER_SUBJECT');
   const apiImage = plan.api.image + '@' + plan.api.digest;
@@ -120,15 +126,19 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault, 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: hex(64),
       }),
         { start: openBaoStart, volume: openBaoData }),
+      [resourceId(storage)]: service(storage, plan.storage.image, variables(plan.storage.environment),
+        { health: '/v2/', volume: plan.storage.mount }),
       [resourceId(worker)]: service(worker, apiImage, {
         ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: workerData,
           PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: secret, PLATFOLIO_OPENBAO_WORKER_SECRET: secret,
           PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200', PLATFOLIO_REGISTRY_ORIGIN: registryOrigin,
+          PLATFOLIO_RETAINED_REGISTRY: 'http://' + privateHost(storage) + ':' + plan.storage.environment.PORT,
+          PLATFOLIO_SPOKE_REGISTRY_ORIGIN: publicOrigin(worker),
           PLATFOLIO_RAILWAY_OAUTH_CALLBACK: publicOrigin(api) + RAILWAY_AUTHORIZATION_CALLBACK,
         }),
         RAILWAY_WORKSPACE_ID: { defaultValue: '', description: 'The ID of the Railway workspace that owns this project.' },
         PLATFOLIO_LAUNCH_APP_PROJECT: { defaultValue: '', isOptional: true, description: 'Limit Railway authorization to an existing app project.' },
-      }, { start: workerStart, health: installationWorkerReadiness, volume: workerData }),
+      }, { start: workerStart, health: installationWorkerReadiness, volume: workerData, port: spokeRegistryPort }),
     } };
   return { sourceCommit: plan.sourceCommit, serializedConfig, configDigest: railwayTemplateDigest(serializedConfig) };
 }

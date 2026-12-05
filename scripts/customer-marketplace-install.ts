@@ -17,20 +17,22 @@ export async function verifyMarketplaceInstall(
   readFile: RepositoryFileReader = (input) => marketplaceGit.readRepositoryFile(input),
   verifyImage: (image: string) => Promise<void> = verifyMarketplaceImage,
   pull?: () => Promise<MarketplaceArtifactGrant>,
-  retain?: (receipt: MarketplacePlatformAcquisition, grant: MarketplaceArtifactGrant) => Promise<void>,
+  retain?: (receipt: MarketplacePlatformAcquisition, pull: () => Promise<MarketplaceArtifactGrant>) => Promise<void>,
 ): Promise<VerifiedMarketplaceInstall> {
   const { release, variant } = receipt;
   const { installer, images, source, bundle } = release;
   if (bundle) {
     if (source || variant === 'starter-template' || installer !== 'compose-bundle@1' || !pull) throw new Error('The bundle uses an unsupported installer');
     const { manifest, inventory } = marketplaceBundleManifest(bundle, images, variant, release.version);
-    const ticket = await pull();
-    const namespace = artifactNamespace(release.platformId, release.version);
-    if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
-    const allowed = artifactImages({ origin: ticket.registry }, namespace, images);
-    const headers = new Headers({ authorization: registryAuthorization(ticket) });
-    if (retain) await retain(receipt, ticket);
-    else await Promise.all(allowed.map((image) => readArtifactGraph(ticket.registry, image, fetch, headers)));
+    if (retain) await retain(receipt, pull);
+    else {
+      const ticket = await pull();
+      const namespace = artifactNamespace(release.platformId, release.version);
+      if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
+      const allowed = artifactImages({ origin: ticket.registry }, namespace, images);
+      const headers = new Headers({ authorization: registryAuthorization(ticket) });
+      await Promise.all(allowed.map((image) => readArtifactGraph(ticket.registry, image, fetch, headers)));
+    }
     return { receipt, plan: buildPlan(manifest, { instanceId: target.id, teamId: target.teamId, provider: target.provider,
       domains: 'generated-public', inventory }) };
   }

@@ -8,7 +8,7 @@ import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contrac
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
-import { customerInstallationNames, installationWorkerReadiness } from '../../../packages/contracts/src/customer-installation-services.ts';
+import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../src/product.ts';
 
@@ -32,9 +32,10 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     };
     const config = configFromEnv(env);
     const installer = { services: Object.fromEntries(Object.entries(customerInstallationNames('staging')).map(([role, name]) => [name, {
-      name, source: { image: 'ghcr.io/platfolio-fixtures/' + role + (scenario === 'mutable' ? ':latest' : '@' + digest) },
+      name, source: { image: (role === 'registry' ? 'registry:3' : 'ghcr.io/platfolio-fixtures/' + role) + (scenario === 'mutable' ? ':latest' : '@' + digest) },
       variables: { SEALED: { defaultValue: 'private-fixture-value' } },
       ...(['api', 'site', 'identity'].includes(role) ? { networking: { serviceDomains: {} } } : {}),
+      ...(role === 'worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } } } : {}),
       ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
     }])) };
     const digestHex = railwayTemplateDigest(installer);
@@ -134,7 +135,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal(release.pin.releaseId, release.id);
     assert.equal(release.pin.recipeDigest, 'sha256:' + digestHex);
     assert.equal(release.pin.sourceCommit, revision);
-    assert.equal(release.pin.images?.length, 6);
+    assert.equal(release.pin.images?.length, 7);
     assert.ok(release.pin.images.every((image) => image.digest === digest));
     assert.doesNotMatch(JSON.stringify(page.data), /private-fixture-value|fixture-client|fixture-template/);
     const get = (releaseId: string) => rest.GET('/spoke-packages/{releaseId}', { headers, params: { path: { releaseId } } });

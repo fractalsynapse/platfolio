@@ -12,6 +12,7 @@ import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketpla
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
+import { customerRegistryCommands } from './customer-registry-commands.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
@@ -71,7 +72,7 @@ if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBacke
   throw new Error('Configure a separate spoke registry origin and listener for the retained registry backend');
 }
 const registryKeys = gatewayOrigin && registryRetention ? customerRegistryKeys(directory, team, registryRetention.status) : undefined;
-const ciRegistryKeys = gatewayOrigin && registryKeys?.ci(gatewayOrigin);
+const registryCommands = customerRegistryCommands(registryKeys, gatewayOrigin);
 
 function registryAlias(origin: URL, retained: string) {
   return origin.host + retained.slice(retained.indexOf('/'));
@@ -85,9 +86,7 @@ function registryReleaseStatus(status: PrivateRegistryReleaseStatus | undefined)
   };
   return status ?? { state: 'unconfigured' };
 }
-const retainMarketplaceRelease = registryRetention && ((receipt: Parameters<typeof registryRetention.retain>[0],
-  grant: Awaited<ReturnType<typeof marketplace.pullGrant>>) => registryRetention.retain(receipt, () => Promise.resolve(grant)));
-const marketplaceOperations = customerMarketplaceOperations(team, marketplace, retainMarketplaceRelease);
+const marketplaceOperations = customerMarketplaceOperations(team, marketplace, registryRetention?.retain);
 const oauth = customerRailwayOAuth({ callback, workspaceId: workspace, ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) }, bao);
 const sourceHosting = railwayStarterHosting(oauth.credential);
 const launch = customerLaunchRun(team, join(directory, 'launch.json'), sourceHosting);
@@ -251,32 +250,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'registry-keys-list':
-        if (!registryKeys) return reply(409, null);
-        reply(200, await registryKeys.list(command.body));
-        return;
-      case 'registry-ci-keys-list':
-        if (!ciRegistryKeys) return reply(409, null);
-        reply(200, await ciRegistryKeys.list());
-        return;
-      case 'registry-ci-key-create':
-        if (!ciRegistryKeys) return reply(409, null);
-        reply(201, await ciRegistryKeys.create(command.body));
-        return;
-      case 'registry-ci-key-revoke':
-        if (!ciRegistryKeys) return reply(409, null);
-        if (!await ciRegistryKeys.revoke(command.body.keyId)) return reply(404, null);
-        reply(200, true);
-        return;
-      case 'registry-key-create': {
-        const key = await registryKeys?.create(command.body.receipt, command.body.input.label);
-        reply(key ? 201 : 409, key ?? null);
-        return;
-      }
+      case 'registry-key-create':
       case 'registry-key-revoke':
-        if (!registryKeys) return reply(409, null);
-        if (!await registryKeys.revoke(command.body.receipt, command.body.keyId)) return reply(404, null);
-        reply(200, true);
-        return;
+      case 'registry-ci-keys-list':
+      case 'registry-ci-key-create':
+      case 'registry-ci-key-revoke':
+      case 'registry-managed-keys':
+      case 'registry-managed-key-issue':
+      case 'registry-managed-key-revoke':
+        return await registryCommands(command, reply);
       case 'marketplace-product-browse':
       case 'marketplace-product-acquire':
       case 'marketplace-verify-receipt':

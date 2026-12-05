@@ -34,6 +34,7 @@ const retained = imageRelease && (await client.GET('/teams/{teamId}/receipts/{re
 const availability = retained ? {
   upstream_only: 'Pulls from upstream', copying: 'Copy in progress', failed: 'Copy needs attention', verified_offline: 'Available offline',
 }[retained.status] : 'Registry status unavailable';
+const retainedImages = retained ? retained.pin?.images?.filter(({ repository }) => repository) : undefined;
 ---
 <Workspace title="Acquired release" team={team} teams={teams}>
   <TeamNavigation slug={team.slug} owner={owner} />
@@ -70,6 +71,11 @@ const availability = retained ? {
       <div><dt>Upstream source</dt><dd>Access is resolved through this receipt.</dd></div>
       <div><dt>Local copy</dt><dd>{availability}</dd></div>
     </dl>
+    {!!retainedImages?.length && <ul class="panel workspace-list" aria-label="Retained image references">
+      {retainedImages.map(({ service, repository, digest }) => <li><div>
+        <strong>{service}</strong><code class="workspace-wrap-code">{repository + '@' + digest}</code>
+      </div>{owner && <a href={teamPath + '/connections/registry?repository=' + encodeURIComponent(repository!.slice(repository!.indexOf('/') + 1)) + '#create-key'}>Create pull key</a>}</li>)}
+    </ul>}
     <div class="workspace-actions">
       {owner && retained && (retained.status === 'upstream_only' || retained.status === 'failed') && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />

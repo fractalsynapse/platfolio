@@ -1,8 +1,11 @@
 ---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
-import { sessionUnavailable } from '../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { installationRole } from '../../../../../server/installation.ts';
 
 if (installationRole() !== 'spoke') return Astro.rewrite('/404');
@@ -11,12 +14,55 @@ if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections';
-const result = await client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } }).catch(() => null);
+const path = { teamId: team.id };
+const page = Astro.url.pathname;
+let credential: components['schemas']['RegistryCredential'] | undefined;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'verify') {
+    const result = await client.POST('/teams/{teamId}/registry/included', { params: { path, header } }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t start registry verification.';
+  } else if (form?.get('action') === 'revoke') {
+    const result = await client.DELETE('/teams/{teamId}/registry/keys/{registryKeyId}', {
+      params: { path: { ...path, registryKeyId: String(form.get('keyId') ?? '') }, header },
+    }).catch(() => null);
+    if (result?.response.status === 204) return redirect(page + '?revoked=1');
+    error = result?.error?.detail ?? 'Platfolio couldn’t revoke the key. Check the workspace worker and retry.';
+  } else if (form?.get('action') === 'issue') {
+    const expires = new Date(String(form.get('expiresAt') ?? '') + 'Z');
+    const access = form.get('access') === 'pull' ? 'pull' : 'push_pull';
+    if (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()) error = 'Choose a future expiry time.';
+    else {
+      const result = await client.POST('/teams/{teamId}/registry/keys', {
+        params: { path, header },
+        body: { repository: String(form.get('repository') ?? '').trim(), access, expiresAt: expires.toISOString() },
+      }).catch(() => null);
+      credential = result?.data;
+      if (!credential) error = result?.error?.detail ?? 'Platfolio couldn’t create a registry key.';
+    }
+  }
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+const [result, keyPage] = await Promise.all([
+  client.GET('/teams/{teamId}/registry', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/registry/keys', { params: { path, query: {
+    ...(Astro.url.searchParams.get('cursor') ? { cursor: Astro.url.searchParams.get('cursor')! } : {}),
+  } } }).catch(() => null),
+]);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) Astro.response.status = 503;
 const registry = result?.data;
+const host = registry?.origin ? new URL(registry.origin).host : undefined;
 const status = { verified: 'Verified', pending: registry?.origin ? 'Pinned image pull pending' : 'Awaiting setup',
   degraded: 'Storage endpoint unavailable', failed: 'Check failed' };
+const review = keyPage?.data?.items.find(({ id, revokedAt }) => id === Astro.url.searchParams.get('revoke') && !revokedAt);
+const defaultExpiry = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 16);
+const selectedRepository = Astro.url.searchParams.get('repository') ?? '';
+const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
 ---
 <Workspace title="Container registry" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Connections</a> /
@@ -24,7 +70,23 @@ const status = { verified: 'Verified', pending: registry?.origin ? 'Pinned image
   <TeamNavigation slug={team.slug} owner />
   <header class="workspace-heading"><h1 class="workspace-title">Container registry</h1>
     <p>Check where this workspace stores images for deployment and recovery.</p>
+    {host && !credential && <a class="button primary" href="#create-key">Create access key</a>}
   </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {Astro.url.searchParams.get('revoked') === '1' && <p class="workspace-notice" role="status">Registry key revoked.</p>}
+  {credential && <section class="workspace-block" aria-labelledby="registry-credential">
+    <h2 id="registry-credential">Save your registry key</h2>
+    <p>This is the only time Platfolio shows the token. Store it in CI secrets or enter it at the registry login prompt.</p>
+    <dl class="panel workspace-facts">
+      <div><dt>Username</dt><dd><code id="oci-key-username">{credential.username}</code>
+        <CopyText target="oci-key-username" label="Copy registry username" text="Copy username" /></dd></div>
+      <div><dt>Token</dt><dd><code id="oci-key-token" class="workspace-wrap-code">{credential.token}</code>
+        <CopyText target="oci-key-token" label="Copy registry token" text="Copy token" /></dd></div>
+      <div><dt>Image repository</dt><dd><code id="oci-key-repository" class="workspace-wrap-code">{host + '/' + credential.key.repository}</code>
+        <CopyText target="oci-key-repository" label="Copy image repository" text="Copy repository" /></dd></div>
+    </dl>
+    <a class="button primary" href={page}>Done</a>
+  </section>}
   {registry ? <section class="workspace-block">
     <h2>Registry endpoint</h2>
     <ul class="panel workspace-list">
@@ -37,6 +99,50 @@ const status = { verified: 'Verified', pending: registry?.origin ? 'Pinned image
         <span>{result === 'verified' ? 'Verified' : result === 'failed' ? 'Unavailable' : 'Pending'}</span>
         {observedAt && <time datetime={observedAt}>{observedAt.replace('T', ' ').slice(0, 16)} UTC</time>}</div></li>)}
     </ul>}
+    {registry.mode === 'included' && <form method="post" class="workspace-actions">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button secondary" name="action" value="verify">Verify included registry</button>
+    </form>}
   </section> : <p class="workspace-error" role="status">Platfolio couldn’t check the registry. Check the workspace worker, then
     <a href={Astro.url.pathname}>try again</a>.</p>}
+  {host && <section class="workspace-block">
+    <h2>Use Docker or Podman</h2>
+    <p>Use the key’s username and enter the token when prompted. Pull a release by the exact image digest.</p>
+    <div class="panel workspace-list">
+      <div><code>docker login {host}</code></div>
+      <div><code>podman login {host}</code></div>
+    </div>
+  </section>}
+  {review && <section class="workspace-block" aria-labelledby="review-revoke-key">
+    <h2 id="review-revoke-key">Review access key revocation</h2>
+    <p><code class="workspace-wrap-code">{review.repository}</code></p>
+    <p>Any CI job or future image pull using this key will lose access.</p>
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="keyId" value={review.id} />
+      <button type="submit" name="action" value="revoke" class="button workspace-destructive">Revoke key</button>
+      <a href={page}>Cancel</a>
+    </form>
+  </section>}
+  <section class="workspace-block">
+    <h2>Workspace keys</h2>
+    {keyPage?.data ? keyPage.data.items.length ? <ul class="panel workspace-list">
+      {keyPage.data.items.map(({ id, repository, access, expiresAt, revokedAt }) => <li><div>
+        <strong class="workspace-wrap-code">{repository}</strong>
+        <span>{access === 'pull' ? 'Pull only' : 'Push and pull'} · {revokedAt ? 'Revoked' : expired(expiresAt) ? 'Expired' :
+          'Expires ' + expiresAt.replace('T', ' ').slice(0, 16) + ' UTC'}</span>
+      </div>{!revokedAt && <a href={page + '?revoke=' + encodeURIComponent(id)}>Review revoke</a>}</li>)}
+    </ul> : <p>No workspace keys yet.</p> : <p>Workspace key status is unavailable.</p>}
+    {keyPage?.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(keyPage.data.nextCursor)}>More keys</a>}
+  </section>
+  {host && !credential && <section class="workspace-block" id="create-key">
+    <h2>Create access key</h2>
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Image repository <input name="repository" placeholder="workbench/web" value={selectedRepository} maxlength="255" required /></label>
+      <label>Access <select name="access"><option value="pull">Pull only</option><option value="push_pull">Push and pull</option></select></label>
+      <label>Expires at (UTC) <input name="expiresAt" type="datetime-local" value={defaultExpiry} required /></label>
+      <button type="submit" class="button primary" name="action" value="issue">Create key</button>
+    </form>
+  </section>}
 </Workspace>

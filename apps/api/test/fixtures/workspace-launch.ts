@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
-import { customerInstallationNames, installationWorkerReadiness } from '../../../../packages/contracts/src/customer-installation-services.ts';
+import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../../src/product.ts';
 
@@ -26,8 +26,9 @@ const environment = {
 const config = configFromEnv(environment);
 const revision = (candidate === 'next' ? 'b' : 'a').repeat(40);
 const installer = { services: Object.fromEntries(Object.entries(customerInstallationNames('staging')).map(([role, name]) => [name, {
-  name, source: { image: 'example.test/' + role + '@sha256:' + (candidate === 'next' && !['database', 'vault'].includes(role) ? 'd' : 'c').repeat(64) },
+  name, source: { image: (role === 'registry' ? 'registry:3' : 'example.test/' + role) + '@sha256:' + (candidate === 'next' && !['database', 'vault', 'registry'].includes(role) ? 'd' : 'c').repeat(64) },
   ...(['api', 'site', 'identity'].includes(role) ? { networking: { serviceDomains: {} } } : {}),
+      ...(role === 'worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } } } : {}),
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;

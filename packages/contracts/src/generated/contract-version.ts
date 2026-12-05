@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `62198c14f47954ab`.
- * MINOR 12.1.0 -> 12.2.0 (surface diff: 0 removed, 0 widened, 13 added, 0 reordered)
+ * Derived from the baseline digest `54a41323983f170e`.
+ * MAJOR 12.2.0 -> 13.0.0 (surface diff: 1 removed, 1 widened, 28 added, 0 reordered); acknowledged: The fresh spoke setup journal adds a registry execution scope and action. Exhaustive consumers must handle the new action.
  */
-export const CONTRACT_VERSION: string = '12.2.0';
+export const CONTRACT_VERSION: string = '13.0.0';

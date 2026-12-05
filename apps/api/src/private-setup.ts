@@ -8,13 +8,15 @@ import type { Operator } from './operator.ts';
 import { setupDigest, type setupOperations } from './setup-operations.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { validateResponse } from '@platfolio/api-contract';
+import { registryStorageState, type bindSpokeRegistry } from './spoke-registry.ts';
 
 type VaultStatus = components['schemas']['VaultStatus'];
 type Setup = components['schemas']['Setup'];
 type MarketplaceConnection = components['schemas']['MarketplaceConnection'];
 
 export function bindPrivateSetup(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
-  apiOrigin: string, request: typeof fetch, operations: ReturnType<typeof setupOperations>) {
+  apiOrigin: string, request: typeof fetch, operations: ReturnType<typeof setupOperations>,
+  registry?: NonNullable<ReturnType<typeof bindSpokeRegistry>>['status']) {
   const customer = config.role === 'private' ? config.customerLaunch : undefined;
   const owner = customer?.ownerSubject;
   const clientSecret = config.privateSetupKey;
@@ -49,7 +51,7 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
   async function readiness(actorId: string): Promise<Setup> {
     const status = await identity.status();
     const [storage, choice] = await Promise.all([vault(), context.store.readSetupPreference(actorId)]);
-    const connection = storage.state === 'ready' ? await marketplace() : undefined;
+    const [connection, registryStatus] = storage.state === 'ready' ? await Promise.all([marketplace(), registry?.()]) : [];
     const revoked = connection?.state === 'revoked';
     let market: Setup['marketplace'] = connection?.state === 'revoked' ? 'unconnected' : connection?.state ?? 'unconnected';
     if (!revoked && choice?.marketplace && market === 'unconnected') {
@@ -62,7 +64,7 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
       : storage.state !== 'ready' ? 'prepare_vault' : chosen ? 'ready' : 'connect_services';
     return { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
       marketplace: market, vault: storage.state, mail: status.smtpConfigured ? 'ready' : 'unconfigured',
-      ...(choice ? { registry: 'unconfigured' } : {}),
+      ...(storage.state === 'ready' ? { registry: registryStorageState(registryStatus) } : {}),
       next: currentStep === 'connect_services' || currentStep === 'ready' ? { rel: 'marketplace-connection', href: marketplaceHref }
         : { rel: 'setup', href: new URL('/dashboard/setup', siteOrigin).href } };
   }

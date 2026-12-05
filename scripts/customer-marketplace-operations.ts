@@ -7,7 +7,7 @@ type MarketplaceCommand = Extract<CustomerHostingCommand, {
 }>;
 
 export function customerMarketplaceOperations(teamId: string, marketplace: ReturnType<typeof customerMarketplaceConnection>,
-  retain?: (receipt: MarketplacePlatformAcquisition, grant: MarketplaceArtifactGrant) => Promise<void>) {
+  retain?: (receipt: MarketplacePlatformAcquisition, pull: () => Promise<MarketplaceArtifactGrant>) => Promise<void>) {
   async function verify(target: HostingTarget, receipt: MarketplacePlatformAcquisition) {
     const { platformId, version, descriptorDigest } = receipt.release;
     return verifyMarketplaceInstall(target, receipt, undefined, undefined,

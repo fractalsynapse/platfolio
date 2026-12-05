@@ -5,12 +5,14 @@ import { artifactImages, artifactNamespace, type ArtifactImage } from '../apps/c
 import { IssuedPrivateRegistryKeySchema, PrivateRegistryKeySchema, SpokeCiRegistryKeyInputSchema,
   SpokeCiRegistryKeySchema, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
+import { ManagedRegistryCredentialSchema, ManagedRegistryKeyInputSchema, registryTeamNamespace, type ManagedRegistryKey }
+  from '../packages/contracts/src/spoke-registry-key.ts';
 import { marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 type Key = ReturnType<typeof PrivateRegistryKeySchema.parse>;
 type CiKey = ReturnType<typeof SpokeCiRegistryKeyInputSchema.parse>;
-type StoredKey = { key?: Key; verifier: string } & (
+type StoredKey = { key?: Key; verifier: string; managed?: ManagedRegistryKey } & (
   { scope: string; namespace: string; images: ArtifactImage[]; repository?: never } |
   { key: Key; repository: string; namespace: string });
 type Release = MarketplacePlatformAcquisition;
@@ -18,7 +20,7 @@ const deploymentId = /^deploy-[a-f0-9]{64}$/;
 
 export function customerRegistryKeys(directory: string, team: string, status: (receipt: Release) => Promise<PrivateRegistryReleaseStatus>) {
   const root = join(directory, 'registry-keys');
-  const teamNamespace = 'platfolio/' + digest(team);
+  const teamNamespace = registryTeamNamespace(team);
   const path = (id: string) => join(root, id + '.json');
   const seedPath = join(root, 'deployment-seed');
 
@@ -50,7 +52,7 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
   async function list(receipt: Release) {
     const scope = marketplaceRetainedReleaseId(receipt);
     return (await records()).flatMap((record) =>
-      record.repository === undefined && record.scope === scope && record.namespace.startsWith(teamNamespace + '/')
+        !record.managed && record.repository === undefined && record.scope === scope && record.namespace.startsWith(teamNamespace + '/')
         ? [PrivateRegistryKeySchema.parse(record.key)] : []);
   }
 
@@ -62,12 +64,16 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     if (images.length) return { scope: marketplaceRetainedReleaseId(receipt), namespace, images };
   }
 
-  async function persist(id: string, record: StoredKey) {
+  async function persist(id: string, record: StoredKey, once = false) {
     await mkdir(root, { recursive: true, mode: 0o700 });
     const temporary = path(randomUUID()) + '.tmp';
     try {
       await writeFile(temporary, JSON.stringify(record), { mode: 0o600, flag: 'wx', flush: true });
-      await rename(temporary, path(id));
+      if (once) {
+        try { await link(temporary, path(id)); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false; throw error; }
+      } else await rename(temporary, path(id));
+      return true;
     } finally { await rm(temporary, { force: true }); }
   }
 
@@ -96,7 +102,7 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     return {
       async list() {
         return (await records()).flatMap((record) =>
-          record.repository === undefined || record.namespace !== ciRepository(record.repository)
+          record.managed || record.repository === undefined || record.namespace !== ciRepository(record.repository)
             ? [] : [describe(record.key, record.repository)]);
       },
       async create({ repository, label }: CiKey) {
@@ -107,11 +113,53 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
       },
       async revoke(id: string) {
         const record = await read(id);
-        if (record?.repository === undefined || record.namespace !== ciRepository(record.repository)) return false;
+        if (record?.managed || record?.repository === undefined || record.namespace !== ciRepository(record.repository)) return false;
         return remove(id);
       },
     };
   }
+
+  const projects = teamNamespace + '/projects/';
+  const managed = {
+    async list() {
+      return (await records()).flatMap((record) => record.managed && record.namespace.startsWith(teamNamespace + '/')
+        ? [record.managed] : []);
+    },
+    async issue(input: { intent: unknown; requestDigest: string; receipt?: Release }) {
+      const intent = ManagedRegistryKeyInputSchema.parse(input.intent);
+      const expiresAt = new Date(intent.expiresAt).toISOString();
+      if (Date.parse(expiresAt) <= Date.now()) return { status: 422 } as const;
+      const hash = digest(teamNamespace + '\u0000' + input.requestDigest);
+      const id = [hash.slice(0, 8), hash.slice(8, 12), '4' + hash.slice(13, 16), '8' + hash.slice(17, 20), hash.slice(20, 32)].join('-');
+      const token = randomBytes(32).toString('base64url');
+      const key = { id, label: 'Registry access', createdAt: new Date().toISOString() };
+      let record: StoredKey;
+      const { repository, access } = intent;
+      const verifier = digest(token);
+      if (input.receipt) {
+        if (access !== 'pull') return { status: 422 } as const;
+        const scope = await pullScope(input.receipt);
+        const image = scope?.images.find(({ repo }) => repo === repository);
+        if (!scope || !image) return { status: 422 } as const;
+        record = { ...scope, images: [image], verifier, key, managed: { id, repository, access, expiresAt } };
+      } else {
+        if (repository.startsWith('platfolio/') && !repository.startsWith(projects)) return { status: 422 } as const;
+        const qualified = repository.startsWith(projects) ? repository : projects + repository;
+        if (qualified.length > 255 || qualified === projects) return { status: 422 } as const;
+        record = { verifier, key, repository: qualified, namespace: qualified, managed: { id, repository: qualified, access, expiresAt } };
+      }
+      if (!await persist(id, record, true)) return { status: 409 } as const;
+      return { status: 201, credential: ManagedRegistryCredentialSchema.parse({ key: record.managed, username: id, token }) } as const;
+    },
+    async revoke(id: string) {
+      const record = await read(id);
+      if (!record?.managed || !record.namespace.startsWith(teamNamespace + '/')) return false;
+      if (!record.managed.revokedAt) await persist(id, { ...record, verifier: '', managed: {
+        ...record.managed, revokedAt: new Date().toISOString(),
+      } });
+      return true;
+    },
+  };
 
   async function deploymentSeed() {
     try { return await readFile(seedPath); }
@@ -140,7 +188,7 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
 
   async function revoke(receipt: Release, id: string) {
     const record = await read(id);
-    if (!record?.key || record.repository !== undefined || record.scope !== marketplaceRetainedReleaseId(receipt) ||
+    if (!record?.key || record.managed || record.repository !== undefined || record.scope !== marketplaceRetainedReleaseId(receipt) ||
       !record.namespace.startsWith(teamNamespace + '/')) return false;
     return remove(id);
   }
@@ -160,11 +208,18 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     const record = await read(match[1]!);
     if (!record || !/^[a-f0-9]{64}$/.test(record.verifier) ||
         !timingSafeEqual(Buffer.from(record.verifier, 'hex'), Buffer.from(digest(match[2]!), 'hex'))) return;
+    if (record.managed && (record.managed.revokedAt || Date.parse(record.managed.expiresAt) <= Date.now())) return;
+    if (record.managed && record.repository !== undefined) {
+      if (record.repository.startsWith(projects) && record.repository === record.namespace && record.managed.repository === record.repository) {
+        return { operation: 'ci' as const, repository: record.repository, readOnly: record.managed.access === 'pull' };
+      }
+      return;
+    }
     if (record.repository !== undefined) return record.namespace === ciRepository(record.repository)
       ? { operation: 'ci' as const, repository: record.namespace } : undefined;
     if (!record.namespace.startsWith(teamNamespace + '/')) return;
     return { operation: 'pull' as const, namespace: record.namespace, images: record.images };
   }
 
-  return { list, create, revoke, authorize, deployment, ci };
+  return { list, create, revoke, authorize, deployment, ci, managed };
 }

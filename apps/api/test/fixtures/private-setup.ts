@@ -20,6 +20,8 @@ import { productGateway } from '../../src/product.ts';
 import { fixtureMarketplaceOci } from './oci-marketplace.ts';
 import { seedMarketplaceLaunch } from './marketplace-launch.ts';
 import { starterRepositoryFixture } from './starter-repository.ts';
+import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
+import { interruptedRegistryProxy } from './interrupted-registry.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -92,6 +94,7 @@ let failed = false;
 let hub: Awaited<ReturnType<typeof boot>> | undefined;
 let proxy: Server | undefined;
 let marketplaceOci: ReturnType<typeof fixtureMarketplaceOci> | undefined;
+let interruptedRegistry: ReturnType<typeof interruptedRegistryProxy> | undefined;
 async function stopHub() {
   if (proxy) {
     const server = proxy;
@@ -105,8 +108,8 @@ async function stopHub() {
 }
 try {
   const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort,
-    hubRegistryPort, hubRegistryBackendPort] = await ports(12) as
-    [number, number, number, number, number, number, number, number, number, number, number, number];
+    hubRegistryPort, hubRegistryBackendPort, registryProxyPort] = await ports(13) as
+    [number, number, number, number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
   const owner = randomUUID();
@@ -214,20 +217,23 @@ try {
     PLATFOLIO_RAILWAY_OAUTH_CALLBACK: origin(apiPort) + '/api/v1/railway/callback',
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
   const githubState = join(directory, 'github-fixture.json');
+  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort);
+  await interruptedRegistry.start();
   await start('worker', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
     '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
     'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
     PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
-    PLATFOLIO_RETAINED_REGISTRY: origin(registryPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
+    PLATFOLIO_RETAINED_REGISTRY: origin(registryProxyPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
     PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path });
   await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
   await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
+  const pullKey = join(directory, 'disposable-registry-pull.json');
   const browser = spawn('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
     'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser')], { cwd, stdio: 'inherit', detached: true,
     env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
-      PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin } });
+      PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {
     browser.once('exit', done);
@@ -235,12 +241,16 @@ try {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
+  interruptedRegistry.verify();
+  console.log('The interrupted registry copy reused the committed blob and verified the original digest.');
   await starter.verify();
   console.log('The reviewed starter branch contains the pinned Compose and CI files.');
   assert.deepEqual(await hub.ctx.store.listMarketplaceInstallations(placement.hubTeamId), [
     { installationId: placement.spokeId, state: 'disconnected' },
   ]);
   await stopHub();
+  await verifyRetainedDockerPull(directory, pullKey, origin(gatewayPort));
+  console.log('Docker cold-pulled the receipt digest from the spoke with the hub and hub registry offline.');
 
   const mail = identityMail(issuer, privateSetupMailKey(setupKey), fetch);
   const subject = 'Platfolio app notification relay proof';
@@ -299,6 +309,7 @@ try {
   console.error(error instanceof Error ? error.message : 'The local rehearsal failed');
 } finally {
   await stopHub();
+  await interruptedRegistry?.stop();
   for (const child of processes) {
     if (child.exitCode !== null || !child.pid) continue;
     try { process.kill(-child.pid, 'SIGTERM'); } catch {}

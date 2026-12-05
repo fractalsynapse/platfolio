@@ -9,11 +9,12 @@ import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railwa
 import type { RailwayTransport } from '../src/railway-transport.ts';
 import type { RailwayCustomDomain } from '../src/railway-domains.ts';
 
-const names = ['private-site', 'private-api', 'private-identity', 'private-db', 'openbao', 'installation-worker'];
+const names = ['private-site', 'private-api', 'private-identity', 'private-db', 'openbao', 'installation-worker', 'spoke-registry-backend'];
 const image = 'example.test/private-site-staging@sha256:' + 'c'.repeat(64);
 const raw = { services: Object.fromEntries(names.map((name, index) => [index, {
-  name: name + '-staging', source: { image },
+  name: name + '-staging', source: { image: name === 'spoke-registry-backend' ? 'registry:3@sha256:' + '9'.repeat(64) : image },
   ...(index < 3 ? { networking: { serviceDomains: {}, targetPort: 4321 } } : {}),
+  ...(name === 'installation-worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } } } : {}),
   variables: { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' } },
   deploy: name === 'installation-worker' ? { healthcheckPath: '/readyz' } : {},
 }])) };
@@ -39,9 +40,12 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.equal(createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url'), challenge);
       return Response.json({ access_token: 'fixture-oauth-grant', expires_in: 3600, scope: 'openid workspace:admin' });
     }
-    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio)$/);
+    assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|realms\/platfolio|v2\/)$/);
     assert.equal(options?.redirect, 'error');
     assert.equal(options?.headers, undefined);
+    if (String(url).endsWith('/v2/')) return new Response(null, { status: 401, headers: {
+      'docker-distribution-api-version': 'registry/2.0', 'www-authenticate': 'Basic realm="OCI"',
+    } });
     if (/\/version(?:\.json)?$/.test(String(url))) {
       const installationRole = String(url).endsWith('/version') && apiRole !== 'missing' ? apiRole : undefined;
       return Response.json({ commit: 'a'.repeat(40), installationRole });
@@ -137,7 +141,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
             latestDeployment: { id: service.name + '-' + (revisions.get(String(service.name)) ?? 0), status: 'SUCCESS' },
             domains: { customDomains: [], serviceDomains: service.networking || change === 'public-vault' && String(service.name).startsWith('openbao')
               ? [{ domain: service.name + '.up.railway.app',
-                ...(service.networking as { targetPort?: number } | undefined) }] : [] },
+                targetPort: String(service.name).startsWith('installation-worker') ? spokeRegistryPort
+                  : (service.networking as { targetPort?: number } | undefined)?.targetPort }] : [] },
           } }));
           return { environment: { serviceInstances: { edges, pageInfo: { hasNextPage: false } } } } as T;
         }
@@ -192,14 +197,15 @@ for (const environments of [['staging'], ['production'], ['staging', 'production
     for (const name of environments) {
       const services = Object.values(run.deployments.get('env-' + name)?.services ?? {});
       assert.deepEqual(services.map((service) => service.name), names.map((logical) => logical + '-' + name));
-      assert.ok(services.every((service) => (service.source as { image: string }).image === image));
+      assert.ok(services.every((service) => (service.source as { image: string }).image ===
+        (service.name === spokeRegistryBackendName(name) ? 'registry:3@sha256:' + '9'.repeat(64) : image)));
       const identity = services.find((service) => service.name === 'private-identity-' + name);
       assert.match(JSON.stringify(identity), new RegExp('private-db-' + name));
       assert.match(JSON.stringify(identity), /fixture-verifier/);
       assert.doesNotMatch(JSON.stringify(identity), /PLATFOLIO_INSTALL_OWNER_PASSWORD/);
       const worker = services.find((service) => service.name === 'installation-worker-' + name);
       assert.match(JSON.stringify(worker), /workspace-owned/);
-      assert.equal(worker?.networking, undefined);
+      assert.deepEqual(worker?.networking, { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } });
     }
   });
 }
@@ -332,8 +338,9 @@ test('maintenance updates the installed environment in place and wipes only the 
   await assert.rejects(grant.maintain(target, { action: 'wipe' }, observe, async () => {}), /unexpected service/);
   delete stagingServices.unmanaged;
   assert.ok(!run.calls.includes('projectDelete'));
-  const registry = { name: spokeRegistryBackendName('staging'), source: { image: 'registry:3@sha256:' + '9'.repeat(64) } };
-  stagingServices.registry = structuredClone(registry);
+  const getStorage = () => Object.values(stagingServices).find(({ name }) => name === spokeRegistryBackendName('staging'));
+  const registry = structuredClone(getStorage());
+  assert.ok(registry);
   const supportWorker = { name: 'support-worker-staging',
     source: { image: image.split('@')[0] + ':support-sha-' + 'b'.repeat(40) + '@sha256:' + 'e'.repeat(64) } };
   const update = { action: 'update', environment: 'staging' } as const;
@@ -344,9 +351,8 @@ test('maintenance updates the installed environment in place and wipes only the 
   stagingServices.supportWorker = structuredClone(supportWorker);
   const worker = Object.values(stagingServices).find(({ name }) => name === 'installation-worker-staging');
   assert.ok(worker);
-  Object.assign(worker, { networking: { targetPort: spokeRegistryPort } });
   await grant.maintain({ ...target, hubSignInRegistration: 'fixture-upgrade-registration' }, update, observe, async () => {});
-  assert.deepEqual(stagingServices.registry, registry);
+  assert.deepEqual(getStorage(), registry);
   assert.deepEqual(stagingServices.supportWorker, supportWorker);
   assert.equal(installedSource.image, image);
   assert.deepEqual(site.variables, { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' },

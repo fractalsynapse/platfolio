@@ -12,6 +12,7 @@ import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from '
 const scope = 'workspace:admin';
 const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
 const roles = Object.keys(services) as (keyof typeof services)[];
+const registryImage = /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/;
 
 function setTemplateValue(variables: Record<string, unknown>, name: string, defaultValue: string) {
   variables[name] = { defaultValue };
@@ -48,15 +49,23 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
     };
     const { source, ...settings } = service;
     const placed = renamed(settings) as {
-      name: string; networking?: { serviceDomains?: object };
+      name: string; networking?: { serviceDomains?: Record<string, { port?: number }> };
       variables?: Record<string, unknown>; deploy?: { healthcheckPath?: string };
     };
     const image = (source as { image?: unknown } | undefined)?.image;
+    const domains = placed.networking?.serviceDomains;
+    const publicService = Object.hasOwn(healthPaths, logical);
+    const workerGateway = logical === 'worker';
     if (typeof image !== 'string' || Object.keys(source as object).some((key) => key !== 'image') ||
         !/^[^@\s]+@sha256:[a-f0-9]{64}$/.test(image) ||
-        (Boolean(placed.networking?.serviceDomains) !== Object.hasOwn(healthPaths, logical)) ||
-        (!Object.hasOwn(healthPaths, logical) && placed.networking !== undefined) ||
-        (logical === 'worker' && placed.deploy?.healthcheckPath !== installationWorkerReadiness)) throw new Error('The installer service layout is invalid');
+        Boolean(domains) !== (publicService || workerGateway) ||
+        (!publicService && !workerGateway && placed.networking !== undefined) ||
+        (logical === 'registry' && !registryImage.test(image)) ||
+        (workerGateway && (Object.keys(placed.networking ?? {}).some((name) => name !== 'serviceDomains') ||
+          placed.deploy?.healthcheckPath !== installationWorkerReadiness ||
+          Object.values(domains ?? {}).length !== 1 || Object.values(domains ?? {})[0]?.port !== spokeRegistryPort))) {
+      throw new Error('The installer service layout is invalid');
+    }
     const variables = placed.variables ??= {};
     if (input && logical === 'identity') {
       delete variables.PLATFOLIO_INSTALL_OWNER_PASSWORD;
@@ -102,11 +111,6 @@ type Service = {
   domains: { serviceDomains: { domain: string; targetPort?: number }[]; customDomains: { id: string; targetPort?: number }[] };
 };
 
-function isSpokeRegistryBackend(service: Service, environment: string) {
-  return service.serviceName === spokeRegistryBackendName(environment) &&
-    /^(?:docker\.io\/library\/)?registry:3@sha256:[a-f0-9]{64}$/.test(service.source?.image ?? '');
-}
-
 function isSpokeSupportWorker(service: Service, environment: InstallationEnvironment, apiImage: string | undefined) {
   if (service.serviceName !== `support-worker-${environment}` ||
       service.domains.serviceDomains.length || service.domains.customDomains.length) return false;
@@ -134,9 +138,8 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
   const apiImage = expected.find(({ name }) => name === names.api)?.source?.image;
   for (let attempt = 0; attempt < 84; attempt++) {
     const entries = await readServices(access, projectId, environmentId);
-    const registry = allowInstalledExtras && entries.find((entry) => isSpokeRegistryBackend(entry, environment));
     const supportWorker = allowInstalledExtras && entries.find((entry) => isSpokeSupportWorker(entry, environment, apiImage));
-    if (entries.some((entry) => entry !== registry && entry !== supportWorker && !expected.some(({ name }) => entry.serviceName === name))) {
+    if (entries.some((entry) => entry !== supportWorker && !expected.some(({ name }) => entry.serviceName === name))) {
       throw new Error('Unexpected service in the installation environment');
     }
     if (expected.every((service) => entries.some((row) => row.serviceName === service.name && row.source?.image === service.source?.image &&
@@ -149,9 +152,11 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
           variables: { environmentId, serviceId },
         });
         const publicRoutes = [...domains.serviceDomains, ...domains.customDomains];
-        const registryOnly = registry && serviceName === names.worker && publicRoutes.length === 1 &&
-          publicRoutes[0]?.targetPort === spokeRegistryPort;
-        if (tcpProxies.length || (publicRoutes.length && !registryOnly)) throw new Error('A private installation service has public ingress');
+        const registryOnly = domains.serviceDomains.length === 1 && domains.customDomains.length === 0 &&
+          domains.serviceDomains[0]?.targetPort === spokeRegistryPort;
+        if (tcpProxies.length || (publicRoutes.length && (serviceName !== names.worker || !registryOnly))) {
+          throw new Error('A private installation service has unexpected public ingress');
+        }
       }));
       const origins = await Promise.all((Object.entries(healthPaths) as [keyof typeof healthPaths, string][]).map(async ([logical, path]) => {
         const domain = entries.find(({ serviceName }) => serviceName === names[logical])?.domains.serviceDomains[0]?.domain;
@@ -173,7 +178,8 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
           }).catch(() => false);
         return healthy ? { logical, origin } : undefined;
       }));
-      if (origins.every(Boolean)) return {
+      const gateway = entries.find(({ serviceName }) => serviceName === names.worker)?.domains.serviceDomains[0]?.domain;
+      if (origins.every(Boolean) && gateway && await registryReady(gateway, request)) return {
         site: origins.find((result) => result?.logical === 'site')!.origin,
         api: origins.find((result) => result?.logical === 'api')!.origin,
       };
@@ -181,6 +187,17 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
     await sleep(5000);
   }
   throw new Error('The new environment did not become ready');
+}
+
+async function registryReady(hostname: string, request: typeof fetch) {
+  if (!/^[a-z0-9-]+\.up\.railway\.app$/.test(hostname)) return false;
+  try {
+    const probe = (route: string) => request('https://' + hostname + route, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+    const [health, auth] = await Promise.all([probe('/status'), probe('/v2/')]);
+    await Promise.all([health.body?.cancel(), auth.body?.cancel()]);
+    return health.ok && auth.status === 401 && auth.headers.get('docker-distribution-api-version') === 'registry/2.0' &&
+      auth.headers.get('www-authenticate')?.startsWith('Basic ') === true;
+  } catch { return false; }
 }
 
 export function railwayInstallationProvider(config: RailwayInstallationConfig, request: typeof fetch = fetch,
@@ -318,8 +335,8 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   if (action.action === 'wipe') {
     for (const placement of placements) {
       const expected = Object.values(customerInstallationNames(placement.name as InstallationEnvironment));
-      if ((await readServices(access, verified.id, placement.id)).some((entry) =>
-        !expected.includes(entry.serviceName) && !isSpokeRegistryBackend(entry, placement.name))) {
+      if ((await readServices(access, verified.id, placement.id)).some((entry) => !expected.includes(entry.serviceName) ||
+        entry.serviceName === spokeRegistryBackendName(placement.name) && !registryImage.test(entry.source?.image ?? ''))) {
         throw new Error('The project contains an unexpected service');
       }
     }
@@ -342,8 +359,7 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const names = customerInstallationNames(action.environment);
   const apiImage = desired.find(({ name }) => name === names.api)?.source?.image;
   const existing = await readServices(access, verified.id, placement.id);
-  const core = existing.filter((entry) => !isSpokeRegistryBackend(entry, placement.name) &&
-    !isSpokeSupportWorker(entry, action.environment, apiImage));
+  const core = existing.filter((entry) => !isSpokeSupportWorker(entry, action.environment, apiImage));
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
     throw new Error('The environment contains a different service layout');
   }
@@ -351,7 +367,7 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   for (const item of desired) {
     const source = existing.find(({ serviceName }) => serviceName === item.name)?.source?.image;
     if (!source || !/@sha256:[a-f0-9]{64}$/.test(source) || (!upgrade.has(item.name) && source !== item.source?.image)) {
-      throw new Error('The database or secret storage requires a separate upgrade procedure');
+      throw new Error('Database, secret storage, and registry changes require a separate upgrade procedure');
     }
   }
   // Preserve customer configuration, service identities, storage and networking.

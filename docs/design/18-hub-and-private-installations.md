@@ -35,7 +35,12 @@ adapter](../../packages/contracts/src/railway-installation.ts) applies it to the
 environment in the authorized launch and verifies readiness. The installer
 template's reference names are normalized by the adapter for the selected
 environment. Previously launched workspaces retain their recorded environment
-and pins.
+and pins. The package includes a private registry storage service with a
+persistent volume. Only the worker's authenticated OCI gateway has public
+ingress on the registry port. The worker's hosting interface, registry
+storage, database, and OpenBao are reachable within the private environment.
+The adapter confirms the gateway can reach storage and requires credentials
+before it marks the launch ready.
 
 ### Browser launch
 

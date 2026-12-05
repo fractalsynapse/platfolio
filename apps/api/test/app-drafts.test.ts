@@ -358,7 +358,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
   registryState = retained;
   const copy = (await readRetention()).data;
   assert.equal(copy?.status, 'verified_offline');
-  assert.deepEqual(copy?.pin, oci.receipt.pin);
+  assert.deepEqual(copy?.pin, {
+    ...oci.receipt.pin,
+    images: oci.receipt.pin.images?.map((pin) => ({ ...pin, repository: 'registry.fixture.test/platfolio-fixtures/starter-web' })),
+  });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_retained_release',
     arguments: retentionPath })).structuredContent, { ok: true, result: copy });
   await mcp.close();

@@ -15,10 +15,22 @@ const projection: Record<PrivateRegistryReleaseStatus['state'], Status> = {
   unconfigured: 'upstream_only', available: 'upstream_only', syncing: 'copying', failed: 'failed', ready: 'verified_offline',
 };
 
-function retainedPin({ receipt: { pin } }: SpokeAcquiredRelease): components['schemas']['Pin'] {
+function retainedPin({ receipt: { pin }, acquisition }: SpokeAcquiredRelease,
+  status?: PrivateRegistryReleaseStatus): components['schemas']['Pin'] {
   if (pin.kind !== 'release') throw new Error('Retention requires an image release');
+  const images = pin.images?.map(({ service, digest }) => {
+    if (status?.state !== 'ready') return { service, digest };
+    const published = acquisition.release.bundle?.deployment?.services[service];
+    const matched = published ? status.images.filter((image) => image.published === published)
+      : status.images.filter(({ retained }) => retained.endsWith('@' + digest));
+    if (matched.length !== 1) return { service, digest };
+    const [reference, actual] = matched[0]!.retained.split('@');
+    const colon = reference?.lastIndexOf(':') ?? -1;
+    const repository = reference && (colon > reference.lastIndexOf('/') ? reference.slice(0, colon) : reference);
+    return { service, digest, ...(actual === digest && repository && repository.length <= 256 ? { repository } : {}) };
+  });
   return { kind: pin.kind, digest: pin.digest, releaseId: pin.releaseId, recipeDigest: pin.recipeDigest,
-    ...(pin.images ? { images: pin.images.map(({ service, digest }) => ({ service, digest })) } : {}) };
+    ...(images ? { images } : {}) };
 }
 
 export function spokeRetention(store: RetentionStore, installationId: string, siteOrigin: string, copy: Copy) {
@@ -69,7 +81,7 @@ export function spokeRetention(store: RetentionStore, installationId: string, si
       const body: components['schemas']['RetainedRelease'] = {
         id: 'retained-' + hash(JSON.stringify([scope.teamId, receiptId])), receiptId,
         releaseId: target.acquired.receipt.releaseId, status: projection[status.state],
-        pin: retainedPin(target.acquired), evidence: [evidence(status)],
+        pin: retainedPin(target.acquired, status), evidence: [evidence(status)],
       };
       return { status: 200, body } as const;
     },
