@@ -72,6 +72,10 @@ export interface Response_ {
 
 export type RequestHandler = (request: Request) => Promise<Response_ | undefined>;
 
+function withinPrefix(path: string, prefix: string): boolean {
+  return path === prefix || path.startsWith(`${prefix}/`);
+}
+
 export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
   static inject = [] as const;
   static provide = 'server' as const;
@@ -80,6 +84,7 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
   readonly config: z.infer<typeof ServerConfigSchema>;
   private server: ReturnType<typeof createServer> | undefined;
   private readonly routes: RouteDefinition[] = [];
+  private readonly gateways = new Map<string, RequestListener>();
   private fallback: RequestHandler | undefined;
   /**
    * Built once at construction, not per request: the origin list is a deployment fact, and a bogus entry throws
@@ -101,7 +106,24 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
       // does: two handlers for one method+path means one of them is dead code that looks alive.
       throw new Error(`route ${route.method} ${route.path} is already registered`);
     }
+    if (this.gatewayFor(route.path)) throw new Error(`a mounted gateway owns ${route.path}`);
     this.routes.push(route);
+  }
+
+  mountGateway(prefix: string, listener: RequestListener): () => void {
+    if (!prefix.startsWith('/') || prefix.endsWith('/') || this.gatewayFor(prefix) ||
+      [...this.gateways.keys()].some((mount) => withinPrefix(mount, prefix)) ||
+      this.routes.some(({ path }) => withinPrefix(path, prefix))) {
+      throw new Error(`invalid or overlapping gateway mount ${prefix}`);
+    }
+    this.gateways.set(prefix, listener);
+    return () => { this.gateways.delete(prefix); };
+  }
+
+  private gatewayFor(pathname: string): RequestListener | undefined {
+    for (const [prefix, listener] of this.gateways) {
+      if (withinPrefix(pathname, prefix)) return listener;
+    }
   }
 
   setFallback(handler: RequestHandler): void {
@@ -167,6 +189,11 @@ export class ServerService extends Service<z.infer<typeof ServerConfigSchema>> {
     const listener: RequestListener = (req, res) => {
       void (async () => {
         const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+        const gateway = this.gatewayFor(url.pathname);
+        if (gateway) {
+          await gateway(req, res);
+          return;
+        }
         const readBody = async (): Promise<Pick<Request, 'body' | 'bodyError' | 'rawBody'>> => {
           if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'DELETE') return { body: undefined };
           const chunks: Buffer[] = [];

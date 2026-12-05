@@ -86,7 +86,7 @@ Two consequences that are enforced rather than hoped for:
 - `apps/control-plane` owns backend operations, machine ingress and composition.
   `apps/installation-worker` and `apps/managed-action` own distinct execution entry points.
 - `apps/identity` owns Keycloak setup, providers and authentication resources.
-  `apps/site` provides the site health and build identity endpoints during the interface rebuild.
+  `apps/web` provides the Astro web gateway, including site health and build identity endpoints.
 - `packages/contracts` owns service seams and conformance tests.
   Only `packages/kernel` imports Cordis. Capabilities declare the services they need.
 - `packages/manifest` resolves the standard Compose source and separate hosting configuration.

@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0` |
-| Next task | P1.1, establish the clean database baseline and assemble the three gateways |
+| Next task | P1.2, bind the locked contracts to the gateways and browser SDK |
 | Active branch or PR | `feat/288-rebuild-phase-zero` |
-| Latest verified local candidate | `17acb74` plus the local Keycloak startup grace change |
+| Latest verified local candidate | P1.1 gateway and database baseline on `feat/288-rebuild-phase-zero` |
 | Latest verified staging candidate | `17acb74`, baseline hub read-back |
-| Blocked tasks or required approvals | Hosted spoke and protected app pin inventory pending confirmation. Local P1 can proceed. |
-| Current evidence or last failed check | [P0 baseline evidence](#p01-baseline-evidence) · [Local rehearsal](#p02-and-p03-local-evidence) · [Staging baseline](#p04-staging-evidence) |
+| Blocked tasks or required approvals | Before the first hosted checkpoint, select a fresh staging database schema and review the rollback boundary. Launch the Fractal Synapse spoke from the rebuilt UI when its workflow is ready. |
+| Current evidence or last failed check | [P1.1 local evidence](#p11-local-gateway-and-database-evidence) · [Staging baseline](#p04-staging-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -53,16 +53,22 @@ At the end of each work session, update this table and the relevant checklist li
 
 - The [staging deployment](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458) for `17acb74` succeeded for `platfolio-hub` / `staging` through the `staging-hub` CI environment. Web and API reported the exact commit independently. `/readyz` reported identity and database ready, and OIDC discovery reported `https://staging-auth.platfolio.dev/realms/platfolio` as the issuer. [Staging deployment setup](MAINTAINING.md#official-hub-and-private-spoke-release) · [Web build](https://preview.platfolio.dev/version.json) · [API build](https://staging-api.platfolio.dev/version)
 - The current [release candidate artifact](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458/artifacts/15936265089) contains the immutable API, site, and identity image digests for that commit. The preceding successful staging deploy and rollback reference is `54d8c13` with its own image candidate. Record database compatibility separately before using either reference during a cutover. [Previous deploy](https://github.com/fractalsynapse/platfolio/actions/runs/47519567863)
-- CI proves the hub deployment grant. The spoke inventory, interactive provider consent, and protected app pins are pending maintainer confirmation and provider read-back. These facts are required before their hosted checks. No resources or DNS records changed during this inventory.
+- CI proves the hub deployment grant. The maintainer confirmed the existing staging hub is the only remaining Railway project for this work. The Fractal Synapse spoke and its apps will be launched through the rebuilt interface. There is no staging app pin to preserve. Confirm interactive provider consent when that launch is ready. No resources or DNS records changed during this inventory.
 
 ## P1 · First working slice and discovery
 
 [Phase plan](plan.md#p1-first-working-slice-and-discovery)
 
-- [ ] **P1.1** Assemble Astro/React, Hono, MCP, and Cordis through Compose. Verify fresh database migrations, clean boot and shutdown, common capability wiring, and native ingress for the retained services.
+- [x] **P1.1** Assemble Astro/React, Hono, MCP, and Cordis through Compose. Verify fresh database migrations, clean boot and shutdown, common capability wiring, and native ingress for the retained services. [Evidence](#p11-local-gateway-and-database-evidence)
 - [ ] **P1.2** Check route, operation, tool, schema, and role consistency. Verify the typed SDK and that the gate fails an intentional mismatch.
 - [ ] **P1.3** Deliver shared shells and the public home, launch introduction, marketplace, listing/release/changelog, help, and 404. Verify the indexed wide and compact states in both themes.
 - [ ] **P1.4** Verify the same authorized listing and release through the public UI, REST, and scoped MCP. Exercise missing release and audience/scope denial.
+
+### P1.1 local gateway and database evidence
+
+- Replaced the 44 historical migrations with the three SQL files in the [fresh database baseline](../db/migrations/README.md). These establish storage for the retained services and leave customer data empty. Concurrent startup, unchanged restart, rollback and retry after a failed migration, and explicit refusal of the previous ledger passed against local PostgreSQL. The retained store conformance, checkout retry, purchase receipts and release pin tests passed in the fresh schema. The internal contract check derived package version `9.0.0` from the removal of obsolete migration settings.
+- Both Compose roles reached readiness. The Astro site answered `/status`, Hono returned the locked installation response at `/api/v2/system`, and each listening MCP endpoint exposed matching resource metadata and refused unauthorized discovery. The first acceptance run observed both new routes missing. After implementation the live probe passed 2/2 on each role. The native control plane shares the API socket and Cordis graph. [Gateway acceptance](../scripts/check-local-gateways.ts)
+- Built and started both runtime images locally. The API initialized an empty test schema, reached readiness, passed the same wire probes and exited cleanly on stop. The Astro image reported healthy. The official MCP client integration passed protocol discovery with a fixture grant, refused an unapproved origin, and refused the older protocol. Authorized product tools and Playwright journeys are still tracked in P1.2–P1.4. [MCP integration](../apps/mcp/test/transport.test.ts)
 
 ## P2 · Accounts, teams, and sign-in
 

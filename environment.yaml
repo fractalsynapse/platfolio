@@ -271,9 +271,15 @@ variables:
   - name: PLATFOLIO_API_ORIGIN
     kind: value
     secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/seed-identity.ts"
+    environments: all
+    deployedTo: railway:variable
+    note: "Canonical API origin used by the product gateway and local identity seed. It establishes the exact MCP resource audience."
+  - name: PLATFOLIO_INSTALLATION_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Stable product installation identifier derived from the deployment target. Local Compose uses the selected project name."
   - name: PLATFOLIO_AUDIENCE
     kind: value
     secret: false

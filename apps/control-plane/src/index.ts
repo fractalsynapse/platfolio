@@ -259,8 +259,9 @@ export function describeBootFailure(error: unknown): string {
   return parts.join(' -- ');
 }
 
-export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch) {
-  return composeControlPlane(config, fetchImpl, hostingIngress);
+export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
+  gateways: readonly import('@platfolio/kernel').ExtensionDescriptor[] = []) {
+  return composeControlPlane(config, fetchImpl, (...args) => [...hostingIngress(...args), ...gateways]);
 }
 
 export async function composeControlPlane(config: BootConfig, fetchImpl: typeof fetch, extensions: typeof hostingIngress) {
@@ -296,7 +297,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   // CI builds has no database, and this is what made that visible.
   const storeConfig = storeUrl
     ? { driver: 'postgres' as const, connectionString: storeUrl,
-      ...(config.support ? { expectedMigrations: config.supportWorker ? [1, 37, 38, 39, 41, 42] : [1, 37, 41, 42] } : {}),
+      ...(process.env.PLATFOLIO_DB_SCHEMA ? { schema: process.env.PLATFOLIO_DB_SCHEMA } : {}),
       ...(process.env.PLATFOLIO_DB_MIGRATE === 'true' ? { migrate: true } : {}) }
     : { driver: 'memory' as const };
   if (!storeUrl) {
@@ -426,9 +427,9 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
 // Cordis has no shutdown seam at this tag (verified: `Loader.exit()` is an empty stub in the reference tree),
 // so the process owns that decision. SIGTERM must close the listener and settle in-flight work, or a rolling
 // deploy just kills requests mid-flight.
-if (import.meta.url === `file://${process.argv[1]}`) {
+export function runControlPlane(start: () => Promise<Awaited<ReturnType<typeof boot>>>): void {
   let stopping = false;
-  boot(configFromEnv(process.env))
+  Promise.resolve().then(start)
     .then((app) => {
       const shutdown = (signal: string) => {
         if (stopping) return;
@@ -450,5 +451,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       process.stderr.write(`control-plane: cannot start: ${describeBootFailure(error)}\n`);
       process.exit(1);
     });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  runControlPlane(() => boot(configFromEnv(process.env)));
 }
 

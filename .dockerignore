@@ -6,7 +6,9 @@
 .env.*
 node_modules
 **/node_modules
-docs
+docs/*
+!docs/openapi.yaml
+!docs/mcp.yaml
 context
 examples
 .github

@@ -29,7 +29,7 @@ test('agent YAML accepts a new definition and rejects executable tags, aliases, 
 const db = process.env.PLATFOLIO_DB_URL;
 test('Cordis workers share three durable slots, isolate input batches and honor an owner YAML edit', { skip: !db }, async t => {
   const schema = 'agents_' + randomUUID().replaceAll('-', '');
-  const store = new PostgresStore({ connectionString: db!, schema, expectedMigrations: [1, 40] });
+  const store = new PostgresStore({ connectionString: db!, schema });
   t.after(async () => { await store.close(); await dropSchema(db!, schema); });
   await applyMigrations({ connectionString: db!, schema });
   assert.equal(await store.ping(), true);

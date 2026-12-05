@@ -1,3 +1,4 @@
+import { migrationLedgerIsCurrent } from './migrations.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import type { AgentRun, AgentRunClaim, AgentRunOutcome } from './agent.ts';
@@ -57,7 +58,6 @@ export interface PostgresStoreOptions {
   pool?: { maxConnections?: number; idleTimeoutMs?: number };
   /** Default `platfolio`; kept configurable so a tenant's own database can host it without renaming tables. */
   schema?: string;
-  expectedMigrations?: number[];
   statementTimeoutMs?: number;
 }
 
@@ -94,12 +94,11 @@ export class PostgresStore implements Store {
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
   private readonly schema: string;
-  private readonly expectedMigrations: number[];
   private closed = false;
+  private closing: Promise<void> | undefined;
 
   constructor(options: PostgresStoreOptions = {}) {
     this.schema = /^[a-z_][a-z0-9_]*$/.test(options.schema ?? 'platfolio') ? (options.schema ?? 'platfolio') : 'platfolio';
-    this.expectedMigrations = options.expectedMigrations ?? [1];
     const user = options.pool ?? {};
     this.pool = new Pool({
       max: user.maxConnections ?? 10,
@@ -667,9 +666,8 @@ export class PostgresStore implements Store {
    */
   private async migrationsCurrent(): Promise<boolean> {
     try {
-      const result = await this.pool.query(`SELECT version FROM ${this.q('schema_migrations')} ORDER BY version ASC`);
-      const seen = result.rows.map((r) => Number(r.version));
-      return this.expectedMigrations.every((v) => seen.includes(v));
+      const result = await this.pool.query(`SELECT version, name FROM ${this.q('schema_migrations')} ORDER BY version ASC`);
+      return await migrationLedgerIsCurrent(result.rows);
     } catch {
       return false;
     }
@@ -2770,8 +2768,11 @@ export class PostgresStore implements Store {
   }
 
   async close(): Promise<void> {
-    this.closed = true;
-    this.ready = false;
-    await Promise.all([this.pool.end(), this.releaseExecutionPool.end()]);
+    if (!this.closing) {
+      this.closed = true;
+      this.ready = false;
+      this.closing = Promise.all([this.pool.end(), this.releaseExecutionPool.end()]).then(() => undefined);
+    }
+    return this.closing;
   }
 }

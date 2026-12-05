@@ -30,7 +30,7 @@ async function serve(t: TestContext, support: SupportConfig, driver: 'memory' | 
   const schema = 'support_' + randomUUID().replaceAll('-', '');
   const ctx = await createKernel({
     provider: 'fake', custody: 'strict', identity: defaultIdentityConfig(identity), identityKeys: [identity.jwk],
-    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true, expectedMigrations: [1, 37, 38, 39, 41, 42] } : { driver },
+    store: driver === 'postgres' ? { driver, connectionString: dbUrl!, schema, migrate: true } : { driver },
     server: { port: 0 }, ...(mail ? { email: { driver: 'memory' as const } } : {}),
     extensions: capabilitiesForRole({ support, build, now: clock,
       ...(mail ? { notificationDirectory: { issuer: identity.issuer, verifiedPrimary: async (subject: string) => subject + '@example.test' } } : {}),

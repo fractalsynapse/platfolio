@@ -19,9 +19,8 @@ export const StoreConfigSchema = z.object({
   /** Only for postgres. Read from the environment at the composition root, never embedded in a plan. */
   connectionString: z.string().min(10).optional(),
   schema: z.string().default('platfolio'),
-  /** Apply migrations at boot. Off by default: a control plane that migrates on start can race its own replicas. */
+  /** Apply migrations at boot. Replicas serialize schema changes through the migration runner. */
   migrate: z.boolean().default(false),
-  expectedMigrations: z.array(z.number().int().positive()).default([1]),
 }).strict();
 
 export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
@@ -38,7 +37,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     this.config = config;
     if (config.driver === 'postgres') {
       if (!config.connectionString) throw new Error('store driver "postgres" requires a connectionString (PLATFOLIO_DB_URL) -- refusing to fall back to memory, because silently losing records is worse than failing to start');
-      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema), expectedMigrations: config.expectedMigrations });
+      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema) });
     } else {
       this.feedback = new MemoryStore();
     }

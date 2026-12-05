@@ -275,6 +275,8 @@ jobs:
             -e PLATFOLIO_IDENTITY_ISSUER=http://host.docker.internal:9911/realms/platfolio \
             -e PLATFOLIO_IDENTITY_AUDIENCE=platfolio-api \
             -e PLATFOLIO_IDENTITY_JWKS_URI=http://host.docker.internal:9911/realms/platfolio/protocol/openid-connect/certs \
+            -e PLATFOLIO_INSTALLATION_ROLE=hub -e PLATFOLIO_INSTALLATION_ID=ci-hub \
+            -e PLATFOLIO_API_ORIGIN=http://127.0.0.1:8080 -e PLATFOLIO_SITE_ORIGIN=http://127.0.0.1:4321 \
             -e HOST=0.0.0.0 -e PORT=8080 \
             platfolio-control-plane:build
           ok=""
@@ -290,6 +292,8 @@ jobs:
           code=$(docker exec cp-smoke node -e "fetch('http://127.0.0.1:8080/api/v1/instances').then(r=>process.stdout.write(String(r.status)))")
           echo "  unauthenticated GET /api/v1/instances -> $code"
           [ "$code" = "404" ] || { echo "expected 404 for the retired operator API, got $code"; docker logs cp-smoke; exit 1; }
+          curl --fail --silent http://127.0.0.1:8080/api/v2/system | jq -e '.id == "ci-hub" and .role == "hub"'
+          curl --fail --silent http://127.0.0.1:8080/.well-known/oauth-protected-resource/mcp | jq -e '.resource == "http://127.0.0.1:8080/mcp"'
           echo "container healthy"
 
       - name: Smoke test the private installation worker
