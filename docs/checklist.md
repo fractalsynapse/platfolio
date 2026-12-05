@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2, finish connecting an external OCI registry after review of the encrypted credential handoff contract. |
+| Next task | P4.2 external registry attachment after contract review. For P4.3, wire the reviewed provider plan into worker apply and start collecting CI and runtime evidence. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | `563caa9` passed the full P3 repository gate. The approved P4 contracts on `c90f500` passed contract validation. |
+| Latest verified local candidate | `f683510` passed the local repository and Compose deployment review checks. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
-| Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
-| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) · [P3.3 integration evidence](#p33-integration-evidence) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) |
+| Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
+| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) · [P4.3 deployment review evidence](#p43-deployment-review-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -204,7 +204,8 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Browse the hub catalog from the spoke and prepare an exact acquired OCI release. Local Playwright selected Starter Web OCI 0.1.0, opened its saved receipt, and verified the release images through the private worker before the app became ready.
   - [x] Verify Shared Identity as a separate shared-service acquisition. The live REST gateway recorded its receipt, MCP prepared its exact OCI release, and the app read-back preserved the shared-service kind and pin.
   - [x] Hand off the reviewed starter and its CI workflow to a selected repository. Local MCP prepared the exact review, only the first-party owner could approve and apply it, and Playwright confirmed the copied source and Actions link. Running the workflow with registry access continues in P4.2 and P4.3.
-  - [ ] Connect approved environment mappings to deployment planning and verify ownership of reusable storage during the P4.3 deployment exercise.
+  - [x] Compile the saved environment mappings into a provider plan beside the unchanged Compose source. [Review evidence](#p43-deployment-review-evidence)
+  - [ ] Verify ownership and safe reuse of existing storage during the P4.3 deployment exercise.
 
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
   - [x] Sync acquired images into the spoke registry from the receipt. Local Playwright distinguished upstream delivery from offline availability and reopened the receipt after disconnecting the hub. Live REST and MCP shared the retention operation, returned the original pin, and recovered the operation after an API restart.
@@ -215,6 +216,8 @@ At the end of each work session, update this table and the relevant checklist li
   - [ ] Connect and verify an existing OCI registry using an owner-supplied scoped credential. The reviewed page needs a way to submit the endpoint, repository and encrypted credentials. The locked attach operation currently accepts an existing connection ID.
   - Local repository gate on `fd81119` passed 735 tests with one optional credentialed GitHub probe skipped. The rotation UI and shared-service follow-ups passed focused Playwright, REST and MCP, type, and product contract checks.
 - [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.
+  - [x] Verify first-deployment review for a Compose app and an acquired release through the local browser, HTTP, and MCP. Record the connection, exact pin, provider placement and actionable blockers without provider mutations.
+  - [ ] Apply the approved review through the spoke worker. Read back the applied pin and runtime status, then rehearse retry, cold redeploy and promotion.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
 
 ### P4.1 source and mapping evidence
@@ -228,6 +231,13 @@ At the end of each work session, update this table and the relevant checklist li
 - The local browser rehearsal used a disposable hub artifact gateway and the spoke's local OCI registry. It caught a pull grant request that included fields beyond the release selection. After correcting the request, the worker verified and copied the exact image graph before the prepared app appeared. Operator read-back exposed the pinned release, and direct Compose access was unavailable for the acquired package. [Private owner browser rehearsal](../apps/web/test/browser/private-setup.spec.ts) · [Exact release preparation](../apps/api/test/app-drafts.test.ts)
 
 - The full gate on `c8cef69` passed 733 tests with one optional GitHub probe skipped. The starter handoff rehearsal verified the exact branch tree, byte-identical Compose source, and shipped workflow with local Git repositories. Live MCP created the review. Live HTTP denied outside access and machine application, then verified replay after a retriable publish failure. The hosted GitHub workflow execution remains part of P4.4. [Starter handoff tests](../packages/deployments/test/starter-git.test.ts) · [Review and approval acceptance](../apps/api/test/app-drafts.test.ts)
+
+### P4.3 deployment review evidence
+
+- The Compose compiler used the saved port, exposure, named volume and managed PostgreSQL output reference to build a plan for the selected environment. Tests preserved the exact original Compose bytes and declared image digest. Missing inputs, stale source, and unverified storage reuse produced blockers. [Compiler tests](../packages/deployments/test/hosting-plan.test.ts)
+- Local HTTP and the official MCP client shared one saved review on retry. The owner could reopen it, an outside account received 404, and a changed mapping revision refused the original request key. The verified source build was missing in the Compose case. The acquired Starter Web review showed the receipt's exact pin and planned image. [Gateway acceptance](../apps/api/test/app-drafts.test.ts)
+- On `f683510`, the isolated Playwright rehearsal used Docker Compose 5.6.0 and Engine 29.9.1. It opened both reviews from Configuration. The acquired release showed public HTTPS and its immutable pin. At 360 px in dark mode, a long digest initially widened the page. The shared wrapping rule fixed it, and the pinned result remained visible at 1,440 px in light mode. The Compose draft kept its missing-build blocker across reload, and returning to Configuration still showed the original file. Worker execution remains gated while first-deployment apply is wired. [Browser acceptance](../apps/web/test/browser/private-setup.spec.ts)
+- The full local repository gate passed 737 tests. The optional authenticated GitHub probe was skipped. Astro diagnostics and the Compose rehearsal passed with the compact layout fix. The locked sitemap, OpenAPI and MCP files matched the preceding candidate byte for byte.
 
 ## P5 · Daily operations and recovery
 
