@@ -954,6 +954,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/setup/vault/recovery/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download the spoke worker's recovery file encrypted to the local owner's key */
+        get: operations["downloadVaultRecovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/marketplace-connection": {
         parameters: {
             query?: never;
@@ -3767,7 +3784,13 @@ export interface components {
             state: "uninitialized" | "sealed" | "ready" | "degraded";
             autoUnseal: boolean;
             evidence?: components["schemas"]["Observation"];
+            /** @description Base64-encoded SPKI RSA public key of the local installation worker for encrypting the setup handoff. */
+            workerPublicKey?: string;
             recovery?: components["schemas"]["Link"];
+        };
+        VaultRecoveryFile: {
+            /** @description Base64 recovery ciphertext encrypted by the spoke with the owner's public key. */
+            encryptedRecovery: string;
         };
         VaultRecovery: {
             /** @enum {string} */
@@ -7307,6 +7330,36 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    downloadVaultRecovery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner-encrypted recovery file from the original initialization */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VaultRecoveryFile"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

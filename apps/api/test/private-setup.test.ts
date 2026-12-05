@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
+import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import { boot, configFromEnv } from '@platfolio/control-plane';
+import { createProductClient } from '@platfolio/ui/sdk';
+import { productGateway } from '../src/product.ts';
+
+const database = process.env.PLATFOLIO_DB_URL;
+test('the managed spoke journals relay and vault setup with owner-scoped recovery', { skip: !database }, async (t) => {
+  const id = randomUUID();
+  const owner = randomUUID();
+  const identity = createIdentityFixture();
+  const schema = 'spoke_setup_' + id.replaceAll('-', '');
+  process.env.PLATFOLIO_DB_SCHEMA = schema;
+  process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  const env = { PLATFOLIO_INSTALLATION_ID: id, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_API_ORIGIN: 'https://api.fixture.test',
+    PLATFOLIO_SITE_ORIGIN: 'https://site.fixture.test', PLATFOLIO_ALLOWED_ORIGINS: 'https://site.fixture.test',
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner, PLATFOLIO_PRIVATE_SETUP_KEY: 'h'.repeat(43),
+    PLATFOLIO_LAUNCH_TEAM: 'team-' + owner, PLATFOLIO_LAUNCH_WORKER_URL: 'http://127.0.0.1:39183',
+    PLATFOLIO_LAUNCH_WORKER_KEY: 'w'.repeat(43), HOST: '127.0.0.1', PORT: '0' };
+  const config = configFromEnv(env);
+  const headers = (subject: string, client = 'platfolio-web') => ({
+    Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: { azp: client } }),
+  });
+  const ownerHeaders = headers(owner);
+  const strangerHeaders = headers('unrelated-local-account');
+  let smtpConfigured = false;
+  let providerWrites = 0;
+  let vaultWrites = 0;
+  let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
+  const workerPublicKey = 'A'.repeat(564);
+  const encryptedHandoff = 'v1.Zml4dHVyZQ==.YWJjZA==.' + 'Y'.repeat(48);
+  const encryptedRecovery = 'A'.repeat(512);
+  const input = { host: 'mail.example.test', port: 2465, username: 'owner', password: 'local-test-password', from: 'alerts@example.test', transport: 'tls' as const };
+  const fetcher: typeof fetch = async (resource, options) => {
+    const url = new URL(String(resource));
+    if (url.pathname.endsWith('/certs')) return Response.json({ keys: [identity.jwk] });
+    if (url.pathname.endsWith('/token')) return Response.json({ access_token: 'fixture-service-access' });
+    if (url.pathname.endsWith('/users/' + owner)) return Response.json({ requiredActions: [], email: 'owner@example.test' });
+    if (url.pathname === '/admin/realms/platfolio') return Response.json({ resetPasswordAllowed: smtpConfigured,
+      attributes: { 'platfolio.smtp-verified': String(smtpConfigured) } });
+    if (url.pathname.endsWith('/relay')) {
+      const authorized = new Headers(options?.headers).get('authorization') === ownerHeaders.Authorization;
+      if (!authorized) return Response.json({ canConfigure: false, configured: false });
+      if (options?.method === 'POST') {
+        const { username, ...settings } = input;
+        assert.deepEqual(JSON.parse(String(options.body)), { ...settings, user: username });
+        providerWrites++;
+        await delay(40);
+        smtpConfigured = true;
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ canConfigure: true, configured: smtpConfigured, verified: smtpConfigured,
+        ...(smtpConfigured ? { relay: { host: input.host, port: input.port, user: input.username, from: input.from,
+          transport: input.transport, password: 'never-return-provider-password' } } : {}) });
+    }
+    if (url.pathname === '/launch') {
+      const command = JSON.parse(String(options?.body));
+      if (command.action === 'setup') {
+        assert.deepEqual(command.body, { vaultOnly: true });
+        return Response.json({ openBao: vault,
+          openBaoAutoUnseal: 'configured', ...(vault === 'ready' ? {} : { workerKey: workerPublicKey }) });
+      }
+      if (command.action === 'vault-recovery') {
+        assert.deepEqual(command.body, { action: 'initialize', encryptedHandoff });
+        vaultWrites++;
+        await delay(40);
+        vault = 'sealed';
+        return Response.json({ verified: true });
+      }
+      if (command.action === 'vault-recovery-file') return Response.json({ encryptedRecovery });
+      return Response.json({ state: 'disconnected' });
+    }
+    throw new Error('Unexpected provider request');
+  };
+  const app = await boot(config, fetcher, [productGateway(config, env, fetcher)]);
+  t.after(async () => { await app.stop(); await dropSchema(database!, schema); });
+  const rest = createProductClient({ baseUrl: `http://127.0.0.1:${String(app.address.port)}/api/v2` });
+  assert.equal((await rest.GET('/setup', { headers: strangerHeaders })).response.status, 403);
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'verify_mail');
+  assert.equal((await rest.GET('/teams', { headers: ownerHeaders })).response.status, 503);
+  assert.equal((await rest.GET('/setup/mail', { headers: strangerHeaders })).response.status, 403);
+  const read = await rest.GET('/setup/mail', { headers: ownerHeaders });
+  assert.deepEqual(read.data, { state: 'unconfigured' });
+  assert.ok(read.response.headers.get('etag'));
+  const save = () => rest.PUT('/setup/mail', { headers: ownerHeaders, body: input, params: {
+    header: { 'Idempotency-Key': 'verify-fixture-relay' },
+  } });
+  const [first, second] = await Promise.all([save(), save()]);
+  assert.equal(first.response.status, 202, JSON.stringify(first.error));
+  assert.ok(first.data);
+  assert.equal(second.data?.id, first.data.id);
+  const path = { operationId: first.data.id };
+  assert.equal((await rest.GET('/operations/{operationId}', { headers: strangerHeaders, params: { path } })).response.status, 404);
+  const result = () => rest.GET('/operations/{operationId}', { headers: ownerHeaders, params: { path } });
+  for (let attempt = 0; attempt < 25 && (await result()).data?.state !== 'succeeded'; attempt++) await delay(20);
+  assert.equal((await result()).data?.state, 'succeeded');
+  assert.equal(providerWrites, 1);
+  assert.doesNotMatch(JSON.stringify((await result()).data), /test-password|provider-password/);
+  const saved = (await rest.GET('/setup/mail', { headers: ownerHeaders })).data;
+  assert.deepEqual(saved, { state: 'ready', host: input.host, port: input.port, username: input.username, from: input.from, transport: 'tls' });
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'prepare_vault');
+  assert.equal((await rest.GET('/teams', { headers: ownerHeaders })).response.status, 200);
+  assert.equal((await rest.GET('/setup/vault', { headers: ownerHeaders })).data?.workerPublicKey, workerPublicKey);
+  assert.equal((await rest.GET('/setup/vault', { headers: strangerHeaders })).data?.workerPublicKey, undefined);
+  const initialize = (headers: typeof ownerHeaders, handoff = encryptedHandoff) => rest.POST('/setup/vault/recovery', {
+    headers, params: { header: { 'Idempotency-Key': 'initialize-fixture-vault' } },
+    body: { action: 'initialize', encryptedHandoff: handoff },
+  });
+  assert.equal((await initialize(strangerHeaders)).response.status, 403);
+  assert.equal((await initialize(ownerHeaders, 'plaintext-recovery-data')).response.status, 400);
+  const [init, retry] = await Promise.all([initialize(ownerHeaders), initialize(ownerHeaders)]);
+  assert.equal(init.response.status, 202, JSON.stringify(init.error));
+  assert.ok(init.data);
+  assert.equal(retry.data?.id, init.data.id);
+  const recoveryPath = { operationId: init.data.id };
+  const recovery = (headers: typeof ownerHeaders, operationId = recoveryPath.operationId) => rest.GET('/setup/vault/recovery/{operationId}', {
+    headers, params: { path: { operationId } },
+  });
+  assert.equal((await recovery(strangerHeaders)).response.status, 403);
+  assert.equal((await recovery(headers(owner, 'machine-fixture'))).response.status, 403);
+  assert.equal((await recovery(ownerHeaders, path.operationId)).response.status, 404);
+  const operation = () => rest.GET('/operations/{operationId}', { headers: ownerHeaders, params: { path: recoveryPath } });
+  for (let attempt = 0; attempt < 25 && (await operation()).data?.state !== 'succeeded'; attempt++) await delay(20);
+  const completed = (await operation()).data;
+  assert.equal(completed?.state, 'succeeded');
+  assert.doesNotMatch(JSON.stringify(completed), /Zml4dHVyZQ/);
+  assert.equal(vaultWrites, 1);
+  const artifact = await recovery(ownerHeaders);
+  assert.deepEqual(artifact.data, { encryptedRecovery });
+  assert.equal(artifact.response.headers.get('cache-control'), 'no-store');
+  assert.equal((await rest.GET('/setup/vault', { headers: strangerHeaders })).data?.recovery, undefined);
+  vault = 'ready';
+  assert.deepEqual((await rest.GET('/setup/vault', { headers: ownerHeaders })).data, { state: 'ready', autoUnseal: true,
+    recovery: { rel: 'download', href: 'https://api.fixture.test/api/v2/setup/vault/recovery/' + init.data.id } });
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'connect_services');
+});

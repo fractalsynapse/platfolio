@@ -126,37 +126,6 @@ paths:
                   temporaryPasswordActive: { type: boolean }
         '503': { description: Private identity setup status is unavailable. }
 
-  /api/v1/teams/{teamId}/setup/smtp:
-    parameters:
-      - { name: teamId, in: path, required: true, schema: { type: string, minLength: 1 } }
-    put:
-      operationId: configurePrivateSmtp
-      x-platfolio-role: private
-      summary: Verify and configure the private owner's SMTP relay
-      description: Requires the local owner. Sends a test message before enabling account recovery. The relay password is written only to local Keycloak.
-      security: [{ bearerJwt: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [host, port, user, password, from]
-              properties:
-                host: { type: string, minLength: 1, maxLength: 253, pattern: '^[a-zA-Z0-9][a-zA-Z0-9.\-]*$' }
-                port: { type: integer, minimum: 1, maximum: 65535 }
-                user: { type: string, minLength: 1, maxLength: 254 }
-                password: { type: string, minLength: 1, maxLength: 1024, writeOnly: true }
-                from: { type: string, format: email, maxLength: 254 }
-      responses:
-        '204': { description: SMTP accepted the test message and private Keycloak accepted the settings. }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthenticated' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '503': { description: Could not verify or configure the relay. }
-
   /api/v1/auth/hub:
     get:
       operationId: getHubSignIn

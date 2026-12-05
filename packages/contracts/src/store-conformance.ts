@@ -113,6 +113,26 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'fail', detail: 'journal scope, version, or credential rejection differed' };
   });
 
+  await add('setup operations reserve the mutation once and fence expired completion', async () => {
+    const store = await fresh();
+    const subject = randomUUID();
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject }), 'owner').person;
+    const input = { id: randomUUID(), actorId: owner.id, action: 'verify_mail' as const, requestKey: 'mail-attempt',
+      inputDigest: 'mail-settings', createdAt: '2026-12-05T00:00:00.000Z', expiresAt: '2026-12-05T00:00:45.000Z' };
+    const [first, replay] = await Promise.all([store.reserveSetupOperation(input), store.reserveSetupOperation({ ...input, id: randomUUID() })]);
+    if (!first || first.operation.id !== replay?.operation.id || Number(first.created) + Number(replay.created) !== 1 ||
+        await store.reserveSetupOperation({ ...input, inputDigest: 'changed' }) ||
+        await store.readSetupOperation(first.operation.id, 'other-person')) return { status: 'fail', detail: 'reservation escaped scope or duplicated the operation' };
+    const next = await store.reserveSetupOperation({ ...input, id: randomUUID(), requestKey: 'new-attempt',
+      createdAt: '2026-12-05T00:01:00.000Z', expiresAt: '2026-12-05T00:01:45.000Z' });
+    if (!next?.created || (await store.readSetupOperation(first.operation.id, owner.id))?.state !== 'uncertain' ||
+      await store.finishSetupOperation(first.operation.id, 'succeeded', '2026-12-05T00:01:10.000Z') ||
+      !await store.finishSetupOperation(next.operation.id, 'succeeded', '2026-12-05T00:01:10.000Z')) {
+      return { status: 'fail', detail: 'interruption or lease fencing differed' };
+    }
+    return { status: 'pass', detail: 'one scoped operation, expired work fenced, new request completed' };
+  });
+
   await add('verified installation removal frees the workspace name and retains history', async () => {
     const store = await fresh();
     const team = mustOk(await store.createTeam({ name: tName('removal-journal') }), 'team');

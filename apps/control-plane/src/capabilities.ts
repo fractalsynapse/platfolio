@@ -78,7 +78,7 @@ export interface CapabilityDeps {
   hubIdentityFetch?: typeof fetch;
   hubSignInRegistrar?: ReturnType<typeof managedSignInRegistration>;
   spokeSignInRegistration?: ReturnType<typeof spokeSignInRegistration>;
-  privateSetup?: Parameters<typeof privateSetup>[1];
+  privateSetup?: Parameters<typeof privateSetup>[0];
   hubBootstrapKey?: string;
 }
 
@@ -1800,7 +1800,7 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
     }],
   };
 
-  const setup = privateSetup(scoped, deps.privateSetup, deps.hubIdentityFetch);
+  const setup = privateSetup(deps.privateSetup, deps.hubIdentityFetch);
   const extensions = [core, instances, hostingLifecycle(scoped), dispatches, audit, teams, bindings, sharedIdentityBinding(scoped), identityClient(scoped, customer), invitations, secrets, controller, marketplace,
     privateMarketplaceInstall(scoped, customer),
     privateReleaseUpdates(scoped, customer),

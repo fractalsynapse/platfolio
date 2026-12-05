@@ -266,7 +266,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'setup': {
         const openBao = await bao.status();
         const openBaoAutoUnseal = await bao.autoUnseal().catch(() => undefined);
-        const railway = openBao === 'ready' ? await oauth.connection() : 'connect';
+        const railway = command.body?.vaultOnly ? undefined : openBao === 'ready' ? await oauth.connection() : 'connect';
         const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
           await bao.identityPolicyNeedsRecovery().catch(() => false);
         reply(200, { openBao, railway, workerKey: bao.publicKey, canWipeData: !project,
@@ -276,6 +276,16 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'initialize': reply(200, { recovery: await bao.initialize(command.body.publicKey) }); return;
       case 'unlock': await bao.unlock(command.body.recovery, command.body.migrate); reply(200, null); return;
+      case 'vault-recovery': {
+        await bao.recover(command.body.action, command.body.encryptedHandoff);
+        reply(200, { verified: command.body.action === 'initialize' ? Boolean(bao.recoveryFile()) : await bao.status() === 'ready' });
+        return;
+      }
+      case 'vault-recovery-file': {
+        const encryptedRecovery = bao.recoveryFile();
+        reply(encryptedRecovery ? 200 : 404, encryptedRecovery ? { encryptedRecovery } : null);
+        return;
+      }
       case 'authorize':
         if (await bao.status() !== 'ready') { reply(503, replyError); return; }
         reply(200, { authorizationUrl: await oauth.begin() }); return;

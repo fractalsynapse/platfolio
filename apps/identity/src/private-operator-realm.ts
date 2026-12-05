@@ -10,7 +10,7 @@ const passwordRecovery = process.argv.includes('--password-recovery');
 const verifier = process.argv.includes('--owner-verifier');
 const setup = process.argv.includes('--with-setup');
 const installerClient = 'platfolio-private-setup';
-const setupRoles = ['view-users', 'view-realm', 'manage-realm'];
+const setupRoles = ['view-users', 'view-realm'];
 const ownerCredential = verifier ? {
   type: 'password',
   credentialData: JSON.stringify({ algorithm: installationOwnerHash.algorithm, hashIterations: installationOwnerHash.iterations, additionalParameters: {} }),
@@ -25,7 +25,7 @@ const realm = {
   ...operatorSessionSettings,
   registrationAllowed: false,
   resetPasswordAllowed: passwordRecovery,
-  attributes: { ...(passwordRecovery ? passwordResetAttributes : {}), 'platfolio.mailAdminSubject': '${PLATFOLIO_INSTALL_OWNER_SUBJECT}' },
+  attributes: { ...(passwordRecovery || setup ? passwordResetAttributes : {}), 'platfolio.mailAdminSubject': '${PLATFOLIO_INSTALL_OWNER_SUBJECT}' },
   ...(passwordRecovery ? { smtpServer: {
     host: '${PLATFOLIO_SMTP_HOST}', port: '${PLATFOLIO_SMTP_PORT}', from: '${PLATFOLIO_EMAIL_FROM}',
     fromDisplayName: 'Platfolio', auth: 'true', authType: 'basic', starttls: 'true', ssl: 'false',

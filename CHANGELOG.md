@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Guide the private owner through mail and vault setup (#288)
+
+The first owner saves and verifies one SMTP relay for account mail and app
+notifications. The setup flow resumes after a reload and lets the owner
+retrieve the encrypted OpenBao recovery file. New Railway spokes generate the
+auto-unseal key within their own OpenBao service.
+
 ### Added — Read private workspace releases and records (#288)
 
 Hub operators can read the pinned private Platfolio installer through the API

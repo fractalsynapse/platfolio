@@ -8,7 +8,8 @@
     "./connections": "./src/connections.ts",
     "./plan-review": "./src/plan-review.ts",
     "./domains": "./src/domains.ts",
-    "./bootstrap": "./src/bootstrap.ts"
+    "./bootstrap": "./src/bootstrap.ts",
+    "./recovery-crypto": "./src/recovery-crypto.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",

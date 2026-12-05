@@ -23,6 +23,7 @@ import {
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
+import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput } from './setup-operation.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -68,6 +69,7 @@ export class MemoryStore implements Store {
   readonly driver = 'memory';
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
+  private readonly setupOperations = new Map<string, SetupOperation>();
   private readonly marketplaceLinks = new Map<string, {
     teamId: string;
     disconnected: boolean;
@@ -519,6 +521,40 @@ export class MemoryStore implements Store {
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     const row = this.installationJournals.get(id);
     return row?.teamId === teamId && row.personId === personId ? copy(row) : undefined;
+  }
+
+  async reserveSetupOperation(input: SetupOperationInput) {
+    if (this.closed || !this.persons.has(input.actorId)) return;
+    const operations = [...this.setupOperations.values()].filter(({ action }) => setupExecutionScope(action) === setupExecutionScope(input.action));
+    for (const row of operations) {
+      if (row.state === 'applying' && Date.parse(row.expiresAt) <= Date.parse(input.createdAt)) {
+        Object.assign(row, { state: 'uncertain', finishedAt: input.createdAt });
+      }
+    }
+    const previous = operations.find(({ action, actorId, requestKey }) => action === input.action && actorId === input.actorId && requestKey === input.requestKey);
+    if (previous) return previous.inputDigest === input.inputDigest ? { created: false, operation: copy(previous) } : undefined;
+    if (operations.some(({ state }) => state === 'applying') || this.setupOperations.has(input.id)) return;
+    const operation = { ...input, state: 'applying' } as const;
+    this.setupOperations.set(input.id, operation);
+    return { created: true, operation: copy(operation) };
+  }
+
+  async readSetupOperation(id: string, actorId: string) {
+    const row = this.setupOperations.get(id);
+    if (row?.actorId === actorId) return copy(row);
+  }
+
+  async latestSetupOperation(actorId: string, action: SetupAction) {
+    const latest = [...this.setupOperations.values()].filter((row) => row.actorId === actorId && row.action === action && row.state === 'succeeded')
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))[0];
+    return latest && copy(latest);
+  }
+
+  async finishSetupOperation(id: string, state: 'succeeded' | 'failed' | 'uncertain', now: string) {
+    const row = this.setupOperations.get(id);
+    if (!row || row.state !== 'applying' || Date.parse(row.expiresAt) <= Date.parse(now)) return false;
+    Object.assign(row, { state, finishedAt: now });
+    return true;
   }
 
   async forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean> {

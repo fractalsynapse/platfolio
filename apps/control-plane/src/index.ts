@@ -23,6 +23,8 @@ import { stripeConnect } from './stripe-connect.ts';
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
 export { installationAuthorizationCallback };
 export { installationBootstrap } from './installation-bootstrap.ts';
+export { privateSetupIdentity } from './private-setup.ts';
+export { customerLaunch } from './customer-launch.ts';
 
 export interface BootConfig {
   issuer: string;
@@ -409,7 +411,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
         ...(hubRegistrar ? { hubSignInRegistrar: hubRegistrar } : {}),
         hubIdentityFetch: fetchImpl,
         ...(config.privateSetupKey && ownerSubject && installationTeamId ? { privateSetup: {
-          issuer: config.issuer, teamId: installationTeamId, ownerSubject, clientSecret: config.privateSetupKey,
+          issuer: config.issuer, ownerSubject, clientSecret: config.privateSetupKey,
         } } : {}),
       }, config.role),
     ],

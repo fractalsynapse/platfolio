@@ -285,6 +285,9 @@ importers:
       '@platfolio/web-session':
         specifier: workspace:*
         version: link:../../packages/web-session
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
       astro:
         specifier: 6.4.8
         version: 6.4.8(@types/node@22.20.5)(lightningcss@1.33.0)(rollup@4.70.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -298,6 +301,9 @@ importers:
       '@astrojs/check':
         specifier: 0.9.12
         version: 0.9.12(prettier@3.10.2)(typescript@5.9.3)
+      '@types/react':
+        specifier: 19.2.17
+        version: 19.2.17
 
   packages/accounts:
     dependencies:

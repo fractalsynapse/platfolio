@@ -54,7 +54,10 @@ export const IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
 
 export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('report', empty),
-  command('setup', z.object({ identityPolicy: z.literal(true).optional() }).strict().optional()),
+  command('setup', z.object({ identityPolicy: z.literal(true).optional(), vaultOnly: z.literal(true).optional() }).strict().optional()),
+  command('vault-recovery', z.object({ action: z.enum(['initialize', 'unlock', 'migrate_seal']),
+    encryptedHandoff: z.string().min(40).max(131072).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/) }).strict()),
+  command('vault-recovery-file', empty),
   command('start', z.object(selectedRelease).strict().optional()),
   command('template-report', z.object({ template: PrivateLaunchTemplateSchema }).strict()),
   command('template-start', z.discriminatedUnion('template', [

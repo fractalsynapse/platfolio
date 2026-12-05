@@ -36,9 +36,9 @@ public final class InstallationMail {
         this.realm = realm;
     }
 
-    public record Relay(String host, Integer port, String user, String password, String from) {}
-    public record Settings(boolean canConfigure, boolean configured, RelaySettings relay) {}
-    public record RelaySettings(String host, int port, String user, String from) {}
+    public record Relay(String host, Integer port, String user, String password, String from, String transport) {}
+    public record Settings(boolean canConfigure, boolean configured, boolean verified, RelaySettings relay) {}
+    public record RelaySettings(String host, int port, String user, String from, String transport) {}
     public record Message(List<String> to, String subject, String text, String html, String replyTo, String correlationId) {}
     public record VerifiedPrimary(String email) {}
 
@@ -83,7 +83,7 @@ public final class InstallationMail {
     Response settings(UserModel user) {
         boolean administrator = canConfigure(user);
         boolean available = administrator && configured();
-        return Response.ok(new Settings(administrator, available, available ? relaySettings() : null))
+        return Response.ok(new Settings(administrator, available, available && verifiedSetup(), available ? relaySettings() : null))
             .header("Cache-Control", "no-store").build();
     }
 
@@ -96,16 +96,20 @@ public final class InstallationMail {
         } catch (NumberFormatException exception) {
             port = fallbackPort;
         }
-        return new RelaySettings(config.get("host"), port, config.get("user"), config.get("from"));
+        var transport = "true".equals(config.get("ssl")) ? "tls" : "true".equals(config.get("starttls")) ? "starttls" : null;
+        return new RelaySettings(config.get("host"), port, config.get("user"), config.get("from"), transport);
     }
 
     Response save(UserModel user, Relay input) {
         if (!canConfigure(user)) return status(403);
+        if (user.getRequiredActionsStream().anyMatch("UPDATE_PASSWORD"::equals)) return status(409);
         if (input == null || input.host() == null || !HOST.matcher(input.host()).matches()
                 || input.port() == null || input.port() < 1 || input.port() > 65535
-                || !singleLine(input.user(), 320) || !singleLine(input.password(), 1024)
+                || !singleLine(input.user(), 320) || !singleLine(input.password(), 4096)
                 || !address(input.from()) || !address(user.getEmail())) return status(400);
-        boolean implicitTls = input.port() == 465;
+        var transport = input.transport();
+        if (transport != null && !"tls".equals(transport) && !"starttls".equals(transport)) return status(400);
+        boolean implicitTls = transport == null ? input.port() == 465 : "tls".equals(transport);
         var config = Map.of("host", input.host(), "port", input.port().toString(), "user", input.user(),
             "password", input.password(), "from", input.from(), "fromDisplayName", "Platfolio",
             "auth", "true", "authType", "basic", "ssl", Boolean.toString(implicitTls), "starttls", Boolean.toString(!implicitTls));

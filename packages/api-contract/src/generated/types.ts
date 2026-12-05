@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/730c8e91ed8f6326
+ * Input digest: sha256/d5d30c91a8a35772
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -2094,10 +2094,6 @@ export interface ApiParameters {
   };
   /** PUT /api/v1/administration/mail */
   configureInstallationMail: Record<string, never>;
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: {
-    teamId: string;
-  };
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: {
     teamId: string;
@@ -2828,14 +2824,6 @@ export interface ApiRequestBodies {
     password: string;
     from: string;
   };
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: {
-    host: string;
-    port: number;
-    user: string;
-    password: string;
-    from: string;
-  };
   /** POST /api/v1/instances/{instanceId}/dispatches */
   createDispatch: {
     action?: 'apply' | 'check' | 'drift' | 'suspend' | 'export';
@@ -3342,15 +3330,6 @@ export interface ApiResponses {
     '401': Error;
     '403': Error;
     '503': Error;
-  };
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: {
-    '204': void;
-    '400': Error;
-    '401': Error;
-    '403': Error;
-    '404': Error;
-    '503': void;
   };
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: {
@@ -5127,8 +5106,6 @@ export const ENDPOINTS = {
   completeStarterRailwayAuthorization: { method: 'get', path: '/api/v1/railway/callback' },
   /** PUT /api/v1/administration/mail */
   configureInstallationMail: { method: 'put', path: '/api/v1/administration/mail' },
-  /** PUT /api/v1/teams/{teamId}/setup/smtp */
-  configurePrivateSmtp: { method: 'put', path: '/api/v1/teams/{teamId}/setup/smtp' },
   /** PUT /api/v1/teams/{teamId}/marketplace/installations/{installationId} */
   connectMarketplaceInstallation: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/installations/{installationId}' },
   /** POST /api/v1/teams/{teamId}/support/agent */

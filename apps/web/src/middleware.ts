@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro:middleware';
 import { installationRole } from './server/installation.ts';
 import { siteOrigin } from './server/oidc.ts';
+import { productClient } from './server/product.ts';
 import { redirect, resolveRequestIdentity, safeDestination, sessionUnavailable, startSignIn } from './server/session.ts';
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -21,6 +22,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (identity.state === 'unavailable') return sessionUnavailable();
     if (identity.state === 'anonymous') {
       return startSignIn(context.cookies, safeDestination(path + context.url.search));
+    }
+    if (identity.state === 'authenticated' && installationRole() === 'spoke' && !path.startsWith('/dashboard/operations/')) {
+      const setup = await productClient(context.request, identity.access).GET('/setup').catch(() => null);
+      if (setup?.data) {
+        context.locals.privateSetup = setup.data;
+        if (setup.data.required && path !== '/dashboard/setup') return redirect('/dashboard/setup');
+      }
     }
   }
 

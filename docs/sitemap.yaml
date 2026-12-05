@@ -1,6 +1,6 @@
 # Locked contract. Role-aware browser routes and shared contract governance.
 contract: platfolio.sitemap
-version: 0.1.0
+version: 0.1.1
 governance:
   state: locked
   approval:
@@ -321,6 +321,7 @@ routes:
         getMail,
         getVault,
         runVaultRecovery,
+        downloadVaultRecovery,
         enrollMarketplace,
         provisionIncludedRegistry,
         attachExistingRegistry

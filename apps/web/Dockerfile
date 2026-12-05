@@ -5,14 +5,17 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/api-contract/package.json packages/api-contract/
+COPY packages/contracts/package.json packages/contracts/
 COPY packages/ui/package.json packages/ui/
 COPY packages/web-session/package.json packages/web-session/
+COPY packages/workspaces/package.json packages/workspaces/
 RUN pnpm install --frozen-lockfile --filter @platfolio/web...
 COPY apps/web ./apps/web
 COPY apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
 COPY apps/identity/themes/platfolio/login/resources/img ./apps/identity/themes/platfolio/login/resources/img
 COPY packages/ui ./packages/ui
 COPY packages/web-session ./packages/web-session
+COPY packages/workspaces/src/recovery-crypto.ts ./packages/workspaces/src/
 COPY packages/api-contract/src ./packages/api-contract/src
 COPY docs/design/mockups/assets ./docs/design/mockups/assets
 RUN pnpm --filter @platfolio/web build

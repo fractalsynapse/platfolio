@@ -1,0 +1,102 @@
+import { useState, type SubmitEvent } from 'react';
+import { decryptVaultRecovery, encryptVaultHandoff, makeVaultOwnerKey } from '@platfolio/workspaces/recovery-crypto';
+
+type Credentials = Awaited<ReturnType<typeof makeVaultOwnerKey>>;
+interface OwnerKey extends Credentials { installationId: string }
+type Action = 'initialize' | 'unlock' | 'migrate_seal';
+type Props = { installationId: string; workerPublicKey: string; download?: string; requestKey: string; migration?: boolean };
+
+function downloadKey(key: OwnerKey) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(key)], { type: 'application/json' }));
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'platfolio-openbao-owner-key.json';
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function readFile(file: File | null | undefined): Promise<unknown> {
+  if (!file || file.size > 16_384) throw new Error('Choose a valid recovery file');
+  return JSON.parse(await file.text());
+}
+
+async function importOwnerKey(file: File | null | undefined, installationId: string): Promise<OwnerKey> {
+  const value = await readFile(file) as Partial<OwnerKey> | null;
+  if (value?.installationId !== installationId || typeof value.publicKey !== 'string' || typeof value.privateKey !== 'string') {
+    throw new Error('Choose the owner key for this workspace');
+  }
+  return { installationId, publicKey: value.publicKey, privateKey: value.privateKey };
+}
+
+export function VaultRecovery({ installationId, workerPublicKey, download, requestKey, migration = false }: Props) {
+  const [ownerKey, setOwnerKey] = useState<OwnerKey>();
+  const [ownerFile, setOwnerFile] = useState<File>();
+  const [recoveryFile, setRecoveryFile] = useState<File>();
+  const [saved, setSaved] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState<string>();
+  const action: Action = download ? migration ? 'migrate_seal' : 'unlock' : 'initialize';
+
+  async function createKey() {
+    setWorking(true);
+    setError(undefined);
+    try {
+      const key = { installationId, ...await makeVaultOwnerKey() };
+      downloadKey(key);
+      setOwnerKey(key);
+    } catch {
+      setError('Platfolio could not create a recovery key in this browser. Open the site over HTTPS and try again.');
+    } finally { setWorking(false); }
+  }
+
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setWorking(true);
+    setError(undefined);
+    try {
+      const key = ownerFile ? await importOwnerKey(ownerFile, installationId) : ownerKey;
+      if (!key) throw new Error('Choose the owner key for this workspace');
+      let value = key.publicKey;
+      if (download) {
+        const recovery = await readFile(recoveryFile) as { encryptedRecovery?: unknown } | null;
+        if (typeof recovery?.encryptedRecovery !== 'string') throw new Error('Choose the encrypted recovery file');
+        value = await decryptVaultRecovery(key.privateKey, recovery.encryptedRecovery);
+      }
+      const envelope = await encryptVaultHandoff(workerPublicKey, action, value);
+      const input = form.elements.namedItem('encryptedHandoff') as HTMLInputElement;
+      input.value = envelope;
+      form.submit();
+    } catch {
+      setError('Check that the owner key and recovery file belong to this workspace. Refresh the page if the worker restarted.');
+      setWorking(false);
+    }
+  }
+
+  return <form className="workspace-form" method="post" onSubmit={submit}>
+    <input type="hidden" name="setupAction" value={action} />
+    <input type="hidden" name="requestKey" value={requestKey} />
+    <input type="hidden" name="encryptedHandoff" />
+    {error && <p className="workspace-error" role="alert">{error}</p>}
+    {download ? <>
+      <p>Save the encrypted recovery file and owner key separately in your credential store.</p>
+      <div><a className="button secondary" href={download} download="platfolio-openbao-recovery.json">Download recovery file</a></div>
+    </> : <>
+      <p>Download the owner key before initializing OpenBao. You can use the saved key to resume setup.</p>
+      <div><button className="button secondary" type="button" onClick={() => void createKey()} disabled={working || Boolean(ownerKey)}>
+        {ownerKey ? 'Owner key created' : 'Download owner key'}
+      </button></div>
+    </>}
+    <label>{download ? 'Saved owner key' : 'Use an existing owner key'}
+      <input type="file" accept="application/json,.json" onChange={(event) => setOwnerFile(event.currentTarget.files?.[0])} />
+    </label>
+    {download && <label>Recovery file<input type="file" accept="application/json,.json" required
+      onChange={(event) => setRecoveryFile(event.currentTarget.files?.[0])} /></label>}
+    <label className="workspace-checkbox"><input type="checkbox" required checked={saved} onChange={(event) => setSaved(event.currentTarget.checked)} />
+      {download ? 'I saved the recovery file' : 'I saved the owner key'}
+    </label>
+    <div><button className="button primary" type="submit" disabled={working || !saved || (!ownerKey && !ownerFile) || (Boolean(download) && !recoveryFile)}>
+      {working ? 'Encrypting…' : action === 'initialize' ? 'Initialize OpenBao' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
+    </button></div>
+  </form>;
+}

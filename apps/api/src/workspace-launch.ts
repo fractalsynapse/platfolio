@@ -10,7 +10,6 @@ import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspa
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
-import { bindOperatorReader } from './operator-reader.ts';
 import type { Operator } from './operator.ts';
 import { bindWorkspaceDomains, workspaceDomainOperations } from './workspace-domains.ts';
 
@@ -138,10 +137,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return provision(record, operator);
   });
 
-  const reader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
-    const record = await resolve(String(path.operationId), personId);
-    return record?.existing ? reply(record.review, record.existing) : { status: 404 };
-  });
+  async function readOperation(personId: string, id: string) {
+    const record = await resolve(id, personId);
+    return record?.existing ? reply(record.review, record.existing) : undefined;
+  }
 
   const retry = bindProtectedOperation(contract, context, 'retryOperation', async ({ path, operator }) => {
     const record = await resolve(String(path.operationId), operator.person.id);
@@ -152,6 +151,6 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   });
 
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
-  return { routes: [apply, retry, ...domainBindings.routes], readers: [reader, domainBindings.reader],
+  return { routes: [apply, retry, ...domainBindings.routes], readers: [domainBindings.reader], readOperation,
     close() { for (const stop of active) stop(); } };
 }

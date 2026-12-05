@@ -1,4 +1,4 @@
-import { constants, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
+import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -58,6 +58,24 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   const receipt = join(directory, 'encrypted-recovery.json');
   let changing = false;
 
+  function readRecoveryFile() {
+    if (!existsSync(receipt)) return;
+    return JSON.parse(readFileSync(receipt, 'utf8')) as { ownerKey: string; recovery: string };
+  }
+
+  function decryptHandoff(action: 'initialize' | 'unlock' | 'migrate_seal', envelope: string) {
+    const [version, wrapped, nonce, ciphertext, extra] = envelope.split('.');
+    if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid recovery handoff');
+    const key = privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(wrapped, 'base64'));
+    const iv = Buffer.from(nonce, 'base64');
+    const payload = Buffer.from(ciphertext, 'base64');
+    if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid recovery handoff');
+    const decrypt = createDecipheriv('aes-256-gcm', key, iv);
+    decrypt.setAAD(Buffer.from('platfolio-vault:' + action));
+    decrypt.setAuthTag(payload.subarray(-16));
+    return Buffer.concat([decrypt.update(payload.subarray(0, -16)), decrypt.final()]).toString('utf8');
+  }
+
   async function health() {
     return (await request<{ initialized: boolean; sealed: boolean }>('sys/health')).data;
   }
@@ -106,8 +124,8 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   async function initialize(ownerKey: string) {
     const owner = createPublicKey({ key: Buffer.from(ownerKey, 'base64'), format: 'der', type: 'spki' });
     if (owner.asymmetricKeyType !== 'rsa' || owner.asymmetricKeyDetails?.modulusLength !== 3072 || changing) throw new Error('Invalid recovery key');
-    if (existsSync(receipt)) {
-      const document = JSON.parse(readFileSync(receipt, 'utf8')) as { ownerKey: string; recovery: string };
+    const document = readRecoveryFile();
+    if (document) {
       if (document.ownerKey !== ownerKey) throw new Error('Use the original recovery key file');
       return document.recovery;
     }
@@ -153,11 +171,10 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     await put('auth/approle/role/' + policy + '/custom-secret-id', { secret_id: secretId });
   }
 
-  async function unlock(envelope: string, migrate = false) {
+  async function unlockRecovery(data: Recovery, migrate = false) {
     if (changing) throw new Error('The worker is completing setup');
     changing = true;
     try {
-      const data = JSON.parse(openEnvelope(envelope)) as Recovery;
       if (!Array.isArray(data.shares) || data.shares.length !== 3 || data.shares.some((key) => typeof key !== 'string' || !/^[a-zA-Z0-9+/=]{40,64}$/.test(key)) ||
           typeof data.bootstrap !== 'string' || data.bootstrap.length > 100) throw new Error('Invalid recovery envelope');
       const seal = await sealStatus();
@@ -184,6 +201,16 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     } finally { changing = false; }
   }
 
+  function unlock(envelope: string, migrate = false) {
+    return unlockRecovery(JSON.parse(openEnvelope(envelope)) as Recovery, migrate);
+  }
+
+  async function recover(action: 'initialize' | 'unlock' | 'migrate_seal', envelope: string) {
+    const value = decryptHandoff(action, envelope);
+    if (action === 'initialize') await initialize(value);
+    else await unlockRecovery(JSON.parse(value) as Recovery, action === 'migrate_seal');
+  }
+
   async function read<T>(key: string) {
     const token = await serviceToken();
     if (!token) throw new Error('Unlock OpenBao before connecting providers');
@@ -208,7 +235,8 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, autoUnseal, initialize, unlock, openEnvelope,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover,
+    recoveryFile: () => readRecoveryFile()?.recovery,
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();
       return token !== undefined && !await identityPolicyReady(token);

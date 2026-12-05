@@ -1,0 +1,37 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props { relay: components['schemas']['MailStatus']; error?: string | undefined; setup?: boolean }
+const { relay, error, setup = false } = Astro.props;
+---
+{relay.state === 'ready' && <dl class="panel active-relay">
+  <div><dt>SMTP host</dt><dd>{relay.host}</dd></div>
+  <div><dt>Port</dt><dd>{relay.port}</dd></div>
+  <div><dt>Username</dt><dd>{relay.username}</dd></div>
+  <div><dt>From email</dt><dd>{relay.from}</dd></div>
+</dl>}
+{error && <p class="workspace-error" role="alert">{error}</p>}
+<form class="workspace-form" method="post">
+  <input type="hidden" name="requestKey" value={randomUUID()} />
+  <label>SMTP host<input name="host" value={relay.host} placeholder="smtp.example.com" maxlength="253" required /></label>
+  <div class="connection-fields">
+    <label>Port<input name="port" type="number" value={relay.port ?? 465} min="1" max="65535" required /></label>
+    <label>Encryption<select name="transport">
+      <option value="tls" selected={relay.transport !== 'starttls'}>TLS</option>
+      <option value="starttls" selected={relay.transport === 'starttls'}>STARTTLS</option>
+    </select></label>
+  </div>
+  <label>Username<input name="username" autocomplete="off" maxlength="254" value={relay.username} required /></label>
+  <label>Password<input name="password" type="password" autocomplete="new-password" maxlength="4096" required /></label>
+  <label>From email<input name="from" type="email" maxlength="254" value={relay.from} placeholder="notifications@example.com" required /></label>
+  <div class="workspace-actions"><button class="button primary" type="submit">Verify and save relay</button></div>
+  {setup && <p>You can update this relay later in Administration.</p>}
+</form>
+<style>
+  .active-relay { display: grid; gap: .7rem; padding: 1rem; margin-bottom: 1rem; }
+  .active-relay div { display: grid; grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 2fr); gap: .6rem; }
+  .active-relay dt { font-weight: 650; }
+  .active-relay dd { margin: 0; overflow-wrap: anywhere; }
+  .connection-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; }
+</style>

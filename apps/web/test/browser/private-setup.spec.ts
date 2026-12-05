@@ -1,0 +1,100 @@
+import { expect, test } from '@playwright/test';
+import { identity, mailLink, mailpit, site } from './local-mail.ts';
+
+test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
+
+test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.goto(site + '/dashboard');
+  await page.locator('#username').fill('owner@fixture.test');
+  await page.locator('#password').fill('fixture-temporary-owner-password-0123456789');
+  await page.locator('#kc-login').click();
+  await page.locator('#password-new').fill('fixture-permanent-owner-password-9876543210');
+  await page.locator('#password-confirm').fill('fixture-permanent-owner-password-9876543210');
+  await page.locator('form input[type="submit"], form button[type="submit"]').first().click();
+  await expect(page).toHaveURL(site + '/dashboard/setup');
+  await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
+
+  async function submit(port: string) {
+    await page.getByLabel('SMTP host').fill('mailpit');
+    await page.getByLabel('Port', { exact: true }).fill(port);
+    await page.getByLabel('Encryption').selectOption('starttls');
+    await page.getByLabel('Username').fill('fixture-mail');
+    await page.getByLabel('Password', { exact: true }).fill('fixture-relay-password');
+    await page.getByLabel('From email').fill('notifications@fixture.test');
+    await page.getByRole('button', { name: 'Verify and save relay' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
+  }
+  await submit('1099');
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByText('The relay did not send the verification email.', { exact: false }).count();
+  }).toBe(1);
+  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
+  await page.reload();
+
+  await submit('1025');
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Mail relay verified' }).count();
+  }, { timeout: 20_000 }).toBe(1);
+  await expect.poll(async () => {
+    const result = await fetch(mailpit + '/api/v1/search?' + new URLSearchParams({ query: 'to:owner@fixture.test' }));
+    const inbox = await result.json() as { messages: { Subject: string }[] };
+    return inbox.messages.some(({ Subject }) => Subject === 'Platfolio SMTP test');
+  }).toBe(true);
+  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(page.getByRole('heading', { name: 'Prepare secret storage' })).toBeVisible();
+  const ownerKey = info.outputPath('owner-key.json');
+  const [keyFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download owner key' }).click()]);
+  await keyFile.saveAs(ownerKey);
+  await page.getByLabel('I saved the owner key').check();
+  await page.getByRole('button', { name: 'Initialize OpenBao' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Recovery file ready' }).count();
+  }, { timeout: 45_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Save the vault recovery file' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const recovery = info.outputPath('encrypted-recovery.json');
+  const [recoveryFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download recovery file' }).click()]);
+  await recoveryFile.saveAs(recovery);
+  await page.getByLabel('Saved owner key').setInputFiles(ownerKey);
+  await page.getByLabel('Recovery file', { exact: true }).setInputFiles(recovery);
+  await page.getByLabel('I saved the recovery file').check();
+  await page.getByRole('button', { name: 'Verify secret storage' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Secret storage verified' }).count();
+  }, { timeout: 45_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
+  await page.goto(site + '/dashboard/administration');
+  await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
+  await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
+  await expect(page.getByLabel('Port', { exact: true })).toHaveValue('1025');
+  await expect(page.getByLabel('Username')).toHaveValue('fixture-mail');
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+
+  const owner = 'owner@fixture.test';
+  await page.goto(site + '/dashboard/account/emails');
+  await page.getByRole('button', { name: 'Send verification link' }).click();
+  await page.goto(await mailLink(owner, /verify/i));
+  const confirmation = page.getByRole('link', { name: /verify email address|continue to platfolio/i });
+  if (await confirmation.isVisible()) await confirmation.click();
+  await expect(page.getByRole('heading', { name: 'Account updated' })).toBeVisible();
+  await page.goto(site + '/dashboard/account/emails');
+  await expect(page.getByRole('listitem').filter({ hasText: owner }).getByText('Verified', { exact: true })).toBeVisible();
+  await page.goto(site + '/dashboard/account/password');
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByRole('status')).toHaveText('Check your email for a password reset link.');
+  expect(new URL(await mailLink(owner, /reset|update your account/i)).origin).toBe(identity);
+});

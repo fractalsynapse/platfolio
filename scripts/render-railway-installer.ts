@@ -116,7 +116,9 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
         PLATFOLIO_SITE_ORIGIN: publicOrigin(site), PLATFOLIO_URL: publicOrigin(api), PLATFOLIO_IDENTITY_ISSUER: issuer,
         [privateInstallationRole.name]: privateInstallationRole.value,
       }), { port: plan.site.port, health: plan.site.healthPath ?? '/status' }),
-      [resourceId(vault)]: service(vault, openBaoImage, variables({ RAILWAY_RUN_UID: '0', BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault) }),
+      [resourceId(vault)]: service(vault, openBaoImage, variables({ RAILWAY_RUN_UID: '0',
+        BAO_LOCAL_CONFIG: openBaoConfig(privateHost(vault), vault, 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: hex(64),
+      }),
         { start: openBaoStart, volume: openBaoData }),
       [resourceId(worker)]: service(worker, apiImage, {
         ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: workerData,

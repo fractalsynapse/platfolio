@@ -92,11 +92,18 @@ test('the shared composition renders the pinned private installer with its own r
   const services = Object.values(installer.serializedConfig.services);
   const api = services.find(({ name }) => name === 'private-api-production');
   const site = services.find(({ name }) => name === 'private-site-production');
+  const vault = services.find(({ name }) => name === 'openbao-production');
   assert.equal(installer.sourceCommit, commit);
   assert.equal(services.length, 6, 'the spoke package includes its database, API, site, identity, OpenBao and worker');
   assert.equal(api?.source.image, image + '@' + digestA);
   assert.equal(api?.deploy?.healthcheckPath, '/readyz');
   assert.equal(site?.deploy?.healthcheckPath, '/status');
+  assert.ok(vault && 'PLATFOLIO_OPENBAO_SEAL_KEY' in vault.variables && 'BAO_LOCAL_CONFIG' in vault.variables);
+  assert.equal(vault.variables.PLATFOLIO_OPENBAO_SEAL_KEY.defaultValue, '${{secret(64, "0123456789abcdef")}}');
+  assert.deepEqual(JSON.parse(vault.variables.BAO_LOCAL_CONFIG.defaultValue).seal, {
+    static: { current_key_id: 'railway-initial', current_key: 'env://PLATFOLIO_OPENBAO_SEAL_KEY' },
+  });
+  assert.equal(services.filter(({ variables }) => 'PLATFOLIO_OPENBAO_SEAL_KEY' in variables).length, 1);
   assert.ok(services.every(({ source }) => /@sha256:[a-f0-9]{64}$/.test(source.image)));
 });
 

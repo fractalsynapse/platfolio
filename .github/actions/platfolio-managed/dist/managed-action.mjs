@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "10.6.0";
+var CONTRACT_VERSION = "10.8.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28940,7 +28940,12 @@ var IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
 });
 var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action", [
   command("report", empty),
-  command("setup", external_exports.object({ identityPolicy: external_exports.literal(true).optional() }).strict().optional()),
+  command("setup", external_exports.object({ identityPolicy: external_exports.literal(true).optional(), vaultOnly: external_exports.literal(true).optional() }).strict().optional()),
+  command("vault-recovery", external_exports.object({
+    action: external_exports.enum(["initialize", "unlock", "migrate_seal"]),
+    encryptedHandoff: external_exports.string().min(40).max(131072).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
+  }).strict()),
+  command("vault-recovery-file", empty),
   command("start", external_exports.object(selectedRelease).strict().optional()),
   command("template-report", external_exports.object({ template: PrivateLaunchTemplateSchema }).strict()),
   command("template-start", external_exports.discriminatedUnion("template", [

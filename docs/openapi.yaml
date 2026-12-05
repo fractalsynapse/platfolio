@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.1
+  version: 0.1.2
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2182,6 +2182,36 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /setup/vault/recovery/{operationId}:
+    get:
+      operationId: downloadVaultRecovery
+      summary: Download the spoke worker's recovery file encrypted to the local owner's key
+      tags: [ Private setup ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: local_owner, scope: installation, capability: setup:read, effect: read }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Owner-encrypted recovery file from the original initialization
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VaultRecoveryFile" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/marketplace-connection:
@@ -9090,7 +9120,22 @@ components:
           enum: [ uninitialized, sealed, ready, degraded ]
         autoUnseal: { type: boolean }
         evidence: { $ref: "#/components/schemas/Observation" }
+        workerPublicKey:
+          description: Base64-encoded SPKI RSA public key of the local installation worker for encrypting the setup handoff.
+          type: string
+          minLength: 500
+          maxLength: 1024
         recovery: { $ref: "#/components/schemas/Link" }
+    VaultRecoveryFile:
+      type: object
+      additionalProperties: false
+      required: [ encryptedRecovery ]
+      properties:
+        encryptedRecovery:
+          description: Base64 recovery ciphertext encrypted by the spoke with the owner's public key.
+          type: string
+          minLength: 1
+          maxLength: 4096
     VaultRecovery:
       type: object
       additionalProperties: false

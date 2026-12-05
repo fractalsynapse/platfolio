@@ -121,6 +121,26 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=bootstrap pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'first sign-in shows the temporary password'
 ```
 
+### Rehearse private owner setup
+
+Run the isolated spoke with Docker Compose, OpenSSL, and Playwright Chromium
+installed. The fixture starts local PostgreSQL, Keycloak, Mailpit with
+STARTTLS, and OpenBao with a freshly generated static seal key. It uses
+loopback ports and sends email to Mailpit. It cleans up its own services
+and volumes and prints the private local directory containing evidence.
+
+```sh
+pnpm exec tsx apps/api/test/fixtures/private-setup.ts
+```
+
+The browser verifies the password change, a failed and successful mail
+configuration, account email delivery, and resuming vault recovery after
+reload. The fixture then sends a message through the app notification
+transport and restarts OpenBao. The worker verifies the original secret
+using its local credentials while the hub is absent.
+
+### Browser session storage
+
 The site and API use the same migration schema within an installation.
 The site encrypts its browser session records with its own key. Railway
 generates that key for each new hub and spoke. Keep the existing value

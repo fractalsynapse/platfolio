@@ -25,6 +25,8 @@ import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from 
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import { postgresWorkspaceReviews } from './postgres-workspace-reviews.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
+import type { SetupOperations } from './setup-operation.ts';
+import { postgresSetupOperations } from './postgres-setup-operations.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
@@ -100,6 +102,7 @@ export class PostgresStore implements Store {
   private readonly releaseExecutionPool: Pool;
   private readonly schema: string;
   private readonly workspaceReviews: WorkspaceReviews;
+  private readonly setupOperations: SetupOperations;
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -112,6 +115,7 @@ export class PostgresStore implements Store {
       ...(options.connectionString ? { connectionString: options.connectionString } : {}),
     });
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') });
+    this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'));
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -630,6 +634,10 @@ export class PostgresStore implements Store {
   reserveWorkspaceReview(...args: Parameters<WorkspaceReviews['reserveWorkspaceReview']>) { return this.workspaceReviews.reserveWorkspaceReview(...args); }
   readWorkspaceReview(...args: Parameters<WorkspaceReviews['readWorkspaceReview']>) { return this.workspaceReviews.readWorkspaceReview(...args); }
   approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
+  reserveSetupOperation(...args: Parameters<SetupOperations['reserveSetupOperation']>) { return this.setupOperations.reserveSetupOperation(...args); }
+  readSetupOperation(...args: Parameters<SetupOperations['readSetupOperation']>) { return this.setupOperations.readSetupOperation(...args); }
+  latestSetupOperation(...args: Parameters<SetupOperations['latestSetupOperation']>) { return this.setupOperations.latestSetupOperation(...args); }
+  finishSetupOperation(...args: Parameters<SetupOperations['finishSetupOperation']>) { return this.setupOperations.finishSetupOperation(...args); }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     if (!z.uuid().safeParse(id).success) return;

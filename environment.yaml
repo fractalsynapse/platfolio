@@ -982,7 +982,7 @@ variables:
     secret: true
     environments: [staging, production]
     deployedTo: railway:variable
-    note: "Owner-provided sealed variable on the private OpenBao service only. Optional static seal. The installer and worker receive the reference name only."
+    note: "Static seal key on the private OpenBao service only. Railway generates the key for new workspaces. Existing projects can supply their own sealed key for migration."
   - name: PLATFOLIO_OPENBAO_WORKER_SECRET
     kind: secret
     secret: true
