@@ -35,6 +35,13 @@ function sourceReference(compose: NonNullable<AppDraft['compose']>): components[
   return { filename, digest, ...(repositorySource ? { repository: repositorySource.repository, commit: repositorySource.commit } : {}) };
 }
 
+export function appSourcePin(compose: AppDraft['compose']): App['source'] {
+  if (!compose?.repositorySource) return;
+  const { digest: composeDigest, repositorySource: { repository, commit, composePath } } = compose;
+  return { kind: 'source', sourceCommit: commit, composeDigest,
+    digest: sha256(JSON.stringify([repository, commit, composePath, composeDigest])) };
+}
+
 function inspectCompose(draft: NonNullable<AppDraft['compose']>): Definition {
   const { digest, text, repositorySource } = draft;
   const inspected = inspectComposeSource(text);
@@ -75,12 +82,7 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       draft.starterReviewId ? store.workspaceReviewCompleted(draft.teamId, draft.starterReviewId) : undefined,
     ]);
     const pending = draft.starterReviewId && !starter;
-    const repositorySource = draft.compose?.repositorySource;
-    const composeDigest = draft.compose?.digest;
-    const source: App['source'] = release?.source ?? (repositorySource && composeDigest ? {
-      kind: 'source', sourceCommit: repositorySource.commit, composeDigest,
-      digest: sha256(JSON.stringify([repositorySource.repository, repositorySource.commit, repositorySource.composePath, composeDigest])),
-    } : undefined);
+    const source = release?.source ?? appSourcePin(draft.compose);
     return { id: draft.id, teamId: draft.teamId, slug: draft.slug, displayName: draft.displayName, kind: draft.kind,
       state: pending || draft.compose && inspectCompose(draft.compose).issues.length ? 'preparing' : 'ready',
       environments: environments.map(({ name }) => name), latestOperationId: draft.operationId, ...(source ? { source } : {}) };

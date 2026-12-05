@@ -5,7 +5,7 @@ import { marketplaceBundleManifest } from '@platfolio/manifest';
 export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const { receipt: { pin, releaseId }, acquisition: { release, variant } } = record;
   if (pin.kind !== 'release' || !release.bundle || variant === 'starter-template') return;
-  const { manifest } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version);
+  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version);
   const definition: components['schemas']['AppDeploymentDefinition'] = {
     sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, issues: [],
     services: Object.entries(manifest.spec.services).map(([name, service]) => ({
@@ -19,5 +19,5 @@ export function acquiredDeployment(record: SpokeAcquiredRelease) {
     ({ service, digest, ...(repository ? { repository } : {}), ...(mediaType ? { mediaType } : {}) }));
   const source: components['schemas']['Pin'] = { kind: pin.kind, digest: pin.digest, releaseId, recipeDigest: pin.recipeDigest,
     ...(artifacts ? { images: artifacts } : {}) };
-  return { definition, source, kind: variant === 'shared-service' ? 'shared_service' as const : 'hosted_application' as const };
+  return { definition, source, manifest, inventory, kind: variant === 'shared-service' ? 'shared_service' as const : 'hosted_application' as const };
 }

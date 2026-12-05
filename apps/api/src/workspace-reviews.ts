@@ -10,9 +10,10 @@ import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/do
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import type { StarterReview } from '@platfolio/deployments/starter-review';
+import type { DeploymentReview } from '@platfolio/deployments/reviews';
 import type { ConnectionReview } from './connection-reviews.ts';
 
-export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview;
+export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -71,7 +72,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     const review = stored.document as StoredReviewDocument;
     if ('kind' in review) {
-      if (review.kind === 'connection' || review.kind === 'starter') return { status: 200, body: review.plan };
+      if (review.kind !== 'domain') return { status: 200, body: review.plan };
       return review.command.action === 'probe' ? { status: 404 } : { status: 200, body: presentDomainReview(review, siteOrigin) };
     }
     return { status: 200, body: presentWorkspaceReview(review, siteOrigin) };
@@ -83,6 +84,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
+    if ('kind' in review && review.kind === 'deployment') {
+      return review.plan.blockers.length
+        ? { status: 422, reason: 'Resolve the deployment blockers before requesting approval' }
+        : { status: 503, reason: 'Deployment execution is unavailable' };
+    }
     if ('kind' in review && review.kind === 'domain' && review.command.action === 'probe') return { status: 404 };
     if (!('kind' in review) && (!release || release.id !== review.intent.packageReleaseId)) {
       return { status: 409, reason: 'The offered package changed. Request a new review.' };

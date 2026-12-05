@@ -1,0 +1,190 @@
+import { createHash } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import { planIssues, type InfraPlan } from '@platfolio/contracts';
+import { buildPlan, inspectComposeSource, parseCompose, validateManifest, type Manifest } from '@platfolio/manifest';
+import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
+import type { acquiredDeployment } from './acquired-release.ts';
+
+type Issue = components['schemas']['Issue'];
+type Compilation = { issues: Issue[]; plan?: InfraPlan };
+type Mapping = AppEnvironmentDraft['mappings']['services'][number];
+type ManifestService = Manifest['spec']['services'][string];
+type HostOptions = NonNullable<Parameters<typeof parseCompose>[1]>;
+type HostingConfiguration = NonNullable<HostOptions['configuration']>;
+
+const outputs = { connection_url: 'DATABASE_URL', host: 'PGHOST', port: 'PGPORT' };
+const hostedName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const issue = (message: string, field: string, code: Issue['code'] = 'invalid_request'): Issue =>
+  ({ code, message, field: field.slice(0, 160) });
+
+function providerPlan(manifest: Manifest, app: AppDraft, environment: string, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
+  try {
+    const plan = buildPlan(manifest, { instanceId: app.id, teamId: app.teamId, provider: 'railway',
+      environment, domains: 'generated-public', ...(inventory ? { inventory } : {}) });
+    const problems = planIssues(plan);
+    return problems.length ? { issues: problems.slice(0, 100).map(({ path }) =>
+      issue('Check this provider resource before deployment.', path.join('.'), 'unsupported_capability')) } : { plan, issues: [] };
+  } catch {
+    return { issues: [issue('Check the supported services and verified image digests for this environment.', 'services', 'artifact_verification_failed')] };
+  }
+}
+
+export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDraft, release: ReturnType<typeof acquiredDeployment>): Compilation {
+  if (!release || !app.acquisition || app.teamId !== environment.teamId || app.id !== environment.appId ||
+    app.acquisition.recipeDigest !== release.definition.definitionDigest ||
+    app.acquisition.releaseId !== release.definition.releaseId || environment.mappings.definitionDigest !== app.acquisition.recipeDigest) {
+    return { issues: [issue('Open the saved receipt and confirm the release recipe before deployment.', 'definitionDigest', 'precondition_failed')] };
+  }
+  if (environment.name !== 'production') {
+    return { issues: [issue('Use the production environment for this hosted release recipe.', 'environment', 'unsupported_capability')] };
+  }
+  const manifest = structuredClone(release.manifest);
+  const issues: Issue[] = [];
+  const seen = new Set<string>();
+  for (const mapping of environment.mappings.services) {
+    const field = 'services.' + mapping.service;
+    const service = Object.hasOwn(manifest.spec.services, mapping.service) ? manifest.spec.services[mapping.service] : undefined;
+    const volumes = new Set(manifest.spec.resources.volumes.filter(({ service }) => service === mapping.service).map(({ name }) => name));
+    if (!service || seen.has(mapping.service) || mapping.runtime !== 'container' ||
+      mapping.containerPort !== undefined && mapping.containerPort !== service.port ||
+      new Set(mapping.volumes.map(({ volume }) => volume)).size !== mapping.volumes.length ||
+      mapping.volumes.some(({ volume, storage }) => !volumes.has(volume) || storage !== 'new')) {
+      issues.push(issue('Preserve this release’s container image, declared port, and storage layout.', field, 'unsupported_capability'));
+      continue;
+    }
+    seen.add(mapping.service);
+    if (mapping.inputs.length) {
+      issues.push(issue('Use the release inventory for runtime inputs on this exact-release deployment.', field + '.inputs',
+        'unsupported_capability'));
+    }
+    service.public = mapping.exposure === 'https';
+  }
+  if (issues.length) return { issues: issues.slice(0, 100) };
+  return providerPlan(manifest, app, environment.name, release.inventory);
+}
+
+function serviceConfiguration(mapping: Mapping): NonNullable<HostingConfiguration['services']>[string] {
+  if (mapping.runtime === 'managed_postgres') return { hosting: { managed: 'postgres' } };
+  return { hosting: { public: mapping.exposure === 'https' },
+    ...(mapping.containerPort ? { compose: { ports: [], expose: [mapping.containerPort] } } : {}) };
+}
+
+function mapInputs(name: string, service: ManifestService, mapping: Mapping, issues: Issue[]) {
+  const prefix = 'services.' + name + '.environment.';
+  const selected = new Map(mapping.inputs.map((input) => [input.input, input]));
+  // Each preserved name is resolved through the provider's scoped service configuration.
+  // Wiring aliases require a worker that can resolve the selected name at apply time.
+  for (const [input, value] of Object.entries(service.env)) {
+    const mapped = selected.get(input);
+    if (!mapped) {
+      if (value === '' || value.includes('$')) issues.push(issue('Choose a value source for this Compose input.', prefix + input));
+      continue;
+    }
+    delete service.env[input];
+    if (mapped.source === 'resource') {
+      service.references.push({ variable: input, database: mapped.service, output: outputs[mapped.output] });
+    } else if (mapped.name === input) {
+      service.secrets.push({ name: input, source: 'customer-held' });
+    } else {
+      issues.push(issue('Use a hosted input with the same name until worker-side aliases are available.', prefix + input,
+        'unsupported_capability'));
+    }
+  }
+}
+
+export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact']): Compilation {
+  const { compose } = app;
+  const { mappings, name } = environment;
+  if (!compose || environment.appId !== app.id || environment.teamId !== app.teamId ||
+    mappings.definitionDigest !== compose.digest ||
+    'sha256:' + createHash('sha256').update(compose.text).digest('hex') !== compose.digest) {
+    return { issues: [issue('Open the current app and review its Compose definition again.', 'definitionDigest', 'precondition_failed')] };
+  }
+  if (name !== 'production' && name !== 'staging') {
+    return { issues: [issue('Railway supports the production and staging targets here.', 'environment', 'unsupported_capability')] };
+  }
+  const inspected = inspectComposeSource(compose.text);
+  const issues: Issue[] = inspected.issues.map(({ path, message }) => issue(message, path, 'unsupported_capability'));
+  const selected = new Map(mappings.services.map((mapping) => [mapping.service, mapping]));
+  const known = new Set(inspected.services.map((service) => service.name));
+  if (selected.size !== mappings.services.length || [...selected.keys()].some((name) => !known.has(name))) {
+    issues.push(issue('Choose one mapping per service in this Compose file.', 'services'));
+  }
+  if (mappings.services.filter(({ runtime }) => runtime === 'managed_postgres').length > 1) {
+    issues.push(issue('This deployment supports one managed PostgreSQL database. Use a container for additional databases.', 'services',
+      'unsupported_capability'));
+  }
+  for (const service of inspected.services) {
+    const mapping = selected.get(service.name);
+    const field = 'services.' + service.name;
+    if (!hostedName.test(service.name)) issues.push(issue('Use lowercase letters, digits, and hyphens for hosted service names.', field));
+    if (!mapping) {
+      issues.push(issue('Save hosting settings for this Compose service.', field));
+      continue;
+    }
+    if (mapping.runtime === 'managed_redis') {
+      issues.push(issue('This Railway connection cannot provision managed Redis. Use a digest-pinned Redis container.', field,
+        'unsupported_capability'));
+    }
+    if (mapping.containerPort !== undefined && !service.containerPorts.includes(mapping.containerPort) ||
+      mapping.exposure === 'https' && (mapping.runtime !== 'container' || !mapping.containerPort)) {
+      issues.push(issue('Choose a declared container port for HTTPS exposure.', field + '.port'));
+    }
+    const volumes = new Map(mapping.volumes.map((volume) => [volume.volume, volume]));
+    if (volumes.size !== mapping.volumes.length || service.volumes.length !== volumes.size ||
+      service.volumes.some((name) => !volumes.has(name))) {
+      issues.push(issue('Confirm a hosting storage mapping for each declared volume.', field + '.volumes'));
+    } else if (mapping.volumes.some(({ storage }) => storage === 'existing')) {
+      issues.push(issue('Verify this volume belongs to the selected app and environment before reusing it.', field + '.volumes',
+        'precondition_failed'));
+    }
+    if (mapping.runtime !== 'container' && (mapping.inputs.length > 0 || service.volumes.length > 1)) {
+      issues.push(issue('Managed PostgreSQL supplies its own configuration and disk. Use a container for custom inputs or multiple mounts.',
+        field, 'unsupported_capability'));
+    }
+    if (mapping.inputs.some((input) => !service.inputs.includes(input.input) ||
+      input.source === 'resource' && selected.get(input.service)?.runtime !== 'managed_postgres') ||
+      new Set(mapping.inputs.map(({ input }) => input)).size !== mapping.inputs.length) {
+      issues.push(issue('Map each declared input once to a named value or the selected managed PostgreSQL database.', field + '.environment'));
+    }
+  }
+  if (issues.length) return { issues: issues.slice(0, 100) };
+
+  const publicService = mappings.services.some(({ exposure }) => exposure === 'https');
+  const configuration: HostingConfiguration = {
+    platform: {
+      metadata: { name: app.slug, version: '0.1.0', title: app.displayName, summary: app.displayName,
+        kind: publicService ? 'web' : 'worker', mode: 'development' },
+      environments: { production: { enabled: true }, staging: { enabled: true, branch: 'staging' }, preview: { enabled: false } },
+    },
+    services: Object.fromEntries(mappings.services.map((mapping) => [mapping.service, serviceConfiguration(mapping)])),
+  };
+  const built = new Set(inspected.services.filter(({ source }) => source === 'build').map(({ name }) => name));
+  const parsed = parseCompose(compose.text, { configuration,
+    ...(sourceImages ? { resolveArtifact: (name) => built.has(name) ? sourceImages(name) : undefined } : {}) });
+  if (!parsed.manifest) return { issues: parsed.issues.slice(0, 100).map(({ path, code }) =>
+    code === 'no-artifact' || code === 'compose-image-unpinned'
+      ? issue('Provide the verified image digest for this Compose service.', path, 'artifact_verification_failed')
+      : issue('This Compose setting could not be mapped to the hosted environment.', path, 'unsupported_capability')) };
+  const { manifest } = parsed;
+  for (const [serviceName, service] of Object.entries(manifest.spec.services)) {
+    const database = manifest.spec.resources.database?.name;
+    if (database && service.dependencyConditions?.[database] === 'service_completed_successfully') {
+      issues.push(issue('A persistent managed database cannot satisfy a job-completion dependency.', 'services.' + serviceName + '.depends_on',
+        'unsupported_capability'));
+    }
+    service.dependsOn = service.dependsOn.filter((dependency) => dependency !== database);
+    mapInputs(serviceName, service, selected.get(serviceName)!, issues);
+    const expected = selected.get(serviceName)!.volumes;
+    const actual = manifest.spec.resources.volumes.filter(({ service }) => service === serviceName);
+    if (expected.some(({ volume }) => !actual.some(({ name }) => name === volume))) {
+      issues.push(issue('Use a supported named volume mount with an explicit target path.', 'services.' + serviceName + '.volumes',
+        'unsupported_capability'));
+    }
+  }
+  issues.push(...validateManifest(manifest).filter(({ code }) => code !== 'kind-web-unreachable' || !publicService)
+    .map(({ path }) => issue('Check this setting before deployment.', path, 'unsupported_capability')));
+  if (issues.length) return { issues: issues.slice(0, 100) };
+  return providerPlan(manifest, app, name);
+}

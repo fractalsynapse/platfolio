@@ -12,3 +12,12 @@ persistence:
   retry: The app, actor, action and request key identify a replay. Changed input conflicts.
   custody: Mapping names and managed output references are stored separately from Compose. Values are resolved at execution.
   deployment: An environment draft has no applied version or observed provider health.
+firstDeploymentReview:
+  http: planEnvironmentChange
+  mcp: platfolio_plan_deployment
+  scope: Owning team, app, environment, and the selected verified spoke connection
+  source: The saved definition digest and mapping revision identify the review inputs.
+  pin: An imported source build resolves artifacts reported for its exact commit. An acquired recipe retains its verified image digests.
+  custody: The persisted provider plan is internal. Both gateways expose the same scoped review, pin, service and blocker projection.
+  effect: Record an immutable review. Provider execution and observed health are separate.
+  retry: Replay the same review for the same request key and mapping revision. A changed revision requires a new review.

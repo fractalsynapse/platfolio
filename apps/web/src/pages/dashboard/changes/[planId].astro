@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
+import TeamNavigation from '../../../features/account/TeamNavigation.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -18,17 +19,27 @@ const plan = result.data;
 const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const deployment = plan.action === 'deploy' && plan.scope.appId && plan.scope.environment
+  ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;
+const app = deployment && await client.GET('/teams/{teamId}/apps/{appId}', {
+  params: { path: { teamId: team.id, appId: deployment.appId } },
+}).catch(() => null);
+if (deployment && app?.response.status === 404) return Astro.rewrite('/404');
+if (deployment && !app?.data) return sessionUnavailable();
 const starter = plan.action === 'prepare_starter';
 const update = plan.action === 'update_private_workspace';
 const domain = plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = starter ? 'Review starter import' : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
-const back = starter ? teamPath + '/marketplace/acquisitions' : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
+const title = deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
+  : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
+const back = deployment && app?.data ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) + '/environments/' +
+  encodeURIComponent(deployment.environment) + '/configuration' : starter ? teamPath + '/marketplace/acquisitions'
+  : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
 let error: string | undefined;
-if (Astro.request.method === 'POST') {
+if (Astro.request.method === 'POST' && !deployment) {
   const form = await Astro.request.formData().catch(() => null);
   const digest = String(form?.get('digest') ?? '');
   const key = String(form?.get('requestKey') ?? '');
@@ -42,9 +53,10 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title={title} team={team} teams={teams ?? [team]}>
+  {deployment && <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />}
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+    <p>{deployment ? app?.data?.displayName + ' · ' + deployment.environment : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
       : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
       : 'Review which apps use this Railway connection and which actions require fresh access.')
@@ -53,15 +65,25 @@ if (Astro.request.method === 'POST') {
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
-    <h2>{starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
-    <ul class:list={[disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+    {plan.blockers.length > 0 && <section aria-label="Deployment blockers">
+      <h2>Before you can deploy</h2>
+      <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
+    </section>}
+    <h2>{deployment ? 'Hosting plan' : starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
+    <ul class:list={['workspace-wrap-code', disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
     {plan.expected && <><h2>Installed package</h2><p class="workspace-wrap-code"><code>{plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
-    {plan.proposed && <><h2>{starter ? 'Proposed starter commit' : update ? 'Proposed package' : 'Installer pin'}</h2>
-    <p class="workspace-wrap-code"><code>{starter ? plan.proposed.sourceCommit : plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
-    {!!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest }) => <li>
-      <div><strong>{service}</strong><code class="workspace-wrap-code">{imageDigest}</code></div>
+    {plan.proposed && <><h2>{deployment ? 'Proposed source or release' : starter ? 'Proposed starter commit' : update ? 'Proposed package' : 'Installer pin'}</h2>
+    {deployment && plan.proposed.releaseId && <p>{plan.proposed.releaseId}</p>}
+    <p class="workspace-wrap-code"><code>{plan.proposed.sourceCommit ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
+    {!!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, public: exposed, kind }) => <li>
+      <div><strong>{service}</strong>
+        {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
+        {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
     </li>)}</ul>}
-    <form method="post" class="workspace-form">
+    {deployment ? <div class="workspace-actions">
+      {!expired && !plan.blockers.length && <p>Deployment execution is unavailable.</p>}
+      <a href={back}>Back to configuration</a>
+    </div> : <form method="post" class="workspace-form">
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
@@ -69,6 +91,6 @@ if (Astro.request.method === 'POST') {
           type="submit">{starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         <a href={back}>{starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
-    </form>
+    </form>}
   </section>
 </Workspace>

@@ -35,7 +35,7 @@ import { bindReviewApplications } from './review-applications.ts';
 import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
 import { starterReviews } from '@platfolio/deployments/starter-review';
 import { bindAppDrafts } from './app-drafts.ts';
-import { bindAppEnvironments } from './app-environments.ts';
+import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
 import { bindSpokeAcquisitions } from './spoke-acquisitions.ts';
 import { bindSpokeRegistry } from './spoke-registry.ts';
 import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
@@ -123,7 +123,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
         });
-      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool, retainRelease: acquisitions?.retainTool };
+      const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id,
+        async (scope) => config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined);
+      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
+        retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -196,7 +199,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews),
-        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(deployment ? [deployment.route] : []),
+        ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }

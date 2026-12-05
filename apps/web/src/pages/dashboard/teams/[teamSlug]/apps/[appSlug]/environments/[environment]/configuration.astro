@@ -51,10 +51,19 @@ if (Astro.request.method === 'POST') {
       params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
       body: updated,
     }).catch(() => null);
-    if (result?.data) return redirect(Astro.url.pathname + '?saved=hosting');
-    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
-    if (result?.response.status === 422) proposed = updated;
-    if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
+    if (result?.data && form.get('intent') === 'review') {
+      const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+        params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } }, body: { action: 'deploy' },
+      }).catch(() => null);
+      if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+      proposed = result.data.mappings;
+      error = review?.error?.detail ?? 'Hosting settings were saved. Platfolio couldn’t prepare the deployment review.';
+    } else if (result?.data) return redirect(Astro.url.pathname + '?saved=hosting');
+    else {
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
+      if (result?.response.status === 422) proposed = updated;
+      if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
+    }
   } else error = 'Check the hosting settings and try again.';
 }
 ---
@@ -93,7 +102,8 @@ if (Astro.request.method === 'POST') {
       {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} />
       <div class="workspace-actions">
-        <button type="submit" class="button primary">Save hosting settings</button>
+        <button type="submit" class="button primary" name="intent" value="review">Save and review deployment</button>
+        <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>
     </form> : <section class="panel hosting-editor">

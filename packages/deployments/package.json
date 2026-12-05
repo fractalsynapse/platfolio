@@ -5,6 +5,7 @@
   "exports": {
     "./drafts": "./src/app-drafts.ts",
     "./environments": "./src/app-environments.ts",
+    "./reviews": "./src/deployment-reviews.ts",
     "./starter-review": "./src/starter-review.ts"
   },
   "dependencies": {

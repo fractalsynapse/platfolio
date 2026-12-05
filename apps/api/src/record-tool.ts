@@ -6,9 +6,9 @@ type RecordResult = { status: 200 | 201 | 202; body: object } |
   { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string };
 
 export function bindRecordTool(contract: ProductContract, operationId: string,
-  write: (args: Record<string, unknown>, personId: string) => Promise<RecordResult>) {
-  if (contract.operations.get(operationId)?.policy.effect !== 'record') {
-    throw new Error(operationId + ' must declare a record operation');
+  write: (args: Record<string, unknown>, personId: string) => Promise<RecordResult>, effect: 'record' | 'preview' = 'record') {
+  if (contract.operations.get(operationId)?.policy.effect !== effect) {
+    throw new Error(operationId + ' must declare a ' + effect + ' operation');
   }
   return async (args: Record<string, unknown>, personId?: string) => {
     if (!personId) return { status: 403, body: describeProblem(403) };

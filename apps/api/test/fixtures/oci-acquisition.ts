@@ -5,7 +5,7 @@ import type { SpokeAcquiredRelease } from '../../../../packages/contracts/src/sp
 export function fixtureOciAcquisition(options: { image?: string; platformId?: string; shared?: boolean } = {}): SpokeAcquiredRelease {
   const name = options.shared ? 'shared-identity' : 'starter-web';
   const title = options.shared ? 'Shared Identity' : 'Starter Web';
-  const image = options.image ?? 'ghcr.io/platfolio-fixtures/' + name + ':0.1.0@sha256:' + 'c'.repeat(64);
+  const image = options.image ?? 'ghcr.io/platfolio-fixtures/' + name + ':0.1.0@sha256:' + 'cafe'.repeat(16);
   const digest = image.split('@')[1]!;
   const compose = `name: ${name}
 services:

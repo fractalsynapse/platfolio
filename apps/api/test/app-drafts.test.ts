@@ -57,6 +57,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
+    if (command.action === 'setup') {
+      return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: 'fixture-hosting-target' });
+    }
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
       assert.equal(command.body.repository, starterTarget.repository);
@@ -271,7 +274,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan plan:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -290,6 +293,45 @@ test('Compose drafts and independent hosting settings survive restart and share 
     { ok: true, result: definition.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: environment })).structuredContent,
     { ok: true, result: success.data });
+  const previewPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
+  const previewKey = randomUUID();
+  const intent = { action: 'deploy' as const, hostingConnectionId: 'railway' };
+  const preview = (target = environment, subject = 'draft-owner', key = previewKey) => client().POST(previewPath, {
+    headers: auth(subject), params: { path: target, header: { 'Idempotency-Key': key } }, body: intent,
+  });
+  assert.equal((await preview(environment, 'outside-team')).response.status, 404);
+  const blocked = await preview();
+  assert.equal(blocked.response.status, 201);
+  assert.ok(blocked.data?.blockers.some(({ code }) => code === 'artifact_verification_failed'), JSON.stringify(blocked.data));
+  const reviewPath = { planId: blocked.data!.id };
+  assert.deepEqual((await client().GET('/plans/{planId}', {
+    headers: auth('draft-owner'), params: { path: reviewPath },
+  })).data, blocked.data);
+  assert.equal((await client().GET('/plans/{planId}', {
+    headers: auth('outside-team'), params: { path: reviewPath },
+  })).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: {
+    ...environment, requestKey: previewKey, input: intent,
+  } })).structuredContent, { ok: true, result: blocked.data });
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_plan', arguments: reviewPath })).structuredContent,
+    { ok: true, result: blocked.data });
+  assert.equal((await client().POST('/plans/{planId}/approvals', {
+    headers: auth('draft-owner'), params: { path: reviewPath, header: { 'Idempotency-Key': randomUUID() } },
+    body: { digest: blocked.data!.digest },
+  })).response.status, 422);
+  assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
+    headers: auth('draft-owner'), params: { path: ociPath, header: { 'Idempotency-Key': randomUUID() } }, body: { name: 'production' },
+  })).response.status, 201);
+  const ociPreview = await preview({ ...ociPath, environment: 'production' }, 'draft-owner', randomUUID());
+  assert.equal(ociPreview.response.status, 201);
+  assert.deepEqual(ociPreview.data?.blockers, []);
+  assert.deepEqual(ociPreview.data?.proposed, oci.receipt.pin);
+  assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
+    imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
+  assert.equal((await client().POST('/plans/{planId}/approvals', {
+    headers: auth('draft-owner'), params: { path: { planId: ociPreview.data!.id }, header: { 'Idempotency-Key': randomUUID() } },
+    body: { digest: ociPreview.data!.digest },
+  })).response.status, 503);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);
@@ -319,6 +361,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   } });
   assert.equal(toolMapping.isError, false);
   assert.deepEqual((await readMappings()).data?.mappings.services, []);
+  assert.equal((await preview()).response.status, 409);
 
   const starterKey = randomUUID();
   const starterInput = { slug: 'my-starter-web', displayName: 'My Starter Web',

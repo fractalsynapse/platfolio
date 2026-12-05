@@ -311,6 +311,23 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
   await expect(page.getByText('Pinned release image')).toBeVisible();
+  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await page.getByLabel('Hosting connection').selectOption('railway');
+  await page.getByLabel('Public access').selectOption('https');
+  await page.getByLabel('Container port').selectOption('8080');
+  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Proposed source or release' })).toBeVisible();
+  await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => localStorage.setItem('platfolio.theme', 'light'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
   const browseMarketplace = () => page.getByRole('navigation', { name: 'Team navigation' })
     .getByRole('link', { name: 'Marketplace', exact: true }).click();
   await browseMarketplace();
@@ -406,6 +423,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await otherTab.getByRole('button', { name: 'Save hosting settings' }).click();
   await expect(otherTab.getByRole('alert')).toContainText('Reload before saving again.');
   await otherTab.close();
-
-
+  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
+  await page.getByRole('link', { name: 'Back to configuration' }).click();
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
 });

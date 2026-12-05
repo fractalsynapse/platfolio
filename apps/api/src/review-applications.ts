@@ -18,6 +18,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'deployment') return { status: 503, reason: 'Deployment execution is unavailable' };
       if ('kind' in review && review.kind === 'starter') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await starters?.apply(saved, input.approvalId) ?? { status: 404 };
@@ -33,6 +34,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'deployment') return;
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);
       if ('kind' in review && review.kind === 'connection') {
         const connection = connections.find(({ action }) => action === review.plan.action);

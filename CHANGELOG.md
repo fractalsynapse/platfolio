@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review first app deployments (#288)
+
+Spoke owners can save hosting settings and inspect the planned services,
+exposure, storage, and exact image pins from Configuration. The browser, API,
+and MCP tool share a saved review and show missing prerequisites before apply.
+
 ### Added — Browse integrations and inspect team connections (#288)
 
 Browse the categorized integration catalog, check Railway access requirements,

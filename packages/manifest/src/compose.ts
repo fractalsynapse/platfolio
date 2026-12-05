@@ -85,6 +85,15 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 const asArr = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const asNum = (v: unknown): number | undefined => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
 
+function environmentEntries(value: unknown): [string, unknown][] {
+  if (isRec(value)) return Object.entries(value);
+  return asArr(value).flatMap((entry): [string, unknown][] => {
+    if (typeof entry !== 'string') return [];
+    const equals = entry.indexOf('=');
+    return equals < 0 ? [[entry, undefined]] : [[entry.slice(0, equals), entry.slice(equals + 1)]];
+  });
+}
+
 /** `registry/repo:tag@sha256:<hex>` -> { image, digest }. */
 function splitImage(value: string): { image: string; digest?: string } {
   const at = value.indexOf('@');
@@ -213,12 +222,7 @@ export function inspectComposeSource(texts: string | string[]) {
     scanService(name, svc, issues);
     const image = typeof svc.image === 'string' && svc.image.length <= 512 && imageReference.test(svc.image) ? svc.image : undefined;
     const source = svc.build !== undefined && svc.build !== null ? 'build' : image ? 'image' : 'unresolved';
-    const environment = isRec(svc.environment) ? Object.entries(svc.environment)
-      : asArr(svc.environment).flatMap((value) => {
-        if (typeof value !== 'string') return [];
-        const equals = value.indexOf('=');
-        return equals < 0 ? [[value, undefined]] : [[value.slice(0, equals), value.slice(equals + 1)]];
-      });
+    const environment = environmentEntries(svc.environment);
     const secretName = /(?:^|_)(?:password|passwd|passphrase|secret|token|api_key|private_key)(?:$|_)/i;
     const reference = /^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*(?::?\?[^}]*)?\})$/;
     for (const [key, value] of environment) {
@@ -364,7 +368,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(typeof svcX.rootDirectory === 'string' ? { rootDirectory: svcX.rootDirectory } : {}),
       ...(asNum(deploy.replicas) ? { replicas: asNum(deploy.replicas) } : {}),
       ...(limits ? { limits: { cpu: asNum(limits.cpus) ?? 1, ...(memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) ? { memoryMB: memoryMBOf(limits.memory, `services.${name}.deploy.resources.limits.memory`, issues) } : {}) } } : {}),
-      env: Object.fromEntries(Object.entries(isRec(svc.environment) ? svc.environment as Rec : {}).map(([k, v]) => [k, String(v ?? '')])),
+      env: Object.fromEntries(environmentEntries(svc.environment).map(([key, value]) => [key, String(value ?? '')])),
       secrets: Array.isArray(svcX.secrets) ? svcX.secrets : [],
       references: Array.isArray(svcX.references) ? svcX.references : [],
       ...(Array.isArray(svcX.environments) ? { environments: svcX.environments } : {}),
