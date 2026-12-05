@@ -27,8 +27,5 @@
     "packages/*/test/**/*.ts",
     "apps/*/src/**/*.ts",
     "apps/*/test/**/*.ts"
-  ],
-  "exclude": [
-    "packages/*/test/fixtures/*.negative.ts"
   ]
 }

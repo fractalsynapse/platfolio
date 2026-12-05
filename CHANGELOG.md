@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Clean up the redesign foundation (#288)
+
+The local setup guide explains how to start, seed, verify, and stop the stack.
+Development ports bind to loopback. Removed the unused Railway SDK, stale
+development database seeding command, and old Compose and Railway IaC renderers.
+Plain Compose remains the deployment input, and the provider uses the verified
+deployment plan. The current references link to the code and earlier evidence.
+
 ### Removed — Duplicate hosting configuration and retired tools (#288)
 
 The shared Compose file and its development overlay cover the hub, private installer
@@ -3419,7 +3427,7 @@ is the dashboard's.
   `/version` reporting the deployed commit and the provider contract, and a re-apply that changed nothing.
   The certificate state came from reading `syncStatus` back, not from hostname inference. Sequence and the
   two pull-verification mistakes I made getting there are in
-  [research/status-api-image-2026-11-09.md](docs/research/status-api-image-2026-11-09.md).
+  [research/status-api-image-2026-11-09.md](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/research/status-api-image-2026-11-09.md).
 
 
 ### Added
@@ -3440,7 +3448,7 @@ is the dashboard's.
   `.github/workflows/image.yml` builds and **runs the container** on PRs, and publishes
   `sha-<short>` plus the branch tag on push, taking the digest from the push output — a plan pins a
   digest, never a mutable tag. First digest and the four defects a green build hid are recorded in
-  [research/status-api-image-2026-11-09.md](docs/research/status-api-image-2026-11-09.md).
+  [research/status-api-image-2026-11-09.md](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/research/status-api-image-2026-11-09.md).
 
 ### Fixed
 
@@ -3552,7 +3560,7 @@ from the `0.1.0` era were wrong in ways that would have reached a tenant.
 stack) and step 7 (its manifest) are open; M2's live half (OAuth connect, install PR, real dispatch,
 runner claims, JWKS) has not been exercised; databases and volumes are unimplemented; the manifest
 host-pattern change is **OD12**; and no control-plane service exists yet, so nothing here is deployed
-or reachable. See [09](docs/design/09-delivery-plan.md) for the honest state of each milestone.
+or reachable. See [the former delivery plan](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/09-delivery-plan.md) for the honest state of each milestone.
 
 ### Added
 

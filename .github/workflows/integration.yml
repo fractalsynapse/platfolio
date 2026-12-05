@@ -33,7 +33,7 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Full gate set (docs lint, vendored tree, types, tests, contract drift)
+      - name: Verify the repository
         run: pnpm run verify
 
   # The persistence seam is only a claim if the second implementation runs in CI too. A conformance suite that

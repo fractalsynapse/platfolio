@@ -1092,12 +1092,6 @@ variables:
     environments: [development]
     deployedTo: ci:env
     note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, scripts/open-install-pr.ts"
-  - name: REDIS_URL
-    kind: value
-    secret: false
-    environments: [staging, production]
-    deployedTo: host:shell
-    note: "referenced by packages/manifest/src/render.ts"
   - name: STRIPE_WEBHOOK_SECRET
     kind: secret
     secret: true

@@ -11,17 +11,25 @@ Install the pinned workspace dependencies and start the development overlay.
 ```sh
 corepack enable
 pnpm install --frozen-lockfile
-docker compose -f compose.yaml -f compose.dev.yaml up --build
+docker compose -f compose.yaml -f compose.dev.yaml up --build --wait
 ```
 
-The local API port is 8082, the site port is 5173, the Keycloak port is 8081, and
-Mailpit is available on 8025. The site health endpoint is `/status`. The API
-reports health, readiness, and build identity through `/healthz`, `/readyz`,
-and `/version`. The Compose overlay runs local Postgres and can seed Keycloak with
-`pnpm run identity:seed -- --base=http://localhost:8081`. The Compose files and
-[environment registry](../environment.yaml) own runtime configuration. The shared
-topology is in `compose.yaml`. Local dependencies and the optional
-`support`, `vault`, and `artifacts` profiles live in `compose.dev.yaml`.
+| Service | Local address | First check |
+| --- | --- | --- |
+| Control plane | `http://localhost:8082` | `/readyz` confirms the database is ready. The API runs the schema migrations on startup. |
+| Site | `http://localhost:5173` | `/status` and `/version.json` are available during the rebuild. The root shows the rebuild status as a 404. |
+| Keycloak | `http://localhost:8081` | Seed the local realm with `pnpm run identity:seed`. Use `pnpm run identity:pkce:smoke --sign-in-only` to check the local authorization-code flow. |
+| Postgres | `127.0.0.1:5432` | Use the development database from the Compose overlay for local tests. |
+| Mailpit | `http://localhost:8025` | The inbox shows local email. SMTP listens on port 1025. |
+
+Use `docker compose -f compose.yaml -f compose.dev.yaml logs -f api` while
+developing and `docker compose -f compose.yaml -f compose.dev.yaml down` to stop.
+Restart `api` after backend source changes. The local Postgres volume persists
+through shutdown.
+
+Published development ports bind to loopback. The Compose files and
+[environment registry](../environment.yaml) own runtime configuration. The
+optional `support`, `vault`, and `artifacts` profiles live in `compose.dev.yaml`.
 For local registry checks, select the `artifacts` profile and supply
 `PLATFOLIO_ARTIFACT_KEY`, `PLATFOLIO_ARTIFACT_ORIGIN=http://127.0.0.1:19090`,
 and `PLATFOLIO_ARTIFACT_BACKEND=http://artifact-backend:5000`. Set the local

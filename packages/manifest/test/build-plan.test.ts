@@ -74,7 +74,9 @@ test('planHash describes the plan the provider receives, not the builder’s int
 });
 
 test('resources carry over: database, bucket with region, volume in MB on its service', () => {
-  const plan = buildPlan(webApp, { instanceId: 'inst-a3', teamId: 'team-a3', images: pinned(['api', 'worker']) });
+  const placement = { instanceId: 'inst-a3', teamId: 'team-a3', images: pinned(['api', 'worker']) };
+  const plan = buildPlan(webApp, placement);
+  assert.deepEqual(buildPlan(webApp, placement), plan, 'the same inputs reproduce the plan and hash');
   const prod = plan.environments[0]!;
   assert.deepEqual(prod.databases, [{ name: 'app-db', kind: 'postgres' }]);
   assert.deepEqual(prod.buckets, [{ name: 'repo-checkouts', region: 'iad' }]);
@@ -82,6 +84,15 @@ test('resources carry over: database, bucket with region, volume in MB on its se
   assert.ok(volume, 'declared volume reaches the plan');
   assert.equal(volume.sizeMB, 20 * 1024, 'sizeGB is converted to the provider unit');
   assert.equal(volume.mountPath, '/var/cache/example-web-app');
+});
+
+test('deployment plans preserve explicit service resource limits', () => {
+  const plan = buildPlan(fullStack, { instanceId: 'limits', teamId: 'team', images: pinned(Object.keys(fullStack.spec.services)) });
+  for (const environment of plan.environments) {
+    for (const { name, limits } of environment.services) {
+      assert.deepEqual(limits, fullStack.spec.services[name]!.limits, `${name} in ${environment.name}`);
+    }
+  }
 });
 
 test('domains are per placement, staging-derived, and only for public services', () => {

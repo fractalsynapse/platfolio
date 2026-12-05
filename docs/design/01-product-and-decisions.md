@@ -2,8 +2,9 @@
 
 The [product design](../design.md) and [workflow guide](../workflows.md) define the
 current application. This register preserves architectural decisions and their provenance.
-Later decisions amend earlier entries. D77–D86 describe the hub, private workspaces, and
-the redesigned product. D87 retires the first interface implementation.
+Later decisions amend earlier entries. D77–D88 describe the hub, private workspaces, redesign, and current hosting
+foundation. Earlier entries preserve the decisions made at the time. For the
+current development path, start with the [design index](README.md).
 
 ## Decision register
 
@@ -276,7 +277,7 @@ OD3, OD4, OD5, OD6a and OD8, and to the identity questions OI1–OI3 (now record
   verified **before** any vendoring change. Recommendation: **(a) for v1** — HTTP and GitHub/Stripe
   clients are small, well-understood surfaces we would wrap anyway behind `packages/kernel`, and the
   boundary in D15 makes the fork decision reversible later. Evidence and consequences:
-  [10 § E9 result](10-cordis-kernel-and-extension-seams.md), [E13](09-delivery-plan.md).
+  [10 § E9 result](10-cordis-kernel-and-extension-seams.md), [kernel tests](../../packages/kernel/test/).
 
   Provenance check (2026-11-07, informs E13): the fork is MIT-licensed, but its `repository.url` points
   at `github.com/deepseek-ai/deepseek-harness` and `github.com/deepseek-ai/cordis` returns 404 — so

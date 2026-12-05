@@ -13,7 +13,7 @@ Compose development stack, Cordis kernel and provider adapters.
 
 | What you are changing | Source |
 | --- | --- |
-| Product design and reviewed screens | [Design guide](docs/design.md), [mockups](docs/design/mockups/README.md) |
+| Product design and reviewed screens | [Design guide](docs/design.md), [palette](docs/design/platfolio-color-palette.png), [mockups](docs/design/mockups/README.md) |
 | Workflows | [Service design](docs/workflows.md) |
 | Product interfaces | [Sitemap](docs/sitemap.yaml), [OpenAPI](docs/openapi.yaml), [MCP](docs/mcp.yaml) |
 | Hosting boundaries | [Architecture](docs/design/02-architecture.md), [Cordis seams](docs/design/10-cordis-kernel-and-extension-seams.md) |
@@ -60,8 +60,8 @@ Two consequences that are enforced rather than hoped for:
   real one, nobody can tell a fixture from an asset — and `fractalsynapse/widgets` had been passing as both.
   `check-project.ts` fails the build on any org repository named in code or config that is not one of the four
   (or the two published image repositories).
-- **`pnpm run verify` is the only test surface.** Anything that needs a fifth project is a sign the thing being
-  tested is not the thing being shipped.
+- Run the full repository gate with `pnpm run verify`. The
+  [maintenance guide](docs/MAINTAINING.md#local-docker-compose) records focused local checks.
 
 ## Repository layout and interfaces
 

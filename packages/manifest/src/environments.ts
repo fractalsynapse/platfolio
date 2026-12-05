@@ -47,10 +47,7 @@ export const DEFAULT_STAGING_PREFIX = 'staging-';
 /**
  * Staging host derived from a declared production host, rendered explicitly rather than left to
  * provider behaviour: one host cannot be claimed by two environments.
- *
- * It moved here from `render.ts` (D68) because it is the primitive underneath hostname derivation, not a
- * rendering choice, and both the plan builder and the validator must resolve a host through the SAME rule --
- * one fact, one home. `render.ts` re-exports it so the public surface of the package does not move.
+ * Plan construction and domain validation share this rule.
  */
 export function stagingHost(host: string, prefix: string): string {
   if (host.startsWith('*.')) return `*.${prefix}${host.slice(2)}`;

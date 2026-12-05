@@ -1,6 +1,6 @@
-# Remaining mockups before architecture work
+# Mockup handoff and remaining review
 
-The public pages, eight Keycloak view types, account pages, inbox, dashboard, and team shell have reference mockups. Rounds 22 and 23 close the earlier gaps for incoming invitations, global search, and the image-only release path from staging verification through production promotion and rollback. The remaining work is mostly to show how a user completes an action on an existing page, including what they see when it is blocked. [Mockup index](README.md) · [Workflow guide](../../workflows.md) · [Draft sitemap](../../sitemap.yaml)
+The public pages, eight Keycloak view types, account pages, inbox, dashboard, and team shell have reference mockups. Rounds 22–31 add the invitation, search, release promotion, and later operational flows. The remaining items below concern shared edge states and agreement between the interfaces. [Mockup index](README.md) · [Workflow guide](../../workflows.md) · [Draft sitemap](../../sitemap.yaml)
 
 ## Core hosting and operations
 
@@ -68,7 +68,7 @@ Mockups are ready for review. [Agent review](README.md#review-an-mcp-initiated-r
 
 ## Final shared-state pass
 
-- [ ] Review a compact Keycloak validation and recovery example, including first-owner password change and expired-link recovery. Reuse the approved identity templates.
+- [ ] Review compact Keycloak validation and expired-link recovery. The first-owner password change already has a [compact reference](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-light.webp). The [expired-link state](realms/platfolio/login-actions/action-token/expired-link/light.webp) has desktop references.
 - [ ] Close the team access follow-ups on the existing roster and invitations pages. Show removing a member, withdrawing or replacing a pending invite, and the last-owner protection.
 - [ ] Show a notification rule when its explicitly selected recipient loses verification, with a direct path to select another verified address. Keep inbox delivery visible.
 - [ ] In each new flow, cover the normal outcome and the first blocker that changes the user’s next action. Reuse shared notices, change review, operation status, and unavailable states. Check desktop and compact layouts in both themes.
@@ -76,6 +76,11 @@ Mockups are ready for review. [Agent review](README.md#review-an-mcp-initiated-r
 Guided cross-provider cutover, custom-domain voter previews, coordinated fleet mutations, additional notification channels, and public service status publishing stay in the future work described in the guide. The maintained hub’s release and production cutover use its CI runbook. [Handover scope](../../workflows.md#export-or-move-an-app-to-another-operator-or-provider) · [Hub release workflow](../../workflows.md#release-the-hub-and-rehearse-a-deployment-before-promotion)
 
 ## Handoff to architecture
+
+The visual route examples are organized by sitemap path. The `/sign-in` entry
+opens the Keycloak sign-in view and `/callback` completes the authentication
+handoff. Use the [Keycloak examples](README.md#round-1-public-home-and-anonymous-authentication)
+and [sitemap identity definitions](../../sitemap.yaml) for those states.
 
 - [ ] Walk the examples from entry through review and verified result. For each state, identify the installation, actor, team and environment where applicable, next action, and evidence the user needs.
 - [ ] Reconcile the public changelog index, compact feedback docking, and the private workspace list on team Overview with the draft sitemap. Include any new contract gaps discovered in these mockups.

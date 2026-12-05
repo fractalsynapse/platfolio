@@ -1,6 +1,6 @@
 # Platfolio product design guide
 
-This guide defines the visual language and interaction rules for the redesigned hosting experience. The reviewed public pages are the approved design baseline. Signed-in pages are the next design round. The new interfaces build on the existing control-plane capabilities. [Public mockup baseline](design/mockups/README.md#public-design-baseline)
+This guide defines the visual language and interaction rules for the redesigned hosting experience. The mockup index records the public and signed-in design baselines and the later workflow examples. The new interfaces build on the existing control-plane capabilities. [Public mockup baseline](design/mockups/README.md#public-design-baseline)
 
 Platfolio should feel familiar to someone who has opened a repository, joined a team, or followed a deployment in GitHub or GitLab. The app and its environment anchor the experience. The first screen of any operational page should identify the owner, the active environment, and the next available action.
 
@@ -159,7 +159,7 @@ The drafts govern the first public interfaces after human approval and lock. Imp
 
 ## Mockup and implementation acceptance
 
-The [page mockup index](design/mockups/README.md) records the approved public baseline and groups the images by web and identity path. Its review notes record gaps to resolve before locking the three interface contracts.
+The [page mockup index](design/mockups/README.md) records the approved baselines and groups the images by web and identity path. Its review notes record gaps to resolve before locking the three interface contracts.
 
 1. **Design review.** Review the palette and typography, wide and narrow shell, account and team profile anatomy, and the five hosting journeys. Build component studies after accepting the language. Include light and dark, 360 px and wide layouts, error and stale states, and a keyboard-only walkthrough. Use the same sample app, environment labels, and profile data across the studies. In the walkthrough, ask a new operator to find a failed staging deploy from the app, confirm which version production is running, and find the primary email setting from the avatar menu. Record navigation steps and points of confusion during review.
 2. **Interface contract review.** Complete the role-aware sitemap, Keycloak screens, screen and component inventory, OpenAPI operation map, and product MCP tool catalog. For each operation, list actor, scope, input, response, errors, and confirmation rules. Test that a user can explain which environment will be affected before clicking apply, and that another team's URLs and tool calls reveal no private data.

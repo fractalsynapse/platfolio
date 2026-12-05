@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { enabledEnvironments, parse, renderCompose, renderRailwayIaC, serviceEnvironments, stagingHost, validateManifest } from '../src/index.ts';
+import { buildPlan, enabledEnvironments, parse, serviceEnvironments, stagingHost, validateManifest } from '../src/index.ts';
 import type { Manifest } from '../src/index.ts';
 
 const root = path.resolve(new URL('.', import.meta.url).pathname, '../../..');
@@ -24,41 +24,18 @@ test('external services default to production-only, maintained ones to every ena
 test('staging hosts are derived, never reused', () => {
   assert.equal(stagingHost('app.example.com', 'staging-'), 'staging-app.example.com');
   assert.equal(stagingHost('*.auth.example.com', 'staging-'), '*.staging-auth.example.com');
-  const iac = renderRailwayIaC(fullStack).files['.railway/railway.ts']!;
-  // E24b: Railway rejects domain registration in the authoring file, so hosts are recorded as a
-  // comment (staging derivation included) and never emitted as `domains:`.
-  assert.ok(!/domains:/.test(iac), 'the IaC file must not declare domains');
-  assert.ok(iac.includes('staging-app.example.com:3000 (staging)'), 'staging derivation is still documented');
-  assert.ok(iac.includes('applied via the API, not this file'), 'the file says where domains actually get created');
 });
 
-test('a production-only service is declared but attached only where it exists', () => {
-  const iac = renderRailwayIaC(fullStack).files['.railway/railway.ts']!;
-  assert.ok(/let keycloak: ReturnType<typeof service> | undefined;/.test(iac), 'scoped service needs a guarded declaration');
-  assert.ok(/if \(ctx\.isEnvironment\('production'\)\) \{/.test(iac), 'guard must use the documented context helper');
-  assert.ok(/keycloak \?\? null/.test(iac) && /\.filter\(\(r\)/.test(iac), 'staging must not receive it');
-  assert.ok(iac.includes('auth.example.com:8080 (production)'), 'the host is still recorded');
-  assert.ok(!iac.includes('staging-auth.example.com'), 'a production-only service invents no staging host');
-});
-
-test('the Compose rendering keeps external services for local development', () => {
-  const compose = renderCompose(fullStack).files['docker-compose.yml']!;
-  assert.ok(compose.includes('  keycloak:'), 'local dev needs Keycloak present even when staging does not');
-});
-
-test('generated IaC with per-environment placement still type-checks against the published SDK', () => {
-  const dir = path.join(root, '.tmp-render-policy');
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(path.join(dir, '.railway'), { recursive: true });
-  try {
-    fs.writeFileSync(path.join(dir, '.railway/railway.ts'), renderRailwayIaC(fullStack).files['.railway/railway.ts']!);
-    execFileSync(process.execPath, ['--import', 'tsx', path.join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--target', 'es2023', '--module', 'nodenext', '--moduleResolution', 'nodenext', '--skipLibCheck', '--types', 'node', path.join(dir, '.railway/railway.ts')], { stdio: 'pipe', cwd: root });
-  } catch (error) {
-    const out = `${(error as { stdout?: Buffer }).stdout?.toString() ?? ''}${(error as { stderr?: Buffer }).stderr?.toString() ?? ''}`.trim();
-    assert.fail(`scoped IaC did not type-check:\n${out.slice(0, 900)}`);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+test('a production-only service has one placement and one custom domain', () => {
+  const images = Object.fromEntries(Object.entries(fullStack.spec.services).map(([name, service]) =>
+    [name, { image: service.image, digest: `sha256:${createHash('sha256').update(name).digest('hex')}` }]));
+  const plan = buildPlan(fullStack, { instanceId: 'placement', teamId: 'team', images });
+  const production = plan.environments.find(({ name }) => name === 'production')!;
+  const staging = plan.environments.find(({ name }) => name === 'staging')!;
+  assert.ok(production.services.some(({ name }) => name === 'keycloak'));
+  assert.ok(!staging.services.some(({ name }) => name === 'keycloak'));
+  assert.deepEqual(production.domains.filter(({ service }) => service === 'keycloak').map(({ host }) => host), ['auth.example.com']);
+  assert.ok(!staging.domains.some(({ service }) => service === 'keycloak'));
 });
 
 test('a service may not name an environment the platform does not enable', () => {
@@ -90,12 +67,6 @@ test('host overlap is reported per environment, and same-service overlap stays a
   const sameService = structuredClone(fullStack) as Manifest;
   sameService.spec.services.keycloak!.domains = ['*.svc.example.com', 'private.svc.example.com'];
   assert.ok(!validateWith(sameService).some((i) => i.code === 'wildcard-conflict'), JSON.stringify(validateWith(sameService)));
-
-  // A production-only service's hosts must not be duplicated into a staging it does not exist in.
-  const iac = renderRailwayIaC(fullStack).files['.railway/railway.ts']!;
-  const kc = iac.slice(iac.indexOf("service('keycloak'"), iac.indexOf("service('keycloak'") + 900);
-  assert.ok(kc.includes('auth.example.com:8080 (production)'), 'scoped service records its production host');
-  assert.ok(!kc.includes('staging-auth'), 'no staging host is invented for a service with no staging placement');
 });
 
 /** Validation through the package entry point, so tests exercise the same path the product does. */

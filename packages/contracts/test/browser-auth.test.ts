@@ -1,7 +1,7 @@
 /**
  * The browser-authentication contract, machine-checked.
  *
- * `scripts/smoke-browser-auth.ts` proves the flow against a running Keycloak and documents the token lifecycle
+ * `scripts/smoke-browser-auth.ts` proves the flow against a running Keycloak and exercises the token lifecycle
  * in its header. Documentation rots; this file does not let it quietly. Everything here runs with no network and
  * no container, because the claims are about SHAPE: what a platfolio browser client may be configured as, where
  * a token may live, how a refresh schedule is derived, and which names would let a credential into a place
@@ -267,15 +267,15 @@ test('REQUIRED_SCOPE is the value the control plane actually checks', async () =
   assert.equal(shape.clientId, WEB_CLIENT_ID);
 });
 
-test('the smoke script exists and its header carries the lifecycle claims this file encodes', () => {
-  const file = path.join(root, 'scripts/smoke-browser-auth.ts');
-  assert.ok(fs.existsSync(file), 'scripts/smoke-browser-auth.ts is the behavioural half of this contract');
-  const header = fs.readFileSync(file, 'utf8').slice(0, 12_000);
-  const prose = header.toLowerCase();
+test('the smoke script exists and the identity guide documents the browser token lifecycle', () => {
+  assert.ok(fs.existsSync(path.join(root, 'scripts/smoke-browser-auth.ts')), 'the running Keycloak smoke exercises the contract');
+  const guide = fs.readFileSync(path.join(root, 'docs/design/05-identity.md'), 'utf8');
+  const sessions = guide.match(/## Operator browser sessions\n([\s\S]+?)(?=\n## )/)?.[1] ?? '';
+  const prose = sessions.toLowerCase();
   for (const topic of ['localstorage', 'in memory', 'end_session_endpoint', 'expires_in', 'refresh_expires_in', 'id_token_hint', 'd4']) {
-    assert.ok(prose.includes(topic), `the lifecycle header no longer mentions "${topic}" -- either the contract changed or the documentation fell out of step with it`);
+    assert.ok(prose.includes(topic), `the identity guide's browser session section no longer covers "${topic}"`);
   }
-  assert.ok(!/grant_type=password[^\n]*\bfor the browser\b/.test(header), 'the header must not describe ROPC as the browser path');
+  assert.ok(!/grant_type=password[^\n]*\bfor the browser\b/.test(sessions), 'the identity guide must not describe ROPC as the browser path');
 });
 
 /* ------------------------------------------------------------------ which realm, which UI origin */
