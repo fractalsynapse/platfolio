@@ -34,6 +34,8 @@ import { bindMarketplaceConnectionReviews } from './marketplace-connection-revie
 import { bindReviewApplications } from './review-applications.ts';
 import { bindSpokeRegistry } from './spoke-registry.ts';
 import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
+import { bindProtectedOperation } from './protected-operation.ts';
+import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 
 function origin(value: string | undefined): string {
@@ -75,7 +77,19 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const teamBindings = bindTeamOperations(contract, context);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
       const spokeRailway = bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys);
-      const providerFlow = workspace ?? spokeRailway;
+      const spokeGithub = bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys);
+      const providerFlow = workspace ?? (spokeRailway && spokeGithub && {
+        begin: bindProtectedOperation(contract, context, 'beginConnection', (input) =>
+          (input.body as components['schemas']['ConnectionCreate']).integrationId === 'github'
+            ? spokeGithub.authorize(input, false) : spokeRailway.authorize(input, false)),
+        reauthorize: bindProtectedOperation(contract, context, 'reauthorizeConnection', (input) =>
+          input.path.connectionId === 'github' ? spokeGithub.authorize(input, true) : spokeRailway.authorize(input, true)),
+        callbackPath: spokeRailway.callbackPath,
+        callbackAlias: spokeRailway.callbackAlias,
+        callback: (request: Request, provider: string) =>
+          provider === 'github' ? spokeGithub.callback(request, provider) : spokeRailway.callback(request, provider),
+        close() { spokeRailway.close(); spokeGithub.close(); },
+      });
       const connectionReviews = [
         workspace?.connections && bindHubRailwayReviews(contract, context, siteOrigin, id, workspace.connections),
         spokeRailway && bindSpokeRailwayReviews(contract, context, siteOrigin, id, spokeRailway),
@@ -90,7 +104,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
-      const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway);
+      const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);

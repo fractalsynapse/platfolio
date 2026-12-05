@@ -43,6 +43,9 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let railwayBegins = 0;
   let railwayCallbacks = 0;
   let railwayState = '';
+  let githubRegistered = false;
+  let githubInstalled = false;
+  let githubRegistrations = 0;
   const hubTeamId = 'launch-hub-team';
   let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
@@ -107,6 +110,20 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         await delay(40);
         marketplaceRevoked = true;
         return Response.json('revoked');
+      }
+      if (command.action === 'github-connection-status') return Response.json({
+        status: githubInstalled ? 'verified' : 'pending',
+        ...(githubRegistered ? { slug: 'platfolio-fixture-app' } : {}),
+        ...(githubInstalled ? { repositories: ['platfolio-fixtures/source-fixture'] } : {}),
+      });
+      if (command.action === 'github-register') {
+        assert.equal(command.body.account, 'platfolio-fixtures');
+        assert.equal(command.body.kind, 'organization');
+        assert.equal(command.body.code, '1234567890abcdef1234');
+        assert.equal(command.body.siteOrigin, env.PLATFOLIO_SITE_ORIGIN);
+        githubRegistered = true;
+        githubRegistrations++;
+        return Response.json(true);
       }
       if (command.action === 'registry-status') return Response.json({ mode: 'included', status: 'pending' });
       if (command.action === 'authorize') {
@@ -322,6 +339,45 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.deepEqual((await removeRailway()).data, removal.data);
   assert.equal((await readRailway()).data?.status, 'verified');
   assert.equal(railwayDisconnects, 1);
+  const githubPath = { ...team, connectionId: 'github' };
+  const readGithub = () => rest.GET('/teams/{teamId}/connections/{connectionId}', { headers: ownerHeaders, params: { path: githubPath } });
+  const startGithub = (key: string, headers = ownerHeaders, resource = 'organization:platfolio-fixtures') =>
+    rest.POST('/teams/{teamId}/connections', { headers, params: { path: team, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'github', label: 'GitHub', continuation: 'connection-detail', resource } });
+  assert.equal((await readGithub()).data?.status, 'pending');
+  assert.equal((await startGithub(randomUUID(), strangerHeaders)).response.status, 404);
+  assert.equal((await startGithub(randomUUID(), headers(owner, 'machine-fixture'))).response.status, 403);
+  assert.equal((await startGithub(randomUUID(), ownerHeaders, 'organization:bad/account')).response.status, 422);
+  const githubKey = randomUUID();
+  const registration = (await startGithub(githubKey)).data;
+  assert.ok(registration);
+  assert.deepEqual((await startGithub(githubKey)).data, registration);
+  assert.deepEqual((await startGithub(randomUUID())).data, registration);
+  assert.equal((await startGithub(githubKey, ownerHeaders, 'personal:another-account')).response.status, 409);
+  const githubTarget = new URL(registration.href);
+  assert.equal(githubTarget.origin + githubTarget.pathname, 'https://github.com/organizations/platfolio-fixtures/settings/apps/new');
+  const githubState = githubTarget.searchParams.get('state')!;
+  const githubCallback = (state: string) => fetch(origin + '/api/v2/callbacks/integrations/github?' +
+    new URLSearchParams({ state, code: '1234567890abcdef1234' }), { redirect: 'manual' });
+  assert.equal((await githubCallback('x'.repeat(43))).status, 404);
+  const githubReturn = await githubCallback(githubState);
+  assert.equal(githubReturn.status, 303);
+  assert.match(githubReturn.headers.get('location') ?? '', /^https:\/\/site\.fixture\.test\/dashboard\/teams\/[^/]+\/connections\/github\?github=registered$/);
+  assert.equal((await githubCallback(githubState)).status, 404);
+  assert.equal(githubRegistrations, 1);
+  assert.equal((await readGithub()).data?.status, 'pending');
+  const githubReconnect = await rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+    headers: ownerHeaders, params: { path: githubPath, header: { 'Idempotency-Key': randomUUID() } },
+    body: { continuation: 'connection-detail' } });
+  assert.equal(githubReconnect.data?.href, 'https://github.com/apps/platfolio-fixture-app/installations/new');
+  githubInstalled = true;
+  const github = (await readGithub()).data;
+  assert.equal(github?.status, 'verified');
+  assert.deepEqual(github?.allowedResources, ['platfolio-fixtures/source-fixture']);
+  const mcpGithub = (await mcp.callTool({ name: 'platfolio_get_connection', arguments: githubPath })).structuredContent as
+    { result?: typeof github } | undefined;
+  assert.deepEqual(mcpGithub, { ok: true, result: { ...github, evidence: {
+    ...github?.evidence, observedAt: mcpGithub?.result?.evidence?.observedAt } } });
   const registry = await rest.GET('/teams/{teamId}/registry', { headers: ownerHeaders, params: { path: team } });
   assert.deepEqual(registry.data, { mode: 'included', status: 'pending' });
   assert.equal((await rest.GET('/teams/{teamId}/registry', { headers: strangerHeaders, params: { path: team } })).response.status, 404);

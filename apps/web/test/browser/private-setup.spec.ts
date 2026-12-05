@@ -1,10 +1,11 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
   await page.locator('#password').fill('fixture-temporary-owner-password-0123456789');
@@ -170,6 +171,47 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
   const connections = connection.slice(0, -'/railway'.length);
+  await page.goto(connections);
+  await page.getByRole('link', { name: 'GitHub', exact: true }).click();
+  const github = page.url();
+  const githubStatePath = process.env.PLATFOLIO_TEST_GITHUB_STATE!;
+  let githubState = '';
+  const authTarget = 'https://github.com/organizations/platfolio-fixtures/settings/apps/new';
+  await page.route((url) => url.origin + url.pathname === authTarget, async (route) => {
+    expect(route.request().method()).toBe('POST');
+    const form = new URLSearchParams(route.request().postData() ?? '');
+    const manifest = JSON.parse(form.get('manifest') ?? '{}');
+    expect(manifest).toMatchObject({ url: site, public: false, setup_url: github,
+      default_permissions: { metadata: 'read', contents: 'read', actions: 'read' } });
+    const callback = new URL(manifest.redirect_url);
+    expect(callback.hostname).toBe('127.0.0.1');
+    expect(callback.pathname).toBe('/api/v2/callbacks/integrations/github');
+    githubState = new URL(route.request().url()).searchParams.get('state')!;
+    expect(githubState).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    await writeFile(githubStatePath, JSON.stringify({ state: githubState, installation: 'none' }), { mode: 0o600 });
+    callback.search = new URLSearchParams({ state: githubState, code: 'ef'.repeat(20) }).toString();
+    await route.fulfill({ contentType: 'text/html', body: '<a href="' + callback.href.replaceAll('&', '&amp;') + '">Create fixture App</a>' });
+  });
+  await page.getByLabel('GitHub account name').fill('platfolio-fixtures');
+  await page.getByRole('button', { name: 'Connect GitHub', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue to GitHub' }).click();
+  await page.getByRole('link', { name: 'Create fixture App' }).click();
+  await expect(page).toHaveURL(github + '?github=registered');
+  await expect(page.getByRole('button', { name: 'Choose repositories in GitHub' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'GitHub', exact: true })).toBeVisible();
+  await page.route((url) => url.origin + url.pathname === github, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const prepared = await route.fetch({ maxRedirects: 0 });
+    expect(prepared.status()).toBe(303);
+    expect(prepared.headers().location).toBe('https://github.com/apps/platfolio-spoke-fixture/installations/new');
+    await writeFile(githubStatePath, JSON.stringify({ state: githubState, installation: 'selected' }), { mode: 0o600 });
+    await route.fulfill({ contentType: 'text/html', body: '<a href="' + github + '?installation_id=999">Return to private Platfolio</a>' });
+  });
+  await page.getByRole('button', { name: 'Choose repositories in GitHub' }).click();
+  await page.getByRole('link', { name: 'Return to private Platfolio' }).click();
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
+  await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
+
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();

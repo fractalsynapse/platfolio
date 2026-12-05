@@ -4,12 +4,12 @@ import { declaredParameters, operationPath, validateParameters } from './public-
 
 type Consent = { code: string; state: string; issuer: string; error: string };
 
-export function integrationCallback(contract: ProductContract, siteOrigin: string, complete: (input: Consent) => Promise<string | undefined>) {
+export function integrationCallback(contract: ProductContract, siteOrigin: string, provider: string, complete: (input: Consent) => Promise<string | undefined>) {
   const operation = contract.operations.get('completeIntegration')!;
   const callbackPath = operationPath(contract.base, operation);
   const parameters = declaredParameters(contract.api, operation);
   const callback = async (input: Request, integrationId: string) => {
-    if (integrationId !== 'railway') return productProblem(404);
+    if (integrationId !== provider) return productProblem(404);
     const query = new URL(input.url).searchParams;
     const keys = ['state', 'code', 'error', 'iss'];
     if (keys.some((key) => query.getAll(key).length > 1) || (query.get('iss')?.length ?? 0) > 1024) return productProblem(400);

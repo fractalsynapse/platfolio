@@ -189,18 +189,21 @@ try {
     PLATFOLIO_OPENBAO_URL: origin(vaultPort), PLATFOLIO_OPENBAO_WORKER_SECRET: workerSecret,
     PLATFOLIO_RAILWAY_OAUTH_CALLBACK: origin(apiPort) + '/api/v1/railway/callback',
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
+  const githubState = join(directory, 'github-fixture.json');
   await start('worker', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
+    '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
     'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
     PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
     PLATFOLIO_RETAINED_REGISTRY: origin(registryPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
-    PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort) });
+    PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState });
   await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
   await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   const browser = spawn('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
     'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser')], { cwd, stdio: 'inherit', detached: true,
     env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
-      PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort) } });
+      PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
+      PLATFOLIO_TEST_GITHUB_STATE: githubState } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {
     browser.once('exit', done);
@@ -224,6 +227,9 @@ try {
   const bao = customerOpenBao(origin(vaultPort), workerSecret, stateDirectory);
   const marker = { marker: 'saved-before-restart' };
   assert.equal(await bao.status(), 'ready');
+  const github = await bao.readGithubGrant();
+  assert.equal(github.version, 1, 'The App registration must create one version in the spoke vault');
+  assert.equal(github.grant?.slug, 'platfolio-spoke-fixture');
   const railway = await bao.readGrant();
   assert.equal(railway.version, 3, 'Connect, disconnect, and reconnect must each write once');
   assert.ok(railway.grant && 'access' in railway.grant, 'The last consent installed a fresh active grant');

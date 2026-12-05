@@ -5,7 +5,7 @@ import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { railwayIssuer } from '../../../packages/contracts/src/railway-oauth.ts';
 import { integrationCallback } from './integration-callback.ts';
-import { bindProtectedOperation, type OperatorInput } from './protected-operation.ts';
+import type { OperatorInput } from './protected-operation.ts';
 
 type Flow = components['schemas']['BrowserFlow'];
 type Attempt = { state: string; actorId: string; requestKey: string; path: string; flow: Flow; until: number; claimed: boolean };
@@ -76,7 +76,7 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
     }
   }
 
-  const callback = integrationCallback(contract, siteOrigin, async (input) => {
+  const callback = integrationCallback(contract, siteOrigin, 'railway', async (input) => {
     const pending = attempt;
     if (!pending || pending.claimed || pending.state !== input.state || pending.until <= Date.now()) return;
     pending.claimed = true;
@@ -108,8 +108,7 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
   }
 
   return { status, disconnect, disconnectTarget: () => worker.call('railway-disconnect-target'), teamId, ...callback, callbackAlias: worker.callbackPath,
-    begin: bindProtectedOperation(contract, context, 'beginConnection', (input) => authorize(input, false)),
-    reauthorize: bindProtectedOperation(contract, context, 'reauthorizeConnection', (input) => authorize(input, true)),
+    authorize,
     close() { attempt = undefined; },
   };
 }

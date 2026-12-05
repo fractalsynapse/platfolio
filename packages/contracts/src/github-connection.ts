@@ -1,0 +1,53 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { GithubAppProvider } from './scm-github.ts';
+
+export const GITHUB_CONNECTION_CALLBACK = '/api/v2/callbacks/integrations/github';
+
+const accountName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
+const statePattern = /^[A-Za-z0-9_-]{43}$/;
+const owner = z.object({ account: z.string().regex(accountName), kind: z.enum(['personal', 'organization']) }).strict();
+export type GithubConnectionOwner = z.infer<typeof owner>;
+export const GithubRegistrationSchema = owner.extend({
+  code: z.string().regex(/^[0-9a-f]{20,256}$/i),
+  state: z.string().regex(statePattern),
+  siteOrigin: z.url(),
+}).strict();
+export const GithubConnectionStatusSchema = z.object({
+  status: z.enum(['pending', 'verified', 'expired', 'failed']),
+  slug: z.string().regex(accountName).optional(),
+  repositories: z.array(z.string().min(1).max(256)).max(100).optional(),
+}).strict();
+
+const provider = new GithubAppProvider();
+
+export function githubConnectionOwner(resource: string | undefined): GithubConnectionOwner | undefined {
+  const [kind, account, extra] = resource?.split(':') ?? [];
+  const result = owner.safeParse({ kind, account: account?.toLowerCase() });
+  return extra === undefined && result.success ? result.data : undefined;
+}
+
+export function githubConnectionConfig(owner: GithubConnectionOwner, state: string, siteOrigin: string, callbackUrl: string, setupUrl: string) {
+  return {
+    name: githubConnectionName(siteOrigin, state), url: siteOrigin, callbackUrl, setupUrl,
+    ...(owner.kind === 'organization' ? { org: owner.account } : {}),
+    description: 'Connect approved source repositories to your private Platfolio workspace',
+    permissions: { metadata: 'read', contents: 'read', actions: 'read' },
+  };
+}
+
+export function githubConnectionName(siteOrigin: string, state: string): string {
+  return 'Platfolio ' + createHash('sha256').update(siteOrigin + '\n' + state).digest('hex').slice(0, 16);
+}
+
+export function githubRegistrationTarget(config: ReturnType<typeof githubConnectionConfig>, state: string): string {
+  return provider.registrationUrl(config, state);
+}
+
+export function githubRegistrationManifest(config: ReturnType<typeof githubConnectionConfig>) {
+  return provider.appManifest(config);
+}
+
+export function githubInstallationTarget(slug: string): string {
+  return provider.installUrl(slug);
+}

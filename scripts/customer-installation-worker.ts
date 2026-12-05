@@ -13,6 +13,7 @@ import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
+import { customerGithubConnection } from './customer-github-connection.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
 import { StarterBrandChangeSchema } from '../packages/contracts/src/starter-brand.ts';
 import { railwayStarterWorkerHosting } from './launch-starter-worker.ts';
@@ -42,6 +43,7 @@ if (!directory || !workerKey || workerKey.length < 32 || !team || !callback || !
 }
 mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
+const github = customerGithubConnection(bao);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
 const enrollmentPlacement = process.env.PLATFOLIO_MARKETPLACE_ENROLLMENT;
 const managedEnrollment = registryOrigin && enrollmentPlacement ? spokeMarketplaceEnrollment(enrollmentPlacement, registryOrigin) : undefined;
@@ -168,6 +170,8 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     if (!parsed.success) { reply(400, null); return; }
     const command = parsed.data;
     switch (command.action) {
+      case 'github-connection-status': reply(200, await github.status()); return;
+      case 'github-register': reply(200, await github.register(command.body)); return;
       case 'marketplace-status': reply(200, await marketplace.connection()); return;
       case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
       case 'marketplace-managed-status': reply(200, await marketplace.managedStatus()); return;

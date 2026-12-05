@@ -66,7 +66,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       resource: workspace, path: destination });
   });
 
-  const callback = integrationCallback(contract, siteOrigin, async (input) =>
+  const callback = integrationCallback(contract, siteOrigin, 'railway', async (input) =>
     connections?.complete(input, async (owner) => {
       const member = await canRead(owner);
       return member.ok && member.value.role === 'owner';

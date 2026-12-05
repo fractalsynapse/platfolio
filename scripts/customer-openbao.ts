@@ -2,6 +2,7 @@ import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPa
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { GithubAppGrant } from './customer-github-connection.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
@@ -19,8 +20,9 @@ const recoveryPolicy = `path "${recoveryAttempt}" { capabilities = ["create", "r
 const path = 'customer-launch/data/railway';
 const marketplacePath = 'customer-launch/data/marketplace';
 const clientPath = 'customer-launch/data/railway-client';
+const githubPath = 'customer-launch/data/github';
 const identityPath = 'customer-launch/data/identity/';
-const workerPolicy = [path, marketplacePath, clientPath].map((entry) =>
+const workerPolicy = [path, marketplacePath, clientPath, githubPath].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
   `path "${identityPath}consumers/*" { capabilities = ["read"] }`,
@@ -155,7 +157,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       if (!(await request(path, body, root)).ok) throw new Error('OpenBao rejected the worker policy');
     };
     if (!mounts.data?.['customer-launch/']) await put('sys/mounts/customer-launch', { type: 'kv', options: { version: '2' } });
-    await put('customer-launch/metadata/railway', { max_versions: 1 });
+    for (const provider of ['railway', 'github']) await put('customer-launch/metadata/' + provider, { max_versions: 1 });
     if (!auth.data?.['approle/']) await put('sys/auth/approle', { type: 'approle' });
     // Configure owner recovery before enabling the worker or revoking the initial administrator.
     await put('sys/policies/acl/' + recoveryRole, { policy: recoveryPolicy });
@@ -247,6 +249,8 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     writeGrant: (grant: RailwayGrantRecord, version: number) => write(path, grant, version),
     readRailwayClient: () => read<RailwayOAuthClient>(clientPath),
     writeRailwayClient: (client: RailwayOAuthClient, version: number) => write(clientPath, client, version),
+    readGithubGrant: () => read<GithubAppGrant>(githubPath),
+    writeGithubGrant: (grant: GithubAppGrant, version: number) => write(githubPath, grant, version),
     readMarketplaceGrant: () => read<MarketplaceGrant>(marketplacePath),
     writeMarketplaceGrant: (grant: MarketplaceGrant, version: number) => write(marketplacePath, grant, version),
     identity: {

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.4.0";
+var CONTRACT_VERSION = "11.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25495,6 +25495,20 @@ var RegistrationConfigSchema = external_exports.object({
   /** v1 needs no inbound webhooks: connect reconciles by polling installations. */
   webhookActive: external_exports.boolean().default(false)
 }).strict();
+var MANIFEST_KEYS = [
+  "name",
+  "url",
+  "hook_attributes",
+  "redirect_url",
+  "callback_urls",
+  "setup_url",
+  "description",
+  "public",
+  "default_events",
+  "default_permissions",
+  "request_oauth_on_install",
+  "setup_on_update"
+];
 var PermissionAccess = external_exports.enum(["read", "write", "admin"]);
 var AppManifestSchema = external_exports.object({
   name: external_exports.string().min(1).optional(),
@@ -25515,6 +25529,74 @@ var AppManifestSchema = external_exports.object({
   request_oauth_on_install: external_exports.boolean().optional(),
   setup_on_update: external_exports.boolean().optional()
 }).strict();
+function buildAppManifest(candidate) {
+  const parsed = AppManifestSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.map((i) => `${i.path.map(String).join(".") || "(root)"}: ${i.message}`).join("; ");
+    throw new Error(`invalid GitHub App manifest -- ${detail}. Permitted keys: ${MANIFEST_KEYS.join(", ")}.`);
+  }
+  if (parsed.data.callback_urls && !parsed.data.redirect_url) {
+    throw new Error("invalid GitHub App manifest -- callback_urls without redirect_url leaves the one-time code nowhere to land");
+  }
+  return parsed.data;
+}
+var GithubAppProvider = class {
+  describe() {
+    return {
+      kind: "github-app",
+      contract: CONTRACT_VERSION,
+      // Only the credential-free operations are advertised until a real installation exists.
+      operations: ["appManifest", "registrationUrl", "consumeRegistrationCallback", "installUrl"]
+    };
+  }
+  appManifest(configInput) {
+    const c = RegistrationConfigSchema.parse(configInput);
+    return buildAppManifest({
+      name: c.name,
+      url: c.url,
+      description: c.description,
+      // Webhooks are registered only when something can answer them. v1 polls installations, so the default
+      // is to omit the object entirely rather than accumulate failed deliveries in the tenant's UI.
+      ...c.webhookUrl ? { hook_attributes: { url: c.webhookUrl, active: false } } : {},
+      redirect_url: c.callbackUrl,
+      callback_urls: [c.callbackUrl],
+      ...c.setupUrl ? { setup_url: c.setupUrl } : {},
+      public: false,
+      // `default_permissions` is the documented object of permission-name to access level. This used to be
+      // `default_permissions: 'read'` with a separate `permissions` map, neither of which GitHub accepts --
+      // a shape invented before anything was checked against the schema.
+      default_permissions: c.permissions,
+      default_events: [],
+      request_oauth_on_install: false
+    });
+  }
+  /**
+   * The POST target for the manifest flow. GitHub's docs describe a link that **sends a POST** with the
+   * manifest as a form field; a GET with `?manifest=<base64>` is not the flow, and produced the "not a valid
+   * manifest" page we hit. `state` rides in the query, exactly as the documented form shows.
+   */
+  registrationUrl(config2, state) {
+    if (!/^[A-Za-z0-9._-]{16,}$/.test(state)) throw new Error("state must be an unguessable CSRF token");
+    RegistrationConfigSchema.parse(config2);
+    const org = external_exports.string().min(1).optional().parse(config2.org);
+    return org ? `https://github.com/organizations/${org}/settings/apps/new?state=${encodeURIComponent(state)}` : `https://github.com/settings/apps/new?state=${encodeURIComponent(state)}`;
+  }
+  consumeRegistrationCallback(query, expectedState) {
+    if (query["socket"] !== expectedState && query["state"] !== expectedState) {
+      throw new Error("registration callback state does not match the value we issued");
+    }
+    const code = query["code"];
+    if (!code) throw new Error("registration callback carried no one-time code");
+    return { code };
+  }
+  installUrl(appSlug) {
+    if (!/^[a-z0-9-]+$/i.test(appSlug)) throw new Error(`invalid app slug "${appSlug}"`);
+    return `https://github.com/apps/${appSlug}/installations/new`;
+  }
+  async listInstallations() {
+    throw new Error("listInstallations requires app credentials: E19 wires this against a real installation");
+  }
+};
 
 // packages/contracts/src/scm-conformance.ts
 var REPO = "acme/widget";
@@ -28898,6 +28980,22 @@ var InstallationJournalSchema = external_exports.object({
   leaseUntil: external_exports.iso.datetime()
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
+// packages/contracts/src/github-connection.ts
+var accountName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
+var statePattern = /^[A-Za-z0-9_-]{43}$/;
+var owner = external_exports.object({ account: external_exports.string().regex(accountName), kind: external_exports.enum(["personal", "organization"]) }).strict();
+var GithubRegistrationSchema = owner.extend({
+  code: external_exports.string().regex(/^[0-9a-f]{20,256}$/i),
+  state: external_exports.string().regex(statePattern),
+  siteOrigin: external_exports.url()
+}).strict();
+var GithubConnectionStatusSchema = external_exports.object({
+  status: external_exports.enum(["pending", "verified", "expired", "failed"]),
+  slug: external_exports.string().regex(accountName).optional(),
+  repositories: external_exports.array(external_exports.string().min(1).max(256)).max(100).optional()
+}).strict();
+var provider = new GithubAppProvider();
+
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact2 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -28994,6 +29092,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-disconnect-target", empty),
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("registry-status", empty),
+  command("github-connection-status", empty),
+  command("github-register", GithubRegistrationSchema),
   command("railway-disconnect-target", empty),
   command("railway-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), resource: external_exports.string().min(1).max(256), planId: external_exports.uuid() }).strict()),
   command("marketplace-connect-managed", external_exports.object({
@@ -29202,9 +29302,9 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
   return {
     get: (id2) => registered.get(id2),
     require(id2) {
-      const provider = registered.get(id2);
-      if (!provider) throw new Error(`${CONTRACT_NAME}: provider "${id2}" is not configured`);
-      return provider;
+      const provider2 = registered.get(id2);
+      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id2}" is not configured`);
+      return provider2;
     }
   };
 }
@@ -29410,7 +29510,7 @@ await runManagedAction({
       transport: new HttpRailwayTransport({ requestTimeoutMs: 25e3 }),
       tokenName: `platfolio-${intentName(process.env)}-${intent.dispatchId.slice(0, 8)}`
     });
-    const provider = new RailwayInfraProvider({
+    const provider2 = new RailwayInfraProvider({
       credentials,
       transport: new HttpRailwayTransport({ requestTimeoutMs: 6e4 }),
       workspaceId: process.env.RAILWAY_WORKSPACE_ID ?? "",
@@ -29419,7 +29519,7 @@ await runManagedAction({
       pollIntervalMs: 1e4
     });
     try {
-      return await hostingProviders([provider]).require(plan.provider).applyPlan(plan);
+      return await hostingProviders([provider2]).require(plan.provider).applyPlan(plan);
     } finally {
       await credentials.revokeAll();
     }

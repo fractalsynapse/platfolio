@@ -10,6 +10,7 @@
     "./domains": "./src/domains.ts",
     "./bootstrap": "./src/bootstrap.ts",
     "./recovery-crypto": "./src/recovery-crypto.ts",
+    "./github-connection": "./src/github-connection.ts",
     "./marketplace-enrollment": "./src/marketplace-enrollment.ts"
   },
   "dependencies": {
