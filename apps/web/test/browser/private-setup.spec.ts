@@ -128,7 +128,10 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
   let code = 'fixture-other-workspace';
   await page.route((url) => url.origin + url.pathname === connection, async (route) => {
-    if (route.request().method() !== 'POST') return route.continue();
+    const request = route.request();
+    if (request.method() !== 'POST' || new URLSearchParams(request.postData() ?? '').get('action') !== 'reconnect') {
+      return route.continue();
+    }
     // Run the real browser action and emulate the provider's consent screen locally.
     const prepared = await route.fetch({ maxRedirects: 0 });
     expect(prepared.status()).toBe(303);
@@ -151,6 +154,20 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(connection + '?railway=connected');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await expect(page.getByRole('heading', { name: 'Review Railway disconnection' })).toBeVisible();
+  await expect(page.getByText(/Running deployments and their storage stay in Railway/)).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect Railway' }).click();
+  await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
+  await expect(page.getByText('Spoke connection removed', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to connection' }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText(/Revoked connection for/)).toBeVisible();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize fixture workspace' }).click();
+  await expect(page).toHaveURL(connection + '?railway=connected');
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
   const connections = connection.slice(0, -'/railway'.length);
   await page.goto(connections);

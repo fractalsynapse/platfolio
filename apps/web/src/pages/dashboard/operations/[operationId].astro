@@ -5,6 +5,7 @@ import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import { openProviderFlow } from '../../../server/provider-flow.ts';
+import { installationRole } from '../../../server/installation.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -52,7 +53,8 @@ const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file re
 const heading = ready ? (disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
 const description = disconnectName === 'Marketplace'
   ? 'The hub confirmed revocation. Installed apps, receipts, and verified retained releases stay available in this workspace.'
-  : disconnect ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
+  : disconnect ? (installationRole() === 'hub' ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
+    : 'The spoke removed its active Railway grant. Running deployments keep their current services and storage.')
   : marketplace ? (ready ? 'Platfolio verified the hub team and private workspace. Return to setup to continue.'
   : working ? 'Platfolio is checking the hub team’s marketplace access.' : 'Return to setup to retry or connect later.')
   : vault ? (ready ? 'Return to setup to continue.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The OpenBao operation needs attention.')

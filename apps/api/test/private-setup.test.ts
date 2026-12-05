@@ -37,6 +37,9 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let marketplaceRevocations = 0;
   let reachable = false;
   let railwayConnected = false;
+  let railwayRevoked = false;
+  let railwayVersion = 0;
+  let railwayDisconnects = 0;
   let railwayBegins = 0;
   let railwayCallbacks = 0;
   let railwayState = '';
@@ -73,7 +76,8 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
       if (command.action === 'setup') {
         if (command.body !== undefined) assert.deepEqual(command.body, { vaultOnly: true });
         return Response.json({ openBao: vault,
-          openBaoAutoUnseal: 'configured', ...(command.body ? {} : { railway: railwayConnected ? 'connected' : 'connect', railwayTarget: 'approved-workspace' }),
+          openBaoAutoUnseal: 'configured', ...(command.body ? {} : { railway: railwayConnected ? 'connected' : 'connect',
+            railwayTarget: 'approved-workspace', ...(railwayRevoked ? { railwayDisconnected: true } : {}) }),
           ...(vault === 'ready' ? {} : { workerKey: workerPublicKey }) });
       }
       if (command.action === 'vault-recovery') {
@@ -115,7 +119,24 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         assert.equal(command.body.state, railwayState);
         railwayCallbacks++;
         railwayConnected = command.body.code === 'fixture-scope-approved';
+        if (railwayConnected) {
+          railwayRevoked = false;
+          railwayVersion++;
+        }
         return Response.json(railwayConnected);
+      }
+      if (command.action === 'railway-disconnect-target') {
+        return railwayConnected ? Response.json({ revision: railwayVersion, resource: 'approved-workspace' })
+          : new Response(null, { status: 409 });
+      }
+      if (command.action === 'railway-disconnect') {
+        if (command.body.revision !== railwayVersion || command.body.resource !== 'approved-workspace') return Response.json('stale');
+        railwayDisconnects++;
+        await delay(40);
+        railwayConnected = false;
+        railwayRevoked = true;
+        railwayVersion++;
+        return Response.json('revoked');
       }
       return Response.json({ state: 'disconnected' });
     }
@@ -244,9 +265,10 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.equal(wrong.headers.get('location'), destination + '?railway=retry');
   assert.equal((await returned(railwayState, 'fixture-scope-approved')).status, 404);
   assert.equal((await readRailway()).data?.status, 'pending');
-  const consent = await rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', { headers: ownerHeaders,
-    params: { path: railwayPath, header: { 'Idempotency-Key': 'spoke-railway-retry' } }, body: { continuation: 'connection-detail' },
+  const reconnect = (key = randomUUID()) => rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', { headers: ownerHeaders,
+    params: { path: railwayPath, header: { 'Idempotency-Key': key } }, body: { continuation: 'connection-detail' },
   });
+  const consent = await reconnect();
   assert.ok(consent.data, JSON.stringify(consent.error));
   assert.equal((await returned(railwayState, 'fixture-scope-approved', '/api/v2/callbacks/integrations/railway')).headers.get('location'),
     destination + '?railway=connected');
@@ -256,7 +278,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const mcp = new Client({ name: 'private-setup-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user setup:read setup:plan connect:read plan:read registry:read' });
+    scope: 'platfolio.user setup:read setup:plan connect:read connect:plan plan:read registry:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
     requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
   }));
@@ -266,6 +288,40 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const railwayResult = railwayObserved.structuredContent as { ok?: boolean; result?: { status?: string } } | undefined;
   assert.equal(railwayResult?.ok, true);
   assert.equal(railwayResult?.result?.status, 'verified');
+  const starter = await app.ctx.store.createInstance({ teamId: team.teamId, name: 'starter-web', template: 'starter-web', provider: 'railway' });
+  assert.ok(starter.ok);
+  const railwayInput = { action: 'disconnect' as const, connectionId: 'railway' };
+  const railwayPreview = (key: string, headers = ownerHeaders) => rest.POST('/teams/{teamId}/connection-plans', {
+    headers, params: { path: team, header: { 'Idempotency-Key': key } }, body: railwayInput,
+  });
+  assert.equal((await railwayPreview(randomUUID(), strangerHeaders)).response.status, 404);
+  const railwayKey = randomUUID();
+  const reviewed = (await railwayPreview(railwayKey)).data;
+  assert.ok(reviewed);
+  assert.ok(reviewed.changes.includes('App: starter-web'));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_connection_change',
+    arguments: { ...team, requestKey: railwayKey, input: railwayInput } })).structuredContent, { ok: true, result: reviewed });
+  const railwayParams = { path: { planId: reviewed.id }, header: { 'Idempotency-Key': randomUUID() } };
+  const railwayApproval = (await rest.POST('/plans/{planId}/approvals', {
+    headers: ownerHeaders, params: railwayParams, body: { digest: reviewed.digest },
+  })).data;
+  assert.ok(railwayApproval);
+  const removeRailway = () => rest.POST('/plans/{planId}/applications', {
+    headers: ownerHeaders, params: railwayParams, body: { digest: reviewed.digest, approvalId: railwayApproval.id },
+  });
+  assert.ok((await reconnect()).data);
+  const [removal, repeatedRemoval] = await Promise.all([removeRailway(), removeRailway()]);
+  assert.equal(removal.response.status, 202, JSON.stringify(removal.error));
+  assert.deepEqual(repeatedRemoval.data, removal.data);
+  assert.equal(railwayDisconnects, 1);
+  assert.equal((await returned(railwayState, 'fixture-scope-approved')).status, 404);
+  assert.equal((await readRailway()).data?.status, 'revoked');
+  assert.deepEqual(await app.ctx.store.getInstance(starter.value.id), starter);
+  assert.ok((await reconnect()).data);
+  assert.equal((await returned(railwayState, 'fixture-scope-approved')).headers.get('location'), destination + '?railway=connected');
+  assert.deepEqual((await removeRailway()).data, removal.data);
+  assert.equal((await readRailway()).data?.status, 'verified');
+  assert.equal(railwayDisconnects, 1);
   const registry = await rest.GET('/teams/{teamId}/registry', { headers: ownerHeaders, params: { path: team } });
   assert.deepEqual(registry.data, { mode: 'included', status: 'pending' });
   assert.equal((await rest.GET('/teams/{teamId}/registry', { headers: strangerHeaders, params: { path: team } })).response.status, 404);

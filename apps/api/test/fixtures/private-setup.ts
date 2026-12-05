@@ -224,6 +224,21 @@ try {
   const bao = customerOpenBao(origin(vaultPort), workerSecret, stateDirectory);
   const marker = { marker: 'saved-before-restart' };
   assert.equal(await bao.status(), 'ready');
+  const railway = await bao.readGrant();
+  assert.equal(railway.version, 3, 'Connect, disconnect, and reconnect must each write once');
+  assert.ok(railway.grant && 'access' in railway.grant, 'The last consent installed a fresh active grant');
+  const vaultLogin = await fetch(origin(vaultPort) + '/v1/auth/approle/login', { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ role_id: 'platfolio-launcher', secret_id: workerSecret }),
+  });
+  assert.equal(vaultLogin.status, 200);
+  const vaultCredential = (await vaultLogin.json() as { auth?: { client_token?: string } }).auth?.client_token;
+  assert.ok(vaultCredential);
+  const retiredGrant = await fetch(origin(vaultPort) + '/v1/customer-launch/data/railway?version=1', {
+    headers: { 'x-vault-token': vaultCredential },
+  });
+  await retiredGrant.body?.cancel();
+  assert.equal(retiredGrant.status, 404, 'The original Railway secret version cannot be read after disconnection');
   await bao.identity.write('inputs', 'restart-fixture', 'production', marker, 0);
   await compose('restart', 'openbao');
   await waitFor(origin(vaultPort), '/v1/sys/health');

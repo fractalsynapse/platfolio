@@ -4,6 +4,7 @@ import Workspace from '../../../layouts/Workspace.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
+import { installationRole } from '../../../server/installation.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -42,7 +43,8 @@ if (Astro.request.method === 'POST') {
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
     <p>{disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
-      : 'Check which private workspaces use this Railway connection.')
+      : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
+      : 'Review which apps use this Railway connection and which actions require fresh access.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
   <section class="workspace-block">

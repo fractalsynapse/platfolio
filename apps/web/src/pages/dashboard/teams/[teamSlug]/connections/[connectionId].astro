@@ -22,8 +22,8 @@ const name = item.label ?? item.integrationId;
 const reauthorize = item.integrationId === 'railway';
 const hub = installationRole() === 'hub';
 const marketplace = item.integrationId === 'marketplace';
-const disconnect = (reauthorize && hub || marketplace) && (item.status === 'verified' || item.status === 'expired');
-const start = reauthorize && !hub && item.status !== 'verified';
+const disconnect = (reauthorize || marketplace) && (item.status === 'verified' || item.status === 'expired');
+const start = reauthorize && !hub && (item.status === 'pending' || item.status === 'failed');
 const renewal = Astro.url.searchParams.get('railway');
 let error: string | undefined;
 if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
@@ -63,6 +63,9 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
   </p>}
   {marketplace && item.status === 'revoked' && <p class="workspace-notice" role="status">
     Marketplace disconnected. Installed apps and verified retained copies stay available in this workspace.
+  </p>}
+  {reauthorize && !hub && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    Railway disconnected. Running deployments stay in Railway. Reconnect to make deployment or domain changes.
   </p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>

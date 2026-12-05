@@ -266,7 +266,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
       case 'redeploy':
       case 'template-redeploy': {
-        if (await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
+        if (await bao.status() !== 'ready' || !await oauth.hasGrant()) { reply(503, replyError); return; }
         const extra = command.action === 'template-redeploy';
         if (extra ? project : changingDomain) { reply(409, null); return; }
         const runner = extra ? privateRun(command.body.template) : launch;
@@ -279,7 +279,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'template-start':
       case 'template-restore':
       case 'template-remove': {
-        if (project || await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
+        if (project || await bao.status() !== 'ready' || !await oauth.hasGrant()) { reply(503, replyError); return; }
         const runner = privateRun(command.body.template);
         if (command.action === 'template-remove') { reply(200, runner.remove(command.body.data)); return; }
         const current = runner.read();
@@ -305,7 +305,8 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         const railway = command.body?.vaultOnly ? undefined : openBao === 'ready' ? await oauth.connection() : 'connect';
         const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
           await bao.identityPolicyNeedsRecovery().catch(() => false);
-        reply(200, { openBao, railway, workerKey: bao.publicKey, canWipeData: !project,
+        reply(200, { openBao, railway: railway === 'revoked' ? 'connect' : railway, workerKey: bao.publicKey, canWipeData: !project,
+          ...(railway === 'revoked' ? { railwayDisconnected: true } : {}),
           ...(railway ? { railwayTarget: project ?? workspace } : {}),
           ...(openBaoAutoUnseal ? { openBaoAutoUnseal } : {}),
           ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}) });
@@ -329,6 +330,14 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'callback':
         reply(200, await oauth.complete(command.body));
         return;
+      case 'railway-disconnect-target': {
+        const target = await oauth.disconnectTarget();
+        reply(target ? 200 : 409, target ?? null);
+        return;
+      }
+      case 'railway-disconnect':
+        reply(200, await oauth.disconnect(command.body.revision, command.body.resource, command.body.planId));
+        return;
       case 'brand-read': {
         const current = await launch.read();
         if (current.projectId !== command.body.projectId || current.deploymentId !== command.body.deploymentId || !current.origin ||
@@ -343,7 +352,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'brand-apply': {
         const input = StarterBrandChangeSchema.safeParse({ value: command.body.value });
         if (!input.success) { reply(400, null); return; }
-        if (await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
+        if (await bao.status() !== 'ready' || !await oauth.hasGrant()) { reply(503, replyError); return; }
         const current = await launch.read();
         if (changingDomain || current.state !== 'ready' || !current.origin || !current.projectId || !current.deploymentId ||
             current.projectId !== command.body.projectId || current.deploymentId !== command.body.deploymentId) {
@@ -372,7 +381,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'start':
       case 'remove':
-        if (await bao.status() !== 'ready' || !(await bao.readGrant()).grant) { reply(503, replyError); return; }
+        if (await bao.status() !== 'ready' || !await oauth.hasGrant()) { reply(503, replyError); return; }
         if (changingDomain) { reply(409, null); return; }
         if (command.action === 'start') {
           const pin = await selectedRelease(launch, command.body?.release);

@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
+export type RailwayGrantRecord = RailwayGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
 export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
@@ -154,6 +155,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       if (!(await request(path, body, root)).ok) throw new Error('OpenBao rejected the worker policy');
     };
     if (!mounts.data?.['customer-launch/']) await put('sys/mounts/customer-launch', { type: 'kv', options: { version: '2' } });
+    await put('customer-launch/metadata/railway', { max_versions: 1 });
     if (!auth.data?.['approle/']) await put('sys/auth/approle', { type: 'approle' });
     // Configure owner recovery before enabling the worker or revoking the initial administrator.
     await put('sys/policies/acl/' + recoveryRole, { policy: recoveryPolicy });
@@ -241,8 +243,8 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       const token = await serviceToken();
       return token !== undefined && !await identityPolicyReady(token);
     },
-    readGrant: () => read<RailwayGrant>(path),
-    writeGrant: (grant: RailwayGrant, version: number) => write(path, grant, version),
+    readGrant: () => read<RailwayGrantRecord>(path),
+    writeGrant: (grant: RailwayGrantRecord, version: number) => write(path, grant, version),
     readRailwayClient: () => read<RailwayOAuthClient>(clientPath),
     writeRailwayClient: (client: RailwayOAuthClient, version: number) => write(clientPath, client, version),
     readMarketplaceGrant: () => read<MarketplaceGrant>(marketplacePath),

@@ -7,7 +7,7 @@ import type { bindWorkspaceLaunch } from './workspace-launch.ts';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
-  connection: ReturnType<typeof bindConnectionReviews> | undefined, workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined) {
+  connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined) {
   const { store } = context;
   return {
     route: bindProtectedOperation(contract, context, 'applyPlan', async ({ path, operator, body }) => {
@@ -18,8 +18,8 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const review = saved.document as StoredReviewDocument;
       if ('kind' in review && review.kind === 'connection') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
-        if (connection?.action !== review.plan.action) return { status: 503 };
-        return connection.apply(review, saved, input.approvalId);
+        const connection = connections.find(({ action }) => action === review.plan.action);
+        return await connection?.apply(review, saved, input.approvalId) ?? { status: 503 };
       }
       return await workspace?.apply(review, saved, operator) ?? { status: 404 };
     }),
@@ -28,7 +28,8 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
       if ('kind' in review && review.kind === 'connection') {
-        return saved.completedAt && connection?.action === review.plan.action ? connection.operation(review, saved.completedAt) : undefined;
+        const connection = connections.find(({ action }) => action === review.plan.action);
+        return saved.completedAt ? connection?.operation(review, saved.completedAt) : undefined;
       }
       return saved.operation ? workspace?.operation(review, saved.operation) : undefined;
     },

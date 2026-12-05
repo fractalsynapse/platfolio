@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import type { RailwayGrant, RailwayOAuthClient } from '../../../scripts/customer-openbao.ts';
+import type { RailwayGrantRecord, RailwayOAuthClient } from '../../../scripts/customer-openbao.ts';
 import { customerRailwayOAuth } from '../../../scripts/customer-railway-oauth.ts';
 
 const railway = 'https://backboard.railway.com';
@@ -12,7 +12,7 @@ const options = { callback, workspaceId, projectId };
 
 test('a private installation registers its exact callback once, then validates and stores a project grant', async () => {
   let savedClient: RailwayOAuthClient | undefined;
-  let savedGrant: RailwayGrant | undefined;
+  let savedGrant: RailwayGrantRecord | undefined;
   let registrations = 0;
   let exchanges = 0;
   let challenge = '';
@@ -23,7 +23,7 @@ test('a private installation registers its exact callback once, then validates a
       savedClient = value;
     },
     async readGrant() { return { version: savedGrant ? 1 : 0, grant: savedGrant }; },
-    async writeGrant(value: RailwayGrant, version: number) {
+    async writeGrant(value: RailwayGrantRecord, version: number) {
       assert.equal(version, 0);
       savedGrant = value;
     },
@@ -77,7 +77,8 @@ test('a private installation registers its exact callback once, then validates a
   assert.equal(await restarted.complete(input), true);
   assert.equal(await restarted.complete(input), false);
   assert.equal(exchanges, 1);
-  assert.equal(savedGrant?.refresh, 'local-refresh');
+  assert.ok(savedGrant && 'refresh' in savedGrant);
+  assert.equal(savedGrant.refresh, 'local-refresh');
   assert.deepEqual(await restarted.credential(), { token: 'local-access', projectId, workspaceId });
 });
 
@@ -110,4 +111,68 @@ test('registration waits for the vault, retries a failed save, and leaves config
   assert.equal(registrations, 1);
   assert.equal(writes, 2);
   assert.throws(() => customerRailwayOAuth({ ...options, callback: callback + '?redirect=other' }, vault, request), /exact HTTPS/);
+});
+
+test('a reviewed disconnect discards the grant and fences an in-flight callback while fresh consent can reconnect', async () => {
+  let grant: RailwayGrantRecord = { access: 'first-access', refresh: 'first-refresh', expires: 0 };
+  let version = 1;
+  let onStarted!: () => void;
+  const started = new Promise<void>((resolve) => { onStarted = resolve; });
+  let onRefreshStarted!: () => void;
+  const refreshStarted = new Promise<void>((resolve) => { onRefreshStarted = resolve; });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const oauth = customerRailwayOAuth({ callback, workspaceId, clientId: 'fixture-client' }, {
+    async readGrant() { return { grant, version }; },
+    async writeGrant(value, expected) {
+      if (version !== expected) throw new Error('Vault compare-and-set refused');
+      grant = value;
+      version++;
+    },
+    async readRailwayClient() { assert.fail('The client is configured'); },
+    async writeRailwayClient() { assert.fail('The client is configured'); },
+  }, async (url, init) => {
+    const target = new URL(String(url));
+    if (target.pathname === '/oauth/token') {
+      assert.ok(init?.body instanceof URLSearchParams);
+      if (init.body.get('code') === 'late') {
+        onStarted();
+        await held;
+      }
+      if (init.body.get('grant_type') === 'refresh_token') {
+        onRefreshStarted();
+        await held;
+      }
+      return Response.json({ access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600, scope: 'workspace:admin' });
+    }
+    assert.equal(target.pathname, '/graphql/v2');
+    return Response.json({ data: { me: { workspaces: [{ id: workspaceId, name: 'Fixture workspace' }] } } });
+  });
+  const reviewed = await oauth.disconnectTarget();
+  assert.deepEqual(reviewed, { revision: 1, resource: workspaceId });
+  const approve = async (code: string) => {
+    const state = new URL(await oauth.begin()).searchParams.get('state')!;
+    return oauth.complete({ state, code, issuer: railway, error: '' });
+  };
+  const refreshing = assert.rejects(oauth.credential(), /compare-and-set/);
+  await refreshStarted;
+  const late = approve('late');
+  await started;
+  const plan = randomUUID();
+  try {
+    assert.equal(await oauth.disconnect(1, 'other-workspace', plan), 'stale');
+    assert.equal(await oauth.disconnect(1, workspaceId, plan), 'revoked');
+    assert.deepEqual(grant, { disconnectedBy: plan });
+    assert.equal(await oauth.connection(), 'revoked');
+    assert.equal(await oauth.hasGrant(), false);
+    await assert.rejects(oauth.credential(), /Connect Railway/);
+    assert.equal(await oauth.disconnect(1, workspaceId, plan), 'revoked');
+    assert.equal(await approve('fresh'), true);
+    assert.equal(await oauth.connection(), 'connected');
+    assert.equal(await oauth.disconnect(1, workspaceId, plan), 'stale');
+    assert.equal((await oauth.credential()).token, 'new-access');
+  } finally { release(); }
+  await refreshing;
+  assert.equal(await late, false);
+  assert.equal((await oauth.credential()).token, 'new-access');
 });

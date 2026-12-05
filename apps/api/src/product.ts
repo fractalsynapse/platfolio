@@ -34,6 +34,7 @@ import { bindMarketplaceConnectionReviews } from './marketplace-connection-revie
 import { bindReviewApplications } from './review-applications.ts';
 import { bindSpokeRegistry } from './spoke-registry.ts';
 import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
+import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -75,9 +76,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
       const spokeRailway = bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys);
       const providerFlow = workspace ?? spokeRailway;
-      const connectionReviews = workspace?.connections
-        ? bindHubRailwayReviews(contract, context, siteOrigin, id, workspace.connections)
-        : bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys);
+      const connectionReviews = [
+        workspace?.connections && bindHubRailwayReviews(contract, context, siteOrigin, id, workspace.connections),
+        spokeRailway && bindSpokeRailwayReviews(contract, context, siteOrigin, id, spokeRailway),
+        bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys),
+      ].filter((binding) => binding !== undefined);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
         customDomainsEnabled);
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections);
@@ -104,7 +107,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {
         const reader = readers.get(tool.operationId);
         const operatorReader = operatorReaders.get(tool.operationId);
-        const preview = tool.operationId === connectionReviews?.operationId ? connectionReviews.tool : undefined;
+        const preview = connectionReviews.find(({ operationId }) => operationId === tool.operationId)?.tool;
         if (tool.audience !== 'product' || (!reader && !operatorReader && !preview) ||
           (tool.installation !== role && tool.installation !== 'both')) return [];
         const operation = contract.operations.get(tool.operationId)!;
@@ -154,7 +157,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
-        ...(connectionReviews ? [connectionReviews.route] : []),
+        ...connectionReviews.map(({ route }) => route),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }

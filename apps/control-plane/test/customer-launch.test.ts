@@ -8,10 +8,10 @@ import { hostedStarterObservation } from '../src/hosted-starter.ts';
 import { buildCapabilities } from '../src/capabilities.ts';
 import { customerLaunch, customerLaunchConfig, privateHostingPlugin } from '../src/customer-launch.ts';
 import { customerRailwayOAuth } from '../../../scripts/customer-railway-oauth.ts';
-import type { RailwayGrant } from '../../../scripts/customer-openbao.ts';
+import type { RailwayGrantRecord } from '../../../scripts/customer-openbao.ts';
 
 test('a saved Railway grant that cannot refresh offers reconnection with the original workspace scope', async () => {
-  let saved: RailwayGrant = { access: 'fixture-expired', refresh: 'fixture-refused', expires: 0 };
+  let saved: RailwayGrantRecord = { access: 'fixture-expired', refresh: 'fixture-refused', expires: 0 };
   let version = 1;
   let refreshAttempts = 0;
   const workspaceId = 'fixture-workspace';

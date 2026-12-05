@@ -24,14 +24,17 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
 
   async function status(): Promise<components['schemas']['Connection']> {
     const response = await worker.call('setup');
-    const setup = response.ok ? response.body as { openBao?: unknown; railway?: unknown; railwayTarget?: unknown } | null : undefined;
+    const setup = response.ok ? response.body as {
+      openBao?: unknown; railway?: unknown; railwayTarget?: unknown; railwayDisconnected?: unknown;
+    } | null : undefined;
     const verified = setup?.railway === 'connected';
+    const disconnected = setup?.railwayDisconnected === true;
     const resource = typeof setup?.railwayTarget === 'string' ? setup.railwayTarget : undefined;
     return { id: 'railway', integrationId: 'railway', teamId, label: 'Railway',
-      status: verified ? 'verified' : setup?.openBao === 'ready' ? 'pending' : 'failed',
+      status: disconnected ? 'revoked' : verified ? 'verified' : setup?.openBao === 'ready' ? 'pending' : 'failed',
       ...(resource ? { allowedResources: [resource] } : {}),
       evidence: { source: 'worker', freshness: 'current', observedAt: new Date().toISOString(),
-        result: verified ? 'verified' : setup?.openBao === 'ready' ? 'pending' : 'unknown' } };
+        result: disconnected || verified ? 'verified' : setup?.openBao === 'ready' ? 'pending' : 'unknown' } };
   }
 
   async function authorize({ operator, path, body, headers }: OperatorInput, reconnect: boolean) {
@@ -88,7 +91,23 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
     }
   });
 
-  return { status, ...callback, callbackAlias: worker.callbackPath,
+  async function disconnect(revision: number, resource: string, planId: string) {
+    if (changing) return 'unavailable';
+    changing = true;
+    try {
+      const result = await worker.call('railway-disconnect', { revision, resource, planId });
+      if (!result.ok) return 'unavailable';
+      if (result.body === 'revoked') {
+        attempt = undefined;
+        return 'revoked';
+      }
+      return result.body === 'stale' ? 'stale' : 'unavailable';
+    } finally {
+      changing = false;
+    }
+  }
+
+  return { status, disconnect, disconnectTarget: () => worker.call('railway-disconnect-target'), teamId, ...callback, callbackAlias: worker.callbackPath,
     begin: bindProtectedOperation(contract, context, 'beginConnection', (input) => authorize(input, false)),
     reauthorize: bindProtectedOperation(contract, context, 'reauthorizeConnection', (input) => authorize(input, true)),
     close() { attempt = undefined; },
