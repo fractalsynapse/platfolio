@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../layouts/Workspace.astro';
 import TeamNavigation from '../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../server/team.ts';
-import { siteOrigin } from '../../../../server/oidc.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
 
 const scope = await readTeamPage(Astro);
@@ -18,7 +17,6 @@ if (!current?.data || !revision) return sessionUnavailable();
 let profile = current.data.profile;
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
   const values = await Astro.request.formData().catch(() => null);
   const text = (name: string) => String(values?.get(name) ?? '').trim();
   const displayName = text('displayName');

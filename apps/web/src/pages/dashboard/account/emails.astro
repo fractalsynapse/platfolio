@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import EmailAddress from '../../../features/account/EmailAddress.astro';
 import Account from '../../../layouts/Account.astro';
 import { installationRole } from '../../../server/installation.ts';
-import { siteOrigin } from '../../../server/oidc.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 
@@ -17,7 +16,6 @@ const entries = [...(loaded?.data?.items ?? [])].sort((a, b) => Number(b.primary
 const selected = entries.find(({ id, primary, verified }) => !primary && verified && id === Astro.url.searchParams.get('primary'));
 let error = loaded?.data ? undefined : 'Platfolio couldn’t load your email addresses. Try again in a moment.';
 if (Astro.request.method === 'POST') {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
   const form = await Astro.request.formData().catch(() => null);
   const action = form?.get('action');
   const address = String(form?.get('address') ?? '').trim();

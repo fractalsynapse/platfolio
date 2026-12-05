@@ -40,6 +40,7 @@ test('registration verification opened in another browser can proceed to sign-in
     }
     await expect(verification).toHaveURL(site + '/docs');
     await verification.getByRole('button', { name: 'Sign out' }).click();
+    await expect(verification).toHaveURL(site + '/');
     await verification.goto(site + '/sign-in?next=%2Fdocs');
     await verification.getByRole('link', { name: /forgot password/i }).click();
     await verification.locator('#username').fill(email);

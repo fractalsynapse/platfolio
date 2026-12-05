@@ -97,7 +97,8 @@ jobs:
           SITE_IMAGE: ${{ steps.site.outputs.image }}
         run: |
           docker run -d --rm --name site-smoke --publish 127.0.0.1::4321 \
-            -e PLATFOLIO_INSTALLATION_ROLE=hub -e PLATFOLIO_URL=http://127.0.0.1:8080 "$SITE_IMAGE"
+            -e PLATFOLIO_INSTALLATION_ROLE=hub -e PLATFOLIO_URL=http://127.0.0.1:8080 \
+            -e PLATFOLIO_SITE_ORIGIN=https://hub.example.test "$SITE_IMAGE"
           trap 'docker stop site-smoke >/dev/null' EXIT
           address=$(docker port site-smoke 4321/tcp)
           origin="http://$address"
@@ -112,6 +113,16 @@ jobs:
           curl --fail --silent "$origin/" --output site-home.html
           grep -q 'Run private Platfolio' site-home.html
           curl --fail --silent "$origin/docs" --output site-docs.html
+          # Railway terminates HTTPS before forwarding the request to the web container.
+          form_status() {
+            curl --silent --output /dev/null --write-out '%{http_code}' "$origin/sign-out" \
+              -H 'Host: hub.example.test' -H 'X-Forwarded-Host: hub.example.test' \
+              -H 'X-Forwarded-Proto: https' --data 'submit=yes' "$@"
+          }
+          test "$(form_status -H 'Origin: https://hub.example.test')" = 303
+          test "$(form_status -H 'Origin: https://other.example.test')" = 403
+          test "$(form_status)" = 403
+          test "$(form_status -H 'Origin: https://hub.example.test' -H 'Sec-Fetch-Site: cross-site')" = 403
           for retired in /support /config.js; do
             test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin$retired")" = 404
           done

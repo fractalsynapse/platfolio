@@ -114,8 +114,7 @@ export async function finishSignIn(request: Request, cookies: AstroCookies): Pro
   }
 }
 
-export async function endSignIn(request: Request, cookies: AstroCookies): Promise<Response> {
-  if (request.headers.get('Origin') !== siteOrigin()) return new Response('Open this page on your Platfolio site to sign out.', { status: 403, headers: noStore });
+export async function endSignIn(cookies: AstroCookies): Promise<Response> {
   try {
     const handle = cookies.get(sessionCookie)?.value;
     const previous = isOpaqueCredential(handle) ? await sessions().revoke(handle) : undefined;
