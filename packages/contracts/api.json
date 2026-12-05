@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "11.2.0",
-  "bump": "MINOR 11.1.0 -> 11.2.0 (surface diff: 0 removed, 0 widened, 7 added, 0 reordered)",
-  "digest": "d6b140f9f8c05654",
+  "version": "11.3.0",
+  "bump": "MINOR 11.2.0 -> 11.3.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "e1ec7293aae47ab9",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -437,6 +437,7 @@
     "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"registry-keys-list\">;",
     "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"registry-release-status\">;",
     "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"registry-release-sync\">;",
+    "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"registry-status\">;",
     "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"remove\">;",
     "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"report\">;",
     "customer-hosting-commands.d.ts: action: z.ZodLiteral<\"setup\">;",
@@ -507,6 +508,7 @@
     "customer-hosting-commands.d.ts: body: z.ZodObject<{",
     "customer-hosting-commands.d.ts: body: z.ZodOptional<z.ZodObject<{",
     "customer-hosting-commands.d.ts: body: z.ZodOptional<z.ZodObject<{",
+    "customer-hosting-commands.d.ts: body: z.ZodOptional<z.ZodObject<{}, z.core.$strict>>;",
     "customer-hosting-commands.d.ts: body: z.ZodOptional<z.ZodObject<{}, z.core.$strict>>;",
     "customer-hosting-commands.d.ts: body: z.ZodOptional<z.ZodObject<{}, z.core.$strict>>;",
     "customer-hosting-commands.d.ts: body: z.ZodOptional<z.ZodObject<{}, z.core.$strict>>;",

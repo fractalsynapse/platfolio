@@ -104,6 +104,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         marketplaceRevoked = true;
         return Response.json('revoked');
       }
+      if (command.action === 'registry-status') return Response.json({ mode: 'included', status: 'pending' });
       if (command.action === 'authorize') {
         railwayBegins++;
         railwayState = String(railwayBegins).repeat(43);
@@ -255,7 +256,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const mcp = new Client({ name: 'private-setup-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user setup:read setup:plan connect:read plan:read' });
+    scope: 'platfolio.user setup:read setup:plan connect:read plan:read registry:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
     requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
   }));
@@ -265,6 +266,11 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const railwayResult = railwayObserved.structuredContent as { ok?: boolean; result?: { status?: string } } | undefined;
   assert.equal(railwayResult?.ok, true);
   assert.equal(railwayResult?.result?.status, 'verified');
+  const registry = await rest.GET('/teams/{teamId}/registry', { headers: ownerHeaders, params: { path: team } });
+  assert.deepEqual(registry.data, { mode: 'included', status: 'pending' });
+  assert.equal((await rest.GET('/teams/{teamId}/registry', { headers: strangerHeaders, params: { path: team } })).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_registry', arguments: team })).structuredContent,
+    { ok: true, result: registry.data });
   const requestKey = randomUUID();
   const preview = (headers = ownerHeaders) => rest.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
     headers, params: { path: team, header: { 'Idempotency-Key': requestKey } },

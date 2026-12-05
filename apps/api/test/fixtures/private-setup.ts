@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { chmod, mkdtemp, open, writeFile } from 'node:fs/promises';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { chmod, mkdtemp, open, readFile, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, request as requestHttp, type Server } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { parse } from 'yaml';
 import { createIdentityFixture } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { marketplaceEnrollmentPath } from '@platfolio/workspaces/marketplace-enrollment';
@@ -38,12 +39,23 @@ const processes: ChildProcess[] = [];
 const randomSecret = () => randomBytes(32).toString('hex');
 
 async function ports(count: number) {
-  const servers = Array.from({ length: count }, () => createServer());
+  const servers: ReturnType<typeof createServer>[] = [];
   try {
-    await Promise.all(servers.map((server) => new Promise<void>((ready, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', ready);
-    })));
+    // Keep fixture ports out of Linux's usual ephemeral range so outgoing
+    // connections cannot take them while Compose builds the images.
+    for (let attempt = 0; servers.length < count && attempt < count * 5; attempt++) {
+      const server = createServer();
+      try {
+        await new Promise<void>((ready, reject) => {
+          server.once('error', reject);
+          server.listen(randomInt(20_000, 30_000), '127.0.0.1', ready);
+        });
+        servers.push(server);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error;
+      }
+    }
+    assert.equal(servers.length, count, 'Could not allocate loopback ports for the fixture');
     return servers.map((server) => {
       const address = server.address();
       assert.ok(address && typeof address !== 'string');
@@ -87,8 +99,8 @@ async function stopHub() {
   hub = undefined;
 }
 try {
-  const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort] =
-    await ports(8) as [number, number, number, number, number, number, number, number];
+  const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort] =
+    await ports(10) as [number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
   const owner = randomUUID();
@@ -98,6 +110,7 @@ try {
   const ownerPassword = 'fixture-temporary-owner-password-0123456789';
   const cert = join(directory, 'smtp-cert.pem');
   const key = join(directory, 'smtp-key.pem');
+  const registry = parse(await readFile(join(cwd, 'compose.yaml'), 'utf8')).services['artifact-backend'];
   await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=mailpit',
     '-addext', 'subjectAltName=DNS:mailpit', '-keyout', key, '-out', cert]);
   // Mailpit runs unprivileged. These files stay in the fixture's private temporary directory.
@@ -119,7 +132,9 @@ try {
     openbao: { image: openBaoImage, ports: publish(vaultPort, 8200), command: ['server'],
       environment: { BAO_LOCAL_CONFIG: openBaoConfig('openbao', 'local-spoke', 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: randomSecret() },
       volumes: ['vault:' + openBaoData] },
-  }, volumes: { vault: {} } }), { mode: 0o600 });
+    registry: { image: registry.image, environment: registry.environment, healthcheck: registry.healthcheck,
+      ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
+  }, volumes: { vault: {}, registry: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
@@ -176,7 +191,9 @@ try {
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
   await start('worker', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
     'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
-    PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig });
+    PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
+    PLATFOLIO_RETAINED_REGISTRY: origin(registryPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
+    PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort) });
   await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
   await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
@@ -219,6 +236,14 @@ try {
   });
   assert.equal(connection.status, 200);
   assert.equal((await connection.json() as { state?: string }).state, 'revoked');
+  assert.equal((await fetch(origin(gatewayPort) + '/v2/')).status, 401, 'The spoke gateway requires a scoped credential');
+  await compose('stop', 'registry');
+  const registryStatus = await fetch(origin(workerPort) + '/launch', { method: 'POST',
+    headers: { authorization: 'Bearer ' + env.PLATFOLIO_LAUNCH_WORKER_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'registry-status' }),
+  });
+  const registryObservation = await registryStatus.json() as { status?: string };
+  assert.equal(registryObservation.status, 'degraded');
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
 } catch (error) {
   failed = true;

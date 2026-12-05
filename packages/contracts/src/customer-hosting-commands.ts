@@ -102,6 +102,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-managed-status', empty),
   command('marketplace-disconnect-target', empty),
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
+  command('registry-status', empty),
   command('marketplace-connect-managed', z.object({ hubTeamId: z.string().min(1).max(128),
     enrollmentIntentId: z.uuid().optional(), requestKey: z.string().min(16).max(160) }).strict()),
   command('domains-list', target),

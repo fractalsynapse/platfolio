@@ -32,6 +32,7 @@ import { bindConnectionDirectory } from './connection-directory.ts';
 import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
 import { bindMarketplaceConnectionReviews } from './marketplace-connection-reviews.ts';
 import { bindReviewApplications } from './review-applications.ts';
+import { bindSpokeRegistry } from './spoke-registry.ts';
 import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
 
 function origin(value: string | undefined): string {
@@ -93,7 +94,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         return await setupJournal.read(personId, operationId) ?? await applications.readOperation(personId, operationId) ?? { status: 404 };
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
-        ...(setup?.readers ?? []), ...connectionReaders,
+        ...(setup?.readers ?? []), ...connectionReaders, ...bindSpokeRegistry(contract, context, config, fetchKeys),
         operationReader, ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.2.0";
+var CONTRACT_VERSION = "11.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28993,6 +28993,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-managed-status", empty),
   command("marketplace-disconnect-target", empty),
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
+  command("registry-status", empty),
   command("marketplace-connect-managed", external_exports.object({
     hubTeamId: external_exports.string().min(1).max(128),
     enrollmentIntentId: external_exports.uuid().optional(),

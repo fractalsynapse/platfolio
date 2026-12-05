@@ -154,6 +154,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
   const connections = connection.slice(0, -'/railway'.length);
   await page.goto(connections);
+  await page.getByRole('link', { name: 'Container registry', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
+  await expect(page.getByText('Included private registry', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Connections' }).click();
   await page.getByRole('link', { name: 'Fixture team', exact: true }).click();
   const marketplace = page.url();
   await page.getByRole('button', { name: 'Review disconnection' }).click();

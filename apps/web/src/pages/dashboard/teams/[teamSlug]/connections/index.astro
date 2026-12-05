@@ -33,6 +33,9 @@ if (!items) Astro.response.status = 503;
       </li>)}
     </ul> : items ? <p>No connections have been recorded for this team.</p> :
       <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
-    {hub ? <a href={base + '/spokes/new'}>Launch private workspace</a> : <a href="/dashboard/setup">Marketplace setup</a>}
+    {hub ? <a href={base + '/spokes/new'}>Launch private workspace</a> : <div class="workspace-actions">
+      <a href={base + '/connections/registry'}>Container registry</a>
+      <a href="/dashboard/setup">Marketplace setup</a>
+    </div>}
   </section>
 </Workspace>

@@ -61,6 +61,8 @@ const registryBackend = retainedRegistry && {
 const registryRetention = registryBackend ? customerMarketplaceRetention(directory, team, registryBackend, marketplaceCopy.savedLayout) : undefined;
 const gatewayUrl = process.env.PLATFOLIO_SPOKE_REGISTRY_ORIGIN;
 const gatewayPort = Number(process.env.PLATFOLIO_SPOKE_REGISTRY_PORT ?? spokeRegistryPort);
+const listenHost = process.env.HOST ?? '::';
+const localGatewayHost = listenHost.includes(':') ? '[::1]' : '127.0.0.1';
 const gatewayOrigin = gatewayUrl ? customerRegistryOrigin(gatewayUrl) : undefined;
 if (gatewayOrigin && (!registryBackend || gatewayOrigin.origin === registryBackend.origin ||
     !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535 || gatewayPort === Number(process.env.PORT ?? 8080))) {
@@ -200,6 +202,25 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'registry-release-status':
         reply(200, registryReleaseStatus(await registryRetention?.status(command.body)));
         return;
+      case 'registry-status': {
+        if (!gatewayOrigin || !registryBackend) {
+          reply(200, { mode: 'included', status: 'pending' });
+          return;
+        }
+        const reachable = await fetch(`http://${localGatewayHost}:${gatewayPort}/status`, {
+          redirect: 'error', signal: AbortSignal.timeout(4000),
+        }).then(async (response) => {
+          await response.body?.cancel();
+          return response.ok;
+        }).catch(() => false);
+        reply(200, { mode: 'included', status: reachable ? 'pending' : 'degraded', origin: gatewayOrigin.origin,
+          dnsName: gatewayOrigin.hostname, evidence: [
+            { source: 'registry', freshness: 'current', result: reachable ? 'verified' : 'failed',
+              observedAt: new Date().toISOString(), reference: 'Registry storage endpoint' },
+            { source: 'registry', freshness: 'current', result: 'pending', reference: 'Pinned image pull' },
+          ] });
+        return;
+      }
       case 'registry-release-sync': {
         const { platformId, version, descriptorDigest } = command.body.release;
         const status = await registryRetention?.start(command.body, () => marketplace.pullGrant({ platformId, version, descriptorDigest }));
@@ -436,11 +457,11 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
 });
 
 // Railway private networking can be IPv6-only on existing environments.
-server.listen(Number(process.env.PORT ?? 8080), process.env.HOST ?? '::', () => console.log('Customer installation worker ready'));
+server.listen(Number(process.env.PORT ?? 8080), listenHost, () => console.log('Customer installation worker ready'));
 if (registryKeys && gatewayOrigin && registryBackend) {
   createRegistryGateway({
     origin: gatewayOrigin.origin,
     backend: registryBackend.origin,
     ...(registryBackend.authorization ? { backendAuthorization: registryBackend.authorization } : {}),
-  }, registryKeys.authorize).listen(gatewayPort, process.env.HOST ?? '::', () => console.log('Spoke OCI gateway ready'));
+  }, registryKeys.authorize).listen(gatewayPort, listenHost, () => console.log('Spoke OCI gateway ready'));
 }

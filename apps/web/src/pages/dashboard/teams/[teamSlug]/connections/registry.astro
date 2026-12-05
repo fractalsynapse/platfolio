@@ -1,0 +1,42 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { installationRole } from '../../../../../server/installation.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections';
+const result = await client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) Astro.response.status = 503;
+const registry = result?.data;
+const status = { verified: 'Verified', pending: registry?.origin ? 'Pinned image pull pending' : 'Awaiting setup',
+  degraded: 'Storage endpoint unavailable', failed: 'Check failed' };
+---
+<Workspace title="Container registry" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Connections</a> /
+    <span aria-current="page">Container registry</span></nav>
+  <TeamNavigation slug={team.slug} owner />
+  <header class="workspace-heading"><h1 class="workspace-title">Container registry</h1>
+    <p>Check where this workspace stores images for deployment and recovery.</p>
+  </header>
+  {registry ? <section class="workspace-block">
+    <h2>Registry endpoint</h2>
+    <ul class="panel workspace-list">
+      <li><div><strong>Storage</strong><span>{registry.mode === 'included' ? 'Included private registry' : 'Connected registry'}</span></div></li>
+      <li><div><strong>Endpoint</strong><span>{registry.origin ? <code class="workspace-wrap-code">{registry.origin}</code> : 'Awaiting configuration'}</span></div></li>
+      <li><div><strong>Status</strong><span>{status[registry.status]}</span></div></li>
+    </ul>
+    {registry.evidence?.length && <ul class="panel workspace-list" aria-label="Registry checks">
+      {registry.evidence.map(({ reference, result, observedAt }) => <li><div><strong>{reference}</strong>
+        <span>{result === 'verified' ? 'Verified' : result === 'failed' ? 'Unavailable' : 'Pending'}</span>
+        {observedAt && <time datetime={observedAt}>{observedAt.replace('T', ' ').slice(0, 16)} UTC</time>}</div></li>)}
+    </ul>}
+  </section> : <p class="workspace-error" role="status">Platfolio couldn’t check the registry. Check the workspace worker, then
+    <a href={Astro.url.pathname}>try again</a>.</p>}
+</Workspace>
