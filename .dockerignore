@@ -1,11 +1,14 @@
 .git
 .cache
 .research
+.secrets
+.env
+.env.*
 node_modules
 **/node_modules
 docs
-spikes
-vendor
+context
+examples
 .github
 coverage
 *.log

@@ -1,114 +1,7 @@
 /**
- * `pnpm run identity:pkce:smoke` -- the browser sign-in path, proven end to end without a browser.
- *
- *   docker compose -f compose.yaml -f compose.dev.yaml up -d
- *   pnpm run identity:seed
- *   KC_PEER_REALM=platfolio-staging pnpm run identity:pkce:smoke
- *
- *   (a plain run leaves one check NOT RUN -- the cross-realm one -- and therefore exits 1; seed the peer
- *   realm with `pnpm run identity:seed --realm=platfolio-staging` to run the whole list)
- *
- * Exit codes: 0 means every check RAN and passed. A check the environment would not allow (no peer realm, no
- * master-realm admin token) prints NOT RUN and exits 1, because "green" must never mean "the interesting
- * assertion stayed quiet" -- the same ruling identity:smoke applies to an unset KC_PEER_REALM. On the hosted
- * box section E is not-runnable today (#248) and that is the honest answer, not a failure of the flow.
- *
- * WHAT THIS IS NOT: a PKCE test that cheats. `smoke-identity.ts` mints its tokens with
- * `grant_type=password` (ROPC) because it is testing the verifier, and ROPC needs a client secret. A browser
- * cannot hold that secret, so the path a UI takes is authorization code + PKCE, and until something walks it
- * -- authorize, log in, follow the redirect, exchange with the verifier -- nobody knows whether the realm is
- * configured for it. Every token asserted below comes from a real authorization code. The two password-grant
- * calls in section D2 are negative controls: they must FAIL.
- *
- * ============================================================================
- * TOKEN LIFECYCLE -- the contract a platfolio browser client implements.
- * This header is the documentation; `packages/contracts/test/browser-auth.test.ts` is the machine check.
- * ============================================================================
- *
- * 1. WHAT THE BROWSER HOLDS, AND WHERE
- *    The exchange returns three things: an ACCESS token (`typ: Bearer`, short-lived, addressed to
- *    `platfolio-api`), an ID token (profile only; read at sign-in, never sent anywhere), and a REFRESH token
- *    (the long one).
- *
- *    RECOMMENDED DEFAULT: keep the access token and the refresh token IN MEMORY, in the SPA's module scope,
- *    and accept that a page reload signs the user in again. The reload is nearly free, because an OIDC
- *    round trip against a live Keycloak session needs no interaction -- a hidden iframe, or a top-level
- *    authorize that comes straight back with a code.
- *
- *    `localStorage` and every other persistent browser store (sessionStorage for a refresh token, IndexedDB,
- *    cookies the SPA sets itself) are OUT for the refresh token. Stated plainly because it is the point rather
- *    than a footnote: **a bearer refresh token in `localStorage` is readable by any script the page ends up
- *    running, and it is a bearer token, so reading it IS possessing it** -- no audience check, no origin check
- *    and no replay detection defeats a stolen one. XSS then becomes a silent impersonation lasting the refresh
- *    window instead of the one-page-load nuisance a stolen access token is. The corollary: platfolio's UI, when
- *    it arrives, must not "persist the session" by persisting a token. Cross-tab continuity belongs to the IdP
- *    session, which is what an OIDC provider is for.
- *
- * 2. EXPIRY AND REFRESH -- DERIVED, NEVER HARD-CODED
- *    The token response says how long everything lasts: `expires_in` for the access token,
- *    `refresh_expires_in` for the refresh token. Nothing may assume 300 seconds. The realm's
- *    `accessTokenLifespan` is a value an operator changes (this realm currently answers 300 and 1800; the
- *    checks below read them from the response rather than naming them), and a UI that hard-codes the number
- *    refreshes on the wrong schedule and discovers it at 03:00.
- *
- *      accessExpiresAt  = now + expires_in          (must equal the `exp` claim -- asserted per response)
- *      refreshExpiresAt = now + refresh_expires_in  (0 or absent means no refresh window: do not schedule)
- *      refreshAt(t)     = expiry(t) - skew(t) - jitter(t),   skew(t) = max(5, min(60, floor(t / 4)))
- *    with jitter up to 20% of the remaining window, subtracted, so a fleet of tabs that loaded together does
- *    not arrive at the token endpoint in lockstep. Use a refresh token exactly once, REPLACE BOTH TOKENS from
- *    the response, and cancel the scheduled refresh whenever a refresh fails.
- *
- *    `refresh_expires_in` tracks the client-session idle window -- Keycloak: "the refresh token requests bump
- *    the idle timeout" -- so an active UI does not expire it by using it, and an abandoned one dies with the
- *    SSO session.
- *
- *    ROTATION, AND WHAT PLATFOLIO CANNOT PROMISE. A refresh returns a NEW refresh token, so a client must
- *    replace its copy. Whether the OLD one dies is a realm switch (`revokeRefreshToken`), not a client choice:
- *    with it off, rotation buys hygiene but not theft detection, because a stolen refresh token keeps working
- *    beside the rotated one. Section D4 reports which way this realm actually answered instead of asserting
- *    one -- a UI must never assume reuse detection.
- *
- * 3. EXPIRED, REFUSED, OVER
- *    A 401 from the control plane on an expired access token means "refresh and retry ONCE". A second 401, or
- *    any 403, means stop: 403 is the API's answer to "you are who you say you are and you may not do this"
- *    (`insufficient-scope`), and refreshing cannot change it. A refresh refusal (400 `invalid_grant`: session
- *    gone, token revoked, IdP restarted) ends the session -- drop both tokens and re-authenticate. Never
- *    queue-and-hope across a refresh failure, and never send a refresh token anywhere but the IdP token
- *    endpoint.
- *
- * 4. LOGOUT
- *    Logout is an OIDC call, not a client-side wipe:
- *
- *      GET {end_session_endpoint}?id_token_hint={id_token}&post_logout_redirect_uri={registered redirect}
- *
- *    `id_token_hint` is what makes it provable -- it names the session to end. The deprecated
- *    `refresh_token`+`client_id` form is not the contract. Going to that URL with the user's cookies IS the
- *    revocation; measured here: refresh -> 400 `Session not active`, userinfo -> 401, and a fresh authorize
- *    asks for credentials again. THEN the client clears its own copies -- access token, refresh token, ID
- *    token, cached claims, and any scheduled refresh -- because a token nobody holds cannot be misused by the
- *    next person to touch this laptop.
- *
- *    What platfolio must also clear, and what it cannot: the UI clears its state; the API holds nothing, so
- *    there is nothing to clear there, and there is deliberately no server-side session table to delete from.
- *    The ACCESS token stays cryptographically valid until `exp` -- measured in D5, and stated as design rather
- *    than defended as a bug. An access token is a claim, not a lease; revoking one before its expiry would
- *    require a live-token table consulted on every request, which is the database D4 forbids here. That is the
- *    argument for a short access lifespan, not for a logout endpoint that cannot deliver instant revocation.
- *
- * 5. THE D4 LINE
- *    A refresh token's destination is the IdP's token endpoint and nowhere else. Never a request body, never a
- *    query parameter other than that form field, never a header the control plane reads, never an audit value,
- *    never a log line, never a database row. The control plane sees one thing: `Authorization: Bearer {ACCESS
- *    token}`, which it verifies against JWKS and discards -- no token column exists in the schema, `whoami`
- *    echoes an allow-listed projection rather than the token, and audit rows carry subject ids. Enforced here:
- *    a refresh token presented AS a bearer credential is refused (D3), and the token-shaped-string guard in
- *    `packages/contracts/test/browser-auth.test.ts` refuses any new audit detail key that could hold one.
- *
- * 6. THE BROWSER MUST NOT HAVE A CLIENT SECRET. Not a style rule. `platfolio-web` is a public client: its
- *    `client_id` is public information, and the realm refuses to authenticate it as a client at all. If a UI
- *    build ever seems to need a secret, the design has regressed; the fix is a backend channel, not a secret in
- *    a bundle.
- * ============================================================================
+ * Exercise Keycloak's authorization-code flow and PKCE with HTTP requests.
+ * The focused loopback smoke uses the user created by identity:seed.
+ * The full suite also checks refresh, logout, and cross-realm token rejection.
  */
 import { parseArgs } from 'node:util';
 import { smokeIdentityVerifier } from './smoke-identity-verifier.ts';
@@ -121,10 +14,7 @@ const { values: flags } = parseArgs({
   options: {
     base: { type: 'string', default: process.env.KC_BASE ?? 'http://localhost:8081' },
     realm: { type: 'string', default: process.env.KC_REALM ?? 'platfolio' },
-    // The same variable the seed writes the realm's redirect URIs from, and the same one the API admits at boot:
-    // one list, so this smoke cannot pass by testing an origin the realm was never told about. Loopback stays
-    // the default because the local stack's UI is Vite on :5173 -- see `scripts/seed-identity.ts` and
-    // `compose.dev.yaml`, which name the same origin.
+    // Use the same allowed origin as the realm seed and local Compose stack.
     'ui-origin': { type: 'string', default: process.env.PLATFOLIO_ALLOWED_ORIGINS ?? LOOPBACK_UI_ORIGIN },
     'sign-in-only': { type: 'boolean' },
     'local-owner-profile': { type: 'boolean' },
@@ -167,7 +57,8 @@ if ((flags['expect-account-unavailable'] || flags['expect-verified-email'] || fl
 if (flags['local-owner-profile'] && (!isLoopback(idp) || !isLoopback(uiOrigin))) {
   throw new Error('The owner profile write smoke runs only against a disposable loopback realm');
 }
-if (focusedSignIn && (!process.env.KC_PKCE_USER || !process.env.KC_USER_PASSWORD)) {
+const usesLocalDefaults = flags['sign-in-only'] && !flags['local-owner-profile'] && isLoopback(idp) && isLoopback(uiOrigin);
+if (focusedSignIn && !usesLocalDefaults && (!process.env.KC_PKCE_USER || !process.env.KC_USER_PASSWORD)) {
   throw new Error('The candidate sign-in check needs KC_PKCE_USER and KC_USER_PASSWORD for a smoke user');
 }
 

@@ -6,7 +6,7 @@ import { buildPlan } from '../src/build-plan.ts';
 import { parseCompose } from '../src/compose.ts';
 import { validateManifest } from '../src/validate.ts';
 import { DEFAULT_STAGING_PREFIX, effectiveDomains, stagingHost } from '../src/environments.ts';
-import { parse, renderRailwayIaC } from '../src/index.ts';
+import { parse } from '../src/index.ts';
 import type { Manifest } from '../src/schema.ts';
 
 // A web manifest with staging enabled and one public service, so precedence is testable in both directions.
@@ -93,13 +93,7 @@ test('effectiveDomains is the whole rule, and the fallback is identity-free of t
     ['only.example.com'], 'a declaration replaces the whole derived list for that environment');
 });
 
-test('the staging prefix has ONE default: plan and rendered IaC cannot disagree (D68 follow-up)', () => {
-  // The defect this pins was found while adding per-environment domains, not caused by it: `build-plan.ts` and
-  // `validate.ts` fell back to `'staging'` when a composition had no `dns:` block at all, while `schema.ts`
-  // (which only applies when `dns:` IS present) and `render.ts` used `'staging-'`. Because stagingHost
-  // concatenates without inserting a separator, those are different HOSTNAMES -- `stagingapi.example.com` vs
-  // `staging-api.example.com`. A tenant with no dns block would get a plan naming one host and rendered IaC
-  // naming another, and no existing test noticed, because every fixture carried a dns block.
+test('the plan uses the default staging prefix even without a DNS block', () => {
   const m = loadedManifest('full-stack-manifest.yaml');
   const noDns = structuredClone(m) as Manifest;
   delete (noDns.spec as { dns?: unknown }).dns;
@@ -112,15 +106,8 @@ test('the staging prefix has ONE default: plan and rendered IaC cannot disagree 
   const stagingHosts = plan.environments.find((e) => e.name === 'staging')?.domains.map((d) => d.host) ?? [];
   assert.ok(stagingHosts.length > 0, 'the fixture binds staging domains, otherwise this test proves nothing');
 
-  const iac = renderRailwayIaC(noDns);
-  const text = Object.values(iac.files).join('\n');
-  for (const host of stagingHosts) {
-    assert.ok(text.includes(host), `the plan binds "${host}" but the rendered IaC never mentions it -- plan and render disagreed on the staging prefix default`);
-    assert.ok(!host.includes('staging-') || !text.includes(host.replace('staging-', 'staging')),
-      `both "staging-" and "staging" spellings appear for ${host}: two defaults are in play again`);
-  }
+  assert.deepEqual(stagingHosts, ['staging-app.example.com', 'staging-api.example.com']);
 
-  // And the constant is what the contract says, not what one call site happened to use.
   const withDns = loadedManifest('full-stack-manifest.yaml');
   const declared = withDns.spec.dns?.stagingPrefix ?? DEFAULT_STAGING_PREFIX;
   assert.equal(declared, DEFAULT_STAGING_PREFIX, 'the schema default and the fallback constant must be one value');
@@ -147,14 +134,6 @@ test('a tenant-style composition with no per-environment domains produces the sa
       assert.ok(expected.includes(d.host), `${env.name} host "${d.host}" is not what derivation produces (${JSON.stringify(expected)})`);
     }
   }
-});
-
-test('the IaC comment names the declared staging host, not the derived one', () => {
-  const parsed = parseCompose(rawManifest('site-per-env-compose.yaml'));
-  assert.ok(parsed.manifest);
-  const iac = renderRailwayIaC(parsed.manifest!).files['.railway/railway.ts']!;
-  assert.ok(iac.includes('preview.platfolio.dev:4321 (staging)'), 'the exported description of intent is not a second, stale hostname');
-  assert.ok(!iac.includes('staging-platfolio.dev'), 'the derived name the declaration replaced must not also appear');
 });
 
 // ---------------------------------------------------------------------------------------------

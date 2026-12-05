@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.9.0",
   "type": "module",
-  "description": "platfolio control plane. Design phase: this manifest exists to make repository tooling and CI gates reproducible, not to publish a package.",
+  "description": "Platfolio hosting control plane and development workspace.",
   "packageManager": "pnpm@12.4.2",
   "engines": {
     "node": ">=22"
@@ -25,7 +25,6 @@
     "test": "tsx --test --test-concurrency=1 packages/*/test/*.test.ts apps/*/test/*.test.ts",
     "contracts:check": "tsx scripts/check-contracts.ts",
     "verify": "pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run action:check && pnpm run typecheck && pnpm run test && pnpm run contracts:check",
-    "render:example": "tsx packages/kernel/src/cli.ts render packages/manifest/test/fixtures/web-app-manifest.yaml",
     "graphql:snapshot": "tsx scripts/refresh-railway-schema.ts",
     "app:local": "tsx scripts/github-app-local.ts",
     "app:local:check": "tsx scripts/github-app-local.ts --check",
@@ -39,13 +38,11 @@
     "marketplace:releases:smoke": "tsx scripts/smoke-marketplace-releases.ts",
     "stripe:listen": "tsx scripts/stripe-listen.ts",
     "db:migrate": "tsx scripts/migrate-db.ts",
-    "db:seed-dev": "tsx scripts/seed-dev-data.ts",
     "email:smoke": "tsx scripts/email-smoke.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "esbuild": "0.25.8",
-    "railway": "^3.16.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "yaml": "^2.7.0"

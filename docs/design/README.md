@@ -1,7 +1,7 @@
 # Platfolio design
 
-Start with the [product design](../design.md), [workflows](../workflows.md),
-and [reviewed mockups](mockups/README.md). The [sitemap](../sitemap.yaml),
+Start with the [product design](../design.md), [color palette](platfolio-color-palette.png),
+[workflows](../workflows.md), and [reviewed mockups](mockups/README.md). The [sitemap](../sitemap.yaml),
 [OpenAPI](../openapi.yaml), and [MCP](../mcp.yaml) are the draft
 product contracts under human review.
 
@@ -16,4 +16,5 @@ product contracts under human review.
 | Verification and operations | [Provider evidence](../platfolio-feasibility.md) · [Maintenance](../MAINTAINING.md) · [Commerce rollout](24-production-commerce-rollout.md) |
 
 The migration records describe earlier backend work and acceptance evidence.
-Use the product design and contracts for current user-facing decisions.
+Use the current product design and the [contract review checklist](mockups/remaining.md#handoff-to-architecture)
+to guide interface work.

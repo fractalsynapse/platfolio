@@ -9,7 +9,7 @@ context/
 # Regenerable, large, and not a project source. The durable conclusions live in docs/.
 .research/
 
-# Tool caches (the vendored-Cordis git mirror and candidate trees)
+# Tool caches and candidate trees
 .cache/
 
 # Build and dependency artifacts
@@ -55,7 +55,5 @@ probe.ts
 # 461-line copy of a checker sitting in version control until an `add -A` happened to remove it.
 *.tmp
 
-# Astro's generated project directory (typed routes, content-layer schema). It is a build product of
-# `apps/site`, sits beside `dist/`, and must never be staged: it carries the endpoints the build environment
-# supplied, which is exactly what D47 keeps out of tracked files. Added with the site (D65).
+# Local framework cache from earlier site builds.
 .astro/
