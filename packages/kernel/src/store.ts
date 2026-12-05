@@ -149,6 +149,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   reserveSpokeAcquisition(...args: Parameters<Store['reserveSpokeAcquisition']>) { return this.inner.reserveSpokeAcquisition(...args); }
   saveSpokeAcquisition(...args: Parameters<Store['saveSpokeAcquisition']>) { return this.inner.saveSpokeAcquisition(...args); }
   listSpokeAcquisitions(...args: Parameters<Store['listSpokeAcquisitions']>) { return this.inner.listSpokeAcquisitions(...args); }
+  reserveSpokeRetention(...args: Parameters<Store['reserveSpokeRetention']>) { return this.inner.reserveSpokeRetention(...args); }
+  readSpokeRetention(...args: Parameters<Store['readSpokeRetention']>) { return this.inner.readSpokeRetention(...args); }
   readSpokeAcquisition(...args: Parameters<Store['readSpokeAcquisition']>) { return this.inner.readSpokeAcquisition(...args); }
   findMarketplaceAcquisition(...args: Parameters<Store['findMarketplaceAcquisition']>) {
     return this.inner.findMarketplaceAcquisition(...args);

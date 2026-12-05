@@ -1,5 +1,5 @@
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
-  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation } from './spoke-acquisition.ts';
+  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
@@ -1059,6 +1059,26 @@ export class MemoryStore implements Store {
 
   async listSpokeAcquisitions(teamId: string) {
     return [...this.spokeAcquisitions.values()].filter((row) => row.teamId === teamId).map(({ acquired }) => copy(acquired));
+  }
+
+  private readonly spokeRetention = new Map<string, SpokeRetentionOperation>();
+  private readonly spokeRetentionRequests = new Map<string, SpokeRetentionOperation>();
+
+  async reserveSpokeRetention(operation: SpokeRetentionOperation) {
+    const { teamId, personId, requestDigest, receiptId } = operation;
+    const membership = this.members.get(teamId + '\u0000' + personId);
+    if (membership?.role !== 'owner') return;
+    const request = JSON.stringify([teamId, personId, requestDigest]);
+    const existing = this.spokeRetentionRequests.get(request);
+    if (existing) return existing.receiptId === receiptId ? copy(existing) : undefined;
+    this.spokeRetention.set(operation.id, copy(operation));
+    this.spokeRetentionRequests.set(request, copy(operation));
+    return copy(operation);
+  }
+
+  async readSpokeRetention(id: string, personId: string) {
+    const row = this.spokeRetention.get(id);
+    return row && this.members.has(row.teamId + '\u0000' + personId) ? copy(row) : undefined;
   }
 
   async readSpokeAcquisition(teamId: string, receiptId: string) {

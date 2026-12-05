@@ -1,20 +1,28 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { spokeAcquisitions } from '@platfolio/catalog';
+import { spokeAcquisitions, spokeRetention } from '@platfolio/catalog';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { VerifyAcquisition } from '@platfolio/deployments/drafts';
 import type { KernelContext } from '@platfolio/kernel';
+import { PrivateRegistryReleaseStatusSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import type { RemoteCatalog } from './public-operations.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
+import { bindRecordTool } from './record-tool.ts';
 
-export function bindSpokeAcquisitions(contract: ProductContract, context: KernelContext, config: BootConfig, request: typeof fetch) {
+export function bindSpokeAcquisitions(contract: ProductContract, context: KernelContext, config: BootConfig,
+  request: typeof fetch, installationId: string, siteOrigin: string) {
   const customer = config.role === 'private' ? config.customerLaunch : undefined;
   const worker = customer && customerLaunch(customer, request);
   const receipts = spokeAcquisitions(context.store, worker && ((teamId, input, requestKey) =>
     teamId === worker.teamId ? worker.call('marketplace-product-acquire', { ...input, requestKey }) :
       Promise.resolve({ ok: false, status: 404 })));
   const scope = (personId: string, teamId: unknown) => ({ personId, teamId: String(teamId) });
+  const retention = spokeRetention(context.store, installationId, siteOrigin, async (teamId, record, mode) => {
+    if (!worker || teamId !== worker.teamId) return;
+    const result = await worker.call(mode === 'sync' ? 'registry-release-sync' : 'registry-release-status', record.acquisition);
+    return result.ok ? PrivateRegistryReleaseStatusSchema.parse(result.body) : undefined;
+  });
   const verify: VerifyAcquisition = async (target, app, receipt) => {
     if (!worker || worker.teamId !== target.teamId) return false;
     const result = await worker.call('marketplace-verify-receipt', {
@@ -29,7 +37,7 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     throw new Error('The hub catalog is unavailable');
   });
   return {
-    browse, verify,
+    browse, verify, readOperation: retention.readOperation,
     readers: [
       bindOperatorReader(contract, context, 'listReceipts', async (personId, { path, query }) => {
         const body = await receipts.list(scope(personId, path.teamId), typeof query.limit === 'number' ? query.limit : 30,
@@ -40,9 +48,17 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
         const body = await receipts.read(scope(personId, path.teamId), String(path.receiptId));
         return body ? { status: 200, body } : { status: 404 };
       }),
+      bindOperatorReader(contract, context, 'getRetainedRelease', (personId, { path }) =>
+        retention.read(scope(personId, path.teamId), String(path.receiptId))),
     ],
-    acquire: bindProtectedOperation(contract, context, 'acquireRelease', ({ operator, path, body, headers }) =>
-      receipts.acquire(scope(operator.person.id, path.teamId), body as components['schemas']['Acquire'],
-        headers.get('Idempotency-Key')!)),
+    routes: [
+      bindProtectedOperation(contract, context, 'acquireRelease', ({ operator, path, body, headers }) =>
+        receipts.acquire(scope(operator.person.id, path.teamId), body as components['schemas']['Acquire'],
+          headers.get('Idempotency-Key')!)),
+      bindProtectedOperation(contract, context, 'retainRelease', ({ operator, path, headers }) =>
+        retention.start(scope(operator.person.id, path.teamId), String(path.receiptId), headers.get('Idempotency-Key')!)),
+    ],
+    retainTool: bindRecordTool(contract, 'retainRelease', (args, personId) =>
+      retention.start(scope(personId, args.teamId), String(args.receiptId), String(args.requestKey))),
   };
 }

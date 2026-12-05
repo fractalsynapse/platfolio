@@ -23,6 +23,7 @@ const mail = operation.action === 'verify_mail';
 const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
 const marketplace = operation.action === 'enroll_marketplace';
 const starter = operation.action === 'prepare_starter';
+const retention = operation.action === 'retain_release';
 const preparedApp = operation.action === 'prepare_app' || starter;
 const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
@@ -52,10 +53,11 @@ if (team && Astro.request.method === 'POST') {
 const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
+const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const update = operation.action === 'update_private_workspace';
 const domain = operation.action.endsWith('_workspace_domain');
-const title = disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const title = retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const heading = ready ? (disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
 const description = disconnectName === 'Marketplace'
@@ -87,8 +89,8 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
 ---
 <Workspace title={title} {...(team ? { team } : {})} teams={teams ?? []}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{progress}</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{heading}</h1>
-    <p>{description}</p>
+  <header class="workspace-heading"><h1 class="workspace-title">{retention ? ready ? 'Release available offline' : 'Sync release to spoke registry' : heading}</h1>
+    <p>{retention ? ready ? 'The spoke verified the image digests in its registry.' : 'Check the copy before using it to recover the app.' : description}</p>
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
@@ -102,6 +104,7 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
         {connectionId ? 'Back to connection' : 'Back to connections'}
       </a>}
       {starter && !ready && operation.planId && <a class="button primary" href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>Review starter import</a>}
+      {receiptLink && <a class="button primary" href={new URL(receiptLink.href).pathname}>Back to acquired release</a>}
       {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
       {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}

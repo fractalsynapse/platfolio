@@ -4,6 +4,7 @@ import { marketplacePlatformDescriptorDigest, type MarketplaceCatalogPublication
 import type { components, operations } from '@platfolio/api-contract/product-types';
 
 export { spokeAcquisitions } from './spoke-acquisitions.ts';
+export { spokeRetention } from './spoke-retention.ts';
 export { integrationCatalog } from './integrations.ts';
 
 type Listing = components['schemas']['Listing'];

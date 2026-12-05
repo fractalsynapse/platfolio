@@ -206,6 +206,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [ ] Connect approved environment mappings to deployment planning and verify ownership of reusable storage during the P4.3 deployment exercise.
 
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
+  - [x] Sync acquired images into the spoke registry from the receipt. Local Playwright distinguished upstream delivery from offline availability and reopened the receipt after disconnecting the hub. Live REST and MCP shared the retention operation, returned the original pin, and recovered the operation after an API restart.
 - [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
 

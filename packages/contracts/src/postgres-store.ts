@@ -1,5 +1,5 @@
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
-  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation } from './spoke-acquisition.ts';
+  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
@@ -1283,6 +1283,28 @@ export class PostgresStore implements Store {
   async listSpokeAcquisitions(teamId: string) {
     const { rows } = await this.pool.query(`SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1`, [teamId]);
     return rows.map(({ document }) => SpokeAcquiredReleaseSchema.parse(document));
+  }
+
+  async reserveSpokeRetention(operation: SpokeRetentionOperation) {
+    const { id, teamId, receiptId, personId, requestDigest, createdAt } = operation;
+    const table = this.q('spoke_release_retention');
+    const { rows: [row] } = await this.pool.query(`INSERT INTO ${table} AS prior
+      (id, team_id, receipt_id, person_id, request_digest, created_at)
+      SELECT $1, $2, $3, $4, $5, $6 FROM ${this.q('team_members')}
+      WHERE team_id = $2 AND person_id = $4 AND role = 'owner'
+      ON CONFLICT (team_id, person_id, request_digest) DO UPDATE SET request_digest = prior.request_digest
+      WHERE prior.receipt_id = EXCLUDED.receipt_id
+      RETURNING id, created_at`, [id, teamId, receiptId, personId, requestDigest, createdAt]);
+    return row ? { ...operation, id: String(row.id), createdAt: iso(row.created_at) } : undefined;
+  }
+
+  async readSpokeRetention(id: string, personId: string) {
+    if (!z.uuid().safeParse(id).success) return;
+    const { rows: [row] } = await this.pool.query(`SELECT r.id, r.team_id AS "teamId", r.receipt_id AS "receiptId",
+      r.person_id AS "personId", r.request_digest AS "requestDigest", r.created_at AS "createdAt"
+      FROM ${this.q('spoke_release_retention')} r JOIN ${this.q('team_members')} m ON m.team_id = r.team_id
+      WHERE r.id = $1 AND m.person_id = $2`, [id, personId]);
+    return row ? { ...row, createdAt: iso(row.createdAt) } as SpokeRetentionOperation : undefined;
   }
 
   async readSpokeAcquisition(teamId: string, receiptId: string) {

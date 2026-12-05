@@ -280,6 +280,16 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Acquire release' }).click();
   await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
   const ociReceipt = page.url();
+  await expect(page.getByText('Pulls from upstream', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Release available offline' }).count();
+  }, { timeout: 20_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Back to acquired release' }).click();
+  await expect(page).toHaveURL(ociReceipt);
+  await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Prepare app' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Starter Web OCI');
   await page.getByLabel('App URL name').fill('starter-web-oci');
@@ -330,6 +340,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
   await page.goto(ociReceipt);
   await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
+  await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
 
 
   await page.goto(connections);

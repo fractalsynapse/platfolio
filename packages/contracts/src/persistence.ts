@@ -1,4 +1,4 @@
-import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation } from './spoke-acquisition.ts';
+import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
 import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
 import type { AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
@@ -627,6 +627,8 @@ export interface Store {
   reserveSpokeAcquisition(input: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation>;
   saveSpokeAcquisition(input: SpokeAcquisitionRequest, acquired: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation>;
   listSpokeAcquisitions(teamId: string): Promise<SpokeAcquiredRelease[]>;
+  reserveSpokeRetention(operation: SpokeRetentionOperation): Promise<SpokeRetentionOperation | undefined>;
+  readSpokeRetention(id: string, personId: string): Promise<SpokeRetentionOperation | undefined>;
   readSpokeAcquisition(teamId: string, receiptId: string): Promise<SpokeAcquiredRelease | undefined>;
   findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string):
     Promise<{ receipt: MarketplacePlatformAcquisitionRecord; release: MarketplacePlatformAcquisitionInput } | undefined>;

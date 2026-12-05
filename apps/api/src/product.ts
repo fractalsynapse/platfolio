@@ -113,7 +113,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
-      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys) : undefined;
+      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
         readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
       }, starters) : undefined;
@@ -122,14 +122,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
         });
-      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool };
+      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool, retainRelease: acquisitions?.retainTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
         return await setupJournal.read(personId, operationId) ?? await applications.readOperation(personId, operationId) ??
-          await drafts?.readOperation(personId, operationId) ?? { status: 404 };
+          await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
         ...(setup?.readers ?? []), ...connectionReaders, ...bindSpokeRegistry(contract, context, config, fetchKeys),
@@ -195,7 +195,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews),
-        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(acquisitions ? [acquisitions.acquire] : []), ...bootstrap, ...enrollment, ...setupRoutes]) {
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(acquisitions?.routes ?? []), ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (providerFlow) {

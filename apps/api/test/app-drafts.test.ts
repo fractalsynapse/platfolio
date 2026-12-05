@@ -36,6 +36,11 @@ test('Compose drafts and independent hosting settings survive restart and share 
     pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + createHash('sha256').update(draftCompose).digest('hex'),
       sourceCommit: descriptor.source.revision } };
   const oci = fixtureOciAcquisition();
+  const image = oci.acquisition.release.images[0]!;
+  const retained = { state: 'ready', registry: 'https://registry.fixture.test', verifiedAt: new Date().toISOString(),
+    images: [{ published: image, retained: image.replace('ghcr.io', 'registry.fixture.test') }] };
+  let registryState: object = { state: 'available' };
+  let copiesStarted = 0;
   let imageChecks = 0;
   let imagesVerified = false;
   let marketplaceCalls = 0;
@@ -70,6 +75,14 @@ test('Compose drafts and independent hosting settings survive restart and share 
       assert.deepEqual(command.body.receipt, oci.acquisition);
       imageChecks++;
       return Response.json({ verified: imagesVerified });
+    }
+    if (command.action === 'registry-release-status' || command.action === 'registry-release-sync') {
+      assert.deepEqual(command.body, oci.acquisition);
+      if (command.action === 'registry-release-sync' && 'state' in registryState && registryState.state === 'available') {
+        copiesStarted++;
+        registryState = { state: 'syncing' };
+      }
+      return Response.json(registryState);
     }
     if (command.action === 'marketplace-product-acquire' && command.body.releaseId === oci.receipt.releaseId) {
       return Response.json(oci);
@@ -250,7 +263,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -324,4 +337,36 @@ test('Compose drafts and independent hosting settings survive restart and share 
   });
   assert.equal(changedReview.response.status, 409);
   assert.equal(starterInspections, 1);
+
+  const retentionPath = { teamId, receiptId: oci.receipt.id };
+  const readRetention = (headers = auth('draft-owner')) => client().GET('/teams/{teamId}/receipts/{receiptId}/retention',
+    { headers, params: { path: retentionPath } });
+  assert.equal((await readRetention()).data?.status, 'upstream_only');
+  assert.equal((await readRetention(auth('outside-team'))).response.status, 404);
+  const retentionKey = randomUUID();
+  const retain = (headers = auth('draft-owner')) => client().POST('/teams/{teamId}/receipts/{receiptId}/retention', {
+    headers, params: { path: retentionPath, header: { 'Idempotency-Key': retentionKey } },
+    body: { registryMode: 'active_registry' },
+  });
+  assert.equal((await retain(auth('outside-team'))).response.status, 404);
+  const pending = await retain();
+  assert.equal(pending.data?.state, 'applying', JSON.stringify(pending.error));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_retain_acquired_release',
+    arguments: { ...retentionPath, requestKey: retentionKey, input: { registryMode: 'active_registry' } },
+  })).structuredContent, { ok: true, result: pending.data });
+  assert.equal(copiesStarted, 1);
+  registryState = retained;
+  const copy = (await readRetention()).data;
+  assert.equal(copy?.status, 'verified_offline');
+  assert.deepEqual(copy?.pin, oci.receipt.pin);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_retained_release',
+    arguments: retentionPath })).structuredContent, { ok: true, result: copy });
+  await mcp.close();
+  await running.stop();
+  running = await start();
+  const recovered = await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
+    params: { path: { operationId: pending.data!.id } } });
+  assert.equal(recovered.data?.state, 'succeeded');
+  assert.deepEqual(recovered.data?.observed, oci.receipt.pin);
+  assert.equal(copiesStarted, 1);
 });

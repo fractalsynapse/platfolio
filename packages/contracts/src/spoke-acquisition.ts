@@ -37,3 +37,12 @@ export type SpokeAcquisitionReservation =
 export function sameAcquisitionRequest(left: SpokeAcquisitionRequest, right: SpokeAcquisitionRequest) {
   return left.releaseId === right.releaseId && left.orderId === right.orderId;
 }
+
+export type SpokeRetentionOperation = {
+  id: string;
+  teamId: string;
+  receiptId: string;
+  personId: string;
+  requestDigest: string;
+  createdAt: string;
+};
