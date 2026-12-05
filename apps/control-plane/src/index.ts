@@ -21,6 +21,7 @@ import { stripeCheckout, stripeCheckoutConfig, type StripeCheckoutConfig } from 
 import { stripeConnect } from './stripe-connect.ts';
 
 export { ALLOWED_ORIGINS_ENV, describeAllowedOriginsConfig, parseAllowedOrigins, type CorsBootConfig } from './cors.ts';
+export { installationAuthorizationCallback };
 
 export interface BootConfig {
   issuer: string;
@@ -264,6 +265,12 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
   return composeControlPlane(config, fetchImpl, (...args) => [...hostingIngress(...args), ...gateways]);
 }
 
+export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
+  return config.installationProvider ?? (config.installation && {
+    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
+  });
+}
+
 export async function composeControlPlane(config: BootConfig, fetchImpl: typeof fetch, extensions: typeof hostingIngress) {
   // Checked before anything starts: refusing after the listener is open would leave a half-booted control plane
   // holding a port, which is worse than not starting.
@@ -317,9 +324,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   if (ownerSubject && (!storeUrl || marketplaceEnabled || !installationTeamId)) {
     throw new Error('First owner setup requires a private installation and persistent storage');
   }
-  const installation = config.installationProvider ?? (config.installation && {
-    provider: railwayInstallationProvider(config.installation.configuration, fetchImpl), returnTo: config.installation.returnTo,
-  });
+  const installation = hubInstallationProvider(config, fetchImpl);
   if (config.hubSignInKey && (!marketplaceEnabled || !config.installation)) {
     throw new Error('The hub sign-in registration key requires the managed hub installer');
   }

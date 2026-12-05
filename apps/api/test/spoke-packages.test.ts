@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createIdentityFixture, signToken } from '@platfolio/contracts';
-import { boot, configFromEnv } from '@platfolio/control-plane';
+import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { customerInstallationNames, installationWorkerReadiness } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
@@ -37,6 +37,16 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     if (!privateRole) config.installation = { returnTo: env.PLATFOLIO_SITE_ORIGIN, configuration: {
       clientId: 'fixture-client', callback: apiOrigin + '/callback', templateCode: 'fixture-template', installer,
       revision, templateDigest: scenario === 'changed' ? '0'.repeat(64) : digestHex,
+    } };
+    let exchanges = 0;
+    if (scenario === 'verified') config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
+      id: 'railway', revision, authorize: () => ({ state: 'provider-fixture-state',
+        url: 'https://railway.example.test/authorize?state=provider-fixture-state', async complete(input) {
+          assert.equal(input.code, 'provider-fixture-code');
+          assert.equal(input.issuer, 'https://railway.example.test');
+          exchanges++;
+          return { expires: Date.now() + 60_000, workspaces: [{ id: 'approved-workspace', name: 'Approved workspace' }], async launch() {} };
+        } }),
     } };
     const keys: typeof fetch = async () => Response.json({ keys: [identity.jwk] });
     const app = await boot(config, keys, [productGateway(config, env, keys)]);
@@ -78,6 +88,24 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal((await rest.GET('/teams/{teamId}/spokes/{spokeId}', {
       params: { path: { ...path, spokeId: randomUUID() } }, headers,
     })).response.status, 404);
+
+    const interactive = { Authorization: 'Bearer ' + signToken(identity, { scope: 'platfolio.user', extra: { azp: 'platfolio-web' } }) };
+    const begin = (authorization: typeof headers) => rest.POST('/teams/{teamId}/connections', { headers: authorization,
+      params: { path, header: { 'Idempotency-Key': 'fixture-workspace-connection' } },
+      body: { integrationId: 'railway', continuation: 'new-spoke', label: 'Railway' },
+    });
+    assert.equal((await begin(headers)).response.status, 403);
+    assert.equal((await begin(interactive)).response.status, 200);
+    const query = '?state=provider-fixture-state&code=provider-fixture-code&iss=https://railway.example.test';
+    const callback = await fetch(origin + installationAuthorizationCallback + query, { redirect: 'manual' });
+    assert.equal(callback.status, 303);
+    assert.equal(callback.headers.get('location'), env.PLATFOLIO_SITE_ORIGIN + '/dashboard/teams/fixture-team/spokes/new');
+    assert.equal(callback.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal((await fetch(origin + '/api/v2/callbacks/integrations/railway' + query)).status, 404);
+    assert.equal(exchanges, 1);
+    const connections = await rest.GET('/teams/{teamId}/connections', { params: { path, query: { integrationId: 'railway' } }, headers });
+    assert.deepEqual(connections.data?.items.map(({ label, status }) => [label, status]), [['Approved workspace', 'verified']]);
+    assert.equal((await rest.GET('/teams/{teamId}/connections', { headers: outsiderHeaders, params: { path } })).response.status, 404);
 
     const mcp = new Client({ name: 'installer-acceptance', version: '0.1.0' }, {
       versionNegotiation: { mode: { pin: '2026-07-28' } },

@@ -5,9 +5,12 @@ interfaces:
   packagePage: ../../../docs/openapi.yaml#/components/schemas/SpokePackagePage
   workspace: ../../../docs/openapi.yaml#/components/schemas/Spoke
   workspacePage: ../../../docs/openapi.yaml#/components/schemas/SpokePage
-operations: [ listSpokePackages, getSpokePackage, listSpokes, getSpoke ]
+  flow: ../../../docs/openapi.yaml#/components/schemas/BrowserFlow
+  connection: ../../../docs/openapi.yaml#/components/schemas/Connection
+operations: [ listSpokePackages, getSpokePackage, listSpokes, getSpoke, beginConnection, completeIntegration, listConnections ]
 policy:
   source: The hub's verified installer artifact binds the source revision, canonical recipe digest, and image pins.
   projection: Export release identity and image digests. Exclude provider configuration, installer variables, and authorization material.
   role: A hub operator or a scoped tool acting for a known hub operator can read the package.
   journals: Active product installations are visible through current team membership. Checkpoints and leases fence concurrent or resumed work.
+  authorization: The initiating owner and team scope the Railway grant. Provider authorization is single-use, with credentials held in memory until expiry or process restart.

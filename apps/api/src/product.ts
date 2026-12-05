@@ -19,6 +19,7 @@ import { bindPublicReader, publicReaders, toolArguments } from './public-operati
 import { bindTeamOperations } from './team-operations.ts';
 import { memberRoutes } from './team-members.ts';
 import { bindWorkspaceReaders } from './workspaces.ts';
+import { bindWorkspaceConnections } from './workspace-connection.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -56,7 +57,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     requires: ['store', 'identity', 'email'],
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
-      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config)]
+      const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
+      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config),
+        ...(workspace ? [workspace.reader] : [])]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicReaders(context, installation))
@@ -98,8 +101,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       });
       const app = new Hono();
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
-        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config)]) {
+        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
+        ...(workspace ? [workspace.begin] : [])]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
+      }
+      if (workspace) {
+        app.get(workspace.callbackPath, ({ req }) => workspace.callback(req.raw, req.param('integrationId') ?? ''));
+        app.get(workspace.callbackAlias, ({ req }) => workspace.callback(req.raw, 'railway'));
       }
       app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
       const session = sessionReader(contract, context, id);
@@ -120,8 +128,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH].map((prefix) => context.server.mountGateway(prefix, listener));
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(workspace ? [workspace.callbackAlias] : [])]
+        .map((prefix) => context.server.mountGateway(prefix, listener));
+      const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
+      pruneConnections?.unref();
       return async () => {
+        clearInterval(pruneConnections);
+        workspace?.close();
         for (const unmount of dispose) unmount();
         await mcp.close();
       };
