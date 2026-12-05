@@ -138,7 +138,10 @@ configuration, account email delivery, and resuming vault recovery after
 reload. It skips marketplace enrollment, resumes it from the workspace and
 retries after an interrupted hub request. From the private team's Connections,
 it returns from Railway consent with a wrong workspace, then verifies the
-expected workspace on retry. Railway responses are supplied by a local fixture.
+expected workspace on retry. It reviews disconnection, confirms the removal
+receipt, and reconnects the same workspace. The fresh vault keeps one Railway
+grant version, and the rehearsal checks that the prior version cannot be read.
+Railway responses are supplied by a local fixture.
 The rehearsal checks the local registry endpoint, reviews marketplace disconnection
 and verifies revocation on a separate local hub. With that hub shut down, it
 sends a notification email and restarts OpenBao. The worker reads the original
