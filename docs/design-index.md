@@ -1,6 +1,6 @@
 # Platfolio design index
 
-Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. The interface contracts are a review candidate. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup review log](design/mockups/README.md)
+Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. The interface contracts are locked at version `0.1.0`. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup review log](design/mockups/README.md)
 
 [Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)
 
@@ -688,7 +688,7 @@ Desktop and compact links enter the exact mockup files. Example paths are shown 
 
 #### home
 
-**Home** · `/` · [Sitemap route](sitemap.yaml#L83)
+**Home** · `/` · [Sitemap route](sitemap.yaml#L89)
 
 **Placement and access** `both` · `public`
 
@@ -711,7 +711,7 @@ Anonymous product home. An authenticated visit resolves to the dashboard before 
 
 #### marketplace
 
-**Explore platforms** · `/marketplace` · [Sitemap route](sitemap.yaml#L94)
+**Explore platforms** · `/marketplace` · [Sitemap route](sitemap.yaml#L100)
 
 **Placement and access** `hub` · `public`
 
@@ -731,7 +731,7 @@ Anonymous product home. An authenticated visit resolves to the dashboard before 
 
 #### marketplace-listing
 
-**Platform** · `/marketplace/{listingId}` · [Sitemap route](sitemap.yaml#L102)
+**Platform** · `/marketplace/{listingId}` · [Sitemap route](sitemap.yaml#L108)
 
 **Placement and access** `hub` · `public`
 
@@ -759,7 +759,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### marketplace-releases
 
-**Releases** · `/marketplace/{listingId}/releases` · [Sitemap route](sitemap.yaml#L110)
+**Releases** · `/marketplace/{listingId}/releases` · [Sitemap route](sitemap.yaml#L116)
 
 **Placement and access** `hub` · `public`
 
@@ -777,7 +777,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### marketplace-release
 
-**Release** · `/marketplace/{listingId}/releases/{releaseId}` · [Sitemap route](sitemap.yaml#L118)
+**Release** · `/marketplace/{listingId}/releases/{releaseId}` · [Sitemap route](sitemap.yaml#L124)
 
 **Placement and access** `hub` · `public`
 
@@ -800,7 +800,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### run-spoke
 
-**Run private Platfolio** · `/run-private` · [Sitemap route](sitemap.yaml#L126)
+**Run private Platfolio** · `/run-private` · [Sitemap route](sitemap.yaml#L132)
 
 **Placement and access** `hub` · `public`
 
@@ -818,7 +818,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### integrations
 
-**Integrations** · `/integrations` · [Sitemap route](sitemap.yaml#L135)
+**Integrations** · `/integrations` · [Sitemap route](sitemap.yaml#L141)
 
 **Placement and access** `both` · `public`
 
@@ -838,7 +838,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### integration
 
-**Integration** · `/integrations/{integrationId}` · [Sitemap route](sitemap.yaml#L143)
+**Integration** · `/integrations/{integrationId}` · [Sitemap route](sitemap.yaml#L149)
 
 **Placement and access** `both` · `public`
 
@@ -858,7 +858,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### help
 
-**Help and documentation** · `/docs` · [Sitemap route](sitemap.yaml#L151)
+**Help and documentation** · `/docs` · [Sitemap route](sitemap.yaml#L157)
 
 **Placement and access** `both` · `public`
 
@@ -876,7 +876,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### help-article
 
-**Documentation** · `/docs/{article}` · [Sitemap route](sitemap.yaml#L152)
+**Documentation** · `/docs/{article}` · [Sitemap route](sitemap.yaml#L158)
 
 **Placement and access** `both` · `public`
 
@@ -894,7 +894,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### person-profile
 
-**Profile** · `/people/{handle}` · [Sitemap route](sitemap.yaml#L159)
+**Profile** · `/people/{handle}` · [Sitemap route](sitemap.yaml#L165)
 
 **Placement and access** `both` · `public`
 
@@ -914,7 +914,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### team-profile
 
-**Team profile** · `/teams/{teamSlug}` · [Sitemap route](sitemap.yaml#L167)
+**Team profile** · `/teams/{teamSlug}` · [Sitemap route](sitemap.yaml#L173)
 
 **Placement and access** `both` · `public`
 
@@ -934,7 +934,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### proposals
 
-**Proposals** · `/proposals` · [Sitemap route](sitemap.yaml#L175)
+**Proposals** · `/proposals` · [Sitemap route](sitemap.yaml#L181)
 
 **Placement and access** `hub` · `public`
 
@@ -952,7 +952,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### proposal
 
-**Proposal** · `/proposals/{proposalId}` · [Sitemap route](sitemap.yaml#L183)
+**Proposal** · `/proposals/{proposalId}` · [Sitemap route](sitemap.yaml#L189)
 
 **Placement and access** `hub` · `public`
 
@@ -988,7 +988,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### contributors
 
-**Contributors** · `/contributors` · [Sitemap route](sitemap.yaml#L202)
+**Contributors** · `/contributors` · [Sitemap route](sitemap.yaml#L208)
 
 **Placement and access** `hub` · `public` · feature `priority_credits`
 
@@ -1008,7 +1008,7 @@ The platform page shows the approved README and topics. Art is optional and the 
 
 #### sign-in
 
-**Sign in** · `/sign-in` · [Sitemap route](sitemap.yaml#L211)
+**Sign in** · `/sign-in` · [Sitemap route](sitemap.yaml#L217)
 
 **Placement and access** `both` · `authentication_entry`
 
@@ -1026,7 +1026,7 @@ Browser entry that resolves an existing session or opens the current installatio
 
 #### auth-callback
 
-**Complete sign-in** · `/callback` · [Sitemap route](sitemap.yaml#L220)
+**Complete sign-in** · `/callback` · [Sitemap route](sitemap.yaml#L226)
 
 **Placement and access** `both` · `verified_handoff`
 
@@ -1044,7 +1044,7 @@ Browser continuation handoff. Verify PKCE and the authorized target before resum
 
 #### keycloak-sign-in
 
-**Sign in** · `login.ftl` · [Sitemap identity view](sitemap.yaml#L837)
+**Sign in** · `login.ftl` · [Sitemap identity view](sitemap.yaml#L843)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both`
 
@@ -1068,7 +1068,7 @@ Show Forgot password. Offer registration on the hub and on spokes with public re
 
 #### keycloak-register
 
-**Create an account** · `register.ftl` · [Sitemap identity view](sitemap.yaml#L844)
+**Create an account** · `register.ftl` · [Sitemap identity view](sitemap.yaml#L850)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both` · Hub by default. Spoke only when public registration is enabled.
 
@@ -1088,7 +1088,7 @@ Explain email verification and preserve the intended task. An invitation still r
 
 #### keycloak-verify-email
 
-**Verify your email** · `login-verify-email.ftl` · [Sitemap identity view](sitemap.yaml#L852)
+**Verify your email** · `login-verify-email.ftl` · [Sitemap identity view](sitemap.yaml#L858)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both` · When the realm requires email verification.
 
@@ -1108,7 +1108,7 @@ Explain that the email link confirms the address and how to request a fresh mess
 
 #### keycloak-forgot-password
 
-**Forgot password** · `login-reset-password.ftl` · [Sitemap identity view](sitemap.yaml#L859)
+**Forgot password** · `login-reset-password.ftl` · [Sitemap identity view](sitemap.yaml#L865)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both`
 
@@ -1129,7 +1129,7 @@ Request a recovery link through the installation’s configured mail relay.
 
 #### keycloak-update-password
 
-**Choose a new password** · `login-update-password.ftl` · [Sitemap identity view](sitemap.yaml#L865)
+**Choose a new password** · `login-update-password.ftl` · [Sitemap identity view](sitemap.yaml#L871)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both`
 
@@ -1150,7 +1150,7 @@ Reuse the same form for recovery and first sign-in. The spoke owner continues to
 
 #### keycloak-action-result
 
-**Account action result** · `info.ftl` · [Sitemap identity view](sitemap.yaml#L872)
+**Account action result** · `info.ftl` · [Sitemap identity view](sitemap.yaml#L878)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both`
 
@@ -1173,7 +1173,7 @@ Use a neutral reset-request confirmation. Show verified or updated outcomes when
 
 #### keycloak-session-expired
 
-**Sign-in session expired** · `login-page-expired.ftl` · [Sitemap identity view](sitemap.yaml#L879)
+**Sign-in session expired** · `login-page-expired.ftl` · [Sitemap identity view](sitemap.yaml#L885)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both`
 
@@ -1193,7 +1193,7 @@ Restart sign-in directly and recover the original destination when its continuat
 
 #### keycloak-auth-error
 
-**Sign-in or email action could not finish** · `error.ftl` · [Sitemap identity view](sitemap.yaml#L885)
+**Sign-in or email action could not finish** · `error.ftl` · [Sitemap identity view](sitemap.yaml#L891)
 
 **Placement and access** Keycloak on the active installation’s identity origin · `both`
 
@@ -1216,7 +1216,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### workspace
 
-**Your workspaces** · `/dashboard` · [Sitemap route](sitemap.yaml#L229)
+**Your workspaces** · `/dashboard` · [Sitemap route](sitemap.yaml#L235)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1240,7 +1240,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### new-team
 
-**Create team** · `/dashboard/create-team` · [Sitemap route](sitemap.yaml#L237)
+**Create team** · `/dashboard/create-team` · [Sitemap route](sitemap.yaml#L243)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1258,7 +1258,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### invitations
 
-**Invitations** · `/dashboard/invitations` · [Sitemap route](sitemap.yaml#L244)
+**Invitations** · `/dashboard/invitations` · [Sitemap route](sitemap.yaml#L250)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1281,7 +1281,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### notifications
 
-**Notifications** · `/dashboard/notifications` · [Sitemap route](sitemap.yaml#L252)
+**Notifications** · `/dashboard/notifications` · [Sitemap route](sitemap.yaml#L258)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1304,7 +1304,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### account
 
-**Profile** · `/dashboard/account` · [Sitemap route](sitemap.yaml#L261)
+**Profile** · `/dashboard/account` · [Sitemap route](sitemap.yaml#L267)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1322,7 +1322,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### account-emails
 
-**Emails** · `/dashboard/account/emails` · [Sitemap route](sitemap.yaml#L268)
+**Emails** · `/dashboard/account/emails` · [Sitemap route](sitemap.yaml#L274)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1342,7 +1342,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### account-password
 
-**Password** · `/dashboard/account/password` · [Sitemap route](sitemap.yaml#L275)
+**Password** · `/dashboard/account/password` · [Sitemap route](sitemap.yaml#L281)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1363,7 +1363,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### account-sign-in
 
-**Sign-in methods** · `/dashboard/account/sign-in-methods` · [Sitemap route](sitemap.yaml#L282)
+**Sign-in methods** · `/dashboard/account/sign-in-methods` · [Sitemap route](sitemap.yaml#L288)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1387,7 +1387,7 @@ Explain the next valid step, such as requesting a fresh link or returning to the
 
 #### account-notifications
 
-**Notification preferences** · `/dashboard/account/notifications` · [Sitemap route](sitemap.yaml#L292)
+**Notification preferences** · `/dashboard/account/notifications` · [Sitemap route](sitemap.yaml#L298)
 
 **Placement and access** `both` · `signed_in`
 
@@ -1415,7 +1415,7 @@ This page edits preferences. The draft also lists rule-level operations from the
 
 #### owner-setup
 
-**Finish private workspace setup** · `/dashboard/setup` · [Sitemap route](sitemap.yaml#L304)
+**Finish private workspace setup** · `/dashboard/setup` · [Sitemap route](sitemap.yaml#L310)
 
 **Placement and access** `spoke` · `local_owner`
 
@@ -1441,7 +1441,7 @@ This page edits preferences. The draft also lists rule-level operations from the
 
 #### installation-admin
 
-**Administration** · `/dashboard/administration` · [Sitemap route](sitemap.yaml#L331)
+**Administration** · `/dashboard/administration` · [Sitemap route](sitemap.yaml#L337)
 
 **Placement and access** `both` · `local_owner`
 
@@ -1480,7 +1480,7 @@ This page edits preferences. The draft also lists rule-level operations from the
 
 #### installation-recovery
 
-**Private workspace recovery** · `/dashboard/administration/recovery` · [Sitemap route](sitemap.yaml#L342)
+**Private workspace recovery** · `/dashboard/administration/recovery` · [Sitemap route](sitemap.yaml#L348)
 
 **Placement and access** `spoke` · `local_owner`
 
@@ -1517,7 +1517,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### team
 
-**Overview** · `/dashboard/teams/{teamSlug}` · [Sitemap route](sitemap.yaml#L351)
+**Overview** · `/dashboard/teams/{teamSlug}` · [Sitemap route](sitemap.yaml#L357)
 
 **Placement and access** `both` · `team_member`
 
@@ -1546,7 +1546,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### members
 
-**Members** · `/dashboard/teams/{teamSlug}/members` · [Sitemap route](sitemap.yaml#L362)
+**Members** · `/dashboard/teams/{teamSlug}/members` · [Sitemap route](sitemap.yaml#L368)
 
 **Placement and access** `both` · `team_member` · changes `team_owner`
 
@@ -1567,7 +1567,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### team-invitations
 
-**Team invitations** · `/dashboard/teams/{teamSlug}/members/invitations` · [Sitemap route](sitemap.yaml#L371)
+**Team invitations** · `/dashboard/teams/{teamSlug}/members/invitations` · [Sitemap route](sitemap.yaml#L377)
 
 **Placement and access** `both` · `team_owner`
 
@@ -1586,7 +1586,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### team-activity
 
-**Activity** · `/dashboard/teams/{teamSlug}/activity` · [Sitemap route](sitemap.yaml#L378)
+**Activity** · `/dashboard/teams/{teamSlug}/activity` · [Sitemap route](sitemap.yaml#L384)
 
 **Placement and access** `both` · `team_member`
 
@@ -1606,7 +1606,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### team-settings
 
-**Settings** · `/dashboard/teams/{teamSlug}/settings` · [Sitemap route](sitemap.yaml#L385)
+**Settings** · `/dashboard/teams/{teamSlug}/settings` · [Sitemap route](sitemap.yaml#L391)
 
 **Placement and access** `both` · `team_owner`
 
@@ -1627,7 +1627,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### agent-grants
 
-**Agent access** · `/dashboard/teams/{teamSlug}/settings/agent-access` · [Sitemap route](sitemap.yaml#L392)
+**Agent access** · `/dashboard/teams/{teamSlug}/settings/agent-access` · [Sitemap route](sitemap.yaml#L398)
 
 **Placement and access** `both` · `team_owner`
 
@@ -1651,7 +1651,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### connections
 
-**Connections** · `/dashboard/teams/{teamSlug}/connections` · [Sitemap route](sitemap.yaml#L401)
+**Connections** · `/dashboard/teams/{teamSlug}/connections` · [Sitemap route](sitemap.yaml#L407)
 
 **Placement and access** `both` · `team_owner`
 
@@ -1674,7 +1674,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### connection
 
-**Connection** · `/dashboard/teams/{teamSlug}/connections/{connectionId}` · [Sitemap route](sitemap.yaml#L420)
+**Connection** · `/dashboard/teams/{teamSlug}/connections/{connectionId}` · [Sitemap route](sitemap.yaml#L426)
 
 **Placement and access** `both` · `team_owner`
 
@@ -1705,7 +1705,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### registry
 
-**Container registry** · `/dashboard/teams/{teamSlug}/connections/registry` · [Sitemap route](sitemap.yaml#L427)
+**Container registry** · `/dashboard/teams/{teamSlug}/connections/registry` · [Sitemap route](sitemap.yaml#L433)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -1731,7 +1731,7 @@ Local owner recovery is separate from the normal hub flow. The vault recovery op
 
 #### review-plan
 
-**Review change** · `/dashboard/changes/{planId}` · [Sitemap route](sitemap.yaml#L442)
+**Review change** · `/dashboard/changes/{planId}` · [Sitemap route](sitemap.yaml#L448)
 
 **Placement and access** `both` · `record_policy`
 
@@ -1847,7 +1847,7 @@ Use the immutable preview bound to the actor, target, and inputs. Approval is a 
 
 #### operation
 
-**Operation** · `/dashboard/operations/{operationId}` · [Sitemap route](sitemap.yaml#L452)
+**Operation** · `/dashboard/operations/{operationId}` · [Sitemap route](sitemap.yaml#L458)
 
 **Placement and access** `both` · `record_policy`
 
@@ -1987,7 +1987,7 @@ Reconcile before retry. Distinguish requested, applied, verified, blocked, and u
 
 #### new-spoke
 
-**Launch private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/new` · [Sitemap route](sitemap.yaml#L462)
+**Launch private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/new` · [Sitemap route](sitemap.yaml#L468)
 
 **Placement and access** `hub` · `team_owner`
 
@@ -2010,7 +2010,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 #### spoke
 
-**Private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}` · [Sitemap route](sitemap.yaml#L471)
+**Private Platfolio** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}` · [Sitemap route](sitemap.yaml#L477)
 
 **Placement and access** `hub` · `team_member` · changes `team_owner`
 
@@ -2038,7 +2038,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 #### spoke-domains
 
-**Workspace domains** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}/domains` · [Sitemap route](sitemap.yaml#L480)
+**Workspace domains** · `/dashboard/teams/{teamSlug}/spokes/{spokeId}/domains` · [Sitemap route](sitemap.yaml#L486)
 
 **Placement and access** `hub` · `team_owner` · feature `custom_domains`
 
@@ -2059,7 +2059,7 @@ The hub launches one production-only private workspace. It uses the pinned Platf
 
 #### hub-publishing
 
-**Publishing** · `/dashboard/teams/{teamSlug}/publishing` · [Sitemap route](sitemap.yaml#L488)
+**Publishing** · `/dashboard/teams/{teamSlug}/publishing` · [Sitemap route](sitemap.yaml#L494)
 
 **Placement and access** `hub` · `team_member`
 
@@ -2082,7 +2082,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### orders
 
-**Orders** · `/dashboard/teams/{teamSlug}/orders` · [Sitemap route](sitemap.yaml#L497)
+**Orders** · `/dashboard/teams/{teamSlug}/orders` · [Sitemap route](sitemap.yaml#L503)
 
 **Placement and access** `hub` · `team_owner` · feature `commerce`
 
@@ -2101,7 +2101,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### order
 
-**Order and access** · `/dashboard/teams/{teamSlug}/orders/{orderId}` · [Sitemap route](sitemap.yaml#L505)
+**Order and access** · `/dashboard/teams/{teamSlug}/orders/{orderId}` · [Sitemap route](sitemap.yaml#L511)
 
 **Placement and access** `hub` · `team_owner` · feature `commerce`
 
@@ -2140,7 +2140,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### subscriptions
 
-**Development subscriptions** · `/dashboard/teams/{teamSlug}/development` · [Sitemap route](sitemap.yaml#L517)
+**Development subscriptions** · `/dashboard/teams/{teamSlug}/development` · [Sitemap route](sitemap.yaml#L523)
 
 **Placement and access** `hub` · `team_owner` · feature `commerce`
 
@@ -2173,7 +2173,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### seller
 
-**Seller and offers** · `/dashboard/teams/{teamSlug}/seller` · [Sitemap route](sitemap.yaml#L525)
+**Seller and offers** · `/dashboard/teams/{teamSlug}/seller` · [Sitemap route](sitemap.yaml#L531)
 
 **Placement and access** `hub` · `team_owner` · feature `commerce`
 
@@ -2219,7 +2219,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### apps
 
-**Apps** · `/dashboard/teams/{teamSlug}/apps` · [Sitemap route](sitemap.yaml#L544)
+**Apps** · `/dashboard/teams/{teamSlug}/apps` · [Sitemap route](sitemap.yaml#L550)
 
 **Placement and access** `spoke` · `team_member`
 
@@ -2238,7 +2238,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### app-new
 
-**Add app** · `/dashboard/teams/{teamSlug}/apps/new` · [Sitemap route](sitemap.yaml#L552)
+**Add app** · `/dashboard/teams/{teamSlug}/apps/new` · [Sitemap route](sitemap.yaml#L558)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2273,7 +2273,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### app
 
-**Overview** · `/dashboard/teams/{teamSlug}/apps/{appSlug}` · [Sitemap route](sitemap.yaml#L578)
+**Overview** · `/dashboard/teams/{teamSlug}/apps/{appSlug}` · [Sitemap route](sitemap.yaml#L584)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2293,7 +2293,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### app-dependencies
 
-**Dependencies** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/dependencies` · [Sitemap route](sitemap.yaml#L586)
+**Dependencies** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/dependencies` · [Sitemap route](sitemap.yaml#L592)
 
 **Placement and access** `spoke` · `team_member`
 
@@ -2313,7 +2313,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### team-deployments
 
-**Deployments** · `/dashboard/teams/{teamSlug}/deployments` · [Sitemap route](sitemap.yaml#L594)
+**Deployments** · `/dashboard/teams/{teamSlug}/deployments` · [Sitemap route](sitemap.yaml#L600)
 
 **Placement and access** `spoke` · `team_member`
 
@@ -2337,7 +2337,7 @@ The hub uses the team’s Publishing path for published results and status. The 
 
 #### environment
 
-**Environment overview** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}` · [Sitemap route](sitemap.yaml#L601)
+**Environment overview** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}` · [Sitemap route](sitemap.yaml#L607)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2367,7 +2367,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### deployments
 
-**Deployments** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/deployments` · [Sitemap route](sitemap.yaml#L609)
+**Deployments** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/deployments` · [Sitemap route](sitemap.yaml#L615)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2389,7 +2389,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### deployment
 
-**Deployment evidence** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/deployments/{deploymentId}` · [Sitemap route](sitemap.yaml#L617)
+**Deployment evidence** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/deployments/{deploymentId}` · [Sitemap route](sitemap.yaml#L623)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2429,7 +2429,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### configuration
 
-**Configuration** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/configuration` · [Sitemap route](sitemap.yaml#L625)
+**Configuration** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/configuration` · [Sitemap route](sitemap.yaml#L631)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2464,7 +2464,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### app-domains
 
-**Domains** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/domains` · [Sitemap route](sitemap.yaml#L638)
+**Domains** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/domains` · [Sitemap route](sitemap.yaml#L644)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner` · feature `custom_domains`
 
@@ -2486,7 +2486,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### dependencies
 
-**Dependencies** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/dependencies` · [Sitemap route](sitemap.yaml#L648)
+**Dependencies** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/dependencies` · [Sitemap route](sitemap.yaml#L654)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2524,7 +2524,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### lifecycle
 
-**Lifecycle** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/lifecycle` · [Sitemap route](sitemap.yaml#L669)
+**Lifecycle** · `/dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/lifecycle` · [Sitemap route](sitemap.yaml#L675)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2550,7 +2550,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### team-backups
 
-**Backups and restore points** · `/dashboard/teams/{teamSlug}/backups` · [Sitemap route](sitemap.yaml#L676)
+**Backups and restore points** · `/dashboard/teams/{teamSlug}/backups` · [Sitemap route](sitemap.yaml#L682)
 
 **Placement and access** `spoke` · `team_owner` · feature `continuous_backups`
 
@@ -2570,7 +2570,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### team-marketplace
 
-**Marketplace** · `/dashboard/teams/{teamSlug}/marketplace` · [Sitemap route](sitemap.yaml#L684)
+**Marketplace** · `/dashboard/teams/{teamSlug}/marketplace` · [Sitemap route](sitemap.yaml#L690)
 
 **Placement and access** `spoke` · `team_member`
 
@@ -2591,7 +2591,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### receipts
 
-**Acquisitions** · `/dashboard/teams/{teamSlug}/marketplace/acquisitions` · [Sitemap route](sitemap.yaml#L695)
+**Acquisitions** · `/dashboard/teams/{teamSlug}/marketplace/acquisitions` · [Sitemap route](sitemap.yaml#L701)
 
 **Placement and access** `spoke` · `team_member`
 
@@ -2609,7 +2609,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### receipt
 
-**Acquired release** · `/dashboard/teams/{teamSlug}/marketplace/acquisitions/{receiptId}` · [Sitemap route](sitemap.yaml#L702)
+**Acquired release** · `/dashboard/teams/{teamSlug}/marketplace/acquisitions/{receiptId}` · [Sitemap route](sitemap.yaml#L708)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2641,7 +2641,7 @@ Use the selected environment even for production-only apps. The Workbench end-us
 
 #### publishing
 
-**Publishing** · `/dashboard/teams/{teamSlug}/publishing` · [Sitemap route](sitemap.yaml#L710)
+**Publishing** · `/dashboard/teams/{teamSlug}/publishing` · [Sitemap route](sitemap.yaml#L716)
 
 **Placement and access** `spoke` · `team_member` · changes `team_owner`
 
@@ -2663,7 +2663,7 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 #### listing-editor
 
-**Listing and releases** · `/dashboard/teams/{teamSlug}/publishing/{listingId}` · [Sitemap route](sitemap.yaml#L718)
+**Listing and releases** · `/dashboard/teams/{teamSlug}/publishing/{listingId}` · [Sitemap route](sitemap.yaml#L724)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2708,7 +2708,7 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 #### support
 
-**Support** · `/dashboard/teams/{teamSlug}/support/{projectId}` · [Sitemap route](sitemap.yaml#L735)
+**Support** · `/dashboard/teams/{teamSlug}/support/{projectId}` · [Sitemap route](sitemap.yaml#L741)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2728,7 +2728,7 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 #### support-report
 
-**Feedback and conversation** · `/dashboard/teams/{teamSlug}/support/{projectId}/feedback/{reportId}` · [Sitemap route](sitemap.yaml#L751)
+**Feedback and conversation** · `/dashboard/teams/{teamSlug}/support/{projectId}/feedback/{reportId}` · [Sitemap route](sitemap.yaml#L757)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2755,7 +2755,7 @@ The spoke uses the same URL pattern as hub Publishing. The installation role sel
 
 #### proposal-draft
 
-**Proposal draft** · `/dashboard/teams/{teamSlug}/support/{projectId}/drafts/{draftId}` · [Sitemap route](sitemap.yaml#L766)
+**Proposal draft** · `/dashboard/teams/{teamSlug}/support/{projectId}/drafts/{draftId}` · [Sitemap route](sitemap.yaml#L772)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2785,7 +2785,7 @@ The maintainer reviews the proposed public content. The underlying feedback and 
 
 #### support-agent
 
-**Support agent** · `/dashboard/teams/{teamSlug}/support/{projectId}/agent` · [Sitemap route](sitemap.yaml#L773)
+**Support agent** · `/dashboard/teams/{teamSlug}/support/{projectId}/agent` · [Sitemap route](sitemap.yaml#L779)
 
 **Placement and access** `spoke` · `team_owner` · feature `support_agent`
 
@@ -2817,7 +2817,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 #### review-queue
 
-**Technical review** · `/dashboard/teams/{teamSlug}/support/{projectId}/reviews` · [Sitemap route](sitemap.yaml#L788)
+**Technical review** · `/dashboard/teams/{teamSlug}/support/{projectId}/reviews` · [Sitemap route](sitemap.yaml#L794)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2835,7 +2835,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 #### proposal-review
 
-**Review and delivery** · `/dashboard/teams/{teamSlug}/support/{projectId}/reviews/{reviewId}` · [Sitemap route](sitemap.yaml#L795)
+**Review and delivery** · `/dashboard/teams/{teamSlug}/support/{projectId}/reviews/{reviewId}` · [Sitemap route](sitemap.yaml#L801)
 
 **Placement and access** `spoke` · `team_owner`
 
@@ -2865,7 +2865,7 @@ The UI configures and authorizes the worker. Assigned worker tools run on a sepa
 
 #### feedback-submit
 
-**Submit feedback** · `/embed/support/{projectId}/submit` · [Sitemap route](sitemap.yaml#L802)
+**Submit feedback** · `/embed/support/{projectId}/submit` · [Sitemap route](sitemap.yaml#L808)
 
 **Placement and access** `spoke` · `reporter`
 
@@ -2883,7 +2883,7 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 #### feedback-list
 
-**Track my feedback** · `/embed/support/{projectId}/feedback` · [Sitemap route](sitemap.yaml#L810)
+**Track my feedback** · `/embed/support/{projectId}/feedback` · [Sitemap route](sitemap.yaml#L816)
 
 **Placement and access** `spoke` · `reporter`
 
@@ -2901,7 +2901,7 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 #### feedback-thread
 
-**Feedback status** · `/embed/support/{projectId}/feedback/{reportId}` · [Sitemap route](sitemap.yaml#L819)
+**Feedback status** · `/embed/support/{projectId}/feedback/{reportId}` · [Sitemap route](sitemap.yaml#L825)
 
 **Placement and access** `spoke` · `reporter`
 
@@ -2934,7 +2934,7 @@ The iframe uses a reporter-bound handoff and can send optional attachments. The 
 
 #### global-search
 
-**Search or go to** · `Shared header dialog` · [Sitemap behavior](sitemap.yaml#L70)
+**Search or go to** · `Shared header dialog` · [Sitemap behavior](sitemap.yaml#L76)
 
 **Placement and access** hub and spoke
 
@@ -2959,7 +2959,7 @@ Search is a shared surface. Results open their canonical routes. Scope, keyboard
 
 #### feedback-dock
 
-**Feedback dock** · `Shared header control and dock` · [Sitemap behavior](sitemap.yaml#L75)
+**Feedback dock** · `Shared header control and dock` · [Sitemap behavior](sitemap.yaml#L81)
 
 **Placement and access** hub and spoke host shells
 
@@ -3028,7 +3028,7 @@ The Workbench realm examples belong to a deployed application. The draft Platfol
 
 #### page-unavailable
 
-**Page unavailable** · `Shared unavailable and 404 state` · [Sitemap behavior](sitemap.yaml#L56)
+**Page unavailable** · `Shared unavailable and 404 state` · [Sitemap behavior](sitemap.yaml#L62)
 
 **Placement and access** hub and spoke
 
@@ -3417,7 +3417,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ## Contract review
 
-The three files form one review candidate. Record human approval for their exact Git revision before changing the governance state. The following scenarios describe the expected contract behavior. Local schema validation supports this review. Hosted results belong to implementation acceptance. [Shared governance](sitemap.yaml#L4) · [Architecture](architecture.md)
+The maintainer approved the three contracts together at `b986011f586211c4645d05d66da5ffc4582216e3`. Version `0.1.0` is the implementation baseline. The following scenarios describe the expected contract behavior. Local schema validation supports this review. Hosted results belong to implementation acceptance. [Shared governance](sitemap.yaml#L4) · [Architecture](architecture.md)
 
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |

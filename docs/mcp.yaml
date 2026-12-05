@@ -1,6 +1,6 @@
-# Design draft. MCP tool definitions linked to the target OpenAPI operations.
+# Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.0-draft
+version: 0.1.0
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -9,7 +9,7 @@ specification:
     tools: https://modelcontextprotocol.io/specification/2026-07-28/server/tools,
     authorization: https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization,
     transport: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http,
-    status: Protocol target for this draft. Confirm supported client negotiations during implementation acceptance.
+    status: Protocol target for this contract. Confirm supported client behavior during implementation acceptance.
   }
 transport:
   product:

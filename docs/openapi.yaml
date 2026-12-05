@@ -1,12 +1,12 @@
-# Design draft. First public API surface over the existing backend.
+# Locked contract. First public API surface over the existing backend.
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.0-draft
+  version: 0.1.0
   summary: Target contract for the redesigned hub and private workspace interfaces
-  description: Design draft for the first public release. These operations reuse the working Platfolio
+  description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
-externalDocs: { description: OpenAPI specification used by this draft, url: https://spec.openapis.org/oas/v3.1.1.html }
+externalDocs: { description: OpenAPI specification used by this contract, url: https://spec.openapis.org/oas/v3.1.1.html }
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 servers:
   - {

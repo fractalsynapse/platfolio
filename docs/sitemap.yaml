@@ -1,8 +1,14 @@
-# Design draft. Role-aware browser routes and shared contract governance.
+# Locked contract. Role-aware browser routes and shared contract governance.
 contract: platfolio.sitemap
-version: 0.1.0-draft
+version: 0.1.0
 governance:
-  state: draft
+  state: locked
+  approval:
+    revision: b986011f586211c4645d05d66da5ffc4582216e3
+    reviewedVersion: 0.1.0-draft
+    version: 0.1.0
+    approver: Platfolio maintainer
+    approvedOn: '2026-12-05'
   appliesTo: [ sitemap.yaml, openapi.yaml, mcp.yaml ]
   sources: [ design.md, workflows.md ]
   lock:

@@ -1,6 +1,6 @@
 # Platfolio application architecture
 
-**Status:** Proposed for maintainer review. The [design index](design-index.md) traces each workflow to its pages, mockups, HTTP operations, and MCP tools. Use it to select and verify a vertical slice. Use the [service design guide](workflows.md) for user outcomes and the [design guide](design.md) and [color palette](design/platfolio-color-palette.png) for presentation.
+**Status:** Architecture reviewed by the maintainer. The [design index](design-index.md) traces each workflow to its pages, mockups, HTTP operations, and MCP tools. Use it to select and verify a vertical slice. Use the [service design guide](workflows.md) for user outcomes and the [design guide](design.md) and [color palette](design/platfolio-color-palette.png) for presentation.
 
 ## Decisions for review
 
@@ -12,7 +12,7 @@
 
 ## Contract ownership
 
-Use the three contract files as fixed inputs for this review. The staging source still declares `0.1.0-draft` and `governance.state: draft`. Record the maintainer's approval of the exact revision before marking the set locked. After lock, every edit to the three files requires human approval, including a compatible edit or a generated change. Resolve contract decisions from the index through that process. [Shared governance](sitemap.yaml#L4) · [Contract review items](design-index.md#contract-review)
+The maintainer approved the three contracts at `b986011f586211c4645d05d66da5ffc4582216e3`. Use the locked `0.1.0` contracts as the implementation baseline. Every edit to the three files requires human approval, including a compatible edit or a generated change. Resolve contract decisions from the index through that process. [Shared governance](sitemap.yaml#L4) · [Contract review items](design-index.md#contract-review)
 
 | Authority | Owns | How it is used |
 | --- | --- | --- |
