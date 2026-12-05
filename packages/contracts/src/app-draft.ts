@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GithubComposeSourceSchema } from './github-connection.ts';
 
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const identifier = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
@@ -18,6 +19,7 @@ export const AppDraftSchema = z.object({
     filename: z.string().min(1).max(300),
     text: z.string().min(1).max(1048576),
     digest,
+    repositorySource: GithubComposeSourceSchema.optional(),
   }).strict(),
 }).strict();
 

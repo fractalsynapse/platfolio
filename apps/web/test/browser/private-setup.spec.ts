@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 
@@ -213,14 +214,34 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Apps', exact: true }).click();
+  await page.getByRole('link', { name: 'Add app' }).click();
+  await page.getByRole('link', { name: 'Import from GitHub' }).click();
+  await page.getByLabel('App name', { exact: true }).fill('Compose from GitHub');
+  await page.getByLabel('App URL name').fill('compose-from-github');
+  await page.getByRole('combobox', { name: 'Repository', exact: true }).selectOption(githubFixtureRepo);
+  await page.getByLabel('Commit SHA').fill(githubFixtureCommit);
+  await page.getByLabel('Compose path').fill('infra/compose.yaml');
+  await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
+  await expect(page.getByText('infra/compose.yaml', { exact: true })).toBeVisible();
+  await page.getByText('View supplied Compose', { exact: true }).click();
+  await expect(page.locator('pre')).toContainText('# Selected GitHub file');
+  const importedDraft = page.url();
+  await page.goto(github);
   await page.getByRole('button', { name: 'Review disconnection' }).click();
   await expect(page.getByRole('heading', { name: 'Review GitHub disconnection' })).toBeVisible();
   await expect(page.getByText('Repository: platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
+  await expect(page.getByText('App: Compose from GitHub uses ' + githubFixtureRepo, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Disconnect GitHub' }).click();
   await expect(page.getByRole('heading', { name: 'GitHub disconnected' })).toBeVisible();
   await expect(page.getByText('GitHub installation and spoke grant removed', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Back to connection' }).click();
   await expect(page.getByText(/Revoked connection for/)).toBeVisible();
+  await page.goto(importedDraft);
+  await page.getByText('View supplied Compose', { exact: true }).click();
+  await expect(page.locator('pre')).toContainText('# Selected GitHub file');
+
 
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();

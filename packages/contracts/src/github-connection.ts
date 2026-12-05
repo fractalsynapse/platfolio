@@ -20,6 +20,15 @@ export const GithubConnectionStatusSchema = z.object({
 }).strict();
 
 const repositoryName = z.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+export const GithubComposeSourceSchema = z.strictObject({
+  repository: repositoryName,
+  commit: z.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
+  composePath: z.string().min(1).max(300).refine((path) =>
+    !/[\u0000-\u001f\u007f\\]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..')),
+});
+export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: z.string().min(1).max(1048576) });
+export type GithubComposeSource = z.infer<typeof GithubComposeSourceSchema>;
+export type GithubComposeFile = z.infer<typeof GithubComposeFileSchema>;
 export const GithubDisconnectTargetSchema = z.object({
   resource: z.string().min(1).max(256),
   revision: z.number().int().positive(),
@@ -42,7 +51,7 @@ export const GithubAppInstallationSchema = z.object({ id: z.number().int().posit
   suspended_at: z.string().nullable(), updated_at: z.string() });
 export const GithubAppInstallationsSchema = z.array(GithubAppInstallationSchema);
 export const GithubInstallationRepositoriesSchema = z.object({ total_count: z.number().int().nonnegative(),
-  repositories: z.array(z.object({ full_name: repositoryName })).max(100) });
+  repositories: z.array(z.object({ id: z.number().int().positive(), full_name: repositoryName })).max(100) });
 export type GithubAccount = z.infer<typeof GithubAccountSchema>;
 export type GithubAppInstallation = z.infer<typeof GithubAppInstallationSchema>;
 

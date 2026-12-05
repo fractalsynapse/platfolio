@@ -3,7 +3,8 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { GITHUB_CONNECTION_CALLBACK, GithubConnectionStatusSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
+import type { ReadCompose } from '@platfolio/deployments/drafts';
+import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubConnectionStatusSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
   type GithubConnectionOwner } from '../../../packages/contracts/src/github-connection.ts';
 import { integrationCallback } from './integration-callback.ts';
 import type { OperatorInput } from './protected-operation.ts';
@@ -36,6 +37,14 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
         result: value.status === 'verified' ? 'verified' : value.status === 'pending' ? 'pending' : 'unknown',
         ...(value.slug ? { reference: value.slug } : {}) } };
   }
+
+  const readCompose: ReadCompose = async (scope, source) => {
+    if (scope.teamId !== teamId) return;
+    const result = await worker.call('github-compose-source', source);
+    const file = GithubComposeFileSchema.safeParse(result.ok ? result.body : undefined);
+    if (file.success && file.data.commit === source.commit && file.data.composePath === source.composePath &&
+        file.data.repository.toLowerCase() === source.repository.toLowerCase()) return file.data;
+  };
 
   const provider = integrationCallback(contract, siteOrigin, 'github', async ({ code, state, error }) => {
     if (completing || !pending || pending.state !== state || Date.parse(pending.flow.expiresAt) <= Date.now()) return;
@@ -107,6 +116,6 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     } finally { completing = false; }
   }
 
-  return { ...provider, teamId, authorize, status, disconnect, disconnectTarget: () => worker.call('github-disconnect-target'),
+  return { ...provider, teamId, authorize, status, disconnect, readCompose, disconnectTarget: () => worker.call('github-disconnect-target'),
     close() { pending = undefined; } };
 }

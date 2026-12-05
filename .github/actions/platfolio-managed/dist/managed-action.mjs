@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.10.0";
+var CONTRACT_VERSION = "11.11.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28547,6 +28547,59 @@ var AppEnvironmentDraftSchema = external_exports.strictObject({
   mappings: AppHostingMappingsSchema
 });
 
+// packages/contracts/src/github-connection.ts
+var accountName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
+var statePattern = /^[A-Za-z0-9_-]{43}$/;
+var owner = external_exports.object({ account: external_exports.string().regex(accountName), kind: external_exports.enum(["personal", "organization"]) }).strict();
+var GithubRegistrationSchema = owner.extend({
+  code: external_exports.string().regex(/^[0-9a-f]{20,256}$/i),
+  state: external_exports.string().regex(statePattern),
+  siteOrigin: external_exports.url()
+}).strict();
+var GithubConnectionStatusSchema = external_exports.object({
+  status: external_exports.enum(["pending", "verified", "expired", "failed", "revoked"]),
+  slug: external_exports.string().regex(accountName).optional(),
+  repositories: external_exports.array(external_exports.string().min(1).max(256)).max(100).optional()
+}).strict();
+var repositoryName = external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+var GithubComposeSourceSchema = external_exports.strictObject({
+  repository: repositoryName,
+  commit: external_exports.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
+  composePath: external_exports.string().min(1).max(300).refine((path2) => !/[\u0000-\u001f\u007f\\]/.test(path2) && path2.split("/").every((part) => part && part !== "." && part !== ".."))
+});
+var GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: external_exports.string().min(1).max(1048576) });
+var GithubDisconnectTargetSchema = external_exports.object({
+  resource: external_exports.string().min(1).max(256),
+  revision: external_exports.number().int().positive(),
+  installationId: external_exports.number().int().positive().nullable(),
+  fingerprint: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  repositories: external_exports.array(repositoryName).max(100)
+}).strict();
+var GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: external_exports.uuid() });
+var GithubAccountSchema = external_exports.object({ login: external_exports.string(), type: external_exports.enum(["User", "Organization"]) });
+var GithubAppIdentitySchema = external_exports.object({
+  id: external_exports.number().int().positive(),
+  slug: external_exports.string(),
+  name: external_exports.string(),
+  owner: GithubAccountSchema,
+  external_url: external_exports.string().url(),
+  public: external_exports.literal(false)
+});
+var GithubAppInstallationSchema = external_exports.object({
+  id: external_exports.number().int().positive(),
+  account: GithubAccountSchema,
+  app_id: external_exports.number().int().positive(),
+  repository_selection: external_exports.enum(["all", "selected"]),
+  suspended_at: external_exports.string().nullable(),
+  updated_at: external_exports.string()
+});
+var GithubAppInstallationsSchema = external_exports.array(GithubAppInstallationSchema);
+var GithubInstallationRepositoriesSchema = external_exports.object({
+  total_count: external_exports.number().int().nonnegative(),
+  repositories: external_exports.array(external_exports.object({ id: external_exports.number().int().positive(), full_name: repositoryName })).max(100)
+});
+var provider = new GithubAppProvider();
+
 // packages/contracts/src/app-draft.ts
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var identifier = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
@@ -28564,7 +28617,8 @@ var AppDraftSchema = external_exports.object({
   compose: external_exports.object({
     filename: external_exports.string().min(1).max(300),
     text: external_exports.string().min(1).max(1048576),
-    digest: digest2
+    digest: digest2,
+    repositorySource: GithubComposeSourceSchema.optional()
   }).strict()
 }).strict();
 
@@ -29038,53 +29092,6 @@ var InstallationJournalSchema = external_exports.object({
   leaseUntil: external_exports.iso.datetime()
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
-// packages/contracts/src/github-connection.ts
-var accountName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
-var statePattern = /^[A-Za-z0-9_-]{43}$/;
-var owner = external_exports.object({ account: external_exports.string().regex(accountName), kind: external_exports.enum(["personal", "organization"]) }).strict();
-var GithubRegistrationSchema = owner.extend({
-  code: external_exports.string().regex(/^[0-9a-f]{20,256}$/i),
-  state: external_exports.string().regex(statePattern),
-  siteOrigin: external_exports.url()
-}).strict();
-var GithubConnectionStatusSchema = external_exports.object({
-  status: external_exports.enum(["pending", "verified", "expired", "failed", "revoked"]),
-  slug: external_exports.string().regex(accountName).optional(),
-  repositories: external_exports.array(external_exports.string().min(1).max(256)).max(100).optional()
-}).strict();
-var repositoryName = external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
-var GithubDisconnectTargetSchema = external_exports.object({
-  resource: external_exports.string().min(1).max(256),
-  revision: external_exports.number().int().positive(),
-  installationId: external_exports.number().int().positive().nullable(),
-  fingerprint: external_exports.string().regex(/^[a-f0-9]{64}$/),
-  repositories: external_exports.array(repositoryName).max(100)
-}).strict();
-var GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: external_exports.uuid() });
-var GithubAccountSchema = external_exports.object({ login: external_exports.string(), type: external_exports.enum(["User", "Organization"]) });
-var GithubAppIdentitySchema = external_exports.object({
-  id: external_exports.number().int().positive(),
-  slug: external_exports.string(),
-  name: external_exports.string(),
-  owner: GithubAccountSchema,
-  external_url: external_exports.string().url(),
-  public: external_exports.literal(false)
-});
-var GithubAppInstallationSchema = external_exports.object({
-  id: external_exports.number().int().positive(),
-  account: GithubAccountSchema,
-  app_id: external_exports.number().int().positive(),
-  repository_selection: external_exports.enum(["all", "selected"]),
-  suspended_at: external_exports.string().nullable(),
-  updated_at: external_exports.string()
-});
-var GithubAppInstallationsSchema = external_exports.array(GithubAppInstallationSchema);
-var GithubInstallationRepositoriesSchema = external_exports.object({
-  total_count: external_exports.number().int().nonnegative(),
-  repositories: external_exports.array(external_exports.object({ full_name: repositoryName })).max(100)
-});
-var provider = new GithubAppProvider();
-
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact2 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -29182,6 +29189,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("registry-status", empty),
   command("github-connection-status", empty),
+  command("github-compose-source", GithubComposeSourceSchema),
   command("github-register", GithubRegistrationSchema),
   command("github-disconnect-target", empty),
   command("github-disconnect", GithubDisconnectSchema),

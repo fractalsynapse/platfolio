@@ -1562,6 +1562,12 @@ export class MemoryStore implements Store {
     return found?.teamId === teamId ? AppDraftSchema.parse(found) : undefined;
   }
 
+  async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
+    const found = [...this.appDrafts.values()].find((draft) =>
+      draft.teamId === teamId && draft.authorId === authorId && draft.requestDigest === requestDigest);
+    return found && AppDraftSchema.parse(found);
+  }
+
   async findAppDraftByOperation(operationId: string) {
     if (this.closed) return;
     const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId);

@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.1, import pinned GitHub Compose and implement starter repository/CI and exact-release acquisition starts. |
+| Next task | P4.1, implement exact-release acquisition and starter repository/CI handoff. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `563caa9` passed the full P3 repository gate. The approved P4 contracts on `c90f500` passed contract validation. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
-| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) · [P3.3 integration evidence](#p33-integration-evidence) |
+| Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) · [P3.3 integration evidence](#p33-integration-evidence) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -199,12 +199,19 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Record the approved Compose inspection and hosting mapping contracts. They specify the owner’s source view and MCP access to detected services and revisioned mappings. [Contract review](design-index.md#contract-review)
   - [x] Implement upload, persistent app drafts, source read-back, and service inspection. Local Playwright reopened the supplied file and its preparation. Live PostgreSQL, HTTP, and MCP verified the exact UTF-8 text and digest across restart.
   - [x] Create an app environment draft and save its hosting mappings beside the original Compose file. Local Playwright saved HTTPS, a managed database, a new persistent volume, and a database output reference, then rejected an edit from a stale tab. Live HTTP and MCP verified scoped revision checks, restart, and idempotent retry.
-  - [ ] Add scoped GitHub Compose import, starter repository and CI handoff, and exact acquisition import. Verify each start through its normal UI and API or MCP entry point.
+  - [x] Import an unchanged Compose file at a full GitHub commit from a spoke-approved repository. Local Playwright used the repository selector, reopened the saved file after disconnecting GitHub, and found the app in the disconnection review. Live REST and MCP returned the same draft on retry.
+  - [ ] Implement starter repository and CI handoff and exact acquisition import. Verify each start through its normal UI and API or MCP entry point.
   - [ ] Connect approved environment mappings to deployment planning and verify ownership of reusable storage during the P4.3 deployment exercise.
 
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
 - [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
+
+### P4.1 source and mapping evidence
+
+- Compose upload and PostgreSQL read-back landed in `f298e78`. Environment drafts and separate revisioned settings landed in `ba23085`. The browser reopened the source and mappings, rejected a stale second tab, and read the same operation after reload. The live HTTP and MCP probes confirmed owner and team boundaries, unchanged file bytes and digest, and one winning concurrent edit. [Compose workflow](design-index.md#32-bring-an-existing-compose-project) · [HTTP and MCP acceptance](../apps/api/test/app-drafts.test.ts) · [Browser acceptance](../apps/web/test/browser/private-setup.spec.ts)
+- GitHub import verified the selected repository, exact commit, and Git blob bytes with a short-lived contents-read token. The local provider fixture refused other repositories, moving refs, and path traversal. The spoke stored the original file and displayed its commit. Replaying the import after disconnection returned the existing draft without another GitHub call. [Provider contract](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) · [Worker test](../apps/control-plane/test/customer-github-connection.test.ts)
+- A full gate initially exhausted the workspace domain test's fixed request count while the asynchronous operation was still working. The test now waits for a recorded terminal result within a bounded deadline and reports any failed state. The rerun of the focused live workspace, Compose, and GitHub checks passed 8/8. [Workspace domain acceptance](../apps/api/test/spoke-packages.test.ts)
 
 ## P5 · Daily operations and recovery
 

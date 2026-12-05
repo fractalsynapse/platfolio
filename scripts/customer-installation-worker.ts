@@ -171,6 +171,11 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     const command = parsed.data;
     switch (command.action) {
       case 'github-connection-status': reply(200, await github.status()); return;
+      case 'github-compose-source': {
+        const source = await github.readCompose(command.body);
+        reply(source ? 200 : 422, source ?? null);
+        return;
+      }
       case 'github-register': reply(200, await github.register(command.body)); return;
       case 'github-disconnect-target': {
         const target = await github.disconnectTarget();

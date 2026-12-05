@@ -4,6 +4,8 @@ owner: private workspace
 source:
   format: UTF-8 Compose text
   identity: SHA-256 of the original bytes
+  repository: Optional provenance from a repository selected in the spoke's GitHub connection
+  repositoryEvidence: Exact Git commit, relative path, and verified Git blob bytes
   readAuthority: Interactive team owner
   projection: Service names, image references, container ports, volume names, input names and validation issues
 persistence:
@@ -11,6 +13,7 @@ persistence:
   reservation: Unique app slug within the team
   idempotency: Team, author and request key scoped to the same source and app intent
   operation: Durable identifier for independent source preparation read-back
+  replay: A saved draft can be read after GitHub access is revoked.
   runtimeMutation: Requires a separate reviewed deployment
 productInterfaces:
   openapi: ../../../docs/openapi.yaml

@@ -15,30 +15,52 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
 const appId = Astro.url.searchParams.get('draft');
+const githubSource = Astro.url.searchParams.get('source') === 'github';
+const github = !appId && githubSource
+  ? await client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'github' } } }).catch(() => null)
+  : undefined;
+const repos = github?.data?.items.find((connection) => connection.status === 'verified')?.allowedResources ?? [];
 let error: string | undefined;
 let app: components['schemas']['App'] | undefined;
 let source: components['schemas']['AppComposeSource'] | undefined;
 let inspection: components['schemas']['AppDeploymentDefinition'] | undefined;
 let slug = '';
 let displayName = '';
+let repository = '';
+let commit = '';
+let composePath = 'compose.yaml';
+let requestKey = randomUUID().toString();
 
 if (Astro.request.method === 'POST' && !appId) {
   const form = await Astro.request.formData().catch(() => null);
   slug = String(form?.get('slug') ?? '').trim();
   displayName = String(form?.get('displayName') ?? '').trim();
-  const file = form?.get('compose');
-  let text: string | undefined;
-  if (file instanceof File && file.size > 0 && file.size <= 1_048_576) {
-    try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()); }
-    catch { error = 'Choose a Compose file encoded as UTF-8.'; }
+  if (form) requestKey = String(form.get('requestKey') ?? '');
+  let selected: components['schemas']['AppSource'] | undefined;
+  if (githubSource) {
+    repository = String(form?.get('repository') ?? '');
+    commit = String(form?.get('commit') ?? '').trim().toLowerCase();
+    composePath = String(form?.get('composePath') ?? '').trim();
+    if (repos.includes(repository) && /^[a-f0-9]{40}([a-f0-9]{24})?$/.test(commit) && composePath) {
+      selected = { kind: 'compose', connectionId: 'github', repository, commit, composePath };
+    } else error = 'Choose an approved repository, full commit SHA, and Compose path.';
+  } else {
+    const file = form?.get('compose');
+    if (file instanceof File && file.size > 0 && file.size <= 1_048_576) {
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+        selected = { kind: 'compose_document', filename: file.name, text };
+      } catch { error = 'Choose a Compose file encoded as UTF-8.'; }
+    }
+    error ??= selected ? undefined : 'Choose a UTF-8 Compose file up to 1 MiB.';
   }
-  if (text && file instanceof File) {
+  if (selected && form) {
     const result = await client.POST('/teams/{teamId}/apps', { params: { path: { teamId: team.id },
-      header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
-      body: { slug, displayName, source: { kind: 'compose_document', filename: file.name, text } } }).catch(() => null);
+      header: { 'Idempotency-Key': requestKey } }, body: { slug, displayName, source: selected } }).catch(() => null);
     if (result?.data?.scope.appId) return redirect(base + '/new?draft=' + encodeURIComponent(result.data.scope.appId));
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the Compose file.';
-  } else error ??= 'Choose a UTF-8 Compose file up to 1 MiB.';
+    if (result?.response.status === 409) requestKey = randomUUID().toString();
+  }
 }
 
 if (appId) {
@@ -71,8 +93,12 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Apps</a> / <span aria-current="page">{app?.displayName ?? 'Add app'}</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">{title}</h1>
-    <p>{app ? app.displayName : 'Upload the Compose file you use for development.'}</p>
+    <p>{app ? app.displayName : githubSource ? 'Choose the GitHub commit and Compose file you use for development.' : 'Upload the Compose file you use for development.'}</p>
   </header>
+  {!app && <nav class="workspace-actions" aria-label="Compose source">
+    <a href={base + '/new'} aria-current={!githubSource ? 'page' : undefined}>Upload a file</a>
+    <a href={base + '/new?source=github'} aria-current={githubSource ? 'page' : undefined}>Import from GitHub</a>
+  </nav>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {inspection ? <>
     {inspection.issues.length ? <ul class="workspace-error" aria-label="Source issues">
@@ -108,11 +134,21 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
       <a class="button secondary" href={base}>Back to apps</a>
       {app?.latestOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(app.latestOperationId)}>View preparation</a>}
     </div>
-  </> : <form class="workspace-form" method="post" enctype="multipart/form-data">
-    <input name="requestKey" type="hidden" value={randomUUID()} />
+  </> : githubSource && !repos.length ? <section>
+    <p>Connect GitHub and grant access to the repository that contains your Compose file.</p>
+    <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/github'}>Open GitHub connection</a>
+  </section> : <form class="workspace-form" method="post" enctype={githubSource ? undefined : 'multipart/form-data'}>
+    <input name="requestKey" type="hidden" value={requestKey} />
     <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
     <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" required /></label>
-    <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>
+    {githubSource ? <>
+      <label>Repository <select name="repository" required>
+        <option value="">Select a repository</option>
+        {repos.map((repo) => <option value={repo} selected={repo === repository}>{repo}</option>)}
+      </select></label>
+      <label>Commit SHA <input name="commit" value={commit} pattern="[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?" maxlength="64" required /></label>
+      <label>Compose path <input name="composePath" value={composePath} maxlength="300" required /></label>
+    </> : <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>}
     <button type="submit" class="button primary">Inspect Compose</button>
   </form>}
 </Workspace>

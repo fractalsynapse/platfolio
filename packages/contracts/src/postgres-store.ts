@@ -2089,11 +2089,7 @@ export class PostgresStore implements Store {
       [draft.id, draft.operationId, draft.teamId, draft.authorId, draft.slug, draft.requestDigest, draft],
     );
     if (rows[0]) return AppDraftSchema.parse(rows[0].document);
-    const replay = await this.pool.query(
-      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
-      [draft.teamId, draft.authorId, draft.requestDigest],
-    );
-    const prior = replay.rows[0] && AppDraftSchema.parse(replay.rows[0].document);
+    const prior = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
     return prior?.inputDigest === draft.inputDigest ? prior : undefined;
   }
 
@@ -2108,6 +2104,13 @@ export class PostgresStore implements Store {
     const { rows } = await ('id' in address
       ? this.pool.query(`SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND id = $2`, [teamId, address.id])
       : this.pool.query(`SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND slug = $2`, [teamId, address.slug]));
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
+  }
+
+  async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
+      [teamId, authorId, requestDigest]);
     return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
 

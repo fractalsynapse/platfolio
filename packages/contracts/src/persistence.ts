@@ -672,6 +672,7 @@ export interface Store {
   writeAppEnvironment(input: AppEnvironmentWrite): Promise<AppEnvironmentWriteResult>;
   reserveAppDraft(input: AppDraft): Promise<AppDraft | undefined>;
   findAppDraft(teamId: string, address: { id: string } | { slug: string }): Promise<AppDraft | undefined>;
+  findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string): Promise<AppDraft | undefined>;
   findAppDraftByOperation(operationId: string): Promise<AppDraft | undefined>;
   listAppDrafts(teamId: string): Promise<AppDraft[]>;
 

@@ -13,11 +13,16 @@ export function bindSpokeGithubReviews(contract: ProductContract, context: Kerne
     const { store } = context;
     const allowed = new Set(repositories.map((repo) => repo.toLowerCase()));
     if (!allowed.size) return [];
-    const instances = await store.listInstances(github.teamId);
+    const [instances, drafts] = await Promise.all([store.listInstances(github.teamId), store.listAppDrafts(github.teamId)]);
     const uses = await Promise.all(instances.filter((instance) => instance.state !== 'removed').map(async ({ id, name }) => {
       const repo = await store.getRepoConnection(id);
       return repo.ok && allowed.has(repo.value.repo.toLowerCase()) ? { id, name, repo: repo.value.repo } : undefined;
     }));
+    for (const { id, displayName: name, compose: { repositorySource } } of drafts) {
+      if (repositorySource && allowed.has(repositorySource.repository.toLowerCase())) {
+        uses.push({ id, name, repo: repositorySource.repository });
+      }
+    }
     return uses.filter((entry) => entry !== undefined).sort((left, right) => left.id.localeCompare(right.id));
   }
 

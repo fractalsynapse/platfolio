@@ -7,6 +7,7 @@ import { createIdentityFixture, dropSchema, RAILWAY_AUTHORIZATION_CALLBACK, sign
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
+import { githubFixtureCommit, githubFixtureCompose, githubFixtureRepo } from '../../control-plane/test/fixtures-github-connection.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('the managed spoke journals relay and vault setup with owner-scoped recovery', { skip: !database }, async (t) => {
@@ -48,6 +49,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let githubInstalled = false;
   let githubRegistrations = 0;
   let githubDisconnects = 0;
+  let githubReads = 0;
   const hubTeamId = 'launch-hub-team';
   let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
@@ -122,6 +124,12 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         ...(githubRegistered ? { slug: 'platfolio-fixture-app' } : {}),
         ...(githubInstalled ? { repositories: ['platfolio-fixtures/source-fixture'] } : {}),
       });
+      if (command.action === 'github-compose-source') {
+        const { repository, commit, composePath } = command.body;
+        githubReads++;
+        return githubInstalled && repository === githubFixtureRepo && commit === githubFixtureCommit && composePath === 'infra/compose.yaml'
+          ? Response.json({ repository, commit, composePath, text: githubFixtureCompose }) : new Response(null, { status: 422 });
+      }
       if (command.action === 'github-register') {
         assert.equal(command.body.account, 'platfolio-fixtures');
         assert.equal(command.body.kind, 'organization');
@@ -314,7 +322,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const mcp = new Client({ name: 'private-setup-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user setup:read setup:plan connect:read connect:plan plan:read registry:read' });
+    scope: 'platfolio.user setup:read setup:plan connect:read connect:plan plan:read registry:read apps:write' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
     requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
   }));
@@ -397,6 +405,33 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
     { result?: typeof github } | undefined;
   assert.deepEqual(mcpGithub, { ok: true, result: { ...github, evidence: {
     ...github?.evidence, observedAt: mcpGithub?.result?.evidence?.observedAt } } });
+  const importKey = randomUUID();
+  const importedInput = { slug: 'compose-from-github', displayName: 'Compose from GitHub',
+    source: { kind: 'compose' as const, repository: githubFixtureRepo, commit: githubFixtureCommit,
+      composePath: 'infra/compose.yaml', connectionId: 'github' } };
+  const importCompose = (authorization = ownerHeaders) => rest.POST('/teams/{teamId}/apps', {
+    headers: authorization, params: { path: team, header: { 'Idempotency-Key': importKey } }, body: importedInput,
+  });
+  assert.equal((await importCompose(strangerHeaders)).response.status, 404);
+  assert.equal(githubReads, 0);
+  const imported = await importCompose();
+  assert.equal(imported.response.status, 202, JSON.stringify(imported.error));
+  const importedApp = imported.data?.scope.appId;
+  assert.ok(importedApp);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: {
+    ...team, requestKey: importKey, input: importedInput,
+  } })).structuredContent, { ok: true, result: imported.data });
+  assert.equal(githubReads, 1);
+  const importedDefinition = (await rest.GET('/teams/{teamId}/apps/{appId}/deployment-definition',
+    { headers: ownerHeaders, params: { path: { ...team, appId: importedApp } } })).data;
+  assert.equal(importedDefinition?.sourceKind, 'compose');
+  assert.equal(importedDefinition?.compose?.commit, githubFixtureCommit);
+  assert.equal(importedDefinition?.compose?.filename, 'infra/compose.yaml');
+  assert.equal(importedDefinition?.compose?.repository, githubFixtureRepo);
+  assert.doesNotMatch(JSON.stringify(importedDefinition), /Selected GitHub file/);
+  const importedSource = (await rest.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose',
+    { headers: ownerHeaders, params: { path: { ...team, appId: importedApp } } })).data;
+  assert.equal(importedSource?.text, githubFixtureCompose);
   const repoRecord = { instanceId: starter.value.id, repo: 'platfolio-fixtures/source-fixture', defaultBranch: 'main',
     actionRef: 'a'.repeat(40), installedAt: new Date().toISOString() };
   assert.ok((await app.ctx.store.putRepoConnection(repoRecord)).ok);
@@ -421,6 +456,9 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.deepEqual(ghReplay.data, disconnected.data);
   assert.equal(githubDisconnects, 1);
   assert.equal((await readGithub()).data?.status, 'revoked');
+  assert.deepEqual((await importCompose()).data, imported.data);
+  assert.equal(githubReads, 1);
+
   assert.deepEqual(await app.ctx.store.getRepoConnection(starter.value.id), { ok: true, value: repoRecord });
   const registry = await rest.GET('/teams/{teamId}/registry', { headers: ownerHeaders, params: { path: team } });
   assert.deepEqual(registry.data, { mode: 'included', status: 'pending' });

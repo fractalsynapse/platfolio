@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema,
-  type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus,
+import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeSourceSchema,
+  type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeSource, type GithubComposeFile,
   type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration } from '../packages/contracts/src/github-connection.ts';
-import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
+import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
 
 type GithubAppGrant = GithubConnectionOwner & { appId: number; slug: string; privateKeyPem: string };
 export type GithubGrantRecord = GithubAppGrant | { disconnectedBy: string };
@@ -52,7 +52,7 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
       if (names.length !== total_count || names.some((name) => !name.toLowerCase().startsWith(grant.account + '/'))) {
         throw new Error('The returned repositories do not match the selected scope');
       }
-      return names;
+      return repositories.sort((a, b) => a.full_name.localeCompare(b.full_name));
     } finally { await revokeInstallationAccessToken({ token, fetch: github }); }
   }
 
@@ -93,14 +93,34 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
       if (result.state === 'expired' || result.selected?.suspended_at) return { status: 'expired', slug };
       if (!result.selected) return { status: 'pending', slug };
       if (result.selected.repository_selection !== 'selected') return { status: 'failed', slug };
-      const repositories = await listRepositories(grant, result.selected.id);
+      const repositories = (await listRepositories(grant, result.selected.id)).map((item) => item.full_name);
       return repositories.length ? { status: 'verified', slug, repositories } : { status: 'pending', slug };
     } catch { return { status: 'failed', ...(slug ? { slug } : {}) }; }
   }
 
+  async function readCompose(input: GithubComposeSource): Promise<GithubComposeFile | undefined> {
+    const source = GithubComposeSourceSchema.safeParse(input);
+    if (!source.success) return;
+    try {
+      const { grant, version } = await vault.readGithubGrant();
+      if (!grant || 'disconnectedBy' in grant) return;
+      const result = await inspect(grant);
+      if (result.state !== 'available' || !result.selected || result.selected.suspended_at ||
+        result.selected.repository_selection !== 'selected') return;
+      const repository = (await listRepositories(grant, result.selected.id))
+        .find(({ full_name }) => full_name.toLowerCase() === source.data.repository.toLowerCase());
+      if (!repository) return;
+      const file = await readRepositoryFile({ ...grant, installationId: result.selected.id, repo: repository.full_name,
+        ref: source.data.commit, path: source.data.composePath, verifiedRepositoryId: repository.id, fetch: github });
+      const current = await vault.readGithubGrant();
+      if (current.version !== version || !current.grant || 'disconnectedBy' in current.grant) return;
+      return { repository: file.repo, commit: file.ref, composePath: file.path, text: file.content };
+    } catch { return undefined; }
+  }
+
   async function impact(grant: GithubAppGrant, selected: GithubAppInstallation | undefined) {
     const repositories = selected?.repository_selection === 'selected' && !selected.suspended_at
-      ? await listRepositories(grant, selected.id) : [];
+      ? (await listRepositories(grant, selected.id)).map((item) => item.full_name) : [];
     const fingerprint = createHash('sha256').update(JSON.stringify([selected ?? null, repositories])).digest('hex');
     return { repositories, fingerprint };
   }
@@ -136,5 +156,5 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, 'unavailable');
   }
 
-  return { register, status, disconnectTarget, disconnect };
+  return { register, status, disconnectTarget, disconnect, readCompose };
 }

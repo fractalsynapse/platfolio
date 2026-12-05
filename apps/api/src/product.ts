@@ -108,7 +108,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
-      const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin) : undefined;
+      const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, spokeGithub?.readCompose) : undefined;
       const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect, siteOrigin,
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
