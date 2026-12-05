@@ -16,6 +16,17 @@ const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections';
 const path = { teamId: team.id };
 const page = Astro.url.pathname;
+const cursor = Astro.url.searchParams.get('cursor');
+const [result, keyPage] = await Promise.all([
+  client.GET('/teams/{teamId}/registry', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/registry/keys', { params: { path, query: { ...(cursor ? { cursor } : {}) } } }).catch(() => null),
+]);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+const selectedKey = (action: string) => keyPage?.data?.items.find(({ id, revokedAt }) =>
+  id === Astro.url.searchParams.get(action) && !revokedAt);
+const keyLink = (action: string, id: string) => page + '?' + new URLSearchParams({ [action]: id, ...(cursor ? { cursor } : {}) }) +
+  (action === 'rotate' ? '#create-key' : '#review-revoke-key');
+const rotate = selectedKey('rotate');
 let credential: components['schemas']['RegistryCredential'] | undefined;
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
@@ -31,14 +42,16 @@ if (Astro.request.method === 'POST') {
     }).catch(() => null);
     if (result?.response.status === 204) return redirect(page + '?revoked=1');
     error = result?.error?.detail ?? 'Platfolio couldn’t revoke the key. Check the workspace worker and retry.';
-  } else if (form?.get('action') === 'issue') {
+  } else if (form?.get('action') === 'issue' || form?.get('action') === 'rotate') {
+    const replacement = form.get('action') === 'rotate';
     const expires = new Date(String(form.get('expiresAt') ?? '') + 'Z');
-    const access = form.get('access') === 'pull' ? 'pull' : 'push_pull';
-    if (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()) error = 'Choose a future expiry time.';
+    const access = rotate?.access ?? (form.get('access') === 'pull' ? 'pull' : 'push_pull');
+    if (replacement && !rotate) error = 'Open a current key from Workspace keys first.';
+    else if (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()) error = 'Choose a future expiry time.';
     else {
       const result = await client.POST('/teams/{teamId}/registry/keys', {
         params: { path, header },
-        body: { repository: String(form.get('repository') ?? '').trim(), access, expiresAt: expires.toISOString() },
+        body: { repository: rotate?.repository ?? String(form.get('repository') ?? '').trim(), access, expiresAt: expires.toISOString() },
       }).catch(() => null);
       credential = result?.data;
       if (!credential) error = result?.error?.detail ?? 'Platfolio couldn’t create a registry key.';
@@ -47,19 +60,12 @@ if (Astro.request.method === 'POST') {
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
 Astro.response.headers.set('Referrer-Policy', 'same-origin');
-const [result, keyPage] = await Promise.all([
-  client.GET('/teams/{teamId}/registry', { params: { path } }).catch(() => null),
-  client.GET('/teams/{teamId}/registry/keys', { params: { path, query: {
-    ...(Astro.url.searchParams.get('cursor') ? { cursor: Astro.url.searchParams.get('cursor')! } : {}),
-  } } }).catch(() => null),
-]);
-if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) Astro.response.status = 503;
 const registry = result?.data;
 const host = registry?.origin ? new URL(registry.origin).host : undefined;
 const status = { verified: 'Verified', pending: registry?.origin ? 'Pinned image pull pending' : 'Awaiting setup',
   degraded: 'Storage endpoint unavailable', failed: 'Check failed' };
-const review = keyPage?.data?.items.find(({ id, revokedAt }) => id === Astro.url.searchParams.get('revoke') && !revokedAt);
+const review = selectedKey('revoke');
 const defaultExpiry = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 16);
 const selectedRepository = Astro.url.searchParams.get('repository') ?? '';
 const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
@@ -85,7 +91,10 @@ const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
       <div><dt>Image repository</dt><dd><code id="oci-key-repository" class="workspace-wrap-code">{host + '/' + credential.key.repository}</code>
         <CopyText target="oci-key-repository" label="Copy image repository" text="Copy repository" /></dd></div>
     </dl>
-    <a class="button primary" href={page}>Done</a>
+    {rotate ? <div class="workspace-actions">
+      <a class="button primary" href={page}>Done</a>
+      <a href={keyLink('revoke', rotate.id)}>Review revoking the previous key</a>
+    </div> : <a class="button primary" href={page}>Done</a>}
   </section>}
   {registry ? <section class="workspace-block">
     <h2>Registry endpoint</h2>
@@ -131,18 +140,29 @@ const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
         <strong class="workspace-wrap-code">{repository}</strong>
         <span>{access === 'pull' ? 'Pull only' : 'Push and pull'} · {revokedAt ? 'Revoked' : expired(expiresAt) ? 'Expired' :
           'Expires ' + expiresAt.replace('T', ' ').slice(0, 16) + ' UTC'}</span>
-      </div>{!revokedAt && <a href={page + '?revoke=' + encodeURIComponent(id)}>Review revoke</a>}</li>)}
+      </div>{!revokedAt && <div>
+        <a href={keyLink('rotate', id)}>Review rotation</a>
+        <a href={keyLink('revoke', id)}>Review revoke</a>
+      </div>}</li>)}
     </ul> : <p>No workspace keys yet.</p> : <p>Workspace key status is unavailable.</p>}
     {keyPage?.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(keyPage.data.nextCursor)}>More keys</a>}
   </section>
   {host && !credential && <section class="workspace-block" id="create-key">
-    <h2>Create access key</h2>
+    <h2>{rotate ? 'Review access key rotation' : 'Create access key'}</h2>
     <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <label>Image repository <input name="repository" placeholder="workbench/web" value={selectedRepository} maxlength="255" required /></label>
-      <label>Access <select name="access"><option value="pull">Pull only</option><option value="push_pull">Push and pull</option></select></label>
+      {rotate ? <>
+        <p><code class="workspace-wrap-code">{rotate.repository}</code> · {rotate.access === 'pull' ? 'Pull only' : 'Push and pull'}</p>
+        <p>Update your clients with the replacement before revoking the previous key. Both keys work during the change.</p>
+      </> : <>
+        <label>Image repository <input name="repository" placeholder="workbench/web" value={selectedRepository} maxlength="255" required /></label>
+        <label>Access <select name="access"><option value="pull">Pull only</option><option value="push_pull">Push and pull</option></select></label>
+      </>}
       <label>Expires at (UTC) <input name="expiresAt" type="datetime-local" value={defaultExpiry} required /></label>
-      <button type="submit" class="button primary" name="action" value="issue">Create key</button>
+      <div class="workspace-actions">
+        <button type="submit" class="button primary" name="action" value={rotate ? 'rotate' : 'issue'}>{rotate ? 'Create replacement key' : 'Create key'}</button>
+        {rotate && <a href={page}>Cancel</a>}
+      </div>
     </form>
   </section>}
 </Workspace>

@@ -267,7 +267,15 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
-  assert.ok((await mcp.listTools()).tools.every(({ name }) => name !== 'platfolio_get_app_compose_source'));
+  const tools = (await mcp.listTools()).tools;
+  assert.ok(tools.every(({ name }) => name !== 'platfolio_get_app_compose_source' && !name.includes('registry_key')));
+  const keyPath = { teamId };
+  const issueRequest = { params: { path: keyPath, header: { 'Idempotency-Key': randomUUID() } },
+    body: { repository: 'starter-web/ci', access: 'pull' as const, expiresAt: new Date(Date.now() + 60_000).toISOString() } };
+  assert.equal((await client().POST('/teams/{teamId}/registry/keys',
+    { ...issueRequest, headers: auth('draft-owner', 'automation-client') })).response.status, 403);
+  assert.equal((await client().POST('/teams/{teamId}/registry/keys',
+    { ...issueRequest, headers: auth('outside-team') })).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: { teamId, requestKey, input } })).structuredContent,
     { ok: true, result: first.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
