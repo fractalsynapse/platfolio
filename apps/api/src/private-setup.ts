@@ -5,10 +5,13 @@ import { customerLaunch, privateSetupIdentity, type BootConfig } from '@platfoli
 import type { KernelContext } from '@platfolio/kernel';
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { Operator } from './operator.ts';
-import type { setupOperations } from './setup-operations.ts';
+import { setupDigest, type setupOperations } from './setup-operations.ts';
+import { bindOperatorReader } from './operator-reader.ts';
+import { validateResponse } from '@platfolio/api-contract';
 
 type VaultStatus = components['schemas']['VaultStatus'];
 type Setup = components['schemas']['Setup'];
+type MarketplaceConnection = components['schemas']['MarketplaceConnection'];
 
 export function bindPrivateSetup(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   apiOrigin: string, request: typeof fetch, operations: ReturnType<typeof setupOperations>) {
@@ -35,26 +38,71 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
       ...(value?.openBaoAutoUnseal === 'migration-required' ? { evidence: { source: 'worker', freshness: 'current', result: 'pending', reference: 'seal-migration' } } : {}),
       ...(initialized ? { recovery: { rel: 'download', href: new URL(contract.base + '/setup/vault/recovery/' + initialized.id, apiOrigin).href } } : {}) };
   }
-  async function marketplace(): Promise<Setup['marketplace']> {
-    const result = await worker.call('marketplace-status');
-    if (!result.ok) return 'failed';
-    const status = (result.body as { state?: string } | null)?.state;
-    if (status === 'connected') return 'connected';
-    if (status === 'unconfigured' || status === 'openbao-required' || status === 'disconnected') return 'unconnected';
-    return 'failed';
+  const teamId = customer.teamId;
+  const marketplaceHref = new URL(contract.base + '/teams/' + encodeURIComponent(teamId) + '/marketplace-connection', apiOrigin).href;
+  async function marketplace(): Promise<MarketplaceConnection> {
+    const result = await worker.call('marketplace-managed-status');
+    if (!result.ok || !validateResponse(contract.api, 'getMarketplaceConnection', 200, result.body).ok) return { state: 'failed' };
+    return result.body as MarketplaceConnection;
   }
 
+  async function readiness(actorId: string): Promise<Setup> {
+    const status = await identity.status();
+    const [storage, choice] = await Promise.all([vault(), context.store.readSetupPreference(actorId)]);
+    const connection = storage.state === 'ready' ? await marketplace() : undefined;
+    let market: Setup['marketplace'] = connection?.state === 'revoked' ? 'failed' : connection?.state ?? 'unconnected';
+    if (choice?.marketplace && market === 'unconnected') {
+      const latest = await context.store.latestSetupOperation(actorId, 'enroll_marketplace', true);
+      if (latest?.state === 'applying' && Date.parse(latest.expiresAt) > Date.now()) market = 'connecting';
+      else if (latest && latest.state !== 'succeeded') market = 'failed';
+    }
+    const chosen = choice?.marketplace === false || (choice?.marketplace === true && market === 'connected');
+    const currentStep = status.temporaryPasswordActive ? 'change_password' : !status.smtpConfigured ? 'verify_mail'
+      : storage.state !== 'ready' ? 'prepare_vault' : chosen ? 'ready' : 'connect_services';
+    return { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
+      marketplace: market, vault: storage.state, mail: status.smtpConfigured ? 'ready' : 'unconfigured',
+      ...(choice ? { registry: 'unconfigured' } : {}),
+      next: currentStep === 'connect_services' || currentStep === 'ready' ? { rel: 'marketplace-connection', href: marketplaceHref }
+        : { rel: 'setup', href: new URL('/dashboard/setup', siteOrigin).href } };
+  }
   const setup = bindProtectedOperation(contract, context, 'getSetup', async ({ operator }) => {
     if (!await localOwner(operator)) return { status: 403 };
-    const status = await identity.status();
-    const storage = await vault();
-    const market = storage.state === 'ready' ? await marketplace() : 'unconnected';
-    const currentStep = status.temporaryPasswordActive ? 'change_password' : !status.smtpConfigured ? 'verify_mail'
-      : storage.state !== 'ready' ? 'prepare_vault' : 'connect_services';
-    const body: Setup = { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
-      marketplace: market, vault: storage.state, mail: status.smtpConfigured ? 'ready' : 'unconfigured',
-      next: { rel: 'setup', href: new URL('/dashboard/setup', siteOrigin).href } };
-    return { status: 200, body };
+    return { status: 200, body: await readiness(operator.person.id) };
+  });
+  const choice = bindProtectedOperation(contract, context, 'setSetupChoice', async ({ operator, headers, body }) => {
+    if (!await localOwner(operator)) return { status: 403 };
+    const actorId = operator.person.id;
+    const selected = body as components['schemas']['SetupChoice'];
+    if (selected.registry === 'existing' || selected.registryConnectionId) {
+      return { status: 422, reason: 'Choose a registry connection after completing workspace setup.' };
+    }
+    const current = await readiness(actorId);
+    if (current.required || current.vault !== 'ready') return { status: 409, reason: 'Finish mail and secret storage setup first.' };
+    if (!await context.store.saveSetupPreference(actorId, setupDigest(headers.get('Idempotency-Key')!), selected)) {
+      return { status: 409, reason: 'This request key was used for a different setup choice.' };
+    }
+    return { status: 200, body: await readiness(actorId) };
+  });
+  const getConnection = bindOperatorReader(contract, context, 'getMarketplaceConnection', async (personId, { path }) => {
+    if (path.teamId !== teamId || !(await context.store.getTeamMember(teamId, personId)).ok) return { status: 404 };
+    return { status: 200, body: await marketplace() };
+  });
+  const enroll = bindProtectedOperation(contract, context, 'enrollMarketplace', async ({ operator, path, body, headers }) => {
+    if (path.teamId !== teamId || operator.claims.issuer !== config.issuer) return { status: 404 };
+    const member = await context.store.getTeamMember(teamId, operator.person.id);
+    if (!member.ok) return { status: 404 };
+    if (member.value.role !== 'owner') return { status: 403 };
+    if (!await identity.admitted() || (await vault()).state !== 'ready') return { status: 409, reason: 'Finish mail and secret storage setup first.' };
+    const enrollment = body as components['schemas']['MarketplaceEnrollment'];
+    const target = await marketplace();
+    if (!target.hubTeamId || target.hubTeamId !== enrollment.hubTeamId) return { status: 422, reason: 'Choose the hub team that launched this workspace.' };
+    const key = headers.get('Idempotency-Key')!;
+    return operations.submit(operator.person.id, 'enroll_marketplace', key, enrollment, async () => {
+      const result = await worker.call('marketplace-connect-managed', { hubTeamId: enrollment.hubTeamId,
+        ...(enrollment.enrollmentIntentId ? { enrollmentIntentId: enrollment.enrollmentIntentId } : {}), requestKey: key });
+      if (!result.ok) return result.status === undefined ? 'uncertain' : 'failed';
+      return result.body === 'enrolled' ? 'succeeded' : result.body === 'refused' ? 'failed' : 'uncertain';
+    });
   });
   const readVault = bindProtectedOperation(contract, context, 'getVault', async ({ operator }) => {
     if (operator.claims.issuer !== config.issuer) return { status: 403 };
@@ -82,5 +130,6 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     if (typeof artifact !== 'string' || !/^[a-zA-Z0-9+/=]{512}$/.test(artifact)) return { status: 503 };
     return { status: 200, body: { encryptedRecovery: artifact } };
   });
-  return { routes: [setup, readVault, recover, download], admitted: identity.admitted, invalidate: identity.invalidate };
+  return { routes: [setup, choice, enroll, readVault, recover, download], readers: [getConnection],
+    admitted: identity.admitted, invalidate: identity.invalidate };
 }

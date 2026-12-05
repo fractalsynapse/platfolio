@@ -1,0 +1,37 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  setup: components['schemas']['Setup'];
+  connection: components['schemas']['MarketplaceConnection'] | undefined;
+  error: string | undefined;
+}
+const { setup, connection, error } = Astro.props;
+const complete = setup.currentStep === 'ready';
+const connected = connection?.state === 'connected';
+const failed = setup.marketplace === 'failed';
+const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
+---
+<section class="workspace-block">
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {connected && <p class="workspace-notice" role="status">Marketplace connected to {hubTeam}.</p>}
+  {failed && <p class="workspace-error" role="status">Platfolio could not verify the marketplace connection. Retry from setup or connect later.</p>}
+  {!connected && (!complete || connection?.hubTeamId) && <form class="workspace-form" method="post">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <h2>Marketplace</h2>
+    {connection?.hubTeamId ? <label class="workspace-checkbox">
+      <input type="checkbox" name="marketplace" checked={!complete} />
+      <span>Connect to the Platfolio marketplace <small class="muted">Hub team {hubTeam}</small></span>
+    </label> : <p>Marketplace enrollment is unavailable for this workspace. You can finish setup now.</p>}
+    {setup.registry !== 'ready' && <div>
+      <h2>Container registry</h2>
+      <p class="muted">The included private registry can be set up when an app needs it.</p>
+    </div>}
+    <div class="workspace-actions">
+      <button class="button primary" name="setupAction" value="services">{complete ? 'Save marketplace choice' : failed ? 'Retry marketplace connection' : 'Finish setup'}</button>
+      {connection?.hubTeamId && !complete && <button class="button secondary" name="setupAction" value="skip-marketplace">Finish setup and connect later</button>}
+    </div>
+  </form>}
+  {complete && <a class="button primary" href="/dashboard">Open private workspace</a>}
+</section>

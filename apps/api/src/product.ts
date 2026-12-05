@@ -27,6 +27,7 @@ import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
 import { bindPrivateSetup } from './private-setup.ts';
 import { bindSetupMail } from './setup-mail.ts';
 import { setupOperations } from './setup-operations.ts';
+import { bindMarketplaceEnrollment } from './marketplace-enrollment.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -66,9 +67,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
-      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, id, workspace.connections, customDomainsEnabled);
+      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections, customDomainsEnabled);
       const reviews = workspace && bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace.connections);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
+      const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
+        ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -77,6 +80,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         return await setupJournal.read(personId, operationId) ?? await launch?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
+        ...(setup?.readers ?? []),
         operationReader, ...(launch?.readers ?? []), ...[workspace?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
@@ -134,7 +138,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
-        ...(workspace ? [workspace.begin] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []), ...bootstrap, ...setupRoutes]) {
+        ...(workspace ? [workspace.begin] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []), ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (workspace) {

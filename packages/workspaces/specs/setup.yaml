@@ -15,9 +15,15 @@ operations:
   - runVaultRecovery
   - downloadVaultRecovery
   - getOperation
+  - setSetupChoice
+  - getMarketplaceConnection
+  - enrollMarketplace
+  - redeemEnrollment
 policy:
   place: One installation owns its Keycloak relay and worker vault. Gate initial workspace access on verified mail setup.
   scope: Grant access to guided setup only to the bootstrapped local owner. Keycloak verifies the installation mail administrator independently.
   verify: Confirm the saved relay settings through the local identity service after it sends a test message. Confirm vault readiness through the installation worker.
   journal: Reserve an installation-local operation before contacting the provider. Store its actor, public input digest, state, and timestamps. Keep relay passwords and recovery material out of operation records.
   resume: Show the current next step using observed state. An interrupted mail verification returns the same operation. Changing relay inputs after an uncertain result requires a new request.
+  enrollment: Place a scoped secret on the worker after the provider project is known. The worker sends a short-lived proof to the exact hub bridge. The hub verifies the team owner, approved launch, and project before granting marketplace access. Store the marketplace credential in the spoke's vault and verify access before recording the connection.
+  preferences: Persist the local owner's selections independently of enrollment. A replay must preserve newer choices.

@@ -18,7 +18,8 @@ const operation = result.data;
 const team = teams?.find(({ id }) => id === operation.scope.teamId);
 const mail = operation.action === 'verify_mail';
 const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
-const setup = mail || vault;
+const marketplace = operation.action === 'enroll_marketplace';
+const setup = mail || vault || marketplace;
 if (!team && !setup) return Astro.rewrite('/404');
 const fromSetup = Astro.url.searchParams.get('from') === 'setup';
 const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
@@ -43,11 +44,13 @@ const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const update = operation.action === 'update_private_workspace';
 const domain = operation.action.endsWith('_workspace_domain');
-const title = mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const title = marketplace ? 'Connect marketplace' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = marketplace ? 'Marketplace enrollment' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
-const description = vault ? (ready ? 'Return to setup to continue.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The OpenBao operation needs attention.')
+const heading = ready ? (marketplace ? 'Marketplace connected' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
+const description = marketplace ? (ready ? 'Platfolio verified the hub team and private workspace. Return to setup to continue.'
+  : working ? 'Platfolio is checking the hub team’s marketplace access.' : 'Return to setup to retry or connect later.')
+  : vault ? (ready ? 'Return to setup to continue.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The OpenBao operation needs attention.')
   : mail ? (ready ? 'Your installation sent the verification email and saved the relay.' : working
   ? 'Platfolio is sending the verification email.' : 'Platfolio couldn’t confirm the relay change.')
   : ready ? (domain ? 'Review the DNS and HTTPS evidence on the Domains page.' : 'Platfolio verified the production deployment on Railway.')

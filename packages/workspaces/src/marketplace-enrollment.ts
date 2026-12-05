@@ -1,0 +1,71 @@
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+
+const id = /^[A-Za-z0-9_-]{1,128}$/;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const keyPattern = /^[A-Za-z0-9_-]{43}$/;
+const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'platfolio-marketplace-enrollment+jwt' })).toString('base64url');
+const lifetime = 60;
+export const marketplaceEnrollmentPath = '/api/v2/bridge/marketplace/enrollments';
+
+export interface EnrollmentPlacement {
+  intentId: string;
+  spokeId: string;
+  hubTeamId: string;
+  actorId: string;
+  hub: string;
+}
+
+function valid(value: Partial<EnrollmentPlacement>) {
+  return [value.intentId, value.spokeId].every((part) => typeof part === 'string' && uuid.test(part)) &&
+    [value.hubTeamId, value.actorId].every((part) => typeof part === 'string' && id.test(part));
+}
+
+const mac = (key: string, value: string) => createHmac('sha256', key).update(value).digest('base64url');
+export const marketplaceCredentialDigest = (value: string) => createHash('sha256').update(value).digest('hex');
+const fields = (value: EnrollmentPlacement) => [value.intentId, value.spokeId, value.hubTeamId, value.actorId, value.hub];
+const grantKey = (secret: string, value: EnrollmentPlacement) => mac(secret, 'platfolio:marketplace-placement:v1:' + JSON.stringify(fields(value)));
+
+export function marketplaceEnrollmentPlacement(secret: string, placement: EnrollmentPlacement & { teamLabel?: string }) {
+  if (!valid(placement)) throw new Error('Enrollment must match a verified marketplace placement');
+  return JSON.stringify({ ...placement, key: grantKey(secret, placement) });
+}
+
+export function spokeMarketplaceEnrollment(raw: string, hub: string) {
+  const value = JSON.parse(raw) as EnrollmentPlacement & { key: string; teamLabel?: string };
+  if (!value || !valid(value) || value.hub !== hub || typeof value.key !== 'string' || !keyPattern.test(value.key)) {
+    throw new Error('Invalid worker marketplace enrollment placement');
+  }
+  const { intentId, spokeId, hubTeamId, actorId, key } = value;
+  return {
+    intentId, spokeId, hubTeamId, teamLabel: typeof value.teamLabel === 'string' && value.teamLabel.length <= 256 ? value.teamLabel : undefined,
+    credential: mac(key, 'platfolio:marketplace-registry:v1'),
+    proof(now = Date.now()) {
+      const iat = Math.floor(now / 1000);
+      const payload = Buffer.from(JSON.stringify({ aud: hub + marketplaceEnrollmentPath, sub: spokeId,
+        jti: intentId, hubTeamId, actorId, iat, exp: iat + lifetime })).toString('base64url');
+      const data = header + '.' + payload;
+      return data + '.' + mac(key, data);
+    },
+  };
+}
+
+export function verifyMarketplaceEnrollment(secret: string, hub: string, token: string, now = Date.now()) {
+  const pattern = /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{1,2048})\.([A-Za-z0-9_-]{43})$/;
+  const match = pattern.exec(token);
+  if (!match || match[1] !== header) return;
+  try {
+    const payload = match[2]!;
+    const signature = match[3]!;
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      aud: string; sub: string; jti: string; hubTeamId: string; actorId: string; iat: number; exp: number;
+    };
+    const placement = { intentId: claims.jti, spokeId: claims.sub, hubTeamId: claims.hubTeamId, actorId: claims.actorId, hub };
+    const time = Math.floor(now / 1000);
+    if (!valid(placement) || claims.aud !== hub + marketplaceEnrollmentPath ||
+      !Number.isSafeInteger(claims.iat) || claims.iat > time + 5 || claims.exp <= time || claims.exp !== claims.iat + lifetime) return;
+    const key = grantKey(secret, placement);
+    if (!timingSafeEqual(Buffer.from(signature), Buffer.from(mac(key, header + '.' + payload)))) return;
+    return { ...placement, expiresAt: new Date(claims.exp * 1000).toISOString(),
+      registryDigest: marketplaceCredentialDigest(mac(key, 'platfolio:marketplace-registry:v1')) };
+  } catch { return; }
+}

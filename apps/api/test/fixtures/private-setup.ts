@@ -2,15 +2,21 @@ import assert from 'node:assert/strict';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdtemp, open, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer, request as requestHttp, type Server } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { createIdentityFixture } from '@platfolio/contracts';
+import { boot, configFromEnv } from '@platfolio/control-plane';
+import { marketplaceEnrollmentPath } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
 import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
+import { productGateway } from '../../src/product.ts';
+import { seedMarketplaceLaunch } from './marketplace-launch.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -69,8 +75,20 @@ async function start(name: string, args: string[], env: NodeJS.ProcessEnv) {
 
 let hasConfig = false;
 let failed = false;
+let hub: Awaited<ReturnType<typeof boot>> | undefined;
+let proxy: Server | undefined;
+async function stopHub() {
+  if (proxy) {
+    const server = proxy;
+    proxy = undefined;
+    await new Promise<void>((done) => { server.close(() => done()); server.closeAllConnections(); });
+  }
+  await hub?.stop();
+  hub = undefined;
+}
 try {
-  const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort] = await ports(7) as [number, number, number, number, number, number, number];
+  const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort] =
+    await ports(8) as [number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
   const owner = randomUUID();
@@ -109,8 +127,43 @@ try {
   await Promise.all([waitFor(origin(identityPort), '/realms/platfolio'), waitFor(origin(vaultPort), '/v1/sys/init')]);
   const workerSecret = randomSecret();
   const stateDirectory = join(directory, 'worker');
-  const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: project,
-    PLATFOLIO_DB_URL: 'postgresql://postgres:' + dbPassword + '@127.0.0.1:' + dbPort + '/platfolio', PLATFOLIO_DB_MIGRATE: 'true',
+  const database = 'postgresql://postgres:' + dbPassword + '@127.0.0.1:' + dbPort + '/platfolio';
+  const hubOrigin = origin(hubPort);
+  const hubIdentity = createIdentityFixture();
+  const hubSecret = randomBytes(32).toString('base64url');
+  const hubEnv = { HOST: '127.0.0.1', PORT: '0', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+    PLATFOLIO_INSTALLATION_ID: 'fixture-hub', PLATFOLIO_API_ORIGIN: hubOrigin, PLATFOLIO_SITE_ORIGIN: hubOrigin,
+    PLATFOLIO_IDENTITY_ISSUER: hubIdentity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: hubIdentity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: hubIdentity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: hubSecret };
+  // Only the private API child uses the disposable PostgreSQL. The bridge has a separate hub store.
+  delete process.env.PLATFOLIO_DB_URL;
+  delete process.env.PLATFOLIO_DB_SCHEMA;
+  delete process.env.PLATFOLIO_DB_MIGRATE;
+  const keys: typeof fetch = async () => Response.json({ keys: [hubIdentity.jwk] });
+  const hubConfig = configFromEnv(hubEnv);
+  hub = await boot(hubConfig, keys, [productGateway(hubConfig, hubEnv, keys)]);
+  const { placement, workerConfig } = await seedMarketplaceLaunch(hub.ctx.store, hubIdentity.issuer, hubOrigin, hubSecret);
+  const hubPortInternal = hub.address.port;
+  let interruptEnrollment = true;
+  const server = createHttpServer((incoming, outgoing) => {
+    if (interruptEnrollment && incoming.url === marketplaceEnrollmentPath) {
+      interruptEnrollment = false;
+      incoming.resume();
+      outgoing.writeHead(503).end();
+      return;
+    }
+    const forward = requestHttp({ hostname: '127.0.0.1', port: hubPortInternal, path: incoming.url ?? '/',
+      ...(incoming.method ? { method: incoming.method } : {}), headers: incoming.headers }, (reply) => {
+      outgoing.writeHead(reply.statusCode ?? 502, reply.headers);
+      reply.pipe(outgoing);
+    });
+    forward.on('error', () => outgoing.writeHead(503).end());
+    incoming.pipe(forward);
+  });
+  proxy = server;
+  await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(hubPort, '127.0.0.1', done); });
+  const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
+    PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
     PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
     PLATFOLIO_API_ORIGIN: origin(apiPort), PLATFOLIO_URL: origin(apiPort), PLATFOLIO_IDENTITY_ISSUER: issuer,
@@ -121,7 +174,8 @@ try {
     PLATFOLIO_OPENBAO_URL: origin(vaultPort), PLATFOLIO_OPENBAO_WORKER_SECRET: workerSecret,
     PLATFOLIO_RAILWAY_OAUTH_CALLBACK: origin(apiPort) + '/api/v1/railway/callback',
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
-  await start('worker', ['exec', 'tsx', 'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort) });
+  await start('worker', ['exec', 'tsx', 'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
+    PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig });
   await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
   await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
@@ -136,6 +190,10 @@ try {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
+  assert.deepEqual(await hub.ctx.store.listMarketplaceInstallations(placement.hubTeamId), [
+    { installationId: placement.spokeId, state: 'connected' },
+  ]);
+  await stopHub();
 
   const mail = identityMail(issuer, privateSetupMailKey(setupKey), fetch);
   const subject = 'Platfolio app notification relay proof';
@@ -159,6 +217,7 @@ try {
   failed = true;
   console.error(error instanceof Error ? error.message : 'The local rehearsal failed');
 } finally {
+  await stopHub();
   for (const child of processes) {
     if (child.exitCode !== null || !child.pid) continue;
     try { process.kill(-child.pid, 'SIGTERM'); } catch {}

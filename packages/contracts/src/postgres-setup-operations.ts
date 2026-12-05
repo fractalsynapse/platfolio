@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
-import { setupExecutionScope, type SetupOperation, type SetupOperations } from './setup-operation.ts';
+import { setupExecutionScope, type SetupOperation, type SetupOperations, type SetupPreference } from './setup-operation.ts';
 
 const selection = `id, actor_id AS "actorId", action, request_key AS "requestKey", input_digest AS "inputDigest", state,
   created_at AS "createdAt", expires_at AS "expiresAt", finished_at AS "finishedAt"`;
@@ -11,7 +11,7 @@ function project(row: Row) {
     ...(finishedAt ? { finishedAt: finishedAt.toISOString() } : {}) };
 }
 
-export function postgresSetupOperations(pool: Pool, table: string): SetupOperations {
+export function postgresSetupOperations(pool: Pool, table: string, preferences: string): SetupOperations {
   return {
     async reserveSetupOperation(input) {
       const { id, actorId, action, requestKey, inputDigest, createdAt, expiresAt } = input;
@@ -31,9 +31,10 @@ export function postgresSetupOperations(pool: Pool, table: string): SetupOperati
       const { rows } = await pool.query<Row>(`SELECT ${selection} FROM ${table} WHERE id = $1 AND actor_id = $2`, [id, actorId]);
       if (rows[0]) return project(rows[0]);
     },
-    async latestSetupOperation(actorId, action) {
+    async latestSetupOperation(actorId, action, includeIncomplete = false) {
       const { rows } = await pool.query<Row>(`SELECT ${selection} FROM ${table}
-        WHERE actor_id = $1 AND action = $2 AND state = 'succeeded' ORDER BY created_at DESC, id DESC LIMIT 1`, [actorId, action]);
+        WHERE actor_id = $1 AND action = $2 AND ($3 OR state = 'succeeded') ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [actorId, action, includeIncomplete]);
       if (rows[0]) return project(rows[0]);
     },
     async finishSetupOperation(id, state, now) {
@@ -41,6 +42,18 @@ export function postgresSetupOperations(pool: Pool, table: string): SetupOperati
       const result = await pool.query(`UPDATE ${table} SET state = $2, finished_at = $3
         WHERE id = $1 AND state = 'applying' AND expires_at > $3`, [id, state, now]);
       return result.rowCount === 1;
+    },
+    async saveSetupPreference(actorId, requestKey, preference) {
+      const result = await pool.query(`INSERT INTO ${preferences} AS stored (actor_id, request_key, preference)
+        VALUES ($1, $2, $3::jsonb) ON CONFLICT (actor_id, request_key) DO UPDATE SET request_key = EXCLUDED.request_key
+        WHERE stored.preference = EXCLUDED.preference RETURNING ordinal`,
+      [actorId, requestKey, JSON.stringify(preference)]);
+      return result.rowCount === 1;
+    },
+    async readSetupPreference(actorId) {
+      const { rows } = await pool.query<{ preference: SetupPreference }>(`SELECT preference FROM ${preferences}
+        WHERE actor_id = $1 ORDER BY ordinal DESC LIMIT 1`, [actorId]);
+      return rows[0]?.preference;
     },
   };
 }

@@ -6,6 +6,8 @@ import {
   MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitionInput,
 } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
+import { marketplaceEnrollmentPath, type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
+import type { components } from '../packages/api-contract/src/generated/product.d.ts';
 
 const { template, version, revision } = FREE_STARTER_RELEASE;
 const release = { template, version, revision };
@@ -25,7 +27,8 @@ export function privateMarketplaceOrigin(raw: string | undefined): string | unde
   return url.origin;
 }
 
-export function customerMarketplaceConnection(hub: string | undefined, bao: Vault, request: typeof fetch = fetch) {
+export function customerMarketplaceConnection(hub: string | undefined, bao: Vault, request: typeof fetch = fetch,
+  managed?: ReturnType<typeof spokeMarketplaceEnrollment>) {
   let enrolling = false;
 
   function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'pulls', bearer: string, body?: object) {
@@ -100,6 +103,49 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
 
   async function canLaunchStarter() {
     return !hub || (await bao.readMarketplaceGrant()).grant?.claimed === true;
+  }
+
+  async function managedStatus(): Promise<components['schemas']['MarketplaceConnection']> {
+    if (!hub || !managed) return { state: 'unconnected' };
+    const { hubTeamId, teamLabel } = managed;
+    const stateOf = (state: components['schemas']['MarketplaceConnection']['state']): components['schemas']['MarketplaceConnection'] => {
+      const result = state === 'connected' ? 'verified' : state === 'revoked' || state === 'failed' ? 'failed' : 'pending';
+      return { state, hubTeamId, evidence: { source: 'worker', freshness: 'current', result, ...(teamLabel ? { reference: teamLabel } : {}) } };
+    };
+    if (await bao.status() !== 'ready') return stateOf('unconnected');
+    try {
+      const saved = (await bao.readMarketplaceGrant()).grant;
+      if (!saved?.claimed) return stateOf(enrolling ? 'connecting' : 'unconnected');
+      if (saved.installationId !== managed.spokeId || saved.credential !== managed.credential) return stateOf('failed');
+      return stateOf(await claim(saved) ? 'connected' : 'revoked');
+    } catch { return stateOf('failed'); }
+  }
+
+  async function connectManaged(teamId: string, intentId: string | undefined, requestKey: string) {
+    if (!hub || !managed || teamId !== managed.hubTeamId || (intentId && intentId !== managed.intentId)) return 'refused';
+    if (enrolling) return 'unavailable';
+    enrolling = true;
+    try {
+      if (await bao.status() !== 'ready') return 'unavailable';
+      const { grant, version } = await bao.readMarketplaceGrant();
+      const { spokeId, credential } = managed;
+      if (grant && (grant.installationId !== spokeId || grant.credential !== credential || grant.hub !== hub)) return 'refused';
+      if (grant?.claimed) return await claim(grant) ? 'enrolled' : 'refused';
+      const placed = grant ?? { hub, installationId: spokeId, credential, claimed: false };
+      if (!grant) await bao.writeMarketplaceGrant(placed, version);
+      const response = await request(new URL(marketplaceEnrollmentPath, hub), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+        headers: { authorization: 'Bearer ' + managed.proof(), 'content-type': 'application/json', 'Idempotency-Key': requestKey },
+        body: JSON.stringify({ intentId: managed.intentId, spokeId }),
+      });
+      if ([401, 403, 404, 409].includes(response.status)) return 'refused';
+      if (!response.ok) return 'unavailable';
+      const checked = await response.json() as components['schemas']['MarketplaceConnection'];
+      if (checked.state !== 'connected' || checked.hubTeamId !== teamId || !await claim(placed)) return 'unavailable';
+      await bao.writeMarketplaceGrant({ ...placed, claimed: true }, version + (grant ? 0 : 1));
+      return 'enrolled';
+    } catch { return 'unavailable'; }
+    finally { enrolling = false; }
   }
 
   async function catalog() {
@@ -177,5 +223,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return ticket;
   }
 
-  return { connection, enroll, canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, pullGrant };
+  return { connection, enroll, managedStatus, connectManaged, canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, pullGrant };
 }

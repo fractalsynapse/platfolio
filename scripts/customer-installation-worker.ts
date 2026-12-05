@@ -8,6 +8,7 @@ import { customerOpenBao } from './customer-openbao.ts';
 import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-shared-identity.ts';
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
+import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
@@ -42,7 +43,9 @@ if (!directory || !workerKey || workerKey.length < 32 || !team || !callback || !
 mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
-const marketplace = customerMarketplaceConnection(registryOrigin, bao);
+const enrollmentPlacement = process.env.PLATFOLIO_MARKETPLACE_ENROLLMENT;
+const managedEnrollment = registryOrigin && enrollmentPlacement ? spokeMarketplaceEnrollment(enrollmentPlacement, registryOrigin) : undefined;
+const marketplace = customerMarketplaceConnection(registryOrigin, bao, fetch, managedEnrollment);
 const marketplaceCopy = customerMarketplaceCopy(directory);
 const retainedRegistry = process.env.PLATFOLIO_RETAINED_REGISTRY;
 const retainedUser = process.env.PLATFOLIO_RETAINED_REGISTRY_USER;
@@ -165,6 +168,10 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     switch (command.action) {
       case 'marketplace-status': reply(200, await marketplace.connection()); return;
       case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
+      case 'marketplace-managed-status': reply(200, await marketplace.managedStatus()); return;
+      case 'marketplace-connect-managed':
+        reply(200, await marketplace.connectManaged(command.body.hubTeamId, command.body.enrollmentIntentId, command.body.requestKey));
+        return;
       case 'marketplace-catalog': reply(200, await marketplace.catalog()); return;
       case 'marketplace-public-catalog': reply(200, await marketplace.publicCatalog()); return;
       case 'marketplace-platforms':

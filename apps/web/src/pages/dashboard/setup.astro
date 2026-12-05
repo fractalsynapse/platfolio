@@ -2,12 +2,14 @@
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import MailSettings from '../../features/setup/MailSettings.astro';
+import WorkspaceServices from '../../features/setup/WorkspaceServices.astro';
 import { VaultRecovery } from '../../features/setup/VaultRecovery.tsx';
 import Workspace from '../../layouts/Workspace.astro';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { submitRelay } from '../../server/setup-mail.ts';
+import { setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
 
 if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const identity = Astro.locals.identity;
@@ -31,6 +33,14 @@ if (requestedDownload) {
 let error: string | undefined;
 let relay: components['schemas']['MailStatus'] | undefined;
 let vault: components['schemas']['VaultStatus'] | undefined;
+const marketplaceTeam = setupMarketplaceTeam(setup);
+const connection = marketplaceTeam
+  ? (await client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null))?.data : undefined;
+if (marketplaceTeam && Astro.request.method === 'POST') {
+  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, connection);
+  if (result.response) return result.response;
+  error = result.error;
+}
 if (setup.currentStep === 'verify_mail') {
   if (Astro.request.method === 'POST') {
     const result = await submitRelay(Astro.request, client, 'setup');
@@ -82,8 +92,7 @@ const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ??
           {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
         : <p class="workspace-error" role="alert">Platfolio couldn’t read the OpenBao worker key. <a href="/dashboard/setup">Try again</a></p>}
       </section>}
-      {setup.currentStep === 'connect_services' && <p>Mail and secret storage are ready. <a href="/dashboard">Open your workspace</a></p>}
-      {setup.currentStep === 'ready' && <a class="button primary" href="/dashboard">Open your workspace</a>}
+      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} {error} />}
     </div>
     <aside>
       <h2>Setup progress</h2>

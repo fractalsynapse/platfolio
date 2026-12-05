@@ -133,11 +133,13 @@ and volumes and prints the private local directory containing evidence.
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
 
-The browser verifies the password change, a failed and successful mail
+The browser verifies the password change, failed and successful mail
 configuration, account email delivery, and resuming vault recovery after
-reload. The fixture then sends a message through the app notification
-transport and restarts OpenBao. The worker verifies the original secret
-using its local credentials while the hub is absent.
+reload. It skips marketplace enrollment, resumes it from the workspace and
+retries after an interrupted hub request. The fixture confirms the resulting
+link on a separate local hub, shuts that hub down, sends a message through the
+app notification transport, and restarts OpenBao. The worker verifies the
+original secret using its local credentials.
 
 ### Browser session storage
 

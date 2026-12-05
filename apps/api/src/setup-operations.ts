@@ -12,6 +12,8 @@ const reports = {
     uncertain: 'Check secret storage before submitting the recovery file again.' },
   migrate_vault_seal: { reference: 'OpenBao seal migration', failure: 'OpenBao could not verify the new seal. Check the recovery file and the seal configuration.',
     uncertain: 'Check the seal status before trying the migration again.' },
+  enroll_marketplace: { reference: 'Hub marketplace connection', failure: 'The hub did not authorize this workspace. Check the original hub team and retry from setup.',
+    uncertain: 'Platfolio could not verify the marketplace. Retry from setup or connect later.' },
 };
 export const setupDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

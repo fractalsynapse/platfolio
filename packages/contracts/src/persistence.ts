@@ -560,6 +560,8 @@ export interface Store {
   readSetupOperation: SetupOperations['readSetupOperation'];
   latestSetupOperation: SetupOperations['latestSetupOperation'];
   finishSetupOperation: SetupOperations['finishSetupOperation'];
+  saveSetupPreference: SetupOperations['saveSetupPreference'];
+  readSetupPreference: SetupOperations['readSetupPreference'];
 
   readonly driver: string;
   describe(): { driver: string; contract: string; schemaReady: boolean };

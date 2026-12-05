@@ -231,7 +231,16 @@ test('domain writes are fenced to the owned production web service and settle by
   const id = 'marked-launch';
   await grant.recover({ ...input, environments: ['production'] }, {
     async step() {}, async project() {}, async environment() {},
-  }, { id, submitted: [], verified: [], async beforeWrite() {} });
+  }, { id, submitted: [], verified: [], async beforeWrite() {},
+    marketplaceEnrollment(actual) { assert.equal(actual, projectId); return 'fixture-enrollment'; } });
+  const services = Object.values(run.deployments.get('env-production')?.services ?? {});
+  const enrollment = services.flatMap(({ name, variables }) => {
+    const value = (variables as Record<string, unknown> | undefined)?.PLATFOLIO_MARKETPLACE_ENROLLMENT;
+    return value ? [[name, value]] : [];
+  });
+  assert.deepEqual(enrollment, [
+    ['installation-worker-production', { defaultValue: 'fixture-enrollment' }],
+  ]);
   const target = { id, name: input.name, projectId, workspaceId, requested: ['production'] as const,
     siteOrigin: 'https://private-site-production.up.railway.app' };
   const command = { action: 'attach', hostname: 'workspace.example.com' } as const;

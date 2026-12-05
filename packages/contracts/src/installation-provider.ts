@@ -55,6 +55,7 @@ export interface InstallationRecovery {
   submitted: readonly InstallationEnvironment[];
   firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;
   hubSignInRegistration?(environment: InstallationEnvironment): string;
+  marketplaceEnrollment?(projectId: string): string;
   observeApiOrigin?(environment: InstallationEnvironment, origin: string): void;
   beforeWrite(environment?: InstallationEnvironment): Promise<void>;
 }

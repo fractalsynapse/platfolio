@@ -658,6 +658,13 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Installation owner's fixed HTTPS hub origin for the private worker. The browser cannot override it."
+  - name: PLATFOLIO_MARKETPLACE_ENROLLMENT
+    kind: secret
+    secret: true
+    required: false
+    environments: [production]
+    deployedTo: railway:variable
+    note: "Placement-bound marketplace grant injected only on the private worker during the approved launch."
   - name: PLATFOLIO_INSTALL_OWNER_EMAIL
     kind: value
     secret: false

@@ -12,6 +12,10 @@ notifications. The setup flow resumes after a reload and lets the owner
 retrieve the encrypted OpenBao recovery file. New Railway spokes generate the
 auto-unseal key within their own OpenBao service.
 
+The private owner can skip marketplace enrollment and connect later from setup.
+Enrollment verifies the original hub team and workspace, and the spoke
+keeps its marketplace credential in OpenBao.
+
 ### Added — Read private workspace releases and records (#288)
 
 Hub operators can read the pinned private Platfolio installer through the API

@@ -111,6 +111,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   readSetupOperation(...args: Parameters<Store['readSetupOperation']>) { return this.inner.readSetupOperation(...args); }
   latestSetupOperation(...args: Parameters<Store['latestSetupOperation']>) { return this.inner.latestSetupOperation(...args); }
   finishSetupOperation(...args: Parameters<Store['finishSetupOperation']>) { return this.inner.finishSetupOperation(...args); }
+  saveSetupPreference(...args: Parameters<Store['saveSetupPreference']>) { return this.inner.saveSetupPreference(...args); }
+  readSetupPreference(...args: Parameters<Store['readSetupPreference']>) { return this.inner.readSetupPreference(...args); }
   getInstallationJournal(...args: Parameters<Store['getInstallationJournal']>) { return this.inner.getInstallationJournal(...args); }
   saveInstallationJournal(...args: Parameters<Store['saveInstallationJournal']>) { return this.inner.saveInstallationJournal(...args); }
   forgetInstallationJournal(...args: Parameters<Store['forgetInstallationJournal']>) { return this.inner.forgetInstallationJournal(...args); }

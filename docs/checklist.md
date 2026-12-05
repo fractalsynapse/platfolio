@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The local vault recovery contract uses OpenAPI `0.1.2` and sitemap `0.1.1`. |
-| Next task | P3.2, wire the guided marketplace checkbox to scoped hub enrollment and persist the setup choice. SMTP and OpenBao setup passed locally. |
+| Next task | P3.3, deliver the integration catalog and scoped connection management. P3.2 enrollment passed locally. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `d2ae0df` covers owner sign-in, SMTP, and encrypted OpenBao setup. The fresh browser, local restart, and API evidence are below. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -130,7 +130,7 @@ At the end of each work session, update this table and the relevant checklist li
 [Phase plan](plan.md#p3-workspace-launch-and-connections)
 
 - [x] **P3.1** Launch, resume, and review update of a pinned private workspace with one production environment. Verify named target, DNS/TLS evidence, and unaffected app pins locally. The hosted checkpoint is P4.4.
-- [ ] **P3.2** Complete first-owner setup, unified installation SMTP, local OpenBao restart/recovery, and scoped marketplace enrollment. Exercise interrupted setup and resume.
+- [x] **P3.2** Complete first-owner setup, unified installation SMTP, local OpenBao restart/recovery, and scoped marketplace enrollment. Exercise interrupted setup and resume. [Evidence](#p32-implementation-acceptance)
 - [ ] **P3.3** Verify provider catalog, connection reuse and reconnect, scoped return, disconnection impact and actual access changes.
 
 ### P3.1 implementation acceptance
@@ -161,13 +161,13 @@ At the end of each work session, update this table and the relevant checklist li
 - The approved OpenAPI 0.1.2 and sitemap 0.1.1 allow the local owner to re-download the recovery ciphertext. The browser saved the owner key, initialized OpenBao, reloaded setup, downloaded the encrypted recovery file, and re-imported both files to verify worker access. A fresh OpenBao container used a 32-byte hexadecimal seal key as rendered for Railway. After restarting the container, its existing volume auto-unsealed. The spoke worker read the original saved secret with no hub connection. The separate scratch containers, volume, and schema were removed. [Vault design](design-index.md#22-complete-first-sign-in-mail-and-vault-readiness) · [OpenBao static seal](https://openbao.org/docs/configuration/seal/static/)
 - Live REST on the local spoke verified that concurrent retries yield one SMTP write and one vault initialization. An unrelated account could see readiness without a worker key or recovery link. The recovery download returned only ciphertext and required the owner's interactive session. The package test verified that the seal key is generated only for the new spoke's vault service. [Gateway acceptance](../apps/api/test/private-setup.test.ts) · [Installer package test](../packages/manifest/test/platform-candidate.test.ts)
 - The local repository gate passed with 723 tests, including live HTTP and MCP acceptance on local listeners. The optional credentialed GitHub adapter test was skipped. The browser rehearsal verified the recovery form at compact width in dark mode after starting in the wide light layout.
-- Marketplace enrollment and the registry setup choice remain open. Hosted owner setup and enrollment are part of P4.4.
+- Hosted owner setup and enrollment are part of P4.4. P4.2 provisions the included registry and connects approved external registries. Guided setup saves the included-registry selection with the enrollment preference and reports registry readiness separately.
 
-#### Marketplace enrollment acceptance still to run
+#### Marketplace enrollment evidence
 
-- The reviewed launch places a purpose-bound grant only in the private worker. The hub checks the grant against the approved launch, exact Railway project, and current hub team ownership before issuing a one-time enrollment. The local owner can elect to connect later.
-- A wrong team or workspace, an unrelated actor, and a revoked grant cannot establish a connection. Replaying the same successful request must return the original relationship. Verify catalog access separately from any acquisition and keep credentials in the spoke’s vault.
-- Cover the setup checkbox, skipped and resumed enrollment, and hub-unavailable state in Playwright. Verify the enrolled team and project through live HTTP and the scoped read-only MCP tool. [Enrollment workflow](design-index.md#23-connect-the-marketplace-during-guided-setup) · [JWT validation guidance](https://www.rfc-editor.org/rfc/rfc8725.html#section-3)
+- The Railway adapter test confirmed the grant is injected only into the verified project's production worker. The live PostgreSQL hub rejected an expired proof, a different project, and a different team. After the test dropped the response to a successful enrollment, the worker reopened the same link and read the catalog. A revocation then refused a new enrollment and blocked the catalog read. [Adapter test](../packages/contracts/test/railway-installation.test.ts) · [Hub and worker test](../apps/api/test/marketplace-enrollment.test.ts)
+- Live spoke REST recorded an unavailable enrollment and one successful retry despite concurrent requests. The read-only MCP tool returned the same connection as REST. The store check verified a replay of a previous setup choice preserves the newer choice. [Spoke API and MCP test](../apps/api/test/private-setup.test.ts) · [Store conformance](../packages/contracts/src/store-conformance.ts)
+- Playwright skipped enrollment, returned through the private dashboard, and saw the named hub team. A local interruption left the choice selected and offered a retry. The retry connected the exact workspace, which the actual local hub API recorded. The worker subsequently read the saved vault secret after restart with that hub shut down. [Owner browser test](../apps/web/test/browser/private-setup.spec.ts) · [Local rehearsal](MAINTAINING.md#rehearse-private-owner-setup)
 
 ## P4 · App launch, CI, and release artifacts
 

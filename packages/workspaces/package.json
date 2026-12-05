@@ -9,7 +9,8 @@
     "./plan-review": "./src/plan-review.ts",
     "./domains": "./src/domains.ts",
     "./bootstrap": "./src/bootstrap.ts",
-    "./recovery-crypto": "./src/recovery-crypto.ts"
+    "./recovery-crypto": "./src/recovery-crypto.ts",
+    "./marketplace-enrollment": "./src/marketplace-enrollment.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",

@@ -77,6 +77,28 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   }, { timeout: 45_000 }).toBe(1);
   await page.getByRole('link', { name: 'Return to setup' }).click();
   await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
+  await expect(page.getByText('Hub team Fixture team')).toBeVisible();
+  await page.getByRole('button', { name: 'Finish setup and connect later' }).click();
+  await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open private workspace' }).click();
+  await page.getByRole('link', { name: 'Marketplace setup' }).click();
+  await page.getByRole('checkbox', { name: /Connect to the Platfolio marketplace/ }).check();
+  await page.getByRole('button', { name: 'Save marketplace choice' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByText(/could not verify the marketplace/).count();
+  }).toBe(1);
+  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(page.getByRole('checkbox', { name: /Connect to the Platfolio marketplace/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Retry marketplace connection' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Marketplace connected' }).count();
+  }, { timeout: 20_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible();
   await page.goto(site + '/dashboard/administration');
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');

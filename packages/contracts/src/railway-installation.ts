@@ -13,6 +13,10 @@ const scope = 'workspace:admin';
 const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
 const roles = Object.keys(services) as (keyof typeof services)[];
 
+function setTemplateValue(variables: Record<string, unknown>, name: string, defaultValue: string) {
+  variables[name] = { defaultValue };
+}
+
 export interface RailwayInstallationConfig {
   clientId: string;
   callback: string;
@@ -54,18 +58,17 @@ function forEnvironment(config: RailwayTemplateConfig, environment: Installation
         (!Object.hasOwn(healthPaths, logical) && placed.networking !== undefined) ||
         (logical === 'worker' && placed.deploy?.healthcheckPath !== installationWorkerReadiness)) throw new Error('The installer service layout is invalid');
     const variables = placed.variables ??= {};
-    const set = (key: string, defaultValue: string) => { variables[key] = { defaultValue }; };
     if (input && logical === 'identity') {
       delete variables.PLATFOLIO_INSTALL_OWNER_PASSWORD;
-      set('PLATFOLIO_INSTALL_OWNER_EMAIL', input.ownerEmail);
-      set('PLATFOLIO_INSTALL_OWNER_VERIFIER', input.verifier);
-      set('PLATFOLIO_INSTALL_OWNER_SALT', input.salt);
+      setTemplateValue(variables, 'PLATFOLIO_INSTALL_OWNER_EMAIL', input.ownerEmail);
+      setTemplateValue(variables, 'PLATFOLIO_INSTALL_OWNER_VERIFIER', input.verifier);
+      setTemplateValue(variables, 'PLATFOLIO_INSTALL_OWNER_SALT', input.salt);
     }
     if (input && logical === 'worker') {
-      set('RAILWAY_WORKSPACE_ID', input.workspaceId);
+      setTemplateValue(variables, 'RAILWAY_WORKSPACE_ID', input.workspaceId);
       delete variables.PLATFOLIO_LAUNCH_APP_PROJECT;
     }
-    if (hubSignInRegistration && logical === 'api') set('PLATFOLIO_HUB_SIGN_IN_REGISTRATION', hubSignInRegistration);
+    if (hubSignInRegistration && logical === 'api') setTemplateValue(variables, 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', hubSignInRegistration);
     // Placement changes service references. The approved registry address and image bytes stay pinned.
     return [key, { ...placed, source: { image } }];
   }));
@@ -279,6 +282,11 @@ async function createInstallation(access: RailwayAccess, config: RailwayInstalla
     if (placement.name !== plan.name || !placement.id) throw new Error('The provider returned a different environment');
     if (!submitted) {
       if ((await readServices(access, id, placement.id)).length !== 0) throw new Error('The environment already contains services');
+      const enrollment = plan.name === 'production' ? recovery?.marketplaceEnrollment?.(id) : undefined;
+      if (enrollment) {
+        const worker = Object.values(plan.config.services).find(({ name }) => name === customerInstallationNames(plan.name).worker)!;
+        setTemplateValue(worker.variables ??= {}, 'PLATFOLIO_MARKETPLACE_ENROLLMENT', enrollment);
+      }
       await recovery?.beforeWrite(plan.name);
       await deployRailwayTemplate(access, { projectId: id, environmentId: placement.id, workspaceId, templateId, serializedConfig: plan.config });
     }

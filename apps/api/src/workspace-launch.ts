@@ -7,6 +7,7 @@ import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { domainAction, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
+import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -17,7 +18,7 @@ type Operation = components['schemas']['Operation'];
 type Apply = components['schemas']['Apply'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
-  siteOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, customDomainsEnabled: boolean) {
+  siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, customDomainsEnabled: boolean) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
@@ -110,6 +111,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const launch = InstallationLaunchInputSchema.safeParse({ name, workspaceId: providerWorkspace, ownerEmail: email,
       environments: row.requested, ...await bootstrap.verifier(row, 'production') });
     if (!launch.success) return { status: 422, reason: 'Review the workspace name and verified owner address' } as const;
+    const teamLabel = config.marketplaceEnabled ? (await store.readTeamPresentation(row.teamId))?.displayName : undefined;
     if (!await store.saveInstallationJournal(row)) {
       const winner = await store.getInstallationJournal(owner.teamId, owner.personId, row.id);
       return winner ? reply(review, winner) : { status: 409, reason: 'A workspace with this name already exists in the Railway target' } as const;
@@ -120,6 +122,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       id: row.id, ...(row.projectId ? { projectId: row.projectId } : {}),
       submitted: row.submitted, verified: row.environments.map(({ name }) => name),
       firstSignIn: (environment) => bootstrap.verifier(row, environment),
+      ...(config.marketplaceEnabled ? { marketplaceEnrollment: (projectId: string) => marketplaceEnrollmentPlacement(secret,
+        { intentId: row.id, spokeId: projectId, hubTeamId: row.teamId, actorId: row.personId, hub: apiOrigin, ...(teamLabel ? { teamLabel } : {}) }) } : {}),
       observeApiOrigin: (environment, origin) => { if (environment === 'production') apiOrigins.set(environment, origin); },
       beforeWrite: (environment) => checkpoint((current) => environment
         ? { submitted: [...new Set([...current.submitted, environment])] } : {}),

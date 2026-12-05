@@ -23,7 +23,7 @@ import {
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
-import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput } from './setup-operation.ts';
+import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -70,6 +70,7 @@ export class MemoryStore implements Store {
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
   private readonly setupOperations = new Map<string, SetupOperation>();
+  private readonly setupPreferences = new Map<string, Map<string, SetupPreference>>();
   private readonly marketplaceLinks = new Map<string, {
     teamId: string;
     disconnected: boolean;
@@ -544,8 +545,9 @@ export class MemoryStore implements Store {
     if (row?.actorId === actorId) return copy(row);
   }
 
-  async latestSetupOperation(actorId: string, action: SetupAction) {
-    const latest = [...this.setupOperations.values()].filter((row) => row.actorId === actorId && row.action === action && row.state === 'succeeded')
+  async latestSetupOperation(actorId: string, action: SetupAction, includeIncomplete = false) {
+    const latest = [...this.setupOperations.values()].filter((row) => row.actorId === actorId && row.action === action &&
+      (includeIncomplete || row.state === 'succeeded'))
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))[0];
     return latest && copy(latest);
   }
@@ -555,6 +557,21 @@ export class MemoryStore implements Store {
     if (!row || row.state !== 'applying' || Date.parse(row.expiresAt) <= Date.parse(now)) return false;
     Object.assign(row, { state, finishedAt: now });
     return true;
+  }
+
+  async saveSetupPreference(actorId: string, requestKey: string, preference: SetupPreference) {
+    if (this.closed || !this.persons.has(actorId)) return false;
+    const choices = this.setupPreferences.get(actorId) ?? new Map<string, SetupPreference>();
+    const existing = choices.get(requestKey);
+    if (existing) return isDeepStrictEqual(existing, preference);
+    choices.set(requestKey, copy(preference));
+    this.setupPreferences.set(actorId, choices);
+    return true;
+  }
+
+  async readSetupPreference(actorId: string) {
+    const latest = Array.from(this.setupPreferences.get(actorId)?.values() ?? []).at(-1);
+    return latest && copy(latest);
   }
 
   async forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean> {

@@ -133,6 +133,22 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return { status: 'pass', detail: 'one scoped operation, expired work fenced, new request completed' };
   });
 
+  await add('setup preference retries preserve newer selections and stay with the owner', async () => {
+    const store = await fresh();
+    const owner = mustOk(await store.resolvePerson({ issuer: 'https://fixture.example.test', subject: randomUUID() }), 'owner').person;
+    const skip = { registry: 'included', marketplace: false } as const;
+    const connect = { ...skip, marketplace: true };
+    const first = await store.saveSetupPreference(owner.id, 'skip', skip);
+    const changed = await store.saveSetupPreference(owner.id, 'connect', connect);
+    const retry = await store.saveSetupPreference(owner.id, 'skip', skip);
+    const conflicting = await store.saveSetupPreference(owner.id, 'connect', skip);
+    const latest = await store.readSetupPreference(owner.id);
+    const foreign = await store.readSetupPreference('different-owner');
+    return first && changed && retry && !conflicting && latest?.marketplace === true && !foreign
+      ? { status: 'pass', detail: 'replay leaves the latest scoped preference in place' }
+      : { status: 'fail', detail: 'the preference escaped its request or owner scope' };
+  });
+
   await add('verified installation removal frees the workspace name and retains history', async () => {
     const store = await fresh();
     const team = mustOk(await store.createTeam({ name: tName('removal-journal') }), 'team');

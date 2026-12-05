@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -30,6 +31,10 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let smtpConfigured = false;
   let providerWrites = 0;
   let vaultWrites = 0;
+  let marketplaceWrites = 0;
+  let linked = false;
+  let reachable = false;
+  const hubTeamId = 'launch-hub-team';
   let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
   const encryptedHandoff = 'v1.Zml4dHVyZQ==.YWJjZA==.' + 'Y'.repeat(48);
@@ -72,6 +77,14 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         return Response.json({ verified: true });
       }
       if (command.action === 'vault-recovery-file') return Response.json({ encryptedRecovery });
+      if (command.action === 'marketplace-managed-status') return Response.json({ state: linked ? 'connected' : 'unconnected', hubTeamId });
+      if (command.action === 'marketplace-connect-managed') {
+        assert.equal(command.body.hubTeamId, hubTeamId);
+        marketplaceWrites++;
+        await delay(40);
+        linked = reachable;
+        return Response.json(linked ? 'enrolled' : 'unavailable');
+      }
       return Response.json({ state: 'disconnected' });
     }
     throw new Error('Unexpected provider request');
@@ -137,4 +150,42 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.deepEqual((await rest.GET('/setup/vault', { headers: ownerHeaders })).data, { state: 'ready', autoUnseal: true,
     recovery: { rel: 'download', href: 'https://api.fixture.test/api/v2/setup/vault/recovery/' + init.data.id } });
   assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'connect_services');
+
+  const select = (marketplace: boolean, key: string) => rest.PUT('/setup', { headers: ownerHeaders,
+    params: { header: { 'Idempotency-Key': key } }, body: { registry: 'included', marketplace } });
+  assert.equal((await select(false, 'save-skip-marketplace')).data?.currentStep, 'ready');
+  assert.equal((await select(true, 'save-skip-marketplace')).response.status, 409);
+  assert.equal((await select(true, 'save-connect-marketplace')).data?.currentStep, 'connect_services');
+  const team = { teamId: env.PLATFOLIO_LAUNCH_TEAM };
+  const enroll = (key: string, id = hubTeamId, headers = ownerHeaders) => rest.POST('/teams/{teamId}/marketplace-connection', { headers,
+    params: { path: team, header: { 'Idempotency-Key': key } }, body: { hubTeamId: id, enable: true } });
+  assert.equal((await enroll('stranger-marketplace', hubTeamId, strangerHeaders)).response.status, 404);
+  assert.equal((await enroll('wrong-team-marketplace', 'other-hub-team')).response.status, 422);
+  const unavailable = await enroll('marketplace-unavailable');
+  assert.ok(unavailable.data);
+  async function waitForOperation(operationId: string, expected: string) {
+    const read = () => rest.GET('/operations/{operationId}', { headers: ownerHeaders, params: { path: { operationId } } });
+    for (let attempt = 0; attempt < 25 && (await read()).data?.state !== expected; attempt++) await delay(20);
+    assert.equal((await read()).data?.state, expected);
+  }
+  await waitForOperation(unavailable.data.id, 'uncertain');
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.marketplace, 'failed');
+  reachable = true;
+  const [link, replay] = await Promise.all([enroll('marketplace-retry'), enroll('marketplace-retry')]);
+  assert.ok(link.data);
+  assert.equal(replay.data?.id, link.data.id);
+  await waitForOperation(link.data.id, 'succeeded');
+  const connection = await rest.GET('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders, params: { path: team } });
+  assert.deepEqual(connection.data, { state: 'connected', hubTeamId });
+  assert.equal(marketplaceWrites, 2);
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'ready');
+
+  const mcp = new Client({ name: 'private-setup-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => mcp.close());
+  const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp', scope: 'platfolio.user setup:read' });
+  await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
+    requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
+  }));
+  const observed = await mcp.callTool({ name: 'platfolio_get_marketplace_connection', arguments: team });
+  assert.deepEqual(observed.structuredContent, { ok: true, result: connection.data });
 });

@@ -115,7 +115,7 @@ export class PostgresStore implements Store {
       ...(options.connectionString ? { connectionString: options.connectionString } : {}),
     });
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') });
-    this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'));
+    this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -638,6 +638,8 @@ export class PostgresStore implements Store {
   readSetupOperation(...args: Parameters<SetupOperations['readSetupOperation']>) { return this.setupOperations.readSetupOperation(...args); }
   latestSetupOperation(...args: Parameters<SetupOperations['latestSetupOperation']>) { return this.setupOperations.latestSetupOperation(...args); }
   finishSetupOperation(...args: Parameters<SetupOperations['finishSetupOperation']>) { return this.setupOperations.finishSetupOperation(...args); }
+  saveSetupPreference(...args: Parameters<SetupOperations['saveSetupPreference']>) { return this.setupOperations.saveSetupPreference(...args); }
+  readSetupPreference(...args: Parameters<SetupOperations['readSetupPreference']>) { return this.setupOperations.readSetupPreference(...args); }
 
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     if (!z.uuid().safeParse(id).success) return;
