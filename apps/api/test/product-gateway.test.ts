@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { createIdentityFixture, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -23,8 +24,17 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   };
   const config = configFromEnv(env);
   const keys: typeof fetch = async () => Response.json({ keys: [issuer.jwk] });
+  const database = process.env.PLATFOLIO_DB_URL;
+  const schema = 'product_gateway_' + randomUUID().replaceAll('-', '');
+  if (database) {
+    process.env.PLATFOLIO_DB_SCHEMA = schema;
+    process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  }
   const app = await boot(config, keys, [productGateway(config, env, keys)]);
-  t.after(app.stop);
+  t.after(async () => {
+    await app.stop();
+    if (database) await dropSchema(database, schema);
+  });
   const localOrigin = `http://127.0.0.1:${String(app.address.port)}`;
 
   const rest = createProductClient({ baseUrl: localOrigin + '/api/v2' });
@@ -79,4 +89,108 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   assert.equal(pending.data?.verifiedPrimaryEmail, undefined);
   assert.ok(verified.data?.subjectId);
   assert.equal(verified.data?.subjectId, pending.data?.subjectId);
+
+  const owner = signToken(issuer, { scope: 'platfolio.user' });
+  const outsider = signToken(issuer, { subject: 'outside-operator', scope: 'platfolio.user' });
+  const headers = { Authorization: 'Bearer ' + owner };
+  const create = (displayName: string) => rest.POST('/teams', {
+    headers, params: { header: { 'Idempotency-Key': 'team-creation-fixture-key' } },
+    body: { slug: 'private-studio', displayName },
+  });
+  const creation = await Promise.all([create('Private Studio'), create('Private Studio')]);
+  assert.deepEqual(creation.map(({ response }) => response.status), [201, 201]);
+  assert.equal(creation[0]?.data?.id, creation[1]?.data?.id);
+  assert.equal(creation[0]?.data?.role, 'owner');
+  assert.equal(creation[0]?.data?.profile.public, false);
+  assert.equal((await create('Different Studio')).response.status, 409);
+  const teamId = creation[0]?.data?.id;
+  assert.ok(teamId);
+  const path = { teamId };
+  assert.equal((await rest.GET('/teams/{teamId}', { params: { path },
+    headers: { Authorization: 'Bearer ' + outsider } })).response.status, 404);
+  const list = await rest.GET('/teams', { headers });
+  assert.equal(list.data?.items.length, 1);
+
+  const teamToken = signToken(issuer, { audience: mcpResource, scope: 'platfolio.user teams:read' });
+  const teamMcp = new Client({ name: 'team-acceptance', version: '0.1.0' }, {
+    versionNegotiation: { mode: { pin: '2026-07-28' } },
+  });
+  try {
+    await teamMcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin), {
+      requestInit: { headers: { Authorization: 'Bearer ' + teamToken } },
+    }));
+    assert.deepEqual((await teamMcp.callTool({ name: 'platfolio_list_teams', arguments: {} })).structuredContent,
+      { ok: true, result: list.data });
+  } finally {
+    await teamMcp.close();
+  }
+
+  const invite = (address: string, key: string) => rest.POST('/teams/{teamId}/invitations', {
+    headers, params: { path, header: { 'Idempotency-Key': key } }, body: { address, role: 'member' },
+  });
+  const [first, retry] = await Promise.all([
+    invite('wrong-recipient@example.test', 'invitation-original-key'),
+    invite('wrong-recipient@example.test', 'invitation-original-key'),
+  ]);
+  assert.equal(first.response.status, 201);
+  assert.equal(first.data?.id, retry.data?.id);
+  assert.ok(first.data?.id);
+  const invitationId = first.data.id;
+  const replacementPath = { teamId, invitationId };
+  const interactiveOwner = signToken(issuer, { scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
+  const replacement = (address: string, key: string) => rest.POST('/teams/{teamId}/invitations/{invitationId}/replacement', {
+    headers: { Authorization: 'Bearer ' + interactiveOwner },
+    params: { path: replacementPath, header: { 'Idempotency-Key': key } },
+    body: { address, role: 'member' },
+  });
+  assert.equal((await invite('unavailable@example.test', 'invitation-other-key')).response.status, 201);
+  assert.equal((await replacement('unavailable@example.test', 'invitation-failed-replacement')).response.status, 409);
+  const teamInvitations = await rest.GET('/teams/{teamId}/invitations', { headers, params: { path } });
+  assert.equal(teamInvitations.data?.items.find(({ id }) => id === invitationId)?.status, 'pending');
+  const newInvite = await replacement('invitee@example.test', 'invitation-good-replacement');
+  assert.equal(newInvite.response.status, 201);
+  assert.equal(newInvite.data?.delivery, 'failed');
+  assert.equal(newInvite.data?.teamDisplayName, 'Private Studio');
+  assert.ok(newInvite.data?.id);
+
+  const invitee = signToken(issuer, { subject: 'invitee', scope: 'platfolio.user', email: 'invitee@example.test', emailVerified: true });
+  const inviteeHeaders = { Authorization: 'Bearer ' + invitee };
+  const own = await rest.GET('/account/invitations', { headers: inviteeHeaders });
+  assert.deepEqual(own.data?.items.map(({ id, teamDisplayName }) => [id, teamDisplayName]), [[newInvite.data.id, 'Private Studio']]);
+  assert.deepEqual((await rest.GET('/account/invitations', { headers: { Authorization: 'Bearer ' + outsider } })).data?.items, []);
+  const accept = await rest.POST('/account/invitations/{invitationId}/acceptance', {
+    headers: inviteeHeaders, params: { path: { invitationId: newInvite.data.id }, header: { 'Idempotency-Key': 'accept-invitation-fixture' } },
+  });
+  assert.equal(accept.data?.role, 'member');
+  assert.equal(accept.data?.id, teamId);
+
+  const ownerPath = { teamId, memberId: verified.data.subjectId };
+  const refused = await rest.DELETE('/teams/{teamId}/members/{memberId}', {
+    headers, params: { path: ownerPath, header: { 'Idempotency-Key': 'refuse-last-owner-fixture' } },
+  });
+  assert.equal(refused.response.status, 409);
+  assert.equal(refused.error?.code, 'last_owner_required');
+
+  const inviteeSession = await session(invitee);
+  assert.ok(inviteeSession.data?.subjectId);
+  const memberPath = { teamId, memberId: inviteeSession.data.subjectId };
+  const member = await rest.GET('/teams/{teamId}/members/{memberId}', { headers, params: { path: memberPath } });
+  const revision = member.response.headers.get('ETag');
+  assert.ok(revision);
+  const change = (role: 'member' | 'owner', key: string) => rest.PUT('/teams/{teamId}/members/{memberId}', {
+    headers, params: { path: memberPath, header: { 'Idempotency-Key': key, 'If-Match': revision } }, body: { role },
+  });
+  assert.equal((await change('owner', 'promotion-fixture-key')).data?.role, 'owner');
+  assert.equal((await change('owner', 'promotion-fixture-key')).data?.role, 'owner');
+  assert.equal((await change('member', 'stale-role-fixture-key')).response.status, 412);
+  const defeated = await Promise.all([
+    rest.DELETE('/teams/{teamId}/members/{memberId}', { headers,
+      params: { path: memberPath, header: { 'Idempotency-Key': 'remove-invitee-race-key' } } }),
+    rest.DELETE('/teams/{teamId}/members/{memberId}', { headers: inviteeHeaders,
+      params: { path: ownerPath, header: { 'Idempotency-Key': 'remove-owner-race-key' } } }),
+  ]);
+  assert.deepEqual(defeated.map(({ response }) => response.status).sort(), [204, 404]);
+  const survivingHeaders = defeated[0]?.response.status === 204 ? headers : inviteeHeaders;
+  const survivors = await rest.GET('/teams/{teamId}/members', { headers: survivingHeaders, params: { path } });
+  assert.deepEqual(survivors.data?.items.map(({ role }) => role), ['owner']);
 });

@@ -11,10 +11,14 @@ interface Props {
   title: string;
   description?: string | undefined;
   role?: 'hub' | 'spoke';
+  workspace?: boolean;
 }
 
-const { title, description, role = installationRole() } = Astro.props;
-const navigation = role === 'hub' ? [
+const { title, description, role = installationRole(), workspace } = Astro.props;
+const navigation = workspace ? [
+  { label: 'Your workspaces', href: '/dashboard' },
+  ...(role === 'hub' ? [{ label: 'Marketplace', href: '/marketplace' }] : []),
+] : role === 'hub' ? [
   { label: 'Marketplace', href: '/marketplace' },
   { label: 'How it works', href: '/#how-it-works' },
   { label: 'Hosting & privacy', href: '/#hosting' },
@@ -45,17 +49,18 @@ const current = Astro.url.pathname;
         <details class="site-menu">
           <summary aria-label="Menu" title="Menu"><span aria-hidden="true"></span></summary>
           <nav aria-label="Menu destinations" class="menu-panel">
-            <a href="/">Home</a>
+            <a href={workspace ? '/dashboard' : '/'}>{workspace ? 'Dashboard' : 'Home'}</a>
             {navigation.map(({ label, href }) => <a href={href} aria-current={current === href ? 'page' : undefined}>{label}</a>)}
-            {role === 'hub' && <a href="/run-private">Run private Platfolio</a>}
+            {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
             <a href="/docs">Help and documentation</a>
           </nav>
         </details>
         <a href="/" class="brand" aria-label="Platfolio home"><img src={mark.src} alt="" width={mark.width} height={mark.height} /></a>
-        <nav aria-label="Primary navigation" class="header-links">
+        {workspace && <slot name="workspace-navigation" />}
+        {!workspace && <nav aria-label="Primary navigation" class="header-links">
           {navigation.map(({ label, href }) => <a href={href} aria-current={current === href ? 'page' : undefined}>{label}</a>)}
           <a href="/docs" aria-current={current === '/docs' ? 'page' : undefined}>Docs</a>
-        </nav>
+        </nav>}
         <div class="header-end">
           <ThemeControl client:load />
           <SignInControl />

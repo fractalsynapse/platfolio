@@ -1,0 +1,35 @@
+---
+import Public from './Public.astro';
+import { installationRole } from '../server/installation.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+import '../features/account/workspace.css';
+
+interface Props {
+  title: string;
+  team?: components['schemas']['Team'];
+  teams?: components['schemas']['Team'][];
+}
+
+const { title, teams = [], team } = Astro.props;
+const role = installationRole();
+const installation = role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio';
+const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
+const teamHref = (item: components['schemas']['Team']) => {
+  const path = '/dashboard/teams/' + encodeURIComponent(item.slug);
+  if (section === 'members') return path + '/members';
+  if (item.role === 'owner' && (section === 'settings' || section === 'members/invitations')) return path + '/' + section;
+  return path;
+};
+---
+<Public title={title} workspace>
+  <details slot="workspace-navigation" class="workspace-switcher">
+    <summary>{team?.displayName ?? installation}<span aria-hidden="true">⌄</span></summary>
+    <nav aria-label="Switch team" class="panel">
+      <a href="/dashboard">Your workspaces</a>
+      {teams.map((item) => <a href={teamHref(item)}
+        aria-current={item.id === team?.id ? 'page' : undefined}>{item.displayName}</a>)}
+      <a href="/dashboard/create-team">Create team</a>
+    </nav>
+  </details>
+  <div class="wrap workspace-content"><slot /></div>
+</Public>

@@ -9,7 +9,12 @@ import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
 import { Hono } from 'hono';
 import { sessionReader } from './operator-session.ts';
+import { invitationRoutes } from './invitations.ts';
+import { identifyOperator } from './operator.ts';
+import { describeProblem, productProblem } from './product-problem.ts';
 import { bindPublicReader, publicReaders, toolArguments } from './public-operations.ts';
+import { bindTeamOperations } from './team-operations.ts';
+import { memberRoutes } from './team-members.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -44,17 +49,25 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
 
   return {
     id: 'product-gateways',
-    requires: ['store', 'identity'],
+    requires: ['store', 'identity', 'email'],
     onBoot(context) {
+      const teamBindings = bindTeamOperations(contract, context);
+      const teamReaders = new Map(teamBindings.routes.map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicReaders(context, installation))
         .map(([operation, handler]) => [operation, bindPublicReader(contract, operation, handler)] as const)
         .filter(([, binding]) => binding.operation.installation === 'both' || binding.operation.installation === role));
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {
         const reader = readers.get(tool.operationId);
-        if (tool.audience !== 'product' || !reader) return [];
-        return [{ ...tool, name, capability: reader.operation.policy.capability,
-          invoke: async (args: Record<string, unknown>) => {
-            const reply = await reader.call(toolArguments(tool.argumentBindings, args));
+        const teamReader = teamReaders.get(tool.operationId);
+        if (tool.audience !== 'product' || (!reader && !teamReader) ||
+          (tool.installation !== role && tool.installation !== 'both')) return [];
+        const operation = contract.operations.get(tool.operationId)!;
+        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(teamReader),
+          invoke: async (args: Record<string, unknown>, operatorId?: string) => {
+            const input = toolArguments(tool.argumentBindings, args);
+            const reply = reader ? await reader.call(input) : operatorId && teamReader
+              ? await teamReader.read(operatorId, input)
+              : { status: 403, body: describeProblem(403) };
             return reply.status === 200
               ? { result: { ok: true, result: reply.body }, isError: false }
               : { result: { ok: false, problem: reply.body }, isError: true };
@@ -69,13 +82,36 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         authorize: async (credential) => {
           const result = await verifier.verifyAccessToken(credential);
           if (!result.ok || result.claims.audience.length !== 1) return;
+          const { claims } = result;
+          const known = claims.scope.includes('platfolio.user') && claims.scope.includes('teams:read')
+            ? await context.store.getPersonByIdentity(claims.issuer, claims.subject) : undefined;
           return { clientId: result.claims.clientId, scopes: result.claims.scope,
+            ...(known?.ok && known.value.kind === 'human' ? { extra: { operatorId: known.value.id } } : {}),
             expiresAt: Date.parse(result.claims.expiresAt) / 1000 };
         },
       });
       const app = new Hono();
+      for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin), ...memberRoutes(contract, context)]) {
+        app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
+      }
       const session = sessionReader(contract, context, id);
       app.get(session.path, (request) => session.read(request.req.raw));
+      app.post(teamBindings.create.path, ({ req }) => teamBindings.create.handle(req.raw));
+      for (const binding of teamBindings.routes) {
+        app.get(binding.path, async ({ req }) => {
+          try {
+            const identity = await identifyOperator(context, req.raw);
+            if (identity.status !== 200) return productProblem(identity.status);
+            const reply = await binding.read(identity.operator.person.id, { path: req.param(), query: req.query() });
+            return Response.json(reply.body, { status: reply.status, headers: {
+              'Cache-Control': 'no-store', 'Content-Type': reply.status === 200 ? 'application/json' : 'application/problem+json',
+              ...('etag' in reply && reply.etag ? { ETag: reply.etag } : {}),
+            } });
+          } catch {
+            return productProblem(503);
+          }
+        });
+      }
       for (const reader of readers.values()) {
         app.get(reader.path, async ({ req }) => {
           const reply = await reader.call({ path: req.param(), query: req.query() });

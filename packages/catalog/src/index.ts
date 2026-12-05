@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { paginateById } from '@platfolio/api-contract';
 import { marketplacePlatformDescriptorDigest, type MarketplaceCatalogPublication } from '@platfolio/contracts';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 
@@ -60,26 +61,6 @@ function projectCatalog(records: readonly MarketplaceCatalogPublication[]): Map<
   return items;
 }
 
-export class CatalogCursorError extends Error {}
-
-function paginate<T extends { id: string }>(items: T[], limit: number, cursor: string | undefined, scope: unknown): Page<T> {
-  const context = createHash('sha256').update(JSON.stringify(scope)).digest('base64url');
-  let offset = 0;
-  if (cursor) {
-    let fields: unknown;
-    try { fields = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')); } catch { throw new CatalogCursorError(); }
-    if (!Array.isArray(fields) || fields[0] !== context || typeof fields[1] !== 'string') throw new CatalogCursorError();
-    const index = items.findIndex(({ id }) => id === fields[1]);
-    if (index < 0) throw new CatalogCursorError();
-    offset = index + 1;
-  }
-  const page = items.slice(offset, offset + limit);
-  const last = page.at(-1);
-  return { items: page, ...(last && offset + page.length < items.length ? {
-    nextCursor: Buffer.from(JSON.stringify([context, last.id])).toString('base64url'),
-  } : {}) };
-}
-
 export function publicCatalog(records: readonly MarketplaceCatalogPublication[]) {
   const entries = projectCatalog(records);
   return {
@@ -96,14 +77,14 @@ export function publicCatalog(records: readonly MarketplaceCatalogPublication[])
         (!words || [listing.title, listing.summary, listing.publisher.displayName].some((text) => text?.toLowerCase().includes(words))));
       visible.sort((a, b) => (sort === 'popular' ? b.acquisitions - a.acquisitions : 0) ||
         (b.listing.publishedAt ?? '').localeCompare(a.listing.publishedAt ?? '') || a.listing.id.localeCompare(b.listing.id));
-      return paginate(visible.map(({ listing }) => listing), limit, cursor, [words, kind, publisher, topic, technology, price, sort]);
+      return paginateById(visible.map(({ listing }) => listing), limit, cursor, [words, kind, publisher, topic, technology, price, sort]);
     },
     getPlatform(listingId: string): Listing | undefined {
       return entries.get(listingId)?.listing;
     },
     listPlatformReleases(listingId: string, query: ReleaseQuery): Page<Release> | undefined {
       const entry = entries.get(listingId);
-      if (entry) return paginate(entry.releases, query.limit ?? 30, query.cursor, ['releases', listingId]);
+      if (entry) return paginateById(entry.releases, query.limit ?? 30, query.cursor, ['releases', listingId]);
     },
     getPlatformRelease(listingId: string, releaseId: string): Release | undefined {
       return entries.get(listingId)?.releases.find(({ id }) => id === releaseId);

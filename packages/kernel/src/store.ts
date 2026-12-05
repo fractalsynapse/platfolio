@@ -158,6 +158,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   verifyMarketplaceCredential(...args: Parameters<Store['verifyMarketplaceCredential']>) { return this.inner.verifyMarketplaceCredential(...args); }
   createTeam(input: { name: string }) { return this.inner.createTeam(input); }
   seedInstallationTeam(...args: Parameters<Store['seedInstallationTeam']>) { return this.inner.seedInstallationTeam(...args); }
+  readTeamDirectory(...args: Parameters<Store['readTeamDirectory']>) { return this.inner.readTeamDirectory(...args); }
+  readTeamPresentation(...args: Parameters<Store['readTeamPresentation']>) { return this.inner.readTeamPresentation(...args); }
+  readPublicTeamPresentation(...args: Parameters<Store['readPublicTeamPresentation']>) { return this.inner.readPublicTeamPresentation(...args); }
+  updateTeamPresentation(...args: Parameters<Store['updateTeamPresentation']>) { return this.inner.updateTeamPresentation(...args); }
+  writeTeamInvitation(...args: Parameters<Store['writeTeamInvitation']>) { return this.inner.writeTeamInvitation(...args); }
+  claimInvitationResend(...args: Parameters<Store['claimInvitationResend']>) { return this.inner.claimInvitationResend(...args); }
   getTeam(id: string) { return this.inner.getTeam(id); }
   listTeams() { return this.inner.listTeams(); }
   // Parameters and returns come from the interface itself. Hand-copying a union here is how a new state
@@ -174,6 +180,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getProviderConnection(instanceId: string) { return this.inner.getProviderConnection(instanceId); }
   putTeamMember(...args: Parameters<Store['putTeamMember']>) { return this.inner.putTeamMember(...args); }
   getTeamMember(...args: Parameters<Store['getTeamMember']>) { return this.inner.getTeamMember(...args); }
+  readTeamMemberRevision(...args: Parameters<Store['readTeamMemberRevision']>) { return this.inner.readTeamMemberRevision(...args); }
   listTeamMembers(...args: Parameters<Store['listTeamMembers']>) { return this.inner.listTeamMembers(...args); }
   changeTeamMember(...args: Parameters<Store['changeTeamMember']>) { return this.inner.changeTeamMember(...args); }
   teamsForPerson(...args: Parameters<Store['teamsForPerson']>) { return this.inner.teamsForPerson(...args); }

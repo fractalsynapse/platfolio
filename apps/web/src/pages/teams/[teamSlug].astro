@@ -1,0 +1,25 @@
+---
+import Public from '../../layouts/Public.astro';
+import { productClient } from '../../server/product.ts';
+const teamSlug = Astro.params.teamSlug!;
+const result = await productClient(Astro.request).GET('/profiles/teams/{teamSlug}', { params: { path: { teamSlug } } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return new Response('Platfolio could not load this team profile.', { status: 503 });
+const profile = result.data;
+---
+<Public title={profile.displayName}>
+  <section class="wrap team-profile">
+    <div>
+      {profile.avatarUrl && <img src={profile.avatarUrl} width="80" height="80" alt="" referrerpolicy="no-referrer" />}
+      <div><h1>{profile.displayName}</h1><p>{profile.handle}</p></div>
+    </div>
+    {profile.bio && <p>{profile.bio}</p>}
+    {profile.website && <a href={profile.website} rel="noopener noreferrer">Visit website <span aria-hidden="true">↗</span></a>}
+  </section>
+</Public>
+<style>
+  .team-profile { padding-block: 2.5rem 4rem; }
+  .team-profile > div { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.2rem; }
+  .team-profile p { margin-bottom: .65rem; max-width: 70ch; color: var(--muted); }
+  .team-profile img { object-fit: cover; border-radius: .65rem; }
+</style>

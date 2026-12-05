@@ -1,4 +1,6 @@
 import { migrationLedgerIsCurrent } from './migrations.ts';
+import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
+  type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import type { AgentRun, AgentRunClaim, AgentRunOutcome } from './agent.ts';
@@ -1215,24 +1217,27 @@ export class PostgresStore implements Store {
     return ok(team);
   }
 
-  async seedInstallationTeam({ id, name, personId }: { id: string; name: string; personId: string }) {
+  async seedInstallationTeam({ id, name, personId, displayName, requestHash }: TeamSeed) {
     const admitted = admit(TeamSchema, { id, name, createdAt: new Date().toISOString() }, 'installation team');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const now = admitted.value.createdAt;
     const result = await this.pool.query(
       `WITH inserted AS (
-         INSERT INTO ${this.q('teams')} (id, name, created_at)
-         SELECT $1,$2,$3::timestamptz FROM ${this.q('persons')} WHERE id = $4
+         INSERT INTO ${this.q('teams')} (id, name, created_at, profile, creation_hash)
+         SELECT $1,$2,$3::timestamptz,$5::jsonb,$6 FROM ${this.q('persons')} WHERE id = $4
          ON CONFLICT DO NOTHING
          RETURNING id, name, created_at
        ), membership AS (
          INSERT INTO ${this.q('team_members')} (team_id, person_id, role, added_at)
          SELECT id,$4,'owner',$3::timestamptz FROM inserted
        )
-       SELECT id, name, created_at FROM inserted`, [id, name, now, personId]);
+       SELECT id, name, created_at FROM inserted`, [id, name, now, personId,
+      displayName ? JSON.stringify(initialTeamPresentation({ name }, displayName)) : null, requestHash ?? null]);
     if (result.rows[0]) return this.asTeam(result.rows[0] as Row);
-    const existing = await this.getTeam(id);
-    return existing.ok && existing.value.name === name ? existing : err({ code: 'conflict', reason: 'The predefined installation team could not be created' });
+    const { rows: [existing] } = await this.pool.query<Row>(
+      `SELECT id, name, created_at FROM ${this.q('teams')}
+       WHERE id = $1 AND name = $2 AND creation_hash IS NOT DISTINCT FROM $3`, [id, name, requestHash ?? null]);
+    return existing ? this.asTeam(existing) : err({ code: 'conflict', reason: 'The requested team could not be created' });
   }
 
   async getTeam(id: string) {
@@ -1244,6 +1249,65 @@ export class PostgresStore implements Store {
   async listTeams() {
     const rows = (await this.pool.query(`SELECT id, name, created_at FROM ${this.q('teams')} ORDER BY created_at ASC`)).rows as Row[];
     return values(rows.map((r) => this.asTeam(r)));
+  }
+
+  async readTeamDirectory(personId: string): Promise<TeamDirectoryEntry[]> {
+    const { rows } = await this.pool.query<Row>(
+      `SELECT t.id, t.name, t.created_at, t.profile, t.profile_revision, m.role
+       FROM ${this.q('team_members')} m INNER JOIN ${this.q('teams')} t ON t.id = m.team_id
+       WHERE m.person_id = $1 ORDER BY t.name`, [personId]);
+    return rows.flatMap((row) => {
+      const team = this.asTeam(row);
+      return team.ok ? [{ team: team.value, role: row.role as TeamRole, revision: Number(row.profile_revision),
+        profile: (row.profile as TeamPresentation | null) ?? initialTeamPresentation(team.value) }] : [];
+    });
+  }
+  async readTeamPresentation(teamId: string): Promise<TeamPresentation | undefined> {
+    const { rows: [found] } = await this.pool.query<Row>(
+      `SELECT name, profile FROM ${this.q('teams')} WHERE id = $1`, [teamId]);
+    if (found) return (found.profile as TeamPresentation | null) ?? initialTeamPresentation({ name: String(found.name) });
+  }
+  async readPublicTeamPresentation(slug: string): Promise<TeamPresentation | undefined> {
+    const { rows } = await this.pool.query<{ profile: TeamPresentation }>(
+      `SELECT profile FROM ${this.q('teams')} WHERE name = $1 AND profile->'public' = 'true'::jsonb`, [slug]);
+    return rows[0]?.profile;
+  }
+  private async lockTeamOwner(client: PoolClient, teamId: string, actorId: string): Promise<boolean> {
+    await client.query(`SELECT id FROM ${this.q('teams')} WHERE id = $1 FOR UPDATE`, [teamId]);
+    const acting = await client.query(
+      `SELECT 1 FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2 AND role = 'owner'`,
+      [teamId, actorId]);
+    return acting.rowCount === 1;
+  }
+
+  async updateTeamPresentation(input: TeamProfileUpdate) {
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      if (!await this.lockTeamOwner(client, input.teamId, input.actorId)) return err({ code: 'not-found', what: 'team', id: input.teamId });
+      const { rows: [replay] } = await client.query<{ request_hash: string; result: TeamDirectoryEntry }>(
+        `SELECT request_hash, result FROM ${this.q('team_mutations')} WHERE id = $1 AND team_id = $2`,
+        [input.proof.id, input.teamId]);
+      if (replay) return replay.request_hash === input.proof.contentHash ? ok(replay.result) :
+        err({ code: 'conflict', reason: 'The team settings request is already in use' });
+      const { rows: [updated] } = await client.query<Row>(
+        `UPDATE ${this.q('teams')} SET profile = $3::jsonb, profile_revision = profile_revision + 1
+         WHERE id = $1 AND profile_revision = $2 RETURNING id, name, created_at, profile_revision`,
+        [input.teamId, input.revision, JSON.stringify(input.profile)]);
+      if (!updated) return err({ code: 'conflict', reason: staleTeamProfile });
+      const team = this.asTeam(updated);
+      if (!team.ok) return team;
+      const result: TeamDirectoryEntry = { team: team.value, role: 'owner', profile: input.profile, revision: Number(updated.profile_revision) };
+      await client.query(`INSERT INTO ${this.q('team_mutations')} (id, team_id, request_hash, result) VALUES ($1,$2,$3,$4::jsonb)`,
+        [input.proof.id, input.teamId, input.proof.contentHash, JSON.stringify(result)]);
+      await client.query('COMMIT');
+      committed = true;
+      return ok(result);
+    } finally {
+      try { if (!committed) await client.query('ROLLBACK'); }
+      finally { client.release(); }
+    }
   }
 
   private asTeam(row: Row): StoreResult<Team> {
@@ -2248,6 +2312,53 @@ export class PostgresStore implements Store {
     return this.asInvitation(row);
   }
 
+  async writeTeamInvitation(input: TeamInvitationWrite) {
+    const parsed = admit(InvitationSchema, pendingTeamInvitation(input, new Date().toISOString()), 'team invitation');
+    if (!parsed.accepted) return err({ code: 'conflict', reason: parsed.reason });
+    const planned = parsed.value;
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      if (!await this.lockTeamOwner(client, input.teamId, input.actorId)) return err({ code: 'not-found', what: 'team', id: input.teamId });
+      const { rows: [found] } = await client.query<Row>(`SELECT * FROM ${this.q('invitations')} WHERE id = $1`, [input.id]);
+      if (found) {
+        const same = found.team_id === input.teamId && found.invited_by === input.actorId && found.email === planned.email &&
+          found.role === input.role && found.replaces_id === (input.replacesId ?? null);
+        if (!same) return err({ code: 'conflict', reason: 'The invitation request is already in use' });
+        const invitation = this.asInvitation(this.ageRow(found));
+        return invitation.ok ? ok({ invitation: invitation.value, created: false }) : invitation;
+      }
+      if (input.replacesId) {
+        const { rows: [replaced] } = await client.query<Row>(
+          `SELECT * FROM ${this.q('invitations')} WHERE id = $1 AND team_id = $2 FOR UPDATE`,
+          [input.replacesId, input.teamId]);
+        if (!replaced) return err({ code: 'not-found', what: 'invitation', id: input.replacesId });
+        if (this.ageRow(replaced).state !== 'pending') {
+          return err({ code: 'conflict', reason: 'Only a pending invitation can be replaced' });
+        }
+        await client.query(`UPDATE ${this.q('invitations')} SET state = 'revoked', revoked_at = now() WHERE id = $1`, [input.replacesId]);
+      }
+      await client.query(`UPDATE ${this.q('invitations')} SET state = 'expired'
+        WHERE team_id = $1 AND lower(email) = $2 AND state = 'pending' AND expires_at <= now()`, [input.teamId, planned.email]);
+      await client.query(
+        `INSERT INTO ${this.q('invitations')} (id, team_id, email, role, state, invited_by, created_at, expires_at, replaces_id)
+         VALUES ($1,$2,$3,$4,'pending',$5,$6,$7,$8)`,
+        [input.id, input.teamId, planned.email, input.role, input.actorId, planned.createdAt, planned.expiresAt, input.replacesId ?? null]);
+      await client.query('COMMIT');
+      committed = true;
+      return ok({ invitation: planned, created: true });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        return err({ code: 'conflict', reason: 'This address already has a pending team invitation' });
+      }
+      throw error;
+    } finally {
+      try { if (!committed) await client.query('ROLLBACK'); }
+      finally { client.release(); }
+    }
+  }
+
   async listInvitations(teamId: string) {
     const rows = (await this.pool.query(`SELECT * FROM ${this.q('invitations')} WHERE team_id = $1 ORDER BY created_at DESC`, [teamId])).rows as Row[];
     return values(rows.map((r) => this.asInvitation(this.ageRow(r))));
@@ -2314,11 +2425,20 @@ export class PostgresStore implements Store {
   async setInvitationEmailResult(id: string, result: { receipt?: string; error?: string }) {
     const rows = (await this.pool.query(
       `UPDATE ${this.q('invitations')}
-          SET email_receipt = COALESCE($2, email_receipt), email_error = COALESCE($3, email_error)
+          SET email_receipt = $2, email_error = $3
         WHERE id = $1 RETURNING *`, [id, result.receipt ?? null, result.error ?? null])).rows as Row[];
     const row = rows[0];
     if (!row) return err({ code: 'not-found', what: 'invitation', id });
     return this.asInvitation(row);
+  }
+  async claimInvitationResend({ id, invitationId, teamId, actorId }: { id: string; invitationId: string; teamId: string; actorId: string }) {
+    const result = await this.pool.query(
+      `INSERT INTO ${this.q('invitation_mail_attempts')} (id, invitation_id)
+       SELECT $1,i.id FROM ${this.q('invitations')} i JOIN ${this.q('team_members')} m ON m.team_id = i.team_id
+       WHERE i.id = $2 AND i.team_id = $3 AND m.person_id = $4 AND m.role = 'owner'
+         AND i.state = 'pending' AND i.expires_at > now() ON CONFLICT DO NOTHING`,
+      [id, invitationId, teamId, actorId]);
+    return result.rowCount === 1;
   }
 
   async setInstanceEnvironment(input: { instanceId: string; environment: string; state: Instance['state']; appliedPlanHash?: string; attestationId?: string }) {
@@ -2397,6 +2517,13 @@ export class PostgresStore implements Store {
     const admitted = admit(TeamMemberSchema, { teamId: row.team_id, personId: row.person_id, role: row.role, addedAt: iso(row.added_at) }, 'team member row');
     return admitted.accepted ? ok(admitted.value) : err({ code: 'conflict', reason: admitted.reason });
   }
+  async readTeamMemberRevision(teamId: string, personId: string) {
+    const { rows: [row] } = await this.pool.query<Row>(
+      `SELECT * FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2`, [teamId, personId]);
+    if (row) return { revision: String(row.role_revision), member: TeamMemberSchema.parse({
+      teamId, personId, role: row.role, addedAt: iso(row.added_at),
+    }) };
+  }
 
   async listTeamMembers(teamId: string) {
     const rows = (await this.pool.query(`SELECT * FROM ${this.q('team_members')} WHERE team_id = $1 ORDER BY added_at ASC`, [teamId])).rows as Row[];
@@ -2407,23 +2534,42 @@ export class PostgresStore implements Store {
   }
 
 
-  async changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null): Promise<StoreResult<TeamMember>> {
+  async changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null,
+    proof?: TeamMemberChangeProof): Promise<StoreResult<TeamMember>> {
     const client = await this.pool.connect();
     let committed = false;
     try {
       await client.query('BEGIN');
-      await client.query(`SELECT id FROM ${this.q('teams')} WHERE id = $1 FOR UPDATE`, [teamId]);
-      const owner = await client.query(
-        `SELECT 1 FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2 AND role = 'owner'`, [teamId, actorId],
-      );
-      if (!owner.rowCount) return err({ code: 'not-found', what: 'ownership', id: teamId });
-      if (actorId === personId) return err({ code: 'conflict', reason: 'Another owner must change your membership' });
+      if (!await this.lockTeamOwner(client, teamId, actorId)) return err({ code: 'not-found', what: 'ownership', id: teamId });
+      if (actorId === personId) {
+        const otherOwner = await client.query(`SELECT 1 FROM ${this.q('team_members')}
+          WHERE team_id = $1 AND role = 'owner' AND person_id <> $2 LIMIT 1`, [teamId, actorId]);
+        return err({ code: 'conflict', reason: !otherOwner.rowCount && role !== 'owner'
+          ? lastOwnerRequired : 'Another owner must change your membership' });
+      }
+      const operation = proof?.idempotency;
+      if (operation) {
+        const { rows: [replay] } = await client.query<{ request_hash: string; result: unknown }>(
+          `SELECT request_hash, result FROM ${this.q('team_mutations')} WHERE id = $1 AND team_id = $2`,
+          [operation.id, teamId]);
+        if (replay) return replay.request_hash === operation.contentHash ? ok(TeamMemberSchema.parse(replay.result)) :
+          err({ code: 'conflict', reason: 'The membership request is already in use' });
+      }
+      const { rows: [target] } = await client.query<{ role_revision: string }>(
+        `SELECT role_revision FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2 FOR UPDATE`, [teamId, personId]);
+      if (!target) return err({ code: 'not-found', what: 'team membership', id: personId });
+      if (proof?.revision && target.role_revision !== proof.revision) return err({ code: 'conflict', reason: staleMembership });
       const result = role === null
         ? await client.query(`DELETE FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2 RETURNING *`, [teamId, personId])
-        : await client.query(`UPDATE ${this.q('team_members')} SET role = $3 WHERE team_id = $1 AND person_id = $2 RETURNING *`, [teamId, personId, role]);
+        : await client.query(
+          `UPDATE ${this.q('team_members')} SET role = $3, role_revision = gen_random_uuid()::text
+           WHERE team_id = $1 AND person_id = $2 RETURNING *`, [teamId, personId, role]);
       const row = result.rows[0];
       if (!row) return err({ code: 'not-found', what: 'team membership', id: personId });
       const member = TeamMemberSchema.parse({ teamId, personId, role: row.role, addedAt: iso(row.added_at) });
+      if (operation) await client.query(
+        `INSERT INTO ${this.q('team_mutations')} (id, team_id, request_hash, result) VALUES ($1,$2,$3,$4::jsonb)`,
+        [operation.id, teamId, operation.contentHash, JSON.stringify(member)]);
       await client.query('COMMIT');
       committed = true;
       return ok(member);

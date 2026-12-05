@@ -48,6 +48,7 @@ export const VerifiedClaimsSchema = z.object({
   issuer: z.string().min(1),
   audience: z.array(z.string()).min(1),
   clientId: z.string().min(1),
+  displayName: z.string().min(1).max(120).optional(),
   scope: z.array(z.string()),
   expiresAt: z.string().min(1),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
@@ -179,6 +180,7 @@ function judge(payload: Record<string, unknown>, config: IdentityConfig, require
   const scope = typeof payload.scope === 'string' ? payload.scope.split(' ').filter(Boolean) : Array.isArray(payload.scope) ? payload.scope.map(String) : [];
   if (requiredScope !== undefined && !scope.includes(requiredScope)) return fail('scope', `required scope "${requiredScope}" not granted (token has: ${scope.join(', ') || 'none'})`);
   const clientId = typeof payload.azp === 'string' && payload.azp ? payload.azp : typeof payload.client_id === 'string' ? payload.client_id : '';
+  const displayName = typeof payload.name === 'string' ? payload.name.trim().slice(0, 120) : '';
   const environment = typeof payload.environment === 'string' ? payload.environment : undefined;
   const email = typeof payload.email === 'string' && payload.email.length > 0 ? payload.email : undefined;
   const emailVerified = typeof payload.email_verified === 'boolean' ? payload.email_verified : undefined;
@@ -187,6 +189,7 @@ function judge(payload: Record<string, unknown>, config: IdentityConfig, require
     issuer: String(payload.iss),
     audience: aud,
     clientId,
+    ...(displayName ? { displayName } : {}),
     scope,
     expiresAt: new Date(exp * 1000).toISOString(),
     ...(environment === undefined ? {} : { environment }),

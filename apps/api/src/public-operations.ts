@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { resolveNode, validateAgainst, validateResponse, type SpecDocument } from '@platfolio/api-contract';
+import { InvalidCursor, resolveNode, validateAgainst, validateResponse, type SpecDocument } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { CatalogCursorError, publicCatalog } from '@platfolio/catalog';
+import { publicCatalog } from '@platfolio/catalog';
 import type { KernelContext } from '@platfolio/kernel';
 
 type Installation = components['schemas']['Installation'];
 type Problem = components['schemas']['Problem'];
-type Groups = { path: Record<string, unknown>; query: Record<string, unknown> };
-type Operation = ProductContract['operations'] extends ReadonlyMap<string, infer Value> ? Value : never;
+export type Groups = { path: Record<string, unknown>; query: Record<string, unknown> };
+export type Operation = ProductContract['operations'] extends ReadonlyMap<string, infer Value> ? Value : never;
 type Reader = (input: Groups) => Promise<object | undefined>;
 type Outcome = { status: 200; body: object } | { status: 400 | 404 | 503; body: Problem };
 
@@ -20,6 +20,11 @@ export function publicReaders(context: KernelContext, installation: Installation
     getPlatform: async ({ path }) => (await catalog()).getPlatform(String(path.listingId)),
     listPlatformReleases: async ({ path, query }) => (await catalog()).listPlatformReleases(String(path.listingId), query),
     getPlatformRelease: async ({ path }) => (await catalog()).getPlatformRelease(String(path.listingId), String(path.releaseId)),
+    getPublicTeam: async ({ path }) => {
+      const handle = String(path.teamSlug);
+      const profile = await context.store.readPublicTeamPresentation(handle);
+      if (profile) return { handle, ...profile };
+    },
   };
 }
 
@@ -27,10 +32,26 @@ function problem(status: 400 | 404 | 503, code: Problem['code'], title: string):
   return { status, body: { type: 'about:blank', title, status, code, requestId: randomUUID(), retryable: status === 503 } };
 }
 
-function declaredParameters(api: SpecDocument, operation: Operation): SpecDocument[] {
+export function declaredParameters(api: SpecDocument, operation: Operation): SpecDocument[] {
   const item = api.paths[operation.path];
   const definition = item[operation.method.toLowerCase()];
   return [...item.parameters ?? [], ...definition.parameters ?? []].map((node) => resolveNode(node, api));
+}
+
+export const operationPath = (base: string, operation: Operation) => base + operation.path.replace(/\{([^}]+)\}/g, ':$1');
+
+export function validateParameters(api: SpecDocument, parameters: SpecDocument[], input: Groups) {
+  const typed: Groups = { path: {}, query: {} };
+  for (const parameter of parameters) {
+    const group = parameter.in === 'path' ? 'path' : 'query';
+    const name = String(parameter.name);
+    const raw = input[group][name];
+    if (raw === undefined && !parameter.required) continue;
+    const value = typeof raw === 'string' && parameter.schema.type === 'integer' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (!validateAgainst(api, parameter.schema, value).ok) return { valid: false as const, name };
+    typed[group][name] = value;
+  }
+  return { valid: true as const, input: typed };
 }
 
 export function bindPublicReader(contract: ProductContract, name: string, read: Reader) {
@@ -41,32 +62,22 @@ export function bindPublicReader(contract: ProductContract, name: string, read: 
   }
   const { api, base } = contract;
   const parameters = declaredParameters(api, operation);
-  const path = base + operation.path.replace(/\{([^}]+)\}/g, ':$1');
+  const path = operationPath(base, operation);
   return {
     operation,
     path,
     async call(input: Groups): Promise<Outcome> {
-      const typed: Groups = { path: {}, query: {} };
-      for (const parameter of parameters) {
-        const group = parameter.in === 'path' ? 'path' : 'query';
-        const name = String(parameter.name);
-        const raw = input[group][name];
-        const value = typeof raw === 'string' && parameter.schema.type === 'integer' && /^\d+$/.test(raw) ? Number(raw) : raw;
-        if (value === undefined && !parameter.required) continue;
-        if (!validateAgainst(api, parameter.schema, value).ok) {
-          return problem(400, 'invalid_request', `Check the ${name} parameter and try again`);
-        }
-        typed[group][name] = value;
-      }
+      const checked = validateParameters(api, parameters, input);
+      if (!checked.valid) return problem(400, 'invalid_request', `Check the ${checked.name} parameter and try again`);
       try {
-        const body = await read(typed);
+        const body = await read(checked.input);
         if (!body) return problem(404, 'not_found', 'The requested page or release is unavailable');
         if (!validateResponse(api, operation.operationId, 200, body).ok) {
           return problem(503, 'temporarily_unavailable', 'Platfolio could not verify this result');
         }
         return { status: 200, body };
       } catch (error) {
-        if (error instanceof CatalogCursorError) return problem(400, 'invalid_request', 'Restart the search with the same filters');
+        if (error instanceof InvalidCursor) return problem(400, 'invalid_request', 'Restart the search with the same filters');
         return problem(503, 'temporarily_unavailable', 'Platfolio could not load this result');
       }
     },

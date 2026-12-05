@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { MarketplaceCatalogPublication } from '@platfolio/contracts';
-import { CatalogCursorError, publicCatalog } from '../src/index.ts';
+import { InvalidCursor } from '@platfolio/api-contract';
+import { publicCatalog } from '../src/index.ts';
 
 function published(id: string, visibility: MarketplaceCatalogPublication['visibility'] = 'published'): MarketplaceCatalogPublication {
   return {
@@ -33,7 +34,7 @@ test('sorts using distinct acquisition counts and refuses a cursor from a differ
   assert.ok(cursor);
   const second = catalog.listPlatforms({ sort: 'popular', cursor, limit: 2 });
   assert.deepEqual(second.items.map(({ id }) => id), ['alpha', 'beta']);
-  assert.throws(() => catalog.listPlatforms({ cursor, q: 'application' }), CatalogCursorError);
+  assert.throws(() => catalog.listPlatforms({ cursor, q: 'application' }), InvalidCursor);
 });
 
 test('returns the exact source pin and excludes repository and delivery credentials from public metadata', () => {

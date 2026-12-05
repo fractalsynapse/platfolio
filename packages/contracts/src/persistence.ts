@@ -71,7 +71,7 @@ export const SLUG_MESSAGE = 'names are slugs: lowercase letters, digits and inte
 /** `team/name` addressing means BOTH halves are slugs; a team name with a space is not addressable. */
 export const TeamSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   createdAt: z.string().min(1),
 }).strict();
 export type Team = z.infer<typeof TeamSchema>;
@@ -609,10 +609,15 @@ export interface Store {
 
   createTeam(input: NewTeam): Promise<StoreResult<Team>>;
   /** Create the installation workspace and its first owner together. A retry must preserve later membership changes. */
-  seedInstallationTeam(input: { id: string; name: string; personId: string }): Promise<StoreResult<Team>>;
+  seedInstallationTeam(input: import('./team-directory.ts').TeamSeed): Promise<StoreResult<Team>>;
   getTeam(id: string): Promise<StoreResult<Team>>;
   /** Oldest first: teams are a small, stable listing, not a feed. */
   listTeams(): Promise<Team[]>;
+  readTeamDirectory(personId: string): Promise<import('./team-directory.ts').TeamDirectoryEntry[]>;
+  readTeamPresentation(teamId: string): Promise<import('./team-directory.ts').TeamPresentation | undefined>;
+  readPublicTeamPresentation(slug: string): Promise<import('./team-directory.ts').TeamPresentation | undefined>;
+  updateTeamPresentation(input: import('./team-directory.ts').TeamProfileUpdate):
+    Promise<StoreResult<import('./team-directory.ts').TeamDirectoryEntry>>;
 
   createInstance(input: NewInstance): Promise<StoreResult<Instance>>;
   /** Atomically retain the verified acquisition and its initial image plan with the new instance. */
@@ -664,6 +669,8 @@ export interface Store {
   // ---------- invitations (D44) ----------
   /** Create a pending invitation. The team must exist; the address need not belong to anyone yet. */
   createInvitation(input: NewInvitation): Promise<StoreResult<Invitation>>;
+  writeTeamInvitation(input: import('./team-directory.ts').TeamInvitationWrite):
+    Promise<StoreResult<{ invitation: Invitation; created: boolean }>>;
   getInvitation(id: string): Promise<StoreResult<Invitation>>;
   listInvitations(teamId: string): Promise<Invitation[]>;
   /**
@@ -680,6 +687,7 @@ export interface Store {
   revokeInvitation(id: string): Promise<StoreResult<Invitation>>;
   /** Record what the transport said, so delivery is a fact about the row rather than about a log file (D46). */
   setInvitationEmailResult(id: string, result: { receipt?: string; error?: string }): Promise<StoreResult<Invitation>>;
+  claimInvitationResend(input: { id: string; invitationId: string; teamId: string; actorId: string }): Promise<boolean>;
 
   // ---------- capability bindings (#176, D42) ----------
   /** Idempotent by instance+capability: republishing refreshes outputs rather than accumulating offers. */
@@ -744,9 +752,11 @@ export interface Store {
   // ---------- membership ----------
   putTeamMember(member: Omit<TeamMember, 'addedAt'> & { addedAt?: string }): Promise<StoreResult<TeamMember>>;
   getTeamMember(teamId: string, personId: string): Promise<StoreResult<TeamMember>>;
+  readTeamMemberRevision(teamId: string, personId: string): Promise<{ member: TeamMember; revision: string } | undefined>;
   listTeamMembers(teamId: string): Promise<TeamMember[]>;
   /** Recheck the acting owner atomically with the change. An owner changes only other memberships. */
-  changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null): Promise<StoreResult<TeamMember>>;
+  changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null,
+    proof?: import('./team-directory.ts').TeamMemberChangeProof): Promise<StoreResult<TeamMember>>;
   /**
    * The authorization question, asked once: which teams may this person act for? An empty array means
    * authenticated and belonging to nothing -- a valid state, not an error, and the reason this returns a list

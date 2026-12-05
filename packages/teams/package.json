@@ -1,0 +1,13 @@
+{
+  "name": "@platfolio/teams",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./invitations": "./src/invitations.ts"
+  },
+  "dependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/contracts": "workspace:*"
+  }
+}

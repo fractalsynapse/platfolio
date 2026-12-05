@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `00d8d2e718c01ffc`.
- * MINOR 9.0.0 -> 9.1.0 (surface diff: 0 removed, 0 widened, 16 added, 0 reordered)
+ * Derived from the baseline digest `9cd8a4fa0e6b50de`.
+ * MAJOR 9.1.0 -> 10.0.0 (surface diff: 0 removed, 7 widened, 72 added, 0 reordered); acknowledged: The fresh product interface adds team, member and invitation capabilities before public launch.
  */
-export const CONTRACT_VERSION: string = '9.1.0';
+export const CONTRACT_VERSION: string = '10.0.0';

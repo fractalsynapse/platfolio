@@ -1,8 +1,65 @@
 ---
-import Public from '../../layouts/Public.astro';
+import Workspace from '../../layouts/Workspace.astro';
+import { installationRole } from '../../server/installation.ts';
+import { productClient } from '../../server/product.ts';
+import { sessionUnavailable } from '../../server/session.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const role = installationRole();
+const sdk = productClient(Astro.request, identity.access);
+const [list, invites] = await Promise.all([
+  sdk.GET('/teams').catch(() => null),
+  sdk.GET('/account/invitations').catch(() => null),
+]);
+const teams = list?.data?.items ?? [];
+const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
+if (!list?.data) Astro.response.status = 503;
 ---
-<Public title="Your workspaces">
-  <section class="wrap section-band">
-    <h1 class="section-title">Your workspaces</h1>
-  </section>
-</Public>
+<Workspace title="Your workspaces" teams={teams}>
+  <span class="workspace-kicker">{role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio'}</span>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Your workspaces</h1>
+    {list?.data && <p>{teams.length ? 'Open a team to pick up where you left off.' : 'Join a team or create one to get started.'}</p>}
+  </header>
+  {!list?.data ? (
+    <p class="workspace-error" role="status">Platfolio couldn’t load your teams. <a href="/dashboard">Refresh workspace</a></p>
+  ) : teams.length ? (
+    <section class="workspace-block">
+      <div class="workspace-actions"><h2>Your teams</h2><a href="/dashboard/create-team" class="button secondary compact">Create team</a></div>
+      <ul class="panel workspace-list">
+        {teams.map((team) => (
+          <li>
+            <span class="workspace-glyph" aria-hidden="true">{team.displayName.slice(0, 2).toUpperCase()}</span>
+            <div><a href={'/dashboard/teams/' + encodeURIComponent(team.slug)}>{team.displayName}</a><span class="role">{team.role}</span></div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ) : (
+    <>
+      <section class="workspace-block panel workspace-highlight">
+        <h2>Create your first team</h2>
+        <p>{role === 'hub' ? 'Use a team to launch a private workspace and manage who has access.' : 'Use teams to organize people, apps, and shared services.'}</p>
+        <a href="/dashboard/create-team" class="button primary">Create team</a>
+      </section>
+      <section class="workspace-block">
+        <h2>Joining an existing team?</h2>
+        <p>Ask a team owner to send an invitation to your account email.</p>
+        {identity.session.verifiedPrimaryEmail && <strong>{identity.session.verifiedPrimaryEmail}</strong>}
+      </section>
+      {role === 'hub' && <a href="/marketplace">Explore marketplace <span aria-hidden="true">↗</span></a>}
+    </>
+  )}
+  {pending.length > 0 && (
+    <section class="workspace-block">
+      <h2>Invitations</h2>
+      <ul class="panel workspace-list">
+        {pending.map((item) => (
+          <li><div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role}</span></div>
+            <a href={'/dashboard/invitations?invitationId=' + encodeURIComponent(item.id)}>Review invitation</a></li>
+        ))}
+      </ul>
+    </section>
+  )}
+</Workspace>

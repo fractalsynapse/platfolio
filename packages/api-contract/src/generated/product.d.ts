@@ -3579,6 +3579,8 @@ export interface components {
         Invitation: {
             id: components["schemas"]["Id"];
             teamId: components["schemas"]["Id"];
+            /** @description Display name of the inviting team, visible to an authorized owner or verified recipient. */
+            teamDisplayName?: string;
             role: components["schemas"]["TeamRole"];
             /** Format: email */
             address?: string;

@@ -7,14 +7,15 @@ interface ProductTool {
   annotations: Record<string, boolean>;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
-  invoke: (args: Record<string, unknown>) => Promise<{ result: Record<string, unknown>; isError: boolean }>;
+  requiresOperator?: boolean;
+  invoke: (args: Record<string, unknown>, operatorId?: string) => Promise<{ result: Record<string, unknown>; isError: boolean }>;
 }
 
 interface McpOptions {
   apiOrigin: string;
   issuer: string;
   allowedOrigins: readonly string[];
-  authorize: (credential: string) => Promise<Pick<AuthInfo, 'clientId' | 'scopes' | 'expiresAt'> | undefined>;
+  authorize: (credential: string) => Promise<Pick<AuthInfo, 'clientId' | 'scopes' | 'expiresAt' | 'extra'> | undefined>;
   tools?: readonly ProductTool[];
 }
 
@@ -31,10 +32,11 @@ export function productMcp({ apiOrigin, issuer, allowedOrigins, authorize, tools
   }));
   const handler = createMcpHandler(({ authInfo }) => {
     const server = new McpServer({ name: 'platfolio', version: '0.1.0' });
+    const operator = typeof authInfo?.extra?.operatorId === 'string' ? authInfo.extra.operatorId : undefined;
     for (const tool of compiled) {
-      if (!authInfo?.scopes.includes(tool.capability)) continue;
+      if (!authInfo?.scopes.includes(tool.capability) || (tool.requiresOperator && !operator)) continue;
       server.registerTool(tool.name, tool, async (args) => {
-        const { result, isError } = await tool.invoke(args);
+        const { result, isError } = await tool.invoke(args, operator);
         return { content: [], structuredContent: result, isError };
       });
     }

@@ -1,0 +1,51 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../layouts/Workspace.astro';
+import { siteOrigin } from '../../server/oidc.ts';
+import { productClient } from '../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../server/session.ts';
+import { resumeTeamTask } from '../../server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
+  const values = await Astro.request.formData().catch(() => null);
+  const invitationId = String(values?.get('invitation') ?? '');
+  const key = String(values?.get('idempotency') ?? '');
+  const accepted = await client.POST('/account/invitations/{invitationId}/acceptance', {
+    params: { path: { invitationId }, header: { 'Idempotency-Key': key } },
+  }).catch(() => null);
+  if (accepted?.data) return redirect(resumeTeamTask(Astro.url.searchParams.get('next'), accepted.data.slug));
+  Astro.response.status = accepted?.response.status ?? 503;
+  error = accepted?.error?.title ?? 'Platfolio couldn’t accept this invitation. Try again in a moment.';
+}
+const invitations = await client.GET('/account/invitations').catch(() => null);
+const selected = Astro.url.searchParams.get('invitationId');
+const incoming = invitations?.data?.items.filter((item) => selected ? item.id === selected : item.status === 'pending') ?? [];
+if (selected && invitations?.data && incoming.length === 0) Astro.response.status = 404;
+---
+<Workspace title="Invitations">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Invitations</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">Invitations</h1></header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!invitations?.data ? <p role="status">Platfolio couldn’t load your invitations. <a href="/dashboard/invitations">Refresh</a></p>
+    : incoming.length ? (
+      <ul class="panel workspace-list">
+        {incoming.map((item) => (
+          <li>
+            <div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role} · {item.address}</span></div>
+            {item.status === 'pending' ? <form method="post">
+              <input type="hidden" name="invitation" value={item.id} />
+              <input type="hidden" name="idempotency" value={randomUUID()} />
+              <button class="button primary compact" type="submit">Accept invitation</button>
+            </form> : <p class="role">Invitation {item.status}</p>}
+          </li>
+        ))}
+      </ul>
+    ) : <p>{!identity.session.verifiedPrimaryEmail ? 'Verify your email address to see invitations sent to you.'
+      : selected ? 'This invitation is unavailable for your verified email address.'
+      : 'No pending invitations match your verified email address.'}</p>}
+</Workspace>

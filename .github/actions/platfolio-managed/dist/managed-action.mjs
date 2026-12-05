@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "9.1.0";
+var CONTRACT_VERSION = "10.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26026,7 +26026,7 @@ var SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,39}[a-z0-9])?$/;
 var SLUG_MESSAGE = "names are slugs: lowercase letters, digits and interior hyphens, 1-40 characters";
 var TeamSchema = external_exports.object({
   id: external_exports.string().min(1),
-  name: external_exports.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  name: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   createdAt: external_exports.string().min(1)
 }).strict();
 var InstanceStateSchema = external_exports.enum(["pending", "provisioning", "live", "degraded", "paused", "failed", "deprovisioning", "removed"]);
@@ -28395,6 +28395,7 @@ var VerifiedClaimsSchema = external_exports.object({
   issuer: external_exports.string().min(1),
   audience: external_exports.array(external_exports.string()).min(1),
   clientId: external_exports.string().min(1),
+  displayName: external_exports.string().min(1).max(120).optional(),
   scope: external_exports.array(external_exports.string()),
   expiresAt: external_exports.string().min(1),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */

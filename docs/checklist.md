@@ -6,13 +6,13 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 
 | Item | Current handoff |
 | --- | --- |
-| Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0` |
-| Next task | P2.2, teams, invitations, and the signed-in workspace dashboard |
+| Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
+| Next task | P2.3, account profile, email verification, preferences, and public projections |
 | Active branch or PR | `feat/288-rebuild-phase-zero` |
-| Latest verified local candidate | P2.1 local hub and spoke sign-in, registration, and recovery on `feat/288-rebuild-phase-zero` |
+| Latest verified local candidate | P2.2 team creation, invitations, settings, and member controls on `feat/288-rebuild-phase-zero` |
 | Latest verified staging candidate | `17acb74`, baseline hub read-back |
 | Blocked tasks or required approvals | Before the first hosted checkpoint, select a fresh staging database schema and review the rollback boundary. Launch the Fractal Synapse spoke from the rebuilt UI when its workflow is ready. |
-| Current evidence or last failed check | [P2.1 local sign-in evidence](#p21-local-evidence) · [Staging baseline](#p04-staging-evidence) |
+| Current evidence or last failed check | [P2.2 local team evidence](#p22-local-team-evidence) · [Staging baseline](#p04-staging-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -89,7 +89,7 @@ At the end of each work session, update this table and the relevant checklist li
 [Phase plan](plan.md#p2-accounts-teams-and-sign-in)
 
 - [x] **P2.1** Verify session resolution, Keycloak themes and compact recovery, registration, verification, reset, sign-out, expiry, first-owner sign-in, and safe same-task continuation. [Evidence](#p21-local-evidence)
-- [ ] **P2.2** Verify dashboard and team switching, invitation and role flows, atomic invitation replacement, and last-owner protection, including concurrent and unauthorized cases.
+- [x] **P2.2** Verify dashboard and team switching, invitation and role flows, atomic invitation replacement, and last-owner protection, including concurrent and unauthorized cases. [Evidence](#p22-local-team-evidence)
 - [ ] **P2.3** Verify profiles, optional avatar, multiple verified emails and primary change, appearance, recovery, and approved privacy projections.
 - [ ] **P2.4 · Staging** Verify P1/P2 on the reviewed image candidate. Record hub site and issuer read-back, public UI, mail delivery, role checks, and provider or identity returns.
 
@@ -98,6 +98,13 @@ At the end of each work session, update this table and the relevant checklist li
 - Built the same-origin Astro and Hono sign-in flow with an opaque 30-day browser cookie, encrypted PostgreSQL sessions, and single-use PKCE handoffs. Verified Keycloak session defaults, sign-in directly from a protected route, returning to the requested page, hidden Sign in after authentication, and sign-out. The local API integration rejected missing, under-scoped, and wrong-audience credentials and exposed the primary address only when the issuer verified it. [Browser acceptance](../apps/web/test/browser/session.spec.ts) · [REST integration](../apps/api/test/product-gateway.test.ts)
 - The PostgreSQL integration proved concurrent requests can consume a handoff once and perform one credential refresh. It also verified storage encryption, expiration, and revocation. The private Compose sign-in and temporary-password change passed while the local hub site, API, and identity service were stopped. All hub services were restarted afterward. [Session integration](../packages/web-session/test/postgres.test.ts) · [Private sign-in acceptance](../apps/web/test/browser/private-session.spec.ts)
 - On local Keycloak 26.8.2, verified registration through Mailpit from a separate browser context, then set the first password and reset it by email. The registration form explains that password setup follows verified email. The locked contract files were unchanged.
+- The hub browser matrix passed 32 discovery and identity cases. The separate spoke case passed with the hub offline. Local identity commit `ad3e089` includes the shared palette and independently generated session keys.
+
+### P2.2 local team evidence
+
+- Sixteen browser checks passed across both themes and widths. They exercised team creation and return through the dashboard, 404 for an unrelated operator, Mailpit-backed invitations with explicit acceptance, public profile publication and withdrawal, and team switching from Settings. The verified recipient saw the team display name before accepting. [Browser checks](../apps/web/test/browser/teams.spec.ts) · [Approved OpenAPI field](design-index.md#contract-review)
+- The live PostgreSQL REST and MCP check read the same scoped team list. It verified simultaneous creation under one request key, conflicting input refusal, atomic invitation replacement and rollback on conflict, and retention of a replacement when email delivery fails. It refused a stale member revision and a sole owner’s removal. Two concurrent owner removals left one owner. [Gateway check](../apps/api/test/product-gateway.test.ts)
+- Team creation and invitation acceptance keep an allowlisted destination. A requested destination scoped to another team falls back to the selected team’s overview. The workspace team picker keeps the current section when the selected membership permits it. Provider-side handoffs build on the same design in P3.
 
 ## P3 · Workspace launch and connections
 
