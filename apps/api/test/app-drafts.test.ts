@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
+import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
-test('an uploaded Compose draft preserves its exact source after restart and exposes only inspection to MCP', { skip: !database }, async (t) => {
+test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
   const identity = createIdentityFixture();
   const schema = 'app_drafts_' + randomUUID().replaceAll('-', '');
   process.env.PLATFOLIO_DB_SCHEMA = schema;
@@ -82,6 +83,58 @@ test('an uploaded Compose draft preserves its exact source after restart and exp
   assert.equal((await raw(auth('draft-owner', 'non-browser-client'))).response.status, 403);
   assert.deepEqual((await raw(auth('draft-owner'))).data, { source: { filename: 'compose.yaml', digest }, text });
 
+  const environment = { ...path, environment: 'production' };
+  const readMappings = (target = environment, subject = 'draft-owner') =>
+    client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings',
+      { headers: auth(subject), params: { path: target } });
+  assert.equal((await readMappings()).response.status, 404);
+  const createEnvironment = (key: string) => client().POST('/teams/{teamId}/apps/{appId}/environments', {
+    headers: auth('draft-owner'), params: { path, header: { 'Idempotency-Key': key } }, body: { name: 'production' },
+  });
+  const environmentKey = randomUUID();
+  const created = await createEnvironment(environmentKey);
+  assert.equal(created.response.status, 201);
+  assert.equal(created.data?.state, 'unconfigured');
+  assert.deepEqual((await createEnvironment(environmentKey)).data, created.data);
+  assert.equal((await createEnvironment(randomUUID())).response.status, 409);
+  const before = await readMappings();
+  assert.equal(before.data?.mappings.definitionDigest, digest);
+  assert.equal(before.response.headers.get('etag'), before.data?.revision);
+  assert.ok(before.data?.revision);
+  const mapping: components['schemas']['HostingMappings'] = { definitionDigest: digest, services: [
+    { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 8080, volumes: [],
+      inputs: [{ input: 'DATABASE_URL', source: 'resource' as const, service: 'db', output: 'connection_url' as const }] },
+    { service: 'db', runtime: 'managed_postgres' as const, exposure: 'private' as const, inputs: [],
+      volumes: [{ volume: 'data', storage: 'new' as const }] },
+  ] };
+  const saveMappings = (revision: string, key: string, body = mapping, subject = 'draft-owner') =>
+    client().PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', {
+      headers: auth(subject), params: { path: environment, header: { 'Idempotency-Key': key, 'If-Match': revision } }, body,
+    });
+  const revision = before.data.revision;
+  const wrongDefinition = 'sha256:' + '0'.repeat(64);
+  assert.equal((await saveMappings(revision, randomUUID(), { ...mapping, definitionDigest: wrongDefinition })).response.status, 412);
+  assert.equal((await saveMappings(revision, randomUUID(), { ...mapping, services: [
+    { ...mapping.services[0]!, containerPort: 8081 },
+  ] })).response.status, 422);
+  assert.equal((await saveMappings(revision, randomUUID(), mapping, 'outside-team')).response.status, 404);
+  assert.equal((await saveMappings(revision, randomUUID(), { ...mapping, connectionId: 'another-team-connection' })).response.status, 422);
+  const competingKey = randomUUID();
+  const [saved, stale] = await Promise.all([saveMappings(revision, environmentKey), saveMappings(revision, competingKey)]);
+  const [success, conflict, winningKey] = saved.response.ok ? [saved, stale, environmentKey] : [stale, saved, competingKey];
+  assert.equal(success.response.status, 200);
+  assert.equal(conflict.response.status, 412);
+  assert.deepEqual(success.data?.mappings, mapping);
+  assert.equal(success.response.headers.get('etag'), success.data?.revision);
+  await running.stop();
+  running = undefined;
+  running = await start();
+  assert.deepEqual((await readMappings()).data, success.data);
+  assert.deepEqual((await saveMappings(revision, winningKey)).data, success.data);
+  assert.equal((await saveMappings(revision, winningKey, { ...mapping, services: [] })).response.status, 409);
+  assert.equal((await readMappings(environment, 'outside-team')).response.status, 404);
+  assert.deepEqual((await raw(auth('draft-owner'))).data?.text, text);
+
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
@@ -94,4 +147,13 @@ test('an uploaded Compose draft preserves its exact source after restart and exp
     { ok: true, result: first.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
     { ok: true, result: definition.data });
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: environment })).structuredContent,
+    { ok: true, result: success.data });
+  const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
+    ...environment, requestKey: randomUUID(), revision: success.data!.revision,
+    input: { ...mapping, services: [] },
+  } });
+  assert.equal(toolMapping.isError, false);
+  assert.deepEqual((await readMappings()).data?.mappings.services, []);
+
 });

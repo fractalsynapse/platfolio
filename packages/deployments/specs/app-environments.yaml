@@ -1,0 +1,14 @@
+name: App environment drafts
+version: 0.1.0
+owner: private workspace
+interfaces:
+  environment: ../../../docs/openapi.yaml#/components/schemas/Environment
+  mappings: ../../../docs/openapi.yaml#/components/schemas/EnvironmentHostingMappings
+persistence:
+  scope: Owning team, app, and environment
+  authority: Team owners may create or edit. Members may read the named mappings.
+  sourceIdentity: The exact Compose digest is checked before accepting a mapping edit.
+  concurrency: Each edit compares the current ETag and records the new revision atomically.
+  retry: The app, actor, action and request key identify a replay. Changed input conflicts.
+  custody: Mapping names and managed output references are stored separately from Compose. Values are resolved at execution.
+  deployment: An environment draft has no applied version or observed provider health.

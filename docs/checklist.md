@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.1, implement the Compose upload and persistent app draft through HTTP, MCP, and the spoke UI. |
+| Next task | P4.1, import pinned GitHub Compose and implement starter repository/CI and exact-release acquisition starts. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `563caa9` passed the full P3 repository gate. The approved P4 contracts on `c90f500` passed contract validation. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -197,8 +197,10 @@ At the end of each work session, update this table and the relevant checklist li
 
 - [ ] **P4.1** Exercise starter repository/CI, existing unchanged Compose import, and exact-release shared service and hosted app starts. Verify placement mapping and unsupported cases.
   - [x] Record the approved Compose inspection and hosting mapping contracts. They specify the owner’s source view and MCP access to detected services and revisioned mappings. [Contract review](design-index.md#contract-review)
-  - [ ] Implement upload, persistent app drafts, source read-back, and service inspection. Verify that the raw UTF-8 text and digest survive reload and restart.
-  - [ ] Add the scoped GitHub source and starter handoff, exact acquisition import, and environment mappings. Verify approval and stale revisions through HTTP, MCP, and the browser.
+  - [x] Implement upload, persistent app drafts, source read-back, and service inspection. Local Playwright reopened the supplied file and its preparation. Live PostgreSQL, HTTP, and MCP verified the exact UTF-8 text and digest across restart.
+  - [x] Create an app environment draft and save its hosting mappings beside the original Compose file. Local Playwright saved HTTPS, a managed database, a new persistent volume, and a database output reference, then rejected an edit from a stale tab. Live HTTP and MCP verified scoped revision checks, restart, and idempotent retry.
+  - [ ] Add scoped GitHub Compose import, starter repository and CI handoff, and exact acquisition import. Verify each start through its normal UI and API or MCP entry point.
+  - [ ] Connect approved environment mappings to deployment planning and verify ownership of reusable storage during the P4.3 deployment exercise.
 
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
 - [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.

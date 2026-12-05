@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./drafts": "./src/app-drafts.ts"
+    "./drafts": "./src/app-drafts.ts",
+    "./environments": "./src/app-environments.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",

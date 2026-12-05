@@ -33,6 +33,7 @@ import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
 import { bindMarketplaceConnectionReviews } from './marketplace-connection-reviews.ts';
 import { bindReviewApplications } from './review-applications.ts';
 import { bindAppDrafts } from './app-drafts.ts';
+import { bindAppEnvironments } from './app-environments.ts';
 import { bindSpokeRegistry } from './spoke-registry.ts';
 import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -108,6 +109,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin);
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin) : undefined;
+      const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect, siteOrigin,
+        async (scope, connectionId) => {
+          if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
+          return (await spokeRailway?.status())?.status === 'verified';
+        });
+      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -118,7 +125,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
         ...(setup?.readers ?? []), ...connectionReaders, ...bindSpokeRegistry(contract, context, config, fetchKeys),
-        operationReader, ...(drafts?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
+        operationReader, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicReaders(context, installation))
@@ -128,7 +135,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const reader = readers.get(tool.operationId);
         const operatorReader = operatorReaders.get(tool.operationId);
         const previews = connectionReviews.filter(({ operationId }) => operationId === tool.operationId);
-        const record = tool.operationId === 'prepareApp' ? drafts?.prepareTool : undefined;
+        const record = records[tool.operationId as keyof typeof records];
         if (tool.audience !== 'product' || (!reader && !operatorReader && !previews.length && !record) ||
           (tool.installation !== role && tool.installation !== 'both')) return [];
         const operation = contract.operations.get(tool.operationId)!;
@@ -180,7 +187,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews),
-        ...(drafts?.routes ?? []), ...bootstrap, ...enrollment, ...setupRoutes]) {
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
       if (providerFlow) {

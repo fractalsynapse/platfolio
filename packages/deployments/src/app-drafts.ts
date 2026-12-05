@@ -9,8 +9,8 @@ type App = components['schemas']['App'];
 type AppCreate = components['schemas']['AppCreate'];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 type Operation = components['schemas']['Operation'];
-type Scope = { teamId: string; personId: string };
-type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation'>;
+export type AppDraftScope = { teamId: string; personId: string };
+type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' | 'listAppEnvironments'>;
 
 const sha256 = (text: string) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 
@@ -41,12 +41,13 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     };
   }
 
-  function present(draft: AppDraft): App {
+  async function present(draft: AppDraft): Promise<App> {
+    const environments = await store.listAppEnvironments(draft.teamId, draft.id);
     return { id: draft.id, teamId: draft.teamId, slug: draft.slug, displayName: draft.displayName, kind: draft.kind,
-      state: definition(draft).issues.length ? 'preparing' : 'ready', environments: [], latestOperationId: draft.operationId };
+      state: definition(draft).issues.length ? 'preparing' : 'ready', environments: environments.map(({ name }) => name), latestOperationId: draft.operationId };
   }
 
-  async function prepare(scope: Scope, input: AppCreate, requestKey: string) {
+  async function prepare(scope: AppDraftScope, input: AppCreate, requestKey: string) {
     const member = await store.getTeamMember(scope.teamId, scope.personId);
     if (!member.ok) return { status: 404 } as const;
     if (member.value.role !== 'owner') return { status: 403 } as const;
@@ -78,24 +79,25 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
 
   return {
     prepare,
-    async list(scope: Scope, query: { kind?: string; q?: string; limit?: number; cursor?: string }) {
+    async list(scope: AppDraftScope, query: { kind?: string; q?: string; limit?: number; cursor?: string }) {
       if (!(await store.getTeamMember(scope.teamId, scope.personId)).ok) return;
       const q = query.q?.trim().toLowerCase();
       const drafts = (await store.listAppDrafts(scope.teamId)).filter(({ slug, displayName, kind }) =>
         (!query.kind || query.kind === kind) && (!q || slug.includes(q) || displayName.toLowerCase().includes(q)));
-      return paginateById(drafts.map(present), query.limit ?? 30, query.cursor, [scope.teamId, scope.personId, query.kind, q]);
+      const page = paginateById(drafts, query.limit ?? 30, query.cursor, [scope.teamId, scope.personId, query.kind, q]);
+      return { ...page, items: await Promise.all(page.items.map(present)) };
     },
-    async read(scope: Scope, address: { id: string } | { slug: string }) {
+    async read(scope: AppDraftScope, address: { id: string } | { slug: string }) {
       if (!(await store.getTeamMember(scope.teamId, scope.personId)).ok) return;
       const draft = await store.findAppDraft(scope.teamId, address);
       return draft && present(draft);
     },
-    async inspect(scope: Scope, appId: string) {
+    async inspect(scope: AppDraftScope, appId: string) {
       if (!(await store.getTeamMember(scope.teamId, scope.personId)).ok) return;
       const draft = await store.findAppDraft(scope.teamId, { id: appId });
       return draft && definition(draft);
     },
-    async source(scope: Scope, appId: string) {
+    async source(scope: AppDraftScope, appId: string) {
       const member = await store.getTeamMember(scope.teamId, scope.personId);
       if (!member.ok) return { status: 404 } as const;
       if (member.value.role !== 'owner') return { status: 403 } as const;

@@ -1,10 +1,9 @@
-import { validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { appDrafts } from '@platfolio/deployments/drafts';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
-import { describeProblem } from './product-problem.ts';
+import { bindRecordTool } from './record-tool.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
 export function bindAppDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string) {
@@ -38,17 +37,8 @@ export function bindAppDrafts(contract: ProductContract, context: KernelContext,
       drafts.source(scope(operator.person.id, path.teamId), String(path.appId))),
   ];
 
-  return { readers, routes, readOperation: drafts.readOperation,
-    async prepareTool(args: Record<string, unknown>, personId?: string) {
-      if (!personId) return { status: 403, body: describeProblem(403) };
-      try {
-        const result = await drafts.prepare(scope(personId, args.teamId), args.input as components['schemas']['AppCreate'], String(args.requestKey));
-        if (!('body' in result)) return { status: result.status, body: describeProblem(result.status, 'reason' in result ? result.reason : undefined) };
-        if (validateResponse(contract.api, 'prepareApp', result.status, result.body).ok) return result;
-      } catch {
-        // Draft storage and failed validation use the same problem as the HTTP gateway.
-      }
-      return { status: 503, body: describeProblem(503) };
-    },
+  return { readers, routes, readOperation: drafts.readOperation, inspect: drafts.inspect,
+    prepareTool: bindRecordTool(contract, 'prepareApp', (args, personId) =>
+      drafts.prepare(scope(personId, args.teamId), args.input as components['schemas']['AppCreate'], String(args.requestKey))),
   };
 }

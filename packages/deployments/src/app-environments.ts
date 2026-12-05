@@ -1,0 +1,147 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { paginateById } from '@platfolio/api-contract';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { Store } from '@platfolio/contracts';
+import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import type { appDrafts, AppDraftScope } from './app-drafts.ts';
+
+type Environment = components['schemas']['Environment'];
+type Mappings = components['schemas']['HostingMappings'];
+type MappingView = components['schemas']['EnvironmentHostingMappings'];
+type Definition = components['schemas']['AppDeploymentDefinition'];
+type AppAddress = AppDraftScope & { appId: string };
+type Address = AppAddress & { environment: string };
+type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment'>;
+type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
+
+const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const nextRevision = () => '"' + randomUUID() + '"';
+
+function describe(draft: AppEnvironmentDraft): Environment {
+  return { name: draft.name, state: 'unconfigured', evidence: [],
+    ...(draft.mappings.connectionId ? { hostingConnectionId: draft.mappings.connectionId } : {}) };
+}
+
+function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = []) {
+  return { status: 200, etag: draft.revision, body: { revision: draft.revision, mappings: draft.mappings, issues } } as const;
+}
+
+function failure(result: Exclude<AppEnvironmentWriteResult, { status: 'saved' }>) {
+  switch (result.status) {
+    case 'missing': return { status: 404 } as const;
+    case 'forbidden': return { status: 403 } as const;
+    case 'limit': return { status: 422, reason: 'An app can have up to 100 environments.' } as const;
+    case 'conflict': return { status: 409, reason: 'This environment or request key is already in use.' } as const;
+    case 'stale': return { status: 412, reason: 'The Compose source or hosting settings changed. Reload before saving again.' } as const;
+  }
+}
+
+function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mappings']): string | undefined {
+  const detected = new Map(source.services.map((item) => [item.name, item]));
+  const mapped = new Map(mappings.services.map((item) => [item.service, item]));
+  if (mapped.size !== mappings.services.length) return 'Set one mapping per Compose service.';
+  for (const item of mappings.services) {
+    const service = detected.get(item.service);
+    if (!service) return 'Choose services named in the Compose definition.';
+    if (item.exposure === 'https' && (item.runtime !== 'container' || item.containerPort === undefined)) {
+      return 'Select a container and a declared port for HTTPS exposure.';
+    }
+    if (item.containerPort !== undefined && !service.containerPorts.includes(item.containerPort)) {
+      return 'Choose a container port declared by the selected Compose service.';
+    }
+    const inputs = new Set<string>();
+    for (const entry of item.inputs) {
+      if (inputs.has(entry.input) || !service.inputs.includes(entry.input)) {
+        return 'Map each input once using its name in the Compose service.';
+      }
+      inputs.add(entry.input);
+      if (entry.source === 'resource') {
+        const dependency = mapped.get(entry.service);
+        if (entry.service === item.service || !dependency || dependency.runtime === 'container') {
+          return 'Use outputs from a separately mapped managed service in this environment.';
+        }
+      }
+    }
+    const volumes = new Set<string>();
+    for (const entry of item.volumes) {
+      if (volumes.has(entry.volume) || !service.volumes.includes(entry.volume)) {
+        return 'Map each volume once using its name in the Compose service.';
+      }
+      volumes.add(entry.volume);
+      if (entry.storage === 'existing') return 'Choose an existing volume after Platfolio verifies ownership in this environment.';
+    }
+  }
+}
+
+export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
+  hostingConnected: CheckConnection, siteOrigin: string) {
+  async function read(address: Address) {
+    if (!(await store.getTeamMember(address.teamId, address.personId)).ok) return;
+    return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
+  }
+
+  async function connectionIssue(scope: AppDraftScope, id: string | undefined) {
+    if (id && !await hostingConnected(scope, id)) return 'Select a verified hosting connection for this team.';
+  }
+
+  async function write(address: AppAddress, input: Mappings | components['schemas']['EnvironmentCreate'], key: string,
+    target?: { environment: string; revision: string }) {
+    const member = await store.getTeamMember(address.teamId, address.personId);
+    if (!member.ok) return { status: 404 } as const;
+    if (member.value.role !== 'owner') return { status: 403 } as const;
+    const source = await inspect(address, address.appId);
+    if (!source) return { status: 404 } as const;
+    const creating = 'name' in input;
+    const name = creating ? input.name : target!.environment;
+    const mappings: Mappings = creating ? { definitionDigest: source.definitionDigest, services: [],
+      ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input;
+    if (!creating && source.definitionDigest !== mappings.definitionDigest) return failure({ status: 'stale' });
+    const reason = mappingIssue(source, mappings) ?? await connectionIssue(address, mappings.connectionId);
+    if (reason) return { status: 422, reason } as const;
+    // Key order in the HTTP body is insignificant. Array order is retained.
+    const canonical = JSON.stringify([name, target?.revision, input], (_name, value) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
+    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings };
+    const recorded = { draft, actorId: address.personId, key: hash(key), requestHash: hash(canonical) };
+    return target ? store.writeAppEnvironment({ ...recorded, previousRevision: target.revision })
+      : store.createAppEnvironment(recorded);
+  }
+
+  return {
+    async list(address: AppAddress, pagination: { limit?: number; cursor?: string }) {
+      if (!await inspect(address, address.appId)) return;
+      const environments = await store.listAppEnvironments(address.teamId, address.appId);
+      const page = paginateById(environments.map((item) => ({ id: item.name, ...describe(item) })),
+        pagination.limit ?? 30, pagination.cursor, [address.teamId, address.appId, address.personId]);
+      return { ...page, items: page.items.map(({ id, ...item }) => item) };
+    },
+    async read(address: Address) {
+      const draft = await read(address);
+      return draft && describe(draft);
+    },
+    async create(address: AppAddress, input: components['schemas']['EnvironmentCreate'], key: string) {
+      const result = await write(address, input, key);
+      if ('reason' in result || typeof result.status === 'number') return result;
+      if (result.status !== 'saved') return failure(result);
+      const location = new URL('/api/v2/teams/' + address.teamId + '/apps/' + address.appId +
+        '/environments/' + result.draft.name, siteOrigin).href;
+      return { status: 201, location, body: describe(result.draft) } as const;
+    },
+    async readMappings(address: Address) {
+      const draft = await read(address);
+      if (!draft) return { status: 404 } as const;
+      const source = await inspect(address, address.appId);
+      if (!source) return { status: 404 } as const;
+      const reason = source.definitionDigest !== draft.mappings.definitionDigest
+        ? 'Review the mappings against the current Compose source.'
+        : mappingIssue(source, draft.mappings) ?? await connectionIssue(address, draft.mappings.connectionId);
+      return mappingResponse(draft, reason ? [{ code: 'invalid_request', message: reason }] : []);
+    },
+    async saveMappings(address: Address, input: Mappings, key: string, revision: string) {
+      const result = await write(address, input, key, { environment: address.environment, revision });
+      if ('reason' in result || typeof result.status === 'number') return result;
+      return result.status === 'saved' ? mappingResponse(result.draft) : failure(result);
+    },
+  };
+}

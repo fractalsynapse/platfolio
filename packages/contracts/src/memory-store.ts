@@ -1,3 +1,5 @@
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
+  type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -70,6 +72,8 @@ export interface MemoryStoreOptions {
 export class MemoryStore implements Store {
   readonly driver = 'memory';
   private readonly appDrafts = new Map<string, AppDraft>();
+  private readonly appEnvironments = new Map<string, AppEnvironmentDraft>();
+  private readonly appEnvironmentEdits = new Map<string, AppEnvironmentCreate>();
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
   private readonly setupOperations = new Map<string, SetupOperation>();
@@ -1498,6 +1502,40 @@ export class MemoryStore implements Store {
     this.instances.set(id, admitted.value);
     return ok(admitted.value);
   }
+
+  async listAppEnvironments(teamId: string, appId: string) {
+    if (this.appDrafts.get(appId)?.teamId !== teamId) return [];
+    return [...this.appEnvironments.values()].filter((row) => row.appId === appId)
+      .sort((a, b) => a.name.localeCompare(b.name)).map(copy);
+  }
+
+  private saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): AppEnvironmentWriteResult {
+    const draft = AppEnvironmentDraftSchema.parse(input.draft);
+    const app = this.appDrafts.get(draft.appId);
+    const member = this.members.get(draft.teamId + '\u0000' + input.actorId);
+    if (!member || app?.teamId !== draft.teamId) return { status: 'missing' };
+    if (member.role !== 'owner') return { status: 'forbidden' };
+    const updating = 'previousRevision' in input;
+    const request = JSON.stringify([draft.appId, input.actorId, updating, input.key]);
+    const replay = this.appEnvironmentEdits.get(request);
+    const name = JSON.stringify([draft.appId, draft.name]);
+    const existing = this.appEnvironments.get(name);
+
+    if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
+    if (app.compose.digest !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if (updating && !existing) return { status: 'missing' };
+    if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
+    if (!updating) {
+      if (existing) return { status: 'conflict' };
+      if ([...this.appEnvironments.values()].filter((row) => row.appId === draft.appId).length >= 100) return { status: 'limit' };
+    }
+    this.appEnvironments.set(name, draft);
+    this.appEnvironmentEdits.set(request, { ...input, draft });
+    return { status: 'saved', draft: copy(draft) };
+  }
+
+  async createAppEnvironment(input: AppEnvironmentCreate) { return this.saveAppEnvironment(input); }
+  async writeAppEnvironment(input: AppEnvironmentWrite) { return this.saveAppEnvironment(input); }
 
   async reserveAppDraft(input: AppDraft) {
     const draft = AppDraftSchema.parse(input);

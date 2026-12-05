@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import Workspace from '../../../../../layouts/Workspace.astro';
+import ComposeSource from '../../../../../features/deployment/ComposeSource.astro';
 import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -52,6 +53,16 @@ if (appId) {
   source = sourceResult?.data;
   inspection = definitionResult?.data;
   if (!app || !inspection) return sessionUnavailable();
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData().catch(() => null);
+    const name = String(form?.get('environment') ?? '');
+    const result = form && await client.POST('/teams/{teamId}/apps/{appId}/environments', {
+      params: { ...params, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } }, body: { name },
+    }).catch(() => null);
+    if (result?.data) return redirect(base + '/' + encodeURIComponent(app.slug) + '/environments/' +
+      encodeURIComponent(result.data.name) + '/configuration');
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the environment.';
+  }
 }
 const title = inspection ? 'Inspect Compose services' : 'Add app';
 ---
@@ -79,13 +90,20 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
           </div></li>)}
         </ul>
       </section>
-      <section class="workspace-block">
-        <h2>Selected source</h2>
-        <p>{inspection.compose?.filename}</p>
-        <p class="workspace-wrap-code"><code>{inspection.definitionDigest}</code></p>
-        {source && <details class="panel workspace-source"><summary>View supplied Compose</summary><pre>{source.text}</pre></details>}
-      </section>
+      <ComposeSource definition={inspection} source={source} />
     </div>
+    {app && <>
+      {app.environments.length > 0 && <ul class="workspace-actions" aria-label="App environments">
+        {app.environments.map((name) => <li><a href={base + '/' + encodeURIComponent(app.slug) + '/environments/' +
+          encodeURIComponent(name) + '/configuration'}>Configure {name}</a></li>)}
+      </ul>}
+      <form class="workspace-form" method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <label>Environment name <input name="environment" value={app.environments.length ? '' : 'production'}
+          pattern="[a-z0-9][a-z0-9\-]{0,62}" maxlength="63" required /></label>
+        <button type="submit" class="button primary">Configure environment</button>
+      </form>
+    </>}
     <div class="workspace-actions">
       <a class="button secondary" href={base}>Back to apps</a>
       {app?.latestOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(app.latestOperationId)}>View preparation</a>}
@@ -98,9 +116,3 @@ const title = inspection ? 'Inspect Compose services' : 'Add app';
     <button type="submit" class="button primary">Inspect Compose</button>
   </form>}
 </Workspace>
-
-<style>
-.workspace-source { padding: .8rem; }
-.workspace-source summary { cursor: pointer; }
-.workspace-source pre { max-width: 100%; overflow: auto; font-size: .85rem; }
-</style>

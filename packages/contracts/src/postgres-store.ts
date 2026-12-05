@@ -1,3 +1,5 @@
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
+  type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
@@ -2014,6 +2016,70 @@ export class PostgresStore implements Store {
     const row = rows[0];
     return row ? this.asInstance(row) : err({ code: 'not-found', what: 'instance', id });
   }
+
+  async listAppEnvironments(teamId: string, appId: string) {
+    if (!z.uuid().safeParse(appId).success) return [];
+    const { rows } = await this.pool.query(
+      `SELECT e.document FROM ${this.q('app_environments')} e JOIN ${this.q('app_drafts')} a ON a.id = e.app_id
+         WHERE a.team_id = $1 AND a.id = $2 ORDER BY e.name`, [teamId, appId]);
+    return rows.map(({ document }) => AppEnvironmentDraftSchema.parse(document));
+  }
+
+  private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {
+    const draft = AppEnvironmentDraftSchema.parse(input.draft);
+    const { teamId, appId, name, revision, mappings } = draft;
+    const updating = 'previousRevision' in input;
+    const edit = updating ? 'map' : 'create';
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      const { rows: [scope] } = await client.query<{ role: string; digest: string }>(
+        `SELECT m.role, a.document -> 'compose' ->> 'digest' AS digest FROM ${this.q('app_drafts')} a
+           JOIN ${this.q('team_members')} m ON m.team_id = a.team_id
+           WHERE a.id = $1 AND a.team_id = $2 AND m.person_id = $3 FOR UPDATE OF a, m`,
+        [appId, teamId, input.actorId]);
+      if (!scope) return { status: 'missing' };
+      if (scope.role !== 'owner') return { status: 'forbidden' };
+
+      const { rows: [previous] } = await client.query(
+        `SELECT request_hash, document FROM ${this.q('app_environment_edits')}
+           WHERE app_id = $1 AND actor_id = $2 AND edit = $3 AND request_key = $4`, [appId, input.actorId, edit, input.key]);
+      if (previous) return appEnvironmentReplay({ requestHash: previous.request_hash,
+        draft: AppEnvironmentDraftSchema.parse(previous.document) }, input.requestHash);
+      if (scope.digest !== mappings.definitionDigest) return { status: 'stale' };
+
+      if (updating) {
+        const { rows: [current] } = await client.query<{ revision: string }>(
+          `SELECT revision FROM ${this.q('app_environments')} WHERE app_id = $1 AND name = $2`, [appId, name]);
+        if (!current) return { status: 'missing' };
+        if (current.revision !== input.previousRevision) return { status: 'stale' };
+        await client.query(`UPDATE ${this.q('app_environments')}
+           SET revision = $3, document = $4 WHERE app_id = $1 AND name = $2`, [appId, name, revision, draft]);
+      } else {
+        const { rows: [capacity] } = await client.query<{ count: number; existing: boolean }>(
+          `SELECT COUNT(*)::int AS count, COALESCE(BOOL_OR(name = $2), false) AS existing
+             FROM ${this.q('app_environments')} WHERE app_id = $1`, [appId, name]);
+        if (capacity!.existing) return { status: 'conflict' };
+        if (capacity!.count >= 100) return { status: 'limit' };
+        const inserted = await client.query(`INSERT INTO ${this.q('app_environments')} (app_id, name, revision, document)
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [appId, name, revision, draft]);
+        if (!inserted.rowCount) return { status: 'conflict' };
+      }
+      await client.query(
+        `INSERT INTO ${this.q('app_environment_edits')} (app_id, name, actor_id, edit, request_key, request_hash, document)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`, [appId, name, input.actorId, edit, input.key, input.requestHash, draft]);
+      await client.query('COMMIT');
+      committed = true;
+      return { status: 'saved', draft };
+    } finally {
+      try { if (!committed) await client.query('ROLLBACK'); }
+      finally { client.release(); }
+    }
+  }
+
+  async createAppEnvironment(input: AppEnvironmentCreate) { return this.saveAppEnvironment(input); }
+  async writeAppEnvironment(input: AppEnvironmentWrite) { return this.saveAppEnvironment(input); }
 
   async reserveAppDraft(input: AppDraft) {
     const draft = AppDraftSchema.parse(input);

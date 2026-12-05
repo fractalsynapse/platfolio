@@ -1,3 +1,4 @@
+import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
 import type { AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
@@ -666,6 +667,9 @@ export interface Store {
   listInstances(teamId?: string): Promise<Instance[]>;
   updateInstanceState(id: string, state: InstanceState, patch?: { desiredPlanHash?: string; lastAppliedPlanHash?: string }): Promise<StoreResult<Instance>>;
 
+  listAppEnvironments(teamId: string, appId: string): Promise<AppEnvironmentDraft[]>;
+  createAppEnvironment(input: AppEnvironmentCreate): Promise<AppEnvironmentWriteResult>;
+  writeAppEnvironment(input: AppEnvironmentWrite): Promise<AppEnvironmentWriteResult>;
   reserveAppDraft(input: AppDraft): Promise<AppDraft | undefined>;
   findAppDraft(teamId: string, address: { id: string } | { slug: string }): Promise<AppDraft | undefined>;
   findAppDraftByOperation(operationId: string): Promise<AppDraft | undefined>;

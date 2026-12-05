@@ -291,5 +291,29 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'App source prepared' })).toBeVisible();
   await page.getByRole('link', { name: 'Inspect Compose' }).click();
   await expect(page).toHaveURL(draft);
+  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await expect(page.getByRole('heading', { name: 'Deployment configuration' })).toBeVisible();
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
+  const settings = page.url();
+  const otherTab = await page.context().newPage();
+  await otherTab.goto(settings);
+  const web = page.getByRole('group', { name: 'web', exact: true });
+  const db = page.getByRole('group', { name: 'db', exact: true });
+  await web.getByLabel('Public access').selectOption('https');
+  await web.getByLabel('Container port').selectOption('8080');
+  await web.getByLabel('Source for DATABASE_URL').selectOption('db:connection_url');
+  await db.getByLabel('Runtime').selectOption('managed_postgres');
+  await db.getByLabel('Storage for data').selectOption('new');
+  await page.getByRole('button', { name: 'Save hosting settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
+  await page.goto(settings);
+  await expect(web.getByLabel('Public access')).toHaveValue('https');
+  await expect(web.getByLabel('Source for DATABASE_URL')).toHaveValue('db:connection_url');
+  await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
+  await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
+  await otherTab.getByRole('button', { name: 'Save hosting settings' }).click();
+  await expect(otherTab.getByRole('alert')).toContainText('Reload before saving again.');
+  await otherTab.close();
+
 
 });

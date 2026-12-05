@@ -1415,6 +1415,7 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
   await add('app preparation reserves one scoped draft and operation for concurrent retries', async () => {
     const { store, team } = await seed();
     const author = mustOk(await store.resolvePerson({ issuer: 'https://issuer.fixture.test', subject: tName('draft-author') }), 'draft author');
+    mustOk(await store.putTeamMember({ teamId: team.id, personId: author.person.id, role: 'owner' }), 'draft owner');
     const peer = mustOk(await store.createTeam({ name: tName('draft-peer') }), 'peer team');
     const input = { id: randomUUID(), operationId: randomUUID(), teamId: team.id, authorId: author.person.id,
       slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application' as const,
@@ -1429,7 +1430,20 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     if (stored?.compose.text !== input.compose.text || (await store.listAppDrafts(team.id)).length !== 1) {
       throw new Error('Draft source or operation linkage changed');
     }
-    return { status: 'pass', detail: 'one exact source and operation scoped to the owning team' };
+    const environment = { teamId: team.id, appId: one.id, name: 'production', revision: '"initial"',
+      mappings: { definitionDigest: input.compose.digest, services: [] } };
+    const creation = { actorId: author.person.id, key: 'draft-environment', requestHash: 'same', draft: environment };
+    const created = await store.createAppEnvironment(creation);
+    if (created.status !== 'saved' || (await store.listAppEnvironments(peer.id, one.id)).length) {
+      throw new Error('Environment creation missed its app or team boundary');
+    }
+    const update = { ...creation, previousRevision: environment.revision };
+    const [updateA, updateB] = await Promise.all(['a', 'b'].map((key) =>
+      store.writeAppEnvironment({ ...update, key, draft: { ...environment, revision: '"' + key + '"' } })));
+    if ([updateA!.status, updateB!.status].sort().join() !== 'saved,stale') {
+      throw new Error('Concurrent environment edits bypassed the revision check');
+    }
+    return { status: 'pass', detail: 'one exact source and revisioned settings scoped to the owning team' };
   });
 
   await add('a repository connection is replaced, not accumulated', async () => {
