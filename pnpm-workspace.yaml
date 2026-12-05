@@ -13,3 +13,6 @@ verifyDepsBeforeRun: false
 strictDepBuilds: false
 ignoredBuiltDependencies:
   - esbuild
+# Record the build-script decision so a fresh CI install leaves this file clean.
+allowBuilds:
+  esbuild: false
