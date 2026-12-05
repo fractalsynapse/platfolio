@@ -3932,6 +3932,20 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/marketplace/installations/{installationId}/disconnect:
+    parameters:
+      - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: revokeEnrolledMarketplaceCredential
+      x-platfolio-ingress: true
+      x-platfolio-role: hub
+      summary: Retire the authenticating installation credential
+      description: A repeat with the same credential confirms revocation. Retained releases and receipts are preserved.
+      security: [{ marketplaceCredential: [] }]
+      responses:
+        '204': { description: Future access through this credential is revoked. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/marketplace/installations/{installationId}/catalog:
     parameters:
       - { name: installationId, in: path, required: true, schema: { type: string, format: uuid } }

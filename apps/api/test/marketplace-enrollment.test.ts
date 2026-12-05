@@ -34,6 +34,7 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   const local = 'http://127.0.0.1:' + String(app.address.port);
   let available = true;
   let lostReply = true;
+  let lostRevocationReply = true;
   const bridge = (token: string, data = { spokeId, intentId }) => fetch(new URL(marketplaceEnrollmentPath, local), {
     method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': 'fixture-enrollment-key' },
     body: JSON.stringify(data),
@@ -51,6 +52,11 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
       assert.equal(response.status, 200);
       lostReply = false;
       throw new Error('fixture lost reply after hub enrollment');
+    }
+    if (url.pathname.endsWith('/disconnect') && lostRevocationReply) {
+      assert.equal(response.status, 204);
+      lostRevocationReply = false;
+      throw new Error('fixture lost reply after hub revocation');
     }
     return response;
   };
@@ -72,8 +78,34 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   available = false;
   assert.equal((await restarted.managedStatus()).state, 'failed');
   available = true;
-  assert.ok(await app.ctx.store.disconnectMarketplaceInstallation(hubTeamId, spokeId));
+  const endpoint = '/api/v1/marketplace/installations/';
+  const revoke = (id: string, credential: string) => fetch(local + endpoint + id + '/disconnect', {
+    method: 'POST', headers: { authorization: 'Bearer ' + credential },
+  });
+  assert.equal((await revoke(randomUUID(), proof.credential)).status, 404);
+  assert.equal((await revoke(spokeId, randomBytes(32).toString('base64url'))).status, 404);
+  const target = await restarted.disconnectTarget();
+  assert.ok(target);
+  assert.equal(target.hubTeamId, hubTeamId);
+  const planId = randomUUID();
+  assert.equal(await restarted.disconnectManaged(target.revision + 1, planId), 'stale');
+  assert.equal((await restarted.managedStatus()).state, 'connected');
+  assert.equal(await restarted.disconnectManaged(target.revision, planId), 'unavailable');
   assert.equal((await restarted.managedStatus()).state, 'revoked');
-  assert.deepEqual(await restarted.catalog(), []);
+  const recovered = customerMarketplaceConnection(hub, vault, request, proof);
+  assert.equal(await recovered.disconnectManaged(target.revision, planId), 'revoked');
+  assert.equal(await recovered.disconnectManaged(target.revision, planId), 'revoked');
+  assert.equal(await recovered.disconnectManaged(target.revision, randomUUID()), 'stale');
+  assert.deepEqual(await app.ctx.store.listMarketplaceInstallations(hubTeamId), [{ installationId: spokeId, state: 'disconnected' }]);
+  assert.equal((await revoke(spokeId, proof.credential)).status, 204);
   assert.equal((await bridge(proof.proof())).status, 409);
+  const oldGrant = await fetch(local + endpoint + spokeId + '/catalog', {
+    method: 'POST', headers: { authorization: 'Bearer ' + proof.credential },
+  });
+  assert.equal(oldGrant.status, 404);
+  available = false;
+  assert.equal((await recovered.managedStatus()).state, 'revoked');
+  assert.deepEqual(await restarted.catalog(), []);
+  assert.equal(await recovered.canLaunchStarter(), false);
+  assert.equal((await recovered.connection()).release?.version, '0.1.0');
 });

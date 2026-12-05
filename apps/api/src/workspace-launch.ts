@@ -10,18 +10,17 @@ import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspa
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
+import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { Operator } from './operator.ts';
 import { bindWorkspaceDomains, workspaceDomainOperations } from './workspace-domains.ts';
-import type { bindConnectionReviews } from './connection-reviews.ts';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 
 type Operation = components['schemas']['Operation'];
-type Apply = components['schemas']['Apply'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined,
-  customDomainsEnabled: boolean, connectionReviews: ReturnType<typeof bindConnectionReviews> | undefined) {
+  customDomainsEnabled: boolean) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
@@ -44,15 +43,6 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       ...(status.state === 'succeeded' && !domain ? { observed: review.release.pin } : {}),
     };
     return { status: 202, body, location: href } as const;
-  };
-
-  const resolve = async (id: string, actorId: string) => {
-    const saved = await store.readWorkspaceReview(id, actorId);
-    if (!saved) return;
-    const review = saved.document as StoredReviewDocument;
-    const owner = { teamId: saved.teamId, personId: actorId };
-    const existing = saved.operation;
-    return { review, owner, existing, saved };
   };
 
   async function update(review: Extract<WorkspaceReview, { target: object }>, owner: { teamId: string; personId: string }, retry: boolean) {
@@ -81,7 +71,9 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return reply(review, next);
   }
 
-  type ProvisioningRecord = Omit<NonNullable<Awaited<ReturnType<typeof resolve>>>, 'review'> & { review: WorkspaceReview | DomainReview };
+  type ProvisioningRecord = {
+    review: WorkspaceReview | DomainReview; owner: { teamId: string; personId: string }; existing: InstallationJournal | undefined;
+  };
   async function provision({ review, owner, existing }: ProvisioningRecord, operator: Operator) {
     if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
     const member = await store.getTeamMember(owner.teamId, owner.personId);
@@ -135,42 +127,23 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return reply(review, row);
   }
 
-  const apply = bindProtectedOperation(contract, context, 'applyPlan', async ({ path, operator, body }) => {
-    const record = await resolve(String(path.planId), operator.person.id);
-    if (!record) return { status: 404 };
-    const input = body as Apply;
-    if (input.digest !== record.saved.digest || input.approvalId !== record.saved.approvalId) return { status: 412 };
-    const { review } = record;
-    if ('kind' in review && review.kind === 'connection') {
-      if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
-      return await connectionReviews?.apply(review, record.saved, input) ?? { status: 503 };
-    }
-    if (record.existing) return reply(review, record.existing);
-    if (Date.parse(record.saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the workspace change again' };
-    return provision({ ...record, review }, operator);
-  });
-
-  async function readOperation(personId: string, id: string) {
-    const record = await resolve(id, personId);
-    if (!record) return;
-    const { review, saved } = record;
-    if ('kind' in review && review.kind === 'connection') {
-      return saved.completedAt ? connectionReviews?.operation(review, saved.completedAt) : undefined;
-    }
-    return record.existing ? reply(review, record.existing) : undefined;
+  async function apply(review: WorkspaceReview | DomainReview, saved: StoredWorkspaceReview, operator: Operator) {
+    if (saved.operation) return reply(review, saved.operation);
+    if (Date.parse(saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the workspace change again' } as const;
+    return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: undefined }, operator);
   }
 
   const retry = bindProtectedOperation(contract, context, 'retryOperation', async ({ path, operator }) => {
-    const record = await resolve(String(path.operationId), operator.person.id);
-    if (!record?.existing) return { status: 404 };
-    const { review } = record;
+    const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
+    if (!saved?.operation) return { status: 404 };
+    const review = saved.document as StoredReviewDocument;
     if ('kind' in review && review.kind === 'connection') return { status: 404 };
-    const current = reply(review, record.existing);
+    const current = reply(review, saved.operation);
     if (!current.body.retryable) return current;
-    return provision({ ...record, review }, operator);
+    return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: saved.operation }, operator);
   });
 
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
-  return { routes: [apply, retry, ...domainBindings.routes], readers: [domainBindings.reader], readOperation,
+  return { routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply,
     close() { for (const stop of active) stop(); } };
 }

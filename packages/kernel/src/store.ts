@@ -121,6 +121,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listMarketplaceInstallations(...args: Parameters<Store['listMarketplaceInstallations']>) { return this.inner.listMarketplaceInstallations(...args); }
   marketplaceInstallationConnected(...args: Parameters<Store['marketplaceInstallationConnected']>) { return this.inner.marketplaceInstallationConnected(...args); }
   disconnectMarketplaceInstallation(...args: Parameters<Store['disconnectMarketplaceInstallation']>) { return this.inner.disconnectMarketplaceInstallation(...args); }
+  revokeMarketplaceCredential(...args: Parameters<Store['revokeMarketplaceCredential']>) { return this.inner.revokeMarketplaceCredential(...args); }
   issueMarketplaceEnrollment(...args: Parameters<Store['issueMarketplaceEnrollment']>) { return this.inner.issueMarketplaceEnrollment(...args); }
   redeemMarketplaceEnrollment(...args: Parameters<Store['redeemMarketplaceEnrollment']>) { return this.inner.redeemMarketplaceEnrollment(...args); }
   listMarketplacePlatformAliases() { return this.inner.listMarketplacePlatformAliases(); }

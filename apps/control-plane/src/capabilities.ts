@@ -1494,6 +1494,10 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
         if (!await context.store.verifyMarketplaceCredential(id, registryDigest)) return notFound('marketplace installation', '');
         return send('claimEnrolledMarketplaceRelease', 200, claim(id));
       }),
+      registryRoute(`${registryPath}/disconnect`, 'revokeEnrolledMarketplaceCredential', async (context, _request, id, registryDigest) =>
+        await context.store.revokeMarketplaceCredential(id, registryDigest)
+          ? { status: 204, body: undefined, headers: { 'cache-control': 'no-store' } }
+          : notFound('marketplace installation', '')),
     ],
   };
 

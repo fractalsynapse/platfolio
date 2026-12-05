@@ -31,7 +31,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   managed?: ReturnType<typeof spokeMarketplaceEnrollment>) {
   let enrolling = false;
 
-  function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'pulls', bearer: string, body?: object) {
+  function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'pulls' | 'disconnect', bearer: string, body?: object) {
     if (!hub || grant.hub !== hub) throw new Error('Marketplace origin changed');
     const url = new URL(`/api/v1/marketplace/installations/${encodeURIComponent(grant.installationId)}/${endpoint}`, hub);
     if (endpoint === 'catalog') url.searchParams.set('format', 'releases');
@@ -61,6 +61,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     try {
       saved = (await bao.readMarketplaceGrant()).grant;
       if (!saved) return { state: 'disconnected' };
+      if (saved.revokedBy) return { state: 'disconnected', ...(saved.claimed ? { release } : {}) };
       if (await claim(saved)) return { state: 'connected', release };
       return { state: 'disconnected', ...(saved.claimed ? { release } : {}) };
     } catch {
@@ -80,11 +81,12 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       let currentVersion = saved.version;
       let grant = saved.grant;
       if (grant?.installationId !== installationId) {
-        if (grant && await claim(grant)) return 'refused';
-        grant = { installationId, hub, credential: randomBytes(32).toString('base64url'), claimed: grant?.claimed ?? false };
+        if (grant && !grant.revokedBy && await claim(grant)) return 'refused';
+        grant = { installationId, hub, credential: randomBytes(32).toString('base64url'), claimed: false };
         await bao.writeMarketplaceGrant(grant, currentVersion);
         currentVersion += 1;
       }
+      if (grant.revokedBy) return 'refused';
       if (!await claim(grant)) {
         const registryDigest = createHash('sha256').update(grant.credential).digest('hex');
         const response = await call(grant, 'enrollment', code, { registryDigest });
@@ -102,21 +104,28 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   async function canLaunchStarter() {
-    return !hub || (await bao.readMarketplaceGrant()).grant?.claimed === true;
+    if (!hub) return true;
+    const { grant } = await bao.readMarketplaceGrant();
+    return grant?.claimed === true && !grant.revokedBy;
+  }
+
+  function matchesPlacement(grant: MarketplaceGrant | undefined): grant is MarketplaceGrant {
+    return !!grant && !!managed && grant.hub === hub && grant.installationId === managed.spokeId && grant.credential === managed.credential;
   }
 
   async function managedStatus(): Promise<components['schemas']['MarketplaceConnection']> {
     if (!hub || !managed) return { state: 'unconnected' };
     const { hubTeamId, teamLabel } = managed;
     const stateOf = (state: components['schemas']['MarketplaceConnection']['state']): components['schemas']['MarketplaceConnection'] => {
-      const result = state === 'connected' ? 'verified' : state === 'revoked' || state === 'failed' ? 'failed' : 'pending';
+      const result = state === 'connected' || state === 'revoked' ? 'verified' : state === 'failed' ? 'failed' : 'pending';
       return { state, hubTeamId, evidence: { source: 'worker', freshness: 'current', result, ...(teamLabel ? { reference: teamLabel } : {}) } };
     };
     if (await bao.status() !== 'ready') return stateOf('unconnected');
     try {
       const saved = (await bao.readMarketplaceGrant()).grant;
       if (!saved?.claimed) return stateOf(enrolling ? 'connecting' : 'unconnected');
-      if (saved.installationId !== managed.spokeId || saved.credential !== managed.credential) return stateOf('failed');
+      if (!matchesPlacement(saved)) return stateOf('failed');
+      if (saved.revokedBy) return stateOf('revoked');
       return stateOf(await claim(saved) ? 'connected' : 'revoked');
     } catch { return stateOf('failed'); }
   }
@@ -129,7 +138,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
       if (await bao.status() !== 'ready') return 'unavailable';
       const { grant, version } = await bao.readMarketplaceGrant();
       const { spokeId, credential } = managed;
-      if (grant && (grant.installationId !== spokeId || grant.credential !== credential || grant.hub !== hub)) return 'refused';
+      if (grant && (!matchesPlacement(grant) || grant.revokedBy)) return 'refused';
       if (grant?.claimed) return await claim(grant) ? 'enrolled' : 'refused';
       const placed = grant ?? { hub, installationId: spokeId, credential, claimed: false };
       if (!grant) await bao.writeMarketplaceGrant(placed, version);
@@ -148,11 +157,37 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     finally { enrolling = false; }
   }
 
+  async function disconnectTarget() {
+    if (!managed || await bao.status() !== 'ready') return;
+    const { grant, version } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy || !await claim(grant)) return;
+    return { revision: version, hubTeamId: managed.hubTeamId, ...(managed.teamLabel ? { label: managed.teamLabel } : {}) };
+  }
+
+  async function disconnectManaged(revision: number, planId: string) {
+    if (enrolling) return 'unavailable';
+    enrolling = true;
+    try {
+      if (await bao.status() !== 'ready') return 'unavailable';
+      const { grant, version } = await bao.readMarketplaceGrant();
+      if (!matchesPlacement(grant) || !grant.claimed) return 'stale';
+      if (grant.revokedBy) return grant.revokedBy === planId ? 'revoked' : 'stale';
+      if (version !== revision) return 'stale';
+      const response = await call(grant, 'disconnect', grant.credential);
+      if (response.status === 404) return 'stale';
+      if (response.status !== 204 || await claim(grant)) return 'unavailable';
+      await bao.writeMarketplaceGrant({ ...grant, revokedBy: planId }, version);
+      const saved = (await bao.readMarketplaceGrant()).grant;
+      return saved?.revokedBy === planId ? 'revoked' : 'unavailable';
+    } catch { return 'unavailable'; }
+    finally { enrolling = false; }
+  }
+
   async function catalog() {
     if (!hub) return MARKETPLACE_RELEASES;
     if (await bao.status() !== 'ready') return [];
     const saved = (await bao.readMarketplaceGrant()).grant;
-    if (!saved?.claimed) return [];
+    if (!saved?.claimed || saved.revokedBy) return [];
     const response = await call(saved, 'catalog', saved.credential);
     if (response.status === 404) return [];
     return readCatalog(response);
@@ -186,7 +221,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   async function acquire(selection: MarketplacePlatformAcquisitionInput, onMaintenanceRequired?: () => void) {
     if (!hub || await bao.status() !== 'ready') return undefined;
     const { grant } = await bao.readMarketplaceGrant();
-    if (!grant?.claimed) return undefined;
+    if (!grant?.claimed || grant.revokedBy) return undefined;
     let response = await call(grant, 'acquisitions', grant.credential, selection);
     if (response.status === 409) {
       const problem = await response.json() as { error?: string };
@@ -211,7 +246,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
-    if (!grant?.claimed) throw new Error('Connect the marketplace before requesting registry access');
+    if (!grant?.claimed || grant.revokedBy) throw new Error('Connect the marketplace before requesting registry access');
     const response = await call(grant, 'pulls', grant.credential, selection);
     if (!response.ok) throw new Error('The marketplace did not authorize this release pull');
     const ticket = MarketplaceArtifactGrantSchema.parse(await response.json());
@@ -223,5 +258,6 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return ticket;
   }
 
-  return { connection, enroll, managedStatus, connectManaged, canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, pullGrant };
+  return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, pullGrant };
 }

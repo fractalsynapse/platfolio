@@ -100,6 +100,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('registry-ci-key-revoke', z.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command('marketplace-managed-status', empty),
+  command('marketplace-disconnect-target', empty),
+  command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('marketplace-connect-managed', z.object({ hubTeamId: z.string().min(1).max(128),
     enrollmentIntentId: z.uuid().optional(), requestKey: z.string().min(16).max(160) }).strict()),
   command('domains-list', target),

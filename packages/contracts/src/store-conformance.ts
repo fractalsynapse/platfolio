@@ -877,8 +877,11 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       await store.verifyMarketplaceCredential(id, 'credential') &&
       !await store.verifyMarketplaceCredential(randomUUID(), 'credential') &&
       !await store.issueMarketplaceEnrollment(owner.id, id, 'third', expiration) &&
-      await store.disconnectMarketplaceInstallation(owner.id, id) &&
-      !await store.verifyMarketplaceCredential(id, 'credential');
+      !await store.revokeMarketplaceCredential(id, 'different-credential') &&
+      (await Promise.all([store.revokeMarketplaceCredential(id, 'credential'),
+        store.revokeMarketplaceCredential(id, 'credential')])).every(Boolean) &&
+      !await store.verifyMarketplaceCredential(id, 'credential') &&
+      !await store.issueMarketplaceEnrollment(owner.id, id, 'after-revocation', expiration);
     const disconnected = await store.listMarketplaceInstallations(owner.id);
     const observed = [pending, connected, disconnected].every((list, index) => list.length === 1 &&
       list[0]?.installationId === id && list[0].state === ['pending', 'connected', 'disconnected'][index] &&

@@ -192,7 +192,7 @@ try {
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
   assert.deepEqual(await hub.ctx.store.listMarketplaceInstallations(placement.hubTeamId), [
-    { installationId: placement.spokeId, state: 'connected' },
+    { installationId: placement.spokeId, state: 'disconnected' },
   ]);
   await stopHub();
 
@@ -213,6 +213,12 @@ try {
   assert.equal(await bao.autoUnseal(), 'configured');
   assert.deepEqual(await bao.identity.read('inputs', 'restart-fixture', 'production'), { version: 1, grant: marker });
   assert.deepEqual(await (await fetch(origin(workerPort) + '/readyz')).json(), { status: 'ready' });
+  const connection = await fetch(origin(workerPort) + '/launch', { method: 'POST',
+    headers: { authorization: 'Bearer ' + env.PLATFOLIO_LAUNCH_WORKER_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'marketplace-managed-status' }),
+  });
+  assert.equal(connection.status, 200);
+  assert.equal((await connection.json() as { state?: string }).state, 'revoked');
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
 } catch (error) {
   failed = true;

@@ -573,6 +573,7 @@ export interface Store {
   listMarketplaceInstallations(teamId: string): Promise<MarketplaceInstallation[]>;
   marketplaceInstallationConnected(teamId: string, installationId: string): Promise<boolean>;
   disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean>;
+  revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean>;
   issueMarketplaceEnrollment(teamId: string, installationId: string, enrollmentDigest: string, expiresAt: string): Promise<boolean>;
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
   listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;

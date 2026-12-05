@@ -747,8 +747,16 @@ export class PostgresStore implements Store {
   async disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE ${this.q('marketplace_links')}
-       SET disconnected = TRUE, enrollment_digest = NULL, enrollment_expires_at = NULL, registry_digest = NULL
+       SET disconnected = TRUE, enrollment_digest = NULL, enrollment_expires_at = NULL
        WHERE installation_id = $1 AND team_id = $2`, [installationId, teamId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE ${this.q('marketplace_links')} SET disconnected = TRUE
+       WHERE installation_id = $1 AND registry_digest = $2`, [installationId, registryDigest],
     );
     return result.rowCount === 1;
   }

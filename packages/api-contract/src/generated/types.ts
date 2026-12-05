@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/d5d30c91a8a35772
+ * Input digest: sha256/664f7d5e2571c81b
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -2651,6 +2651,10 @@ export interface ApiParameters {
     capability: string;
     toTeamId: string;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/disconnect */
+  revokeEnrolledMarketplaceCredential: {
+    installationId: string;
+  };
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: {
     teamId: string;
@@ -4733,6 +4737,12 @@ export interface ApiResponses {
     '403': Error;
     '404': Error;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/disconnect */
+  revokeEnrolledMarketplaceCredential: {
+    '204': void;
+    '400': Error;
+    '404': Error;
+  };
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: {
     '204': void;
@@ -5402,6 +5412,8 @@ export const ENDPOINTS = {
   reviewSupportReport: { method: 'post', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/review' },
   /** DELETE /api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId} */
   revokeCapabilityShare: { method: 'delete', path: '/api/v1/instances/{instanceId}/capability/{capability}/shares/{toTeamId}' },
+  /** POST /api/v1/marketplace/installations/{installationId}/disconnect */
+  revokeEnrolledMarketplaceCredential: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/disconnect' },
   /** DELETE /api/v1/teams/{teamId}/invitations/{invitationId} */
   revokeInvitation: { method: 'delete', path: '/api/v1/teams/{teamId}/invitations/{invitationId}' },
   /** DELETE /api/v1/instances/{instanceId}/registry-keys/{keyId} */

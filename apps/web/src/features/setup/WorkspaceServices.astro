@@ -10,14 +10,16 @@ interface Props {
 const { setup, connection, error } = Astro.props;
 const complete = setup.currentStep === 'ready';
 const connected = connection?.state === 'connected';
+const revoked = connection?.state === 'revoked';
 const failed = setup.marketplace === 'failed';
 const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
 ---
 <section class="workspace-block">
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {connected && <p class="workspace-notice" role="status">Marketplace connected to {hubTeam}.</p>}
+  {revoked && <p class="workspace-notice" role="status">Marketplace disconnected. Local workspace setup is complete.</p>}
   {failed && <p class="workspace-error" role="status">Platfolio could not verify the marketplace connection. Retry from setup or connect later.</p>}
-  {!connected && (!complete || connection?.hubTeamId) && <form class="workspace-form" method="post">
+  {!connected && !revoked && (!complete || connection?.hubTeamId) && <form class="workspace-form" method="post">
     <input type="hidden" name="requestKey" value={randomUUID()} />
     <h2>Marketplace</h2>
     {connection?.hubTeamId ? <label class="workspace-checkbox">

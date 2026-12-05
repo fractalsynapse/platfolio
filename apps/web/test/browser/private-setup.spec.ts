@@ -151,4 +151,27 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(connection + '?railway=connected');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toBeVisible();
+
+  const connections = connection.slice(0, -'/railway'.length);
+  await page.goto(connections);
+  await page.getByRole('link', { name: 'Fixture team', exact: true }).click();
+  const marketplace = page.url();
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await expect(page.getByRole('heading', { name: 'Review Marketplace disconnection' })).toBeVisible();
+  await expect(page.getByText(/Previously acquired receipts and verified copies/)).toBeVisible();
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page).toHaveURL(marketplace);
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await page.getByRole('button', { name: 'Disconnect Marketplace' }).click();
+  await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
+  await expect(page.getByText('Hub marketplace access revoked', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to connection' }).click();
+  await expect(page).toHaveURL(marketplace);
+  await expect(page.getByRole('status')).toContainText('Installed apps and verified retained copies stay available');
+  await page.goto(site + '/dashboard/setup');
+  await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open private workspace' })).toBeVisible();
 });

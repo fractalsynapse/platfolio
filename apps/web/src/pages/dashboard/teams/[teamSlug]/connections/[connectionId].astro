@@ -21,20 +21,23 @@ const item = result.data;
 const name = item.label ?? item.integrationId;
 const reauthorize = item.integrationId === 'railway';
 const hub = installationRole() === 'hub';
-const disconnect = reauthorize && hub && (item.status === 'verified' || item.status === 'expired');
+const marketplace = item.integrationId === 'marketplace';
+const disconnect = (reauthorize && hub || marketplace) && (item.status === 'verified' || item.status === 'expired');
 const start = reauthorize && !hub && item.status !== 'verified';
 const renewal = Astro.url.searchParams.get('railway');
 let error: string | undefined;
-if (reauthorize && Astro.request.method === 'POST') {
+if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
   if (form?.get('action') === 'disconnect' && disconnect) {
-    const plan = await client.POST('/teams/{teamId}/connection-plans', {
+    const plan = marketplace ? await client.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
+      params: { path: { teamId: team.id }, header },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/connection-plans', {
       params: { path: { teamId: team.id }, header }, body: { action: 'disconnect', connectionId: item.id },
     }).catch(() => null);
     if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
     error = plan?.error?.detail ?? 'Platfolio couldn’t prepare the disconnection review.';
-  } else {
+  } else if (reauthorize) {
     const consent = start ? await client.POST('/teams/{teamId}/connections', {
       params: { path: { teamId: team.id }, header }, body: { integrationId: 'railway', label: name, continuation: 'connection-detail' },
     }).catch(() => null) : await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
@@ -58,6 +61,9 @@ if (reauthorize && Astro.request.method === 'POST') {
   {reauthorize && !hub && renewal === 'retry' && <p class="workspace-error" role="status">
     Railway did not confirm access to this workspace. Reconnect and select the authorized resource shown below.
   </p>}
+  {marketplace && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    Marketplace disconnected. Installed apps and verified retained copies stay available in this workspace.
+  </p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
@@ -68,10 +74,10 @@ if (reauthorize && Astro.request.method === 'POST') {
     <ul class="panel workspace-list">{item.usedBy.map(({ spokeId }) => spokeId &&
       <li><a href={base + '/spokes/' + encodeURIComponent(spokeId)}>View workspace</a><span>{spokeId}</span></li>)}</ul>
   </section>}
-  {reauthorize && <form method="post" class="workspace-actions">
+  {(reauthorize || disconnect) && <form method="post" class="workspace-actions">
     <input type="hidden" name="requestKey" value={randomUUID()} />
-    <button class="button primary" name="action" value="reconnect" type="submit">{start ? 'Connect Railway' : 'Reconnect Railway'}</button>
+    {reauthorize && <button class="button primary" name="action" value="reconnect" type="submit">{start ? 'Connect Railway' : 'Reconnect Railway'}</button>}
     {disconnect && <button class="button secondary" name="action" value="disconnect" type="submit">Review disconnection</button>}
   </form>}
-  {item.integrationId === 'marketplace' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}
+  {marketplace && item.status !== 'revoked' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}
 </Workspace>

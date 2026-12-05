@@ -33,6 +33,8 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let vaultWrites = 0;
   let marketplaceWrites = 0;
   let linked = false;
+  let marketplaceRevoked = false;
+  let marketplaceRevocations = 0;
   let reachable = false;
   let railwayConnected = false;
   let railwayBegins = 0;
@@ -82,13 +84,25 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         return Response.json({ verified: true });
       }
       if (command.action === 'vault-recovery-file') return Response.json({ encryptedRecovery });
-      if (command.action === 'marketplace-managed-status') return Response.json({ state: linked ? 'connected' : 'unconnected', hubTeamId });
+      if (command.action === 'marketplace-managed-status') {
+        return Response.json({ state: marketplaceRevoked ? 'revoked' : linked ? 'connected' : 'unconnected', hubTeamId });
+      }
       if (command.action === 'marketplace-connect-managed') {
         assert.equal(command.body.hubTeamId, hubTeamId);
         marketplaceWrites++;
         await delay(40);
         linked = reachable;
         return Response.json(linked ? 'enrolled' : 'unavailable');
+      }
+      if (command.action === 'marketplace-disconnect-target') {
+        return linked && !marketplaceRevoked ? Response.json({ revision: 2, hubTeamId, label: 'Fixture team' }) : new Response(null, { status: 409 });
+      }
+      if (command.action === 'marketplace-disconnect') {
+        assert.equal(command.body.revision, 2);
+        marketplaceRevocations++;
+        await delay(40);
+        marketplaceRevoked = true;
+        return Response.json('revoked');
       }
       if (command.action === 'authorize') {
         railwayBegins++;
@@ -240,7 +254,8 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
 
   const mcp = new Client({ name: 'private-setup-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
-  const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp', scope: 'platfolio.user setup:read connect:read' });
+  const mcpToken = signToken(identity, { subject: owner, audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
+    scope: 'platfolio.user setup:read setup:plan connect:read plan:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', `http://127.0.0.1:${String(app.address.port)}`), {
     requestInit: { headers: { Authorization: 'Bearer ' + mcpToken } },
   }));
@@ -250,4 +265,34 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const railwayResult = railwayObserved.structuredContent as { ok?: boolean; result?: { status?: string } } | undefined;
   assert.equal(railwayResult?.ok, true);
   assert.equal(railwayResult?.result?.status, 'verified');
+  const requestKey = randomUUID();
+  const preview = (headers = ownerHeaders) => rest.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
+    headers, params: { path: team, header: { 'Idempotency-Key': requestKey } },
+  });
+  assert.equal((await preview(strangerHeaders)).response.status, 404);
+  const planned = await preview();
+  assert.ok(planned.data, JSON.stringify(planned.error));
+  const plan = planned.data;
+  const proposal = await mcp.callTool({ name: 'platfolio_plan_marketplace_disconnection', arguments: { ...team, requestKey } });
+  assert.deepEqual(proposal.structuredContent, { ok: true, result: plan });
+  assert.equal(marketplaceRevocations, 0);
+  const reviewParams = { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } };
+  const approval = await rest.POST('/plans/{planId}/approvals', { headers: ownerHeaders, params: reviewParams, body: { digest: plan.digest } });
+  assert.ok(approval.data, JSON.stringify(approval.error));
+  const apply = (approvalId: string, headers = ownerHeaders) => rest.POST('/plans/{planId}/applications', {
+    headers, params: reviewParams, body: { digest: plan.digest, approvalId },
+  });
+  const approved = approval.data.id;
+  assert.equal((await apply(randomUUID())).response.status, 412);
+  assert.equal((await apply(approved, headers(owner, 'machine-fixture'))).response.status, 403);
+  const [firstReceipt, secondReceipt] = await Promise.all([apply(approved), apply(approved)]);
+  assert.ok(firstReceipt.data, JSON.stringify(firstReceipt.error));
+  assert.deepEqual(secondReceipt.data, firstReceipt.data);
+  assert.equal(marketplaceRevocations, 1);
+  assert.equal(firstReceipt.data.state, 'succeeded');
+  assert.equal((await rest.GET('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders, params: { path: team } })).data?.state, 'revoked');
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'ready');
+  assert.equal((await enroll('retry-revoked-marketplace')).response.status, 409);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: plan.id } })).structuredContent,
+    { ok: true, result: firstReceipt.data });
 });

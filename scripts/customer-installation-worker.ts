@@ -169,6 +169,14 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'marketplace-status': reply(200, await marketplace.connection()); return;
       case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
       case 'marketplace-managed-status': reply(200, await marketplace.managedStatus()); return;
+      case 'marketplace-disconnect-target': {
+        const target = await marketplace.disconnectTarget();
+        reply(target ? 200 : 409, target ?? null);
+        return;
+      }
+      case 'marketplace-disconnect':
+        reply(200, await marketplace.disconnectManaged(command.body.revision, command.body.planId));
+        return;
       case 'marketplace-connect-managed':
         reply(200, await marketplace.connectManaged(command.body.hubTeamId, command.body.enrollmentIntentId, command.body.requestKey));
         return;

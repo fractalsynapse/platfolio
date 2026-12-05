@@ -207,6 +207,13 @@ x-platfolio:
     assert.equal(retained?.receipt.release.descriptorDigest, release.descriptorDigest);
     inputs.push({ input, installed, applyPath });
   }
+  const revocation = await fetch(`http://127.0.0.1:${hub.server.address.port}/api/v1/marketplace/installations/${installationId}/disconnect`, {
+    method: 'POST', headers: { authorization: 'Bearer ' + credential },
+  });
+  assert.equal(revocation.status, 204);
+  assert.equal(await hub.store.verifyMarketplaceCredential(installationId, digest(credential)), false);
+  const fresh = inputs[0]!.input;
+  assert.equal((await request(path, 'POST', { ...fresh, name: 'new-after-disconnection' })).status, 409);
   hubOnline = false;
   const requestCount = acquisitionRequests;
   for (const { input, installed, applyPath } of inputs) {

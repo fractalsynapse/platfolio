@@ -18,8 +18,9 @@ if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const update = plan.action === 'update_private_workspace';
 const domain = plan.action.endsWith('_workspace_domain');
-const disconnect = plan.action === 'disconnect_railway';
-const title = disconnect ? 'Review Railway disconnection' : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
+const disconnectName = plan.action === 'disconnect_railway' ? 'Railway' : plan.action === 'disconnect_marketplace' ? 'Marketplace' : undefined;
+const disconnect = Boolean(disconnectName);
+const title = disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const back = disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
@@ -40,7 +41,8 @@ if (Astro.request.method === 'POST') {
 <Workspace title={title} team={team} teams={teams ?? [team]}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{disconnect ? 'Check which private workspaces use this Railway connection.'
+    <p>{disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+      : 'Check which private workspaces use this Railway connection.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
   <section class="workspace-block">
@@ -59,7 +61,7 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
         {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{disconnect ? 'Disconnect Railway' : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+          type="submit">{disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         <a href={back}>{disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>

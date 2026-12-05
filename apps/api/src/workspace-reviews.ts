@@ -91,5 +91,5 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     return { status: 200, body: { id: approved.approvalId, planId: approved.id, digest: approved.digest, expiresAt: approved.expiresAt } };
   });
 
-  return { routes: [plan, approve], reader };
+  return { routes: config.role === 'hub' ? [plan, approve] : [approve], reader };
 }

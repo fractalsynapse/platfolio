@@ -50,13 +50,14 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     const status = await identity.status();
     const [storage, choice] = await Promise.all([vault(), context.store.readSetupPreference(actorId)]);
     const connection = storage.state === 'ready' ? await marketplace() : undefined;
-    let market: Setup['marketplace'] = connection?.state === 'revoked' ? 'failed' : connection?.state ?? 'unconnected';
-    if (choice?.marketplace && market === 'unconnected') {
+    const revoked = connection?.state === 'revoked';
+    let market: Setup['marketplace'] = connection?.state === 'revoked' ? 'unconnected' : connection?.state ?? 'unconnected';
+    if (!revoked && choice?.marketplace && market === 'unconnected') {
       const latest = await context.store.latestSetupOperation(actorId, 'enroll_marketplace', true);
       if (latest?.state === 'applying' && Date.parse(latest.expiresAt) > Date.now()) market = 'connecting';
       else if (latest && latest.state !== 'succeeded') market = 'failed';
     }
-    const chosen = choice?.marketplace === false || (choice?.marketplace === true && market === 'connected');
+    const chosen = revoked || choice?.marketplace === false || (choice?.marketplace === true && market === 'connected');
     const currentStep = status.temporaryPasswordActive ? 'change_password' : !status.smtpConfigured ? 'verify_mail'
       : storage.state !== 'ready' ? 'prepare_vault' : chosen ? 'ready' : 'connect_services';
     return { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
@@ -96,6 +97,7 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     const enrollment = body as components['schemas']['MarketplaceEnrollment'];
     const target = await marketplace();
     if (!target.hubTeamId || target.hubTeamId !== enrollment.hubTeamId) return { status: 422, reason: 'Choose the hub team that launched this workspace.' };
+    if (target.state === 'revoked') return { status: 409, reason: 'This grant was revoked. A new authorization from the hub team is required.' };
     const key = headers.get('Idempotency-Key')!;
     return operations.submit(operator.person.id, 'enroll_marketplace', key, enrollment, async () => {
       const result = await worker.call('marketplace-connect-managed', { hubTeamId: enrollment.hubTeamId,

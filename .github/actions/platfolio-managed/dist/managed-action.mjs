@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.1.0";
+var CONTRACT_VERSION = "11.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28991,6 +28991,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("registry-ci-key-revoke", external_exports.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("marketplace-managed-status", empty),
+  command("marketplace-disconnect-target", empty),
+  command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("marketplace-connect-managed", external_exports.object({
     hubTeamId: external_exports.string().min(1).max(128),
     enrollmentIntentId: external_exports.uuid().optional(),

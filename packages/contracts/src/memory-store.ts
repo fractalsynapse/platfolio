@@ -652,7 +652,13 @@ export class MemoryStore implements Store {
     if (this.closed || found?.teamId !== teamId) return false;
     found.disconnected = true;
     delete found.enrollment;
-    delete found.registryDigest;
+    return true;
+  }
+
+  async revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
+    const found = this.marketplaceLinks.get(installationId);
+    if (this.closed || !found || found.registryDigest !== registryDigest) return false;
+    found.disconnected = true;
     return true;
   }
 
