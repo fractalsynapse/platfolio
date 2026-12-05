@@ -29,6 +29,10 @@ record name, type, value and zone, followed by verification and HTTPS status and
 Starter Web already exposes this for a custom hostname. Extending the same checklist to other
 public app and service deployments is part of the spoke configuration workflow.
 
+In the redesigned hub, the private workspace owner's **Workspace domains** screen manages the address
+of the single production installation. It verifies local sign-in as well as HTTPS. Domains for apps
+deployed inside that workspace are managed on the spoke against the app's selected environment.
+
 ## Where a domain is defined
 
 Split by who owns the knowledge:

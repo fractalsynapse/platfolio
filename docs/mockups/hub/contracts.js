@@ -349,22 +349,22 @@ const reviewContracts = {
     ]
   },
   "spoke-domains": {
-    "path": "/dashboard/teams/{teamSlug}/spokes/{spokeId}/environments/{environment}/domains",
+    "path": "/dashboard/teams/{teamSlug}/spokes/{spokeId}/domains",
     "access": "team_owner",
     "operations": {
       "listSpokeDomains": {
         "method": "GET",
-        "path": "/api/v2/teams/{teamId}/spokes/{spokeId}/environments/{environment}/domains",
+        "path": "/api/v2/teams/{teamId}/spokes/{spokeId}/domains",
         "actor": "member"
       },
       "planSpokeDomain": {
         "method": "POST",
-        "path": "/api/v2/teams/{teamId}/spokes/{spokeId}/environments/{environment}/domain-plans",
+        "path": "/api/v2/teams/{teamId}/spokes/{spokeId}/domain-plans",
         "actor": "owner"
       },
       "probeSpokeDomain": {
         "method": "POST",
-        "path": "/api/v2/teams/{teamId}/spokes/{spokeId}/environments/{environment}/domain-probes",
+        "path": "/api/v2/teams/{teamId}/spokes/{spokeId}/domain-probes",
         "actor": "owner"
       }
     },

@@ -22,10 +22,11 @@ x-design:
     future mobile. Native provider endpoints are used where interoperability requires it.
   installationPolicy:
     hub: Publish approved catalog and public proposals, operate marketplace and payments, and launch and manage
-      the dedicated pinned spoke package. Hub itself remains CI/CD-only.
-    spoke: Manage apps, infrastructure integrations, local identity and OpenBao, private registry, secrets,
-      restore points and project support. All app repositories, CI, raw feedback, and operating state stay
-      on the authorized spoke.
+      the dedicated pinned spoke package. Each private installation has one production deployment. Hub itself
+      remains CI/CD-only.
+    spoke: Manage apps and their environments, infrastructure integrations, local identity and OpenBao,
+      private registry, secrets, restore points and project support. All app repositories, CI, raw feedback,
+      and operating state stay on the authorized spoke.
     enforcement: Check role, feature, action, actor, audience, team membership and exact resource lineage before
       invoking any capability. A supplied ID or grant for another installation or team is insufficient.
       Return 404 to outside scopes; return 403 for insufficient role inside an already visible scope.
@@ -1578,7 +1579,7 @@ paths:
   /spoke-packages/{releaseId}:
     get:
       operationId: getSpokePackage
-      summary: Read the exact installer package and compatible environments
+      summary: Read the exact production installer package
       tags: [ Spokes ]
       x-installation: hub
       security:
@@ -1662,11 +1663,11 @@ paths:
   /teams/{teamId}/spoke-plans:
     post:
       operationId: planSpokeChange
-      summary: Review launch, update, add-environment, or removal for a pinned spoke
+      summary: Review launch, update, or removal for a pinned spoke
       tags: [ Spokes ]
       description: The hub provisions only the dedicated spoke package and never deploys hub roles or customer
-        apps. Review site and environment names, provider workspace grant, package identity, and any
-        resource removal before applying.
+        apps. Review the private installation, provider workspace grant, package identity, and any resource
+        removal before applying.
       x-installation: hub
       security:
         - Operator: []
@@ -1739,7 +1740,7 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /teams/{teamId}/spokes/{spokeId}/environments/{environment}/domains:
+  /teams/{teamId}/spokes/{spokeId}/domains:
     get:
       operationId: listSpokeDomains
       summary: Read this private installation’s HTTPS and DNS evidence
@@ -1747,7 +1748,7 @@ paths:
       x-installation: hub
       security:
         - Operator: []
-      x-policy: { actor: member, scope: environment, capability: spokes:read, effect: read }
+      x-policy: { actor: member, scope: team, capability: spokes:read, effect: read }
       parameters:
         - name: teamId
           in: path
@@ -1757,10 +1758,6 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
-        - name: environment
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Slug" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -1775,7 +1772,7 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /teams/{teamId}/spokes/{spokeId}/environments/{environment}/domain-plans:
+  /teams/{teamId}/spokes/{spokeId}/domain-plans:
     post:
       operationId: planSpokeDomain
       summary: Review attaching or detaching a spoke’s web hostname
@@ -1785,7 +1782,7 @@ paths:
         - Operator: []
       x-policy:
         actor: owner
-        scope: environment
+        scope: team
         capability: spokes:plan
         effect: preview
         feature: custom_domains
@@ -1799,10 +1796,6 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
-        - name: environment
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Slug" }
         - { $ref: "#/components/parameters/Idempotency" }
       requestBody:
         required: true
@@ -1827,7 +1820,7 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /teams/{teamId}/spokes/{spokeId}/environments/{environment}/domain-probes:
+  /teams/{teamId}/spokes/{spokeId}/domain-probes:
     post:
       operationId: probeSpokeDomain
       summary: Refresh DNS, TLS, endpoint, and affected sign-in evidence
@@ -1835,7 +1828,7 @@ paths:
       x-installation: hub
       security:
         - Operator: []
-      x-policy: { actor: owner, scope: environment, capability: spokes:write, effect: record }
+      x-policy: { actor: owner, scope: team, capability: spokes:write, effect: record }
       parameters:
         - name: teamId
           in: path
@@ -1845,10 +1838,6 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
-        - name: environment
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Slug" }
         - { $ref: "#/components/parameters/Idempotency" }
       requestBody:
         required: true
@@ -8480,27 +8469,19 @@ components:
     SpokePackage:
       type: object
       additionalProperties: false
-      required: [ id, version, pin, supportedEnvironments ]
+      required: [ id, version, pin ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         version: { type: string, minLength: 1, maxLength: 80 }
         pin: { $ref: "#/components/schemas/Pin" }
-        supportedEnvironments:
-          type: array
-          maxItems: 12
-          items: { $ref: "#/components/schemas/Slug" }
         summary: { type: string, minLength: 1, maxLength: 1800 }
     Spoke:
       type: object
       additionalProperties: false
-      required: [ id, name, environments, state, packageReleaseId ]
+      required: [ id, name, state, packageReleaseId ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         name: { type: string, minLength: 1, maxLength: 100 }
-        environments:
-          type: array
-          maxItems: 12
-          items: { $ref: "#/components/schemas/Slug" }
         state: { $ref: "#/components/schemas/OperationState" }
         packageReleaseId: { $ref: "#/components/schemas/Id" }
         site: { $ref: "#/components/schemas/WebUrl" }
@@ -8515,47 +8496,29 @@ components:
     SpokeLaunch:
       type: object
       additionalProperties: false
-      required: [ action, name, environments, packageReleaseId, hostingConnectionId, providerWorkspace ]
+      required: [ action, name, packageReleaseId, hostingConnectionId, providerWorkspace ]
       properties:
         action: { const: launch }
         name: { $ref: "#/components/schemas/Slug" }
-        environments:
-          type: array
-          maxItems: 12
-          items: { $ref: "#/components/schemas/Slug" }
         packageReleaseId: { $ref: "#/components/schemas/Id" }
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         providerWorkspace: { $ref: "#/components/schemas/Id" }
     SpokeUpdate:
       type: object
       additionalProperties: false
-      required: [ action, spokeId, environment, packageReleaseId, expectedReleaseId ]
+      required: [ action, spokeId, packageReleaseId, expectedReleaseId ]
       properties:
         action: { const: update }
         spokeId: { $ref: "#/components/schemas/Id" }
-        environment: { $ref: "#/components/schemas/Slug" }
         packageReleaseId: { $ref: "#/components/schemas/Id" }
         expectedReleaseId: { $ref: "#/components/schemas/Id" }
-    SpokeAddEnvironment:
-      type: object
-      additionalProperties: false
-      required: [ action, spokeId, environment, packageReleaseId ]
-      properties:
-        action: { const: add_environment }
-        spokeId: { $ref: "#/components/schemas/Id" }
-        environment: { $ref: "#/components/schemas/Slug" }
-        packageReleaseId: { $ref: "#/components/schemas/Id" }
     SpokeRemoval:
       type: object
       additionalProperties: false
-      required: [ action, spokeId, environments, checkpointIds ]
+      required: [ action, spokeId, checkpointIds ]
       properties:
         action: { const: remove }
         spokeId: { $ref: "#/components/schemas/Id" }
-        environments:
-          type: array
-          maxItems: 12
-          items: { $ref: "#/components/schemas/Slug" }
         checkpointIds:
           type: array
           maxItems: 100
@@ -8565,7 +8528,6 @@ components:
       oneOf:
         - { $ref: "#/components/schemas/SpokeLaunch" }
         - { $ref: "#/components/schemas/SpokeUpdate" }
-        - { $ref: "#/components/schemas/SpokeAddEnvironment" }
         - { $ref: "#/components/schemas/SpokeRemoval" }
     BootstrapCredential:
       type: object

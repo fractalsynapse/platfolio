@@ -48,7 +48,7 @@ const confirmations = {
 const fixture = {
   signedIn:false, spokeScope:false, connected:false, expired:false,
   category:'All platforms', search:'', selected:null, afterSignIn:launchPath,
-  project:'studio-platform', version:'0.9.0', environments:['staging'], workspace:'Internal Platfolio',
+  project:'studio-platform', version:'0.9.0', workspace:'Internal Platfolio',
   plan:null, applied:false, phase:0, launched:false,
   ownerStep:'password', marketplace:true, registry:'included', domain:false, domainVerified:false,
   finished:false, events:[],
@@ -184,8 +184,8 @@ function selectionBanner() {
 function runPrivatePage() {
   return '<div class="wrap">'+head('Run private Platfolio','Launch a workspace to deploy and manage your apps privately.',
     crumbs([['Home','/'],['Run private Platfolio',null]]))+
-    '<div class="detail-layout"><section class="panel overview-box"><h2>Start on Railway</h2><p class="description">Choose the Railway workspace where Platfolio will run. Review the release, environments, and planned resources before you launch.</p>'+
-    '<ul class="how"><li>Pick a project name and environments.</li><li>Connect Railway if your team needs a grant.</li><li>Finish first sign-in in your private workspace.</li></ul>'+selectionBanner()+
+    '<div class="detail-layout"><section class="panel overview-box"><h2>Start on Railway</h2><p class="description">Choose the Railway workspace where Platfolio will run. Review the release and planned resources for one production deployment.</p>'+
+    '<ul class="how"><li>Pick a project name.</li><li>Connect Railway if your team needs a grant.</li><li>Finish first sign-in in your private workspace.</li></ul>'+selectionBanner()+
     '<div class="btn-row">'+action('begin-launch','Set up private Platfolio','primary')+link('/marketplace','Explore platforms')+'</div></section>'+
     '<aside class="panel context"><h2>What runs privately</h2><p>The spoke runs its own Keycloak and OpenBao. Manage apps, credentials, and backups there.</p><h3>Hosting costs</h3><p>Railway bills usage in the workspace you choose.</p></aside></div></div>';
 }
@@ -207,21 +207,17 @@ function launchFrame(current,title,description,mainHtml,context='') {
 function launchContext(extended=false) {
   return '<aside class="panel context"><h2>Deployment target</h2>'+infoTable([
     ['Hub team',TEAM],['Railway workspace',e(fixture.workspace)],['Project',e(fixture.project||'Name your project')],
-    ['Environments',e(fixture.environments.join(', ')||'Choose at least one')],['Package','<code>Platfolio '+e(fixture.version)+'</code>'],
+    ['Deployment','Production'],['Package','<code>Platfolio '+e(fixture.version)+'</code>'],
   ])+(extended?'<div class="proof-details"><h3>Installer digest</h3><code>'+packages[fixture.version]+'</code></div>':'')+
     '<h3>Provider billing</h3><p>Resource usage is billed by Railway.</p></aside>';
 }
 function planIdentity() {
-  return JSON.stringify([TEAM,fixture.workspace,fixture.project,fixture.version,fixture.environments]);
+  return JSON.stringify([TEAM,fixture.workspace,fixture.project,fixture.version]);
 }
 function launchPage() {
-  const checked = (name) => fixture.environments.includes(name)?'checked':'';
   return launchFrame(0,'Launch private Platfolio','Configure the spoke for '+TEAM+'.',
     '<form id="launch-form" class="panel form"><section><h2>Project configuration</h2><p class="description">Platfolio creates the project using a pinned installer package.</p></section>'+
     '<div class="field"><label for="project-name">Project name</label><input id="project-name" name="project" required maxlength="63" pattern="[a-z0-9][a-z0-9\\-]{0,62}" value="'+e(fixture.project)+'" aria-describedby="project-help"><p id="project-help" class="description">Use lowercase letters, numbers, and hyphens.</p></div>'+
-    '<fieldset class="field" aria-describedby="environment-help"><legend>Environments</legend>'+
-    '<label class="choice"><input type="checkbox" name="environment" value="staging" '+checked('staging')+'>Staging <span>Test deployments here first</span></label>'+
-    '<label class="choice"><input type="checkbox" name="environment" value="production" '+checked('production')+'>Production <span>Run your teams’ apps here</span></label><span class="description" id="environment-help"></span></fieldset>'+
     '<div class="field"><label for="installer-version">Installer release</label><select id="installer-version" name="version">'+Object.keys(packages).map(version=>
       '<option '+(version===fixture.version?'selected':'')+'>'+version+'</option>').join('')+'</select></div>'+
     '<section><h2>Hosting</h2><p class="description">Railway · '+e(fixture.workspace)+'</p>'+
@@ -233,7 +229,7 @@ function launchPage() {
 }
 function reviewPage() {
   return launchFrame(1,'Review private launch','Approve the exact target and installer before creating the project.',
-    '<section class="panel form"><div><h2>Resources to create</h2><p class="description">The resources below are provisioned for each selected environment.</p></div>'+
+    '<section class="panel form"><div><h2>Resources to create</h2><p class="description">The resources below are provisioned for your private workspace.</p></div>'+
     '<ul class="service-list">'+services.map(([name,meaning])=>'<li><strong>'+name+'</strong><span class="kind">'+meaning+'</span></li>').join('')+'</ul>'+
     notice('Permissions','The Railway grant applies to this workspace so Platfolio can create and verify the project. Your spoke manages its own applications and secrets.')+
     '<details class="proof-details"><summary>Plan provenance</summary>'+infoTable([['Plan ID','<code>private-launch-demo</code>'],['Expected project',e(fixture.project)],['Package digest','<code>'+packages[fixture.version]+'</code>']])+'</details>'+
@@ -481,7 +477,7 @@ const handlers = {
   },
   'railway-expire':()=>{
     fixture.connected=false; fixture.expired=true;
-    log('completeIntegration','Expired approval; saved project, package, and environments preserved');
+    log('completeIntegration','Expired approval; saved project and package preserved');
     openRoute(launchPath);
   },
   apply:startOperation,
@@ -529,9 +525,7 @@ document.addEventListener('input',event=>{
     const form=new FormData(event.target.form);
     fixture.project=String(form.get('project'));
     fixture.version=String(form.get('version'));
-    fixture.environments=form.getAll('environment');
     document.querySelector('.launch-columns .context').outerHTML=launchContext();
-    document.querySelector('#environment-help').textContent='';
   }
   if (event.target.dataset.choice==='marketplace') fixture.marketplace=event.target.checked;
   if (event.target.dataset.choice==='registry') {
@@ -544,15 +538,10 @@ document.addEventListener('input',event=>{
 document.addEventListener('submit',event=>{
   if (event.target.id==='launch-form') {
     event.preventDefault();
-    if (!fixture.environments.length) {
-      const help=document.querySelector('#environment-help');
-      help.textContent='Select at least one environment.';
-      help.setAttribute('role','alert');
-      event.target.querySelector('input[name="environment"]').focus();
-    } else if (!fixture.connected) connectRailway();
+    if (!fixture.connected) connectRailway();
     else {
       fixture.plan=planIdentity();
-      log('planSpokeChange','Resolved the reviewed workspace, environments, and installer pin');
+      log('planSpokeChange','Resolved the reviewed workspace and installer pin');
       openRoute(reviewPath);
     }
   }

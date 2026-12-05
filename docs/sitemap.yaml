@@ -471,7 +471,7 @@ routes:
     access: team_owner
     operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange ]
     scope: Guide authorization for a missing eligible Railway grant. Review the immutable package and named
-      provider workspace.
+      provider workspace for the single production deployment.
   spoke:
     label: Private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}
@@ -480,10 +480,10 @@ routes:
     access: team_member
     operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, planSpokeChange ]
     mutationAccess: team_owner
-    actions: [ open_private_workspace, add_environment, update_exact_pin, remove_after_review ]
+    actions: [ open_private_workspace, update_exact_pin, remove_after_review ]
   spoke-domains:
-    label: Spoke domains
-    path: /dashboard/teams/{teamSlug}/spokes/{spokeId}/environments/{environment}/domains
+    label: Workspace domains
+    path: /dashboard/teams/{teamSlug}/spokes/{spokeId}/domains
     parent: spoke
     role: hub
     access: team_owner
