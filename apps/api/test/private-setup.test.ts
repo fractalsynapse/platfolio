@@ -46,6 +46,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let githubRegistered = false;
   let githubInstalled = false;
   let githubRegistrations = 0;
+  let githubDisconnects = 0;
   const hubTeamId = 'launch-hub-team';
   let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
@@ -112,7 +113,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         return Response.json('revoked');
       }
       if (command.action === 'github-connection-status') return Response.json({
-        status: githubInstalled ? 'verified' : 'pending',
+        status: githubDisconnects ? 'revoked' : githubInstalled ? 'verified' : 'pending',
         ...(githubRegistered ? { slug: 'platfolio-fixture-app' } : {}),
         ...(githubInstalled ? { repositories: ['platfolio-fixtures/source-fixture'] } : {}),
       });
@@ -124,6 +125,19 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         githubRegistered = true;
         githubRegistrations++;
         return Response.json(true);
+      }
+      if (command.action === 'github-disconnect-target') return Response.json({
+        resource: 'platfolio-fixtures/platfolio-fixture-app', revision: 1, installationId: 27,
+        fingerprint: 'a'.repeat(64), repositories: ['platfolio-fixtures/source-fixture'],
+      });
+      if (command.action === 'github-disconnect') {
+        assert.equal(command.body.resource, 'platfolio-fixtures/platfolio-fixture-app');
+        assert.equal(command.body.revision, 1);
+        assert.equal(command.body.installationId, 27);
+        githubDisconnects++;
+        githubRegistered = false;
+        githubInstalled = false;
+        return Response.json('revoked');
       }
       if (command.action === 'registry-status') return Response.json({ mode: 'included', status: 'pending' });
       if (command.action === 'authorize') {
@@ -378,6 +392,31 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
     { result?: typeof github } | undefined;
   assert.deepEqual(mcpGithub, { ok: true, result: { ...github, evidence: {
     ...github?.evidence, observedAt: mcpGithub?.result?.evidence?.observedAt } } });
+  const repoRecord = { instanceId: starter.value.id, repo: 'platfolio-fixtures/source-fixture', defaultBranch: 'main',
+    actionRef: 'a'.repeat(40), installedAt: new Date().toISOString() };
+  assert.ok((await app.ctx.store.putRepoConnection(repoRecord)).ok);
+  const githubInput = { action: 'disconnect' as const, connectionId: 'github' };
+  const githubPlanKey = randomUUID();
+  const previewGithub = (headers = ownerHeaders) => rest.POST('/teams/{teamId}/connection-plans', { headers,
+    params: { path: team, header: { 'Idempotency-Key': githubPlanKey } }, body: githubInput });
+  assert.equal((await previewGithub(strangerHeaders)).response.status, 404);
+  const ghPlan = (await previewGithub()).data;
+  assert.ok(ghPlan);
+  assert.ok(ghPlan.changes.includes('App: starter-web uses platfolio-fixtures/source-fixture'));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_connection_change',
+    arguments: { ...team, requestKey: githubPlanKey, input: githubInput } })).structuredContent, { ok: true, result: ghPlan });
+  const ghPlanParams = { path: { planId: ghPlan.id }, header: { 'Idempotency-Key': randomUUID() } };
+  const ghApproval = (await rest.POST('/plans/{planId}/approvals', { headers: ownerHeaders, params: ghPlanParams,
+    body: { digest: ghPlan.digest } })).data;
+  assert.ok(ghApproval);
+  const disconnectGithub = () => rest.POST('/plans/{planId}/applications', { headers: ownerHeaders, params: ghPlanParams,
+    body: { digest: ghPlan.digest, approvalId: ghApproval.id } });
+  const [disconnected, ghReplay] = await Promise.all([disconnectGithub(), disconnectGithub()]);
+  assert.equal(disconnected.response.status, 202, JSON.stringify(disconnected.error));
+  assert.deepEqual(ghReplay.data, disconnected.data);
+  assert.equal(githubDisconnects, 1);
+  assert.equal((await readGithub()).data?.status, 'revoked');
+  assert.deepEqual(await app.ctx.store.getRepoConnection(starter.value.id), { ok: true, value: repoRecord });
   const registry = await rest.GET('/teams/{teamId}/registry', { headers: ownerHeaders, params: { path: team } });
   assert.deepEqual(registry.data, { mode: 'included', status: 'pending' });
   assert.equal((await rest.GET('/teams/{teamId}/registry', { headers: strangerHeaders, params: { path: team } })).response.status, 404);

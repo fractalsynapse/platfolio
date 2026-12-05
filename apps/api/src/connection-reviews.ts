@@ -22,6 +22,7 @@ type ConnectionPolicy = {
   operationId: string;
   action: string;
   evidence: string;
+  matches?(input: unknown): boolean;
   inspect(owner: ReviewOwner, input: unknown): Promise<Preview | PreviewFailure>;
   execute(owner: ReviewOwner, review: ConnectionReview): Promise<ApplyFailure | undefined>;
 };
@@ -84,9 +85,8 @@ export function bindConnectionReviews(contract: ProductContract, context: Kernel
 
   const applying = new Map<string, ReturnType<typeof apply>>();
   return {
-    action, operationId,
-    route: bindProtectedOperation(contract, context, operationId, ({ operator, path, body, headers }) =>
-      preview({ personId: operator.person.id, teamId: String(path.teamId) }, body, headers.get('Idempotency-Key')!)),
+    action, operationId, preview,
+    matches: policy.matches ?? (() => true),
     async tool(args: Record<string, unknown>, personId?: string) {
       if (!personId) return { status: 403, body: describeProblem(403) };
       try {
@@ -107,4 +107,14 @@ export function bindConnectionReviews(contract: ProductContract, context: Kernel
     },
     operation,
   };
+}
+
+export function connectionReviewRoutes(contract: ProductContract, context: KernelContext,
+  bindings: readonly ReturnType<typeof bindConnectionReviews>[]) {
+  const names = new Set(bindings.map(({ operationId }) => operationId));
+  return [...names].map((name) => bindProtectedOperation(contract, context, name, async ({ operator, path, body, headers }) => {
+    const binding = bindings.find((item) => item.operationId === name && item.matches(body));
+    return await binding?.preview({ personId: operator.person.id, teamId: String(path.teamId) },
+      body, headers.get('Idempotency-Key')!) ?? { status: 404 };
+  }));
 }

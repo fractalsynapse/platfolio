@@ -211,6 +211,15 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Return to private Platfolio' }).click();
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await expect(page.getByRole('heading', { name: 'Review GitHub disconnection' })).toBeVisible();
+  await expect(page.getByText('Repository: platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect GitHub' }).click();
+  await expect(page.getByRole('heading', { name: 'GitHub disconnected' })).toBeVisible();
+  await expect(page.getByText('GitHub installation and spoke grant removed', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to connection' }).click();
+  await expect(page.getByText(/Revoked connection for/)).toBeVisible();
 
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();

@@ -62,7 +62,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
             : verifyRecoveryImages ? privateOperationTimeoutMs
-            : action === 'github-connection-status' || action === 'github-register' ? 35_000
+            : action.startsWith('github-') ? 35_000
             : recovery || ['initialize', 'unlock', 'vault-recovery', 'callback', 'hosting-remove', 'marketplace-verify-install'].includes(action) ? 120_000 : 15000),
           headers: { authorization: 'Bearer ' + config.workerKey, 'content-type': 'application/json' },
           body: JSON.stringify(command.data),

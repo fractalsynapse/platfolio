@@ -10,8 +10,8 @@ export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
 export function githubConnectionFixture(siteOrigin: string, getState: () => string) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
-  const calls = { conversions: 0, tokens: 0, revoked: 0 };
-  const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount };
+  const calls = { conversions: 0, tokens: 0, revoked: 0, removals: 0 };
+  const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount, removalDelayed: false, updatedAt: '2026-12-05T00:00:00Z' };
   const account = () => ({ login: scope.owner, type: 'Organization' });
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -30,8 +30,13 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       name: githubConnectionName(siteOrigin, getState()), owner: account(), external_url: siteOrigin, public: false });
     if (url.pathname === '/app/installations') return Response.json(scope.installation === 'none' ? [] : [{
       id: 42, account: account(), app_id: 27, repository_selection: scope.installation === 'all' ? 'all' : 'selected',
-      suspended_at: scope.installation === 'suspended' ? '2026-12-05T00:00:00Z' : null,
+      updated_at: scope.updatedAt, suspended_at: scope.installation === 'suspended' ? '2026-12-05T00:00:00Z' : null,
     }]);
+    if (url.pathname === '/app/installations/42' && init?.method === 'DELETE') {
+      calls.removals++;
+      if (!scope.removalDelayed) scope.installation = 'none';
+      return new Response(null, { status: 202 });
+    }
     if (url.pathname === '/app/installations/42/access_tokens') {
       assert.deepEqual(JSON.parse(String(init?.body)), { permissions: { metadata: 'read' } });
       calls.tokens++;

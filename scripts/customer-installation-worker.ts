@@ -172,6 +172,12 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     switch (command.action) {
       case 'github-connection-status': reply(200, await github.status()); return;
       case 'github-register': reply(200, await github.register(command.body)); return;
+      case 'github-disconnect-target': {
+        const target = await github.disconnectTarget();
+        reply(target ? 200 : 409, target ?? null);
+        return;
+      }
+      case 'github-disconnect': reply(200, await github.disconnect(command.body)); return;
       case 'marketplace-status': reply(200, await marketplace.connection()); return;
       case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
       case 'marketplace-managed-status': reply(200, await marketplace.managedStatus()); return;

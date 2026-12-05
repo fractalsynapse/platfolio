@@ -2,7 +2,7 @@ import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPa
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { GithubAppGrant } from './customer-github-connection.ts';
+import type { GithubGrantRecord } from './customer-github-connection.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
@@ -249,8 +249,8 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     writeGrant: (grant: RailwayGrantRecord, version: number) => write(path, grant, version),
     readRailwayClient: () => read<RailwayOAuthClient>(clientPath),
     writeRailwayClient: (client: RailwayOAuthClient, version: number) => write(clientPath, client, version),
-    readGithubGrant: () => read<GithubAppGrant>(githubPath),
-    writeGithubGrant: (grant: GithubAppGrant, version: number) => write(githubPath, grant, version),
+    readGithubGrant: () => read<GithubGrantRecord>(githubPath),
+    writeGithubGrant: (grant: GithubGrantRecord, version: number) => write(githubPath, grant, version),
     readMarketplaceGrant: () => read<MarketplaceGrant>(marketplacePath),
     writeMarketplaceGrant: (grant: MarketplaceGrant, version: number) => write(marketplacePath, grant, version),
     identity: {

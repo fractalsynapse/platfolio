@@ -27,7 +27,7 @@ const github = !hub && item.integrationId === 'github';
 const githubRegistered = github && Boolean(item.evidence?.reference);
 const reauthorize = railway || github;
 const marketplace = item.integrationId === 'marketplace';
-const disconnect = (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
+const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
 const start = github ? !githubRegistered : railway && !hub && (item.status === 'pending' || item.status === 'failed');
 const renewal = Astro.url.searchParams.get(item.integrationId);
 let registration: ReturnType<typeof githubBrowserRegistration>;
@@ -83,6 +83,9 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
   </p>}
   {railway && !hub && item.status === 'revoked' && <p class="workspace-notice" role="status">
     Railway disconnected. Running deployments stay in Railway. Reconnect to make deployment or domain changes.
+  </p>}
+  {github && item.status === 'revoked' && <p class="workspace-notice" role="status">
+    GitHub disconnected. Connect a GitHub account when this workspace needs repository access again.
   </p>}
   {github && renewal === 'retry' && <p class="workspace-error" role="status">
     GitHub did not confirm the new App. Check the account and organization, then try again.

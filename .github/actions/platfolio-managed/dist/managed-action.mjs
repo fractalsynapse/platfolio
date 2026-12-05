@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.5.0";
+var CONTRACT_VERSION = "11.6.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28990,10 +28990,19 @@ var GithubRegistrationSchema = owner.extend({
   siteOrigin: external_exports.url()
 }).strict();
 var GithubConnectionStatusSchema = external_exports.object({
-  status: external_exports.enum(["pending", "verified", "expired", "failed"]),
+  status: external_exports.enum(["pending", "verified", "expired", "failed", "revoked"]),
   slug: external_exports.string().regex(accountName).optional(),
   repositories: external_exports.array(external_exports.string().min(1).max(256)).max(100).optional()
 }).strict();
+var repositoryName = external_exports.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+var GithubDisconnectTargetSchema = external_exports.object({
+  resource: external_exports.string().min(1).max(256),
+  revision: external_exports.number().int().positive(),
+  installationId: external_exports.number().int().positive().nullable(),
+  fingerprint: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  repositories: external_exports.array(repositoryName).max(100)
+}).strict();
+var GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: external_exports.uuid() });
 var provider = new GithubAppProvider();
 
 // packages/contracts/src/customer-hosting-commands.ts
@@ -29094,6 +29103,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("registry-status", empty),
   command("github-connection-status", empty),
   command("github-register", GithubRegistrationSchema),
+  command("github-disconnect-target", empty),
+  command("github-disconnect", GithubDisconnectSchema),
   command("railway-disconnect-target", empty),
   command("railway-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), resource: external_exports.string().min(1).max(256), planId: external_exports.uuid() }).strict()),
   command("marketplace-connect-managed", external_exports.object({

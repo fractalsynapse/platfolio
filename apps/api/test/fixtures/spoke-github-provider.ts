@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { githubConnectionFixture } from '../../../control-plane/test/fixtures-github-connection.ts';
 
 const site = new URL(process.env.PLATFOLIO_SITE_ORIGIN!);
@@ -13,6 +13,12 @@ const fixture = githubConnectionFixture(site.origin, () => read().state);
 globalThis.fetch = async (input, init) => {
   const target = new URL(input instanceof Request ? input.url : input);
   if (target.origin !== 'https://api.github.com') return before(input, init);
-  fixture.scope.installation = read().installation;
-  return fixture.fetcher(input, init);
+  const current = read();
+  fixture.scope.installation = current.installation;
+  const reply = await fixture.fetcher(input, init);
+  if (target.pathname === '/app/installations/42' && init?.method === 'DELETE') {
+    assert.equal(reply.status, 202);
+    writeFileSync(path, JSON.stringify({ ...current, installation: 'none' }));
+  }
+  return reply;
 };

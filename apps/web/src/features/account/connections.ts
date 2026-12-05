@@ -5,6 +5,13 @@ type Connection = components['schemas']['Connection'];
 export const connectionLabels = { pending: 'Pending', verified: 'Verified', expired: 'Expired', revoked: 'Revoked',
   failed: 'Unavailable' } satisfies Record<Connection['status'], string>;
 
+const disconnectedProviderNames = new Map([
+  ['disconnect_railway', 'Railway'],
+  ['disconnect_github', 'GitHub'],
+  ['disconnect_marketplace', 'Marketplace'],
+]);
+export const connectionChangeName = (action: string) => disconnectedProviderNames.get(action);
+
 export async function readConnections(client: ReturnType<typeof productClient>, teamId: string) {
   const connections: Connection[] = [];
   let cursor: string | undefined;

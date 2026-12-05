@@ -14,10 +14,20 @@ export const GithubRegistrationSchema = owner.extend({
   siteOrigin: z.url(),
 }).strict();
 export const GithubConnectionStatusSchema = z.object({
-  status: z.enum(['pending', 'verified', 'expired', 'failed']),
+  status: z.enum(['pending', 'verified', 'expired', 'failed', 'revoked']),
   slug: z.string().regex(accountName).optional(),
   repositories: z.array(z.string().min(1).max(256)).max(100).optional(),
 }).strict();
+
+const repositoryName = z.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+export const GithubDisconnectTargetSchema = z.object({
+  resource: z.string().min(1).max(256),
+  revision: z.number().int().positive(),
+  installationId: z.number().int().positive().nullable(),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  repositories: z.array(repositoryName).max(100),
+}).strict();
+export const GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: z.uuid() });
 
 const provider = new GithubAppProvider();
 

@@ -35,6 +35,8 @@ import { bindReviewApplications } from './review-applications.ts';
 import { bindSpokeRegistry } from './spoke-registry.ts';
 import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
+import { bindSpokeGithubReviews } from './spoke-github-reviews.ts';
+import { connectionReviewRoutes } from './connection-reviews.ts';
 import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 
@@ -92,6 +94,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       });
       const connectionReviews = [
         workspace?.connections && bindHubRailwayReviews(contract, context, siteOrigin, id, workspace.connections),
+        spokeGithub && bindSpokeGithubReviews(contract, context, siteOrigin, id, spokeGithub),
         spokeRailway && bindSpokeRailwayReviews(contract, context, siteOrigin, id, spokeRailway),
         bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys),
       ].filter((binding) => binding !== undefined);
@@ -121,13 +124,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {
         const reader = readers.get(tool.operationId);
         const operatorReader = operatorReaders.get(tool.operationId);
-        const preview = connectionReviews.find(({ operationId }) => operationId === tool.operationId)?.tool;
-        if (tool.audience !== 'product' || (!reader && !operatorReader && !preview) ||
+        const previews = connectionReviews.filter(({ operationId }) => operationId === tool.operationId);
+        if (tool.audience !== 'product' || (!reader && !operatorReader && !previews.length) ||
           (tool.installation !== role && tool.installation !== 'both')) return [];
         const operation = contract.operations.get(tool.operationId)!;
-        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader || preview),
+        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader || previews.length),
           invoke: async (args: Record<string, unknown>, operatorId?: string) => {
-            if ((preview || operatorReader && operatorReader.name !== operationReader.name) && setup && !await setup.admitted().catch(() => false)) {
+            const preview = previews.find((binding) => binding.matches(args.input))?.tool;
+            if ((previews.length || operatorReader && operatorReader.name !== operationReader.name) && setup && !await setup.admitted().catch(() => false)) {
               return { result: { ok: false, problem: describeProblem(503, 'The private workspace owner must verify its mail relay first') }, isError: true };
             }
             const input = toolArguments(tool.argumentBindings, args);
@@ -171,7 +175,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
-        ...connectionReviews.map(({ route }) => route),
+        ...connectionReviewRoutes(contract, context, connectionReviews),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
