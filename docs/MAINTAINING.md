@@ -136,7 +136,10 @@ pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 The browser verifies the password change, failed and successful mail
 configuration, account email delivery, and resuming vault recovery after
 reload. It skips marketplace enrollment, resumes it from the workspace and
-retries after an interrupted hub request. The fixture confirms the resulting
+retries after an interrupted hub request. From the private team's Connections,
+it returns from Railway consent with a wrong workspace, then verifies the
+expected workspace on retry. Railway responses are supplied by a local fixture.
+The rehearsal confirms the resulting marketplace
 link on a separate local hub, shuts that hub down, sends a message through the
 app notification transport, and restarts OpenBao. The worker verifies the
 original secret using its local credentials.
