@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { avatarInputType, avatarLimit, readBoundedBody } from '@platfolio/api-contract/avatars';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
 import { productClient } from '../../../server/product.ts';
-import { siteOrigin } from '../../../server/oidc.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import Account from '../../../layouts/Account.astro';
 
@@ -16,7 +15,6 @@ if (!loaded?.data || !revision) return sessionUnavailable();
 let profile = loaded.data;
 let error: string | undefined;
 if (Astro.request.method === 'POST' && Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
   const bytes = await readBoundedBody(Astro.request.body, avatarLimit + 4096).catch(() => null);
   const content = Astro.request.headers.get('Content-Type')!;
   const form = bytes ? await new Response(bytes, { headers: { 'Content-Type': content } }).formData().catch(() => null) : null;
@@ -37,7 +35,6 @@ if (Astro.request.method === 'POST' && Astro.request.headers.get('Content-Type')
     error = 'Choose a PNG, JPEG, or WebP image under 1 MB.';
   }
 } else if (Astro.request.method === 'POST') {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
   const form = await Astro.request.formData().catch(() => null);
   const value = (name: string) => String(form?.get(name) ?? '').trim();
   const avatarUrl = value('avatarUrl');

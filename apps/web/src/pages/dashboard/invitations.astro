@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../layouts/Workspace.astro';
-import { siteOrigin } from '../../server/oidc.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { resumeTeamTask } from '../../server/team.ts';
@@ -11,7 +10,6 @@ if (identity.state !== 'authenticated') return sessionUnavailable();
 const client = productClient(Astro.request, identity.access);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
   const values = await Astro.request.formData().catch(() => null);
   const invitationId = String(values?.get('invitation') ?? '');
   const key = String(values?.get('idempotency') ?? '');

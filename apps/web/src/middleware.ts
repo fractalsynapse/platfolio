@@ -1,8 +1,14 @@
 import { defineMiddleware } from 'astro:middleware';
 import { installationRole } from './server/installation.ts';
+import { siteOrigin } from './server/oidc.ts';
 import { redirect, resolveRequestIdentity, safeDestination, sessionUnavailable, startSignIn } from './server/session.ts';
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  const { method, headers } = context.request;
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) &&
+      (headers.get('Origin') !== siteOrigin() || headers.get('Sec-Fetch-Site') === 'cross-site')) {
+    return new Response('Submit this form from your Platfolio site.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  }
   const path = context.url.pathname;
   if (['/status', '/version.json', '/callback', '/sign-out'].includes(path)) return next();
   const hubOnly = /^(?:\/marketplace|\/run-private)(?:\/|$)/.test(path);

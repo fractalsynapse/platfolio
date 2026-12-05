@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
-import { siteOrigin } from '../../../../../server/oidc.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 
 const scope = await readTeamPage(Astro);
@@ -15,7 +14,6 @@ const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
   const form = await Astro.request.formData().catch(() => null);
   const path = { teamId: team.id, memberId: String(form?.get('member') ?? '') };
   const header = { 'Idempotency-Key': String(form?.get('idempotency') ?? ''), 'If-Match': String(form?.get('revision') ?? '') };

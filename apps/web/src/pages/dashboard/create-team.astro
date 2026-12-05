@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { TeamAddressFields } from '@platfolio/ui/components/TeamAddressFields.tsx';
 import Workspace from '../../layouts/Workspace.astro';
 import { installationRole } from '../../server/installation.ts';
-import { siteOrigin } from '../../server/oidc.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { resumeTeamTask } from '../../server/team.ts';
@@ -16,9 +15,6 @@ let slug = '';
 let key: string = randomUUID();
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
-  if (Astro.request.headers.get('Origin') !== siteOrigin()) {
-    return new Response('Open the team form on this installation.', { status: 403 });
-  }
   const values = await Astro.request.formData().catch(() => null);
   displayName = String(values?.get('displayName') ?? '').trim().slice(0, 120);
   slug = String(values?.get('slug') ?? '').slice(0, 63);
