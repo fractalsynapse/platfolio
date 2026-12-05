@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
+import TeamNavigation from '../../../features/account/TeamNavigation.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -23,6 +24,7 @@ const mail = operation.action === 'verify_mail';
 const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
 const marketplace = operation.action === 'enroll_marketplace';
 const starter = operation.action === 'prepare_starter';
+const deployment = operation.action === 'deploy';
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
 const preparedApp = operation.action === 'prepare_app' || starter;
@@ -48,7 +50,7 @@ if (team && Astro.request.method === 'POST') {
   } else {
     const retry = await client.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
     if (retry?.data) return redirect(Astro.url.pathname);
-    error = retry?.error?.title ?? 'Platfolio couldn’t resume this launch.';
+    error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
   }
 }
 const spokeId = operation.scope.spokeId;
@@ -57,11 +59,14 @@ const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operatio
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const update = operation.action === 'update_private_workspace';
 const domain = operation.action.endsWith('_workspace_domain');
-const title = retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const title = deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
-const description = disconnectName === 'Marketplace'
+const heading = ready ? (deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
+const description = deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
+  : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
+    : 'Review the provider result before resuming this deployment.'
+  : disconnectName === 'Marketplace'
   ? 'The hub confirmed revocation. Installed apps, receipts, and verified retained releases stay available in this workspace.'
   : disconnectName === 'GitHub' ? 'GitHub confirmed removal and the spoke retired the App key. Running apps keep their current deployments.'
   : disconnect ? (installationRole() === 'hub' ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
@@ -89,6 +94,7 @@ const reviewed = disconnect && operation.planId && await client.GET('/plans/{pla
 const connectionId = reviewed && reviewed.data?.targetConnection;
 ---
 <Workspace title={registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []}>
+  {deployment && team && <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />}
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{registrySetup ? 'Registry endpoint' : progress}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
     : retention ? ready ? 'Release available offline' : 'Sync release to spoke registry' : heading}</h1>
@@ -98,7 +104,7 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {operation.evidence.length > 0 && <ul class="panel workspace-list" aria-label={progress}>
-      {operation.evidence.map((entry) => <li><div><strong>{entry.reference ?? 'Provider check'}</strong>
+      {operation.evidence.map((entry) => <li><div><strong class="workspace-wrap-code">{entry.reference ?? 'Provider check'}</strong>
         <span>{entry.result === 'verified' ? 'Verified' : entry.result === 'failed' ? 'Failed' : entry.result === 'unknown' ? 'Unconfirmed' : 'In progress'}</span></div></li>)}
     </ul>}
     {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
@@ -111,11 +117,12 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
       {registrySetup && <a class="button primary" href={base + '/connections/registry'}>Back to container registry</a>}
       {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
       {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
+      {deployment && operation.planId && <a href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>View deployment review</a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
       {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" class="button primary">{domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
+        <button type="submit" class="button primary">{deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />

@@ -3,6 +3,7 @@ import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionReq
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
+import { AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress, type AppDeploymentIntent, type AppDeploymentRecord } from './app-deployment.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
@@ -72,6 +73,58 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  private readonly appDeployments = new Map<string, AppDeploymentRecord>();
+
+  async reserveAppDeployment(intent: AppDeploymentIntent) {
+    const { id, teamId, actorId, appId, environment, approvalId, mappingRevision } = intent;
+    const approval = await this.readWorkspaceReview(id, actorId);
+    if (!approval || approval.teamId !== teamId || approval.approvalId !== approvalId) return;
+    const saved = this.appDeployments.get(id);
+    if (saved) return copy(saved);
+    const current = (await this.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment);
+    const review = approval.document as { kind?: string; mappingRevision?: string; plan?: { scope: { appId?: string; environment?: string } } };
+    if (Date.parse(approval.expiresAt) <= Date.parse(this.clock()) || current?.revision !== mappingRevision ||
+      review.kind !== 'deployment' || review.mappingRevision !== mappingRevision ||
+      review.plan?.scope.appId !== appId || review.plan.scope.environment !== environment) return;
+    const existing = this.appDeployments.get(id);
+    if (existing) return copy(existing);
+    if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment && entry.state !== 'cancelled')) return;
+    const record = queuedAppDeployment(intent);
+    this.appDeployments.set(id, record);
+    return copy(record);
+  }
+
+  async readAppDeployment(id: string) {
+    const record = this.appDeployments.get(id);
+    return record && copy(record);
+  }
+
+  async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }: AppDeploymentAddress) {
+    const record = this.appDeployments.get(id);
+    const review = this.workspaceReviews.get(id);
+    if (!record || !review || record.teamId !== teamId || record.appId !== appId || record.environment !== environment ||
+      !this.members.has(`${teamId}\u0000${personId}`)) return;
+    return { record: copy(record), review: copy(review.document) };
+  }
+
+  async pendingAppDeployments(teamId: string) {
+    return [...this.appDeployments.values()].filter((entry) =>
+      entry.teamId === teamId && (entry.state === 'queued' || entry.state === 'applying'))
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)).slice(0, 20).map(copy);
+  }
+
+  async writeAppDeployment(next: AppDeploymentRecord) {
+    const record = AppDeploymentRecordSchema.parse(next);
+    const current = this.appDeployments.get(record.id);
+    if (!current || current.teamId !== record.teamId || current.appId !== record.appId ||
+      current.environment !== record.environment || record.revision !== current.revision + 1) return;
+    this.appDeployments.set(record.id, record);
+    return copy(record);
+  }
+
+  withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceReleaseExecution('app-deployment/' + appId, execute);
+  }
   readonly driver = 'memory';
   private readonly appDrafts = new Map<string, AppDraft>();
   private readonly appEnvironments = new Map<string, AppEnvironmentDraft>();

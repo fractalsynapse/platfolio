@@ -104,6 +104,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listSupportInputs(...args: Parameters<SupportAgentStore['listSupportInputs']>) { return this.feedback.listSupportInputs(...args); }
   listInstallationJournals(...args: Parameters<Store['listInstallationJournals']>) { return this.inner.listInstallationJournals(...args); }
   readTeamSpokeJournals(...args: Parameters<Store['readTeamSpokeJournals']>) { return this.inner.readTeamSpokeJournals(...args); }
+  reserveAppDeployment(...args: Parameters<Store['reserveAppDeployment']>) { return this.inner.reserveAppDeployment(...args); }
+  readAppDeployment(id: string) { return this.inner.readAppDeployment(id); }
+  readAppDeploymentEvidence(...args: Parameters<Store['readAppDeploymentEvidence']>) { return this.inner.readAppDeploymentEvidence(...args); }
+  pendingAppDeployments(teamId: string) { return this.inner.pendingAppDeployments(teamId); }
+  writeAppDeployment(...args: Parameters<Store['writeAppDeployment']>) { return this.inner.writeAppDeployment(...args); }
+  withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>) { return this.inner.withAppDeploymentExecution(appId, execute); }
   reserveWorkspaceReview(...args: Parameters<Store['reserveWorkspaceReview']>) { return this.inner.reserveWorkspaceReview(...args); }
   findWorkspaceReviewByRequest(...args: Parameters<Store['findWorkspaceReviewByRequest']>) {
     return this.inner.findWorkspaceReviewByRequest(...args);

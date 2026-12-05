@@ -18,6 +18,7 @@ export const HostingTargetSchema = z.object({
   name: z.string().min(1).max(40).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/),
   teamId: z.string().min(1).max(128),
   provider: HostingProviderIdSchema,
+  workspaceId: z.string().min(1).max(128).optional(),
   artifact: artifact.optional(),
 }).strict();
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;

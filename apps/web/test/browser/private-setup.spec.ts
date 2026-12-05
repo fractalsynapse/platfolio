@@ -320,7 +320,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Proposed source or release' })).toBeVisible();
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -328,6 +328,13 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and deploy' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return await page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 45_000 }).toBe('Deployment verified');
+  await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(/web · sha256:[a-f0-9]{64}/);
   const browseMarketplace = () => page.getByRole('navigation', { name: 'Team navigation' })
     .getByRole('link', { name: 'Marketplace', exact: true }).click();
   await browseMarketplace();
@@ -426,6 +433,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Save and review deployment' }).click();
   await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
+  await expect(page.getByRole('button', { name: 'Approve and deploy' })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Provide the verified image digest');
   await page.getByRole('link', { name: 'Back to configuration' }).click();

@@ -5,6 +5,18 @@ import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, sample
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
 
+test('a reviewed workspace must match the grant at execution time', async () => {
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
+  const plan = samplePlan({ provider: 'railway' });
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'verified-workspace' }),
+    { retained: async () => undefined, published: async () => assert.fail('No artifacts requested') }, mock);
+  const instance = execution.bindInstance?.({ id: plan.instanceId, name: 'fixture-app', teamId: plan.teamId,
+    provider: 'railway', workspaceId: 'changed-workspace' });
+  assert.ok(instance);
+  await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(mock.operations, []);
+});
+
 test('retained pulls use the exact copy on first apply and redeploy while existing hub pulls keep their source', async () => {
   const mock = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
   const planned = samplePlan({ provider: 'railway' });

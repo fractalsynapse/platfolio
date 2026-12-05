@@ -3,6 +3,8 @@ import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionReq
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
+import { postgresAppDeployments } from './postgres-app-deployments.ts';
+import type { AppDeployments } from './app-deployment.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
 import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
@@ -109,6 +111,7 @@ export class PostgresStore implements Store {
   private readonly schema: string;
   private readonly workspaceReviews: WorkspaceReviews;
   private readonly setupOperations: SetupOperations;
+  private readonly appDeployments: Omit<AppDeployments, 'withAppDeploymentExecution'>;
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -122,6 +125,8 @@ export class PostgresStore implements Store {
     });
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') });
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
+    this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
+      environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -2123,6 +2128,17 @@ export class PostgresStore implements Store {
       `SELECT e.document FROM ${this.q('app_environments')} e JOIN ${this.q('app_drafts')} a ON a.id = e.app_id
          WHERE a.team_id = $1 AND a.id = $2 ORDER BY e.name`, [teamId, appId]);
     return rows.map(({ document }) => AppEnvironmentDraftSchema.parse(document));
+  }
+
+  reserveAppDeployment(...args: Parameters<AppDeployments['reserveAppDeployment']>) { return this.appDeployments.reserveAppDeployment(...args); }
+  readAppDeployment(id: string) { return this.appDeployments.readAppDeployment(id); }
+  readAppDeploymentEvidence(...args: Parameters<AppDeployments['readAppDeploymentEvidence']>) {
+    return this.appDeployments.readAppDeploymentEvidence(...args);
+  }
+  pendingAppDeployments(teamId: string) { return this.appDeployments.pendingAppDeployments(teamId); }
+  writeAppDeployment(...args: Parameters<AppDeployments['writeAppDeployment']>) { return this.appDeployments.writeAppDeployment(...args); }
+  withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withExecution('app-deployment/' + appId, execute);
   }
 
   private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {

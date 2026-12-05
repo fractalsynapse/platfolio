@@ -41,6 +41,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   async function provider(target: HostingTarget, credentials?: Map<string, RegistryCredential>): Promise<RailwayInfraProvider> {
     const grant = await readGrant().catch(() => { throw new Error('The connected workspace grant is unavailable.'); });
     if (grant.projectId) throw new Error('Connect a workspace grant to manage this instance');
+    if (target.workspaceId && target.workspaceId !== grant.workspaceId) throw new Error('The approved workspace changed.');
     const credential = { kind: 'workspace' as const, token: grant.token };
     return new RailwayInfraProvider({
       transport, workspaceId: grant.workspaceId,

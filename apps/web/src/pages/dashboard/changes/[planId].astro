@@ -39,7 +39,7 @@ const back = deployment && app?.data ? teamPath + '/apps/' + encodeURIComponent(
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
 let error: string | undefined;
-if (Astro.request.method === 'POST' && !deployment) {
+if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const digest = String(form?.get('digest') ?? '');
   const key = String(form?.get('requestKey') ?? '');
@@ -80,17 +80,14 @@ if (Astro.request.method === 'POST' && !deployment) {
         {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
         {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
     </li>)}</ul>}
-    {deployment ? <div class="workspace-actions">
-      {!expired && !plan.blockers.length && <p>Deployment execution is unavailable.</p>}
-      <a href={back}>Back to configuration</a>
-    </div> : <form method="post" class="workspace-form">
+    <form method="post" class="workspace-form">
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
         {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
-        <a href={back}>{starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+          type="submit">{deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        <a href={back}>{deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
-    </form>}
+    </form>
   </section>
 </Workspace>

@@ -11,7 +11,7 @@ type Intent = components['schemas']['LifecyclePlanInput'];
 type Address = AppDraftScope & { appId: string; environment: string };
 type ReviewStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
   'readSpokeAcquisition' | 'listArtifacts' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview'>;
-type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
+export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
 
 export type DeploymentReview = {
   kind: 'deployment';

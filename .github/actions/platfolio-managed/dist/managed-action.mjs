@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "13.0.0";
+var CONTRACT_VERSION = "13.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28705,6 +28705,26 @@ var AppDraftSchema = external_exports.object({
   }).optional()
 }).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), "Provide one source definition");
 
+// packages/contracts/src/app-deployment.ts
+var AppDeploymentRecordSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1).max(160),
+  actorId: external_exports.string().min(1).max(160),
+  appId: external_exports.uuid(),
+  environment: external_exports.string().min(1).max(63),
+  state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
+  createdAt: external_exports.iso.datetime(),
+  updatedAt: external_exports.iso.datetime(),
+  revision: external_exports.number().int().min(0),
+  attempts: external_exports.number().int().min(0),
+  observed: external_exports.array(external_exports.strictObject({
+    service: external_exports.string().min(1),
+    digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+    deploymentId: external_exports.string().min(1).max(160)
+  })).max(100).optional(),
+  reason: external_exports.enum(["settings_changed", "connection_changed", "unconfirmed", "runtime"]).optional()
+});
+
 // packages/contracts/src/proposal-delivery.ts
 var positive = external_exports.number().int().positive().max(2147483647);
 var httpsLink = external_exports.url().max(500).refine((value) => {
@@ -29203,6 +29223,7 @@ var HostingTargetSchema = external_exports.object({
   name: external_exports.string().min(1).max(40).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/),
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
+  workspaceId: external_exports.string().min(1).max(128).optional(),
   artifact: artifact3.optional()
 }).strict();
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };

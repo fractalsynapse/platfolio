@@ -21,3 +21,10 @@ firstDeploymentReview:
   custody: The persisted provider plan is internal. Both gateways expose the same scoped review, pin, service and blocker projection.
   effect: Record an immutable review. Provider execution and observed health are separate.
   retry: Replay the same review for the same request key and mapping revision. A changed revision requires a new review.
+firstDeploymentExecution:
+  authority: The first-party owner can apply the approved digest while its saved mappings and workspace are current.
+  queue: The spoke journals one first deployment per app and environment and serializes provider calls for each app.
+  worker: The reviewed workspace ID is checked against the grant that the spoke worker uses.
+  recovery: Retries inspect provider state before repeating the original immutable plan.
+  evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
+  read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.

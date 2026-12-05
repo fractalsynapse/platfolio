@@ -18,7 +18,7 @@ export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionRe
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
-  installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined) {
+  installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const release = spokePackage(config.installation?.configuration, config.build);
@@ -85,9 +85,8 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
     if ('kind' in review && review.kind === 'deployment') {
-      return review.plan.blockers.length
-        ? { status: 422, reason: 'Resolve the deployment blockers before requesting approval' }
-        : { status: 503, reason: 'Deployment execution is unavailable' };
+      if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the deployment blockers before requesting approval' };
+      if (!deploymentAvailable) return { status: 503, reason: 'Deployment execution is unavailable' };
     }
     if ('kind' in review && review.kind === 'domain' && review.command.action === 'probe') return { status: 404 };
     if (!('kind' in review) && (!release || release.id !== review.intent.packageReleaseId)) {

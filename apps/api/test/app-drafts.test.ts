@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, physicalServiceName, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
+import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -48,6 +49,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let starterInspections = 0;
   let starterPushes = 0;
   let confirmPush = false;
+  let deploymentAttempts = 0;
+  let deploymentSnapshot: object | undefined;
+  let workspace = 'fixture-hosting-target';
   const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
   const starterCommit = 'a1'.repeat(20);
   const starterTree = 'b1'.repeat(20);
@@ -58,7 +62,25 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
     if (command.action === 'setup') {
-      return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: 'fixture-hosting-target' });
+      return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
+    }
+    if (command.action === 'hosting-observe') {
+      return deploymentSnapshot ? Response.json(deploymentSnapshot) : new Response(null, { status: 204 });
+    }
+    if (command.action === 'hosting-apply') {
+      const { target, plan } = command.body;
+      deploymentAttempts++;
+      assert.equal(target.workspaceId, 'fixture-hosting-target');
+      assert.equal(target.artifact.receiptId, oci.receipt.id);
+      assert.equal(plan.instanceId, target.id);
+      assert.equal(plan.teamId, teamId);
+      const service = plan.environments[0].services[0];
+      assert.equal(service.image + '@' + service.digest, image);
+      const observed = { name: physicalServiceName('web', 'production'), environment: 'production',
+        externalId: 'fixture-web', status: 'live', numReplicas: 1, image, deploymentId: 'fixture-deployment' };
+      deploymentSnapshot = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), domains: [], ceilings: [],
+        services: [{ ...observed, deployedDigest: deploymentAttempts === 1 ? 'sha256:' + 'dead'.repeat(16) : service.digest }] };
+      return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });
     }
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
@@ -274,7 +296,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan plan:read' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -328,10 +350,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual(ociPreview.data?.proposed, oci.receipt.pin);
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
     imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
-  assert.equal((await client().POST('/plans/{planId}/approvals', {
-    headers: auth('draft-owner'), params: { path: { planId: ociPreview.data!.id }, header: { 'Idempotency-Key': randomUUID() } },
-    body: { digest: ociPreview.data!.digest },
-  })).response.status, 503);
+  const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
+    setWorkspace: (target) => { workspace = target; }, deploymentAttempts: () => deploymentAttempts });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);
@@ -443,6 +463,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await mcp.close();
   await running.stop();
   running = await start();
+  assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
+    params: { path: { operationId: deployed.id } } })).data, deployed);
   const recovered = await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
     params: { path: { operationId: pending.data!.id } } });
   assert.equal(recovered.data?.state, 'succeeded');

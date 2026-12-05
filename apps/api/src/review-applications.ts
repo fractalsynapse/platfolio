@@ -5,11 +5,12 @@ import type { bindConnectionReviews } from './connection-reviews.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { bindWorkspaceLaunch } from './workspace-launch.ts';
 import type { starterReviews } from '@platfolio/deployments/starter-review';
+import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
-  starters?: ReturnType<typeof starterReviews>) {
+  starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>) {
   const { store } = context;
   return {
     route: bindProtectedOperation(contract, context, 'applyPlan', async ({ path, operator, body }) => {
@@ -18,7 +19,10 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
       const review = saved.document as StoredReviewDocument;
-      if ('kind' in review && review.kind === 'deployment') return { status: 503, reason: 'Deployment execution is unavailable' };
+      if ('kind' in review && review.kind === 'deployment') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await deployments?.apply(review, saved, input.approvalId) ?? { status: 503 };
+      }
       if ('kind' in review && review.kind === 'starter') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await starters?.apply(saved, input.approvalId) ?? { status: 404 };
@@ -30,11 +34,18 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       }
       return await workspace?.apply(review, saved, operator) ?? { status: 404 };
     }),
+    retry: bindProtectedOperation(contract, context, 'retryOperation', async ({ path, operator }) => {
+      if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+      const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
+      const review = saved?.document as StoredReviewDocument | undefined;
+      if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 };
+      return await deployments?.retry(review, saved) ?? { status: 503 };
+    }),
     async readOperation(personId: string, id: string) {
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
-      if ('kind' in review && review.kind === 'deployment') return;
+      if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);
       if ('kind' in review && review.kind === 'connection') {
         const connection = connections.find(({ action }) => action === review.plan.action);
