@@ -1412,6 +1412,26 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
       : { status: 'pass', detail: 'refused at the boundary; nothing persisted' };
   });
 
+  await add('app preparation reserves one scoped draft and operation for concurrent retries', async () => {
+    const { store, team } = await seed();
+    const author = mustOk(await store.resolvePerson({ issuer: 'https://issuer.fixture.test', subject: tName('draft-author') }), 'draft author');
+    const peer = mustOk(await store.createTeam({ name: tName('draft-peer') }), 'peer team');
+    const input = { id: randomUUID(), operationId: randomUUID(), teamId: team.id, authorId: author.person.id,
+      slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application' as const,
+      requestDigest: 'sha256:' + 'a'.repeat(64), inputDigest: 'sha256:' + 'b'.repeat(64), createdAt: new Date().toISOString(),
+      compose: { filename: 'compose.yaml', digest: 'sha256:' + 'c'.repeat(64), text: 'services:\r\n  web:\r\n    build: .\r\n' } };
+    const [one, two] = await Promise.all([store.reserveAppDraft(input),
+      store.reserveAppDraft({ ...input, id: randomUUID(), operationId: randomUUID() })]);
+    if (!one || one.id !== two?.id || one.operationId !== two.operationId) throw new Error('The same request created more than one draft');
+    if (await store.reserveAppDraft({ ...input, inputDigest: 'sha256:' + 'd'.repeat(64) })) throw new Error('A changed source replayed as the same intent');
+    if (await store.findAppDraft(peer.id, { id: one.id })) throw new Error('A different team received the app draft');
+    const stored = await store.findAppDraftByOperation(one.operationId);
+    if (stored?.compose.text !== input.compose.text || (await store.listAppDrafts(team.id)).length !== 1) {
+      throw new Error('Draft source or operation linkage changed');
+    }
+    return { status: 'pass', detail: 'one exact source and operation scoped to the owning team' };
+  });
+
   await add('a repository connection is replaced, not accumulated', async () => {
     const { store, instance } = await seed();
     const first = await store.putRepoConnection({ instanceId: instance.id, repo: 'acme/old', defaultBranch: 'main', actionRef: '1'.repeat(40), installedAt: '2026-01-01T00:00:00.000Z' });

@@ -1,3 +1,4 @@
+import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
@@ -68,6 +69,7 @@ export interface MemoryStoreOptions {
 
 export class MemoryStore implements Store {
   readonly driver = 'memory';
+  private readonly appDrafts = new Map<string, AppDraft>();
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
   private readonly setupOperations = new Map<string, SetupOperation>();
@@ -1495,6 +1497,37 @@ export class MemoryStore implements Store {
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     this.instances.set(id, admitted.value);
     return ok(admitted.value);
+  }
+
+  async reserveAppDraft(input: AppDraft) {
+    const draft = AppDraftSchema.parse(input);
+    const records = [...this.appDrafts.values()];
+    const team = records.filter((entry) => entry.teamId === draft.teamId);
+    if (this.closed || !this.teams.has(draft.teamId) || !this.persons.has(draft.authorId)) return;
+    const replay = team.find((entry) => entry.authorId === draft.authorId && entry.requestDigest === draft.requestDigest);
+    if (replay) return replay.inputDigest === draft.inputDigest ? AppDraftSchema.parse(replay) : undefined;
+    if (team.some((entry) => entry.slug === draft.slug) || this.appDrafts.has(draft.id) ||
+        records.some((entry) => entry.operationId === draft.operationId)) return;
+    this.appDrafts.set(draft.id, draft);
+    return AppDraftSchema.parse(draft);
+  }
+
+  async listAppDrafts(teamId: string) {
+    if (this.closed) return [];
+    return [...this.appDrafts.values()].filter((entry) => entry.teamId === teamId).map((entry) => AppDraftSchema.parse(entry));
+  }
+
+  async findAppDraft(teamId: string, address: { id: string } | { slug: string }) {
+    if (this.closed) return;
+    const found = 'id' in address ? this.appDrafts.get(address.id)
+      : [...this.appDrafts.values()].find((entry) => entry.teamId === teamId && entry.slug === address.slug);
+    return found?.teamId === teamId ? AppDraftSchema.parse(found) : undefined;
+  }
+
+  async findAppDraftByOperation(operationId: string) {
+    if (this.closed) return;
+    const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId);
+    return found && AppDraftSchema.parse(found);
   }
 
   async putRepoConnection(conn: RepoConnection) {

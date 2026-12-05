@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.8.0";
+var CONTRACT_VERSION = "11.9.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25838,8 +25838,8 @@ function attestationFromApply(input2) {
     finishedAt: input2.finishedAt
   });
 }
-function normalizeHash(digest) {
-  return digest.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
+function normalizeHash(digest2) {
+  return digest2.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
 }
 function redactCredentialShaped(text2) {
   return text2.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
@@ -26869,9 +26869,9 @@ var RailwayInfraProvider = class {
   async readStagingRecoveryInventory(instanceId, pin, database, images) {
     if (pin.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin.projectId, database);
-    if (!pin.services.every(({ name: name2, digest, deploymentId }) => {
+    if (!pin.services.every(({ name: name2, digest: digest2, deploymentId }) => {
       const service = stages.get(physicalServiceName(name2, "staging"));
-      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest && service.observedDeployment.id === deploymentId;
+      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest2 && service.observedDeployment.id === deploymentId;
     })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
   }
@@ -26934,7 +26934,7 @@ var RailwayInfraProvider = class {
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, true);
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}) {
-    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest }) => staged.services.some((service) => service.name === name2 && service.digest === digest))) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest2 }) => staged.services.some((service) => service.name === name2 && service.digest === digest2))) {
       throw new ReleaseSwitchBlocked("staging-changed");
     }
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
@@ -27004,11 +27004,11 @@ var RailwayInfraProvider = class {
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
       const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
       const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
-      for (const { name: name2, digest, deploymentId } of staging.pin.services) {
+      for (const { name: name2, digest: digest2, deploymentId } of staging.pin.services) {
         const id2 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
         const observed = id2 && observations.get(id2);
         const definition = staging.services.find((service) => service.name === name2);
-        if (!observed || !definition || observed.image !== definition.image + "@" + digest || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest || !await this.releaseHealthy(observed, definition.healthPath)) {
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest2 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest2 || !await this.releaseHealthy(observed, definition.healthPath)) {
           throw new ReleaseSwitchBlocked("staging-changed");
         }
         if (Object.hasOwn(staging.bindingVariables, name2)) {
@@ -28508,6 +28508,27 @@ var IdentityConfigSchema = external_exports.object({
   allowedAlgorithms: external_exports.array(external_exports.enum(["RS256"])).min(1).default(["RS256"]),
   clockSkewSeconds: external_exports.number().int().min(0).max(120).default(30),
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
+}).strict();
+
+// packages/contracts/src/app-draft.ts
+var digest = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var identifier = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+var AppDraftSchema = external_exports.object({
+  id: external_exports.uuid(),
+  operationId: external_exports.uuid(),
+  teamId: identifier,
+  authorId: identifier,
+  slug: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  displayName: external_exports.string().min(1).max(120),
+  kind: external_exports.enum(["starter_template", "shared_service", "hosted_application"]),
+  requestDigest: digest,
+  inputDigest: digest,
+  createdAt: external_exports.iso.datetime(),
+  compose: external_exports.object({
+    filename: external_exports.string().min(1).max(300),
+    text: external_exports.string().min(1).max(1048576),
+    digest
+  }).strict()
 }).strict();
 
 // packages/contracts/src/proposal-delivery.ts

@@ -1,0 +1,35 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const owner = team.role === 'owner';
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const result = await client.GET('/teams/{teamId}/apps', { params: {
+  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
+} }).catch(() => null);
+if (!result?.data) return sessionUnavailable();
+const { items, nextCursor } = result.data;
+---
+<Workspace title="Apps" team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={owner} />
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Apps</h1>
+    {owner && <a class="button primary" href={base + '/apps/new'}>Add app</a>}
+  </header>
+  {items.length ? <ul class="panel workspace-list">
+    {items.map(({ id, displayName, state }) => <li>
+      <div>{owner ? <a href={base + '/apps/new?draft=' + encodeURIComponent(id)}>{displayName}</a> : <strong>{displayName}</strong>}
+        <span>{state === 'ready' ? 'Ready to configure' : state === 'preparing' ? 'Preparation needs review' : state}</span></div>
+    </li>)}
+  </ul> : <p>This team has no apps yet.</p>}
+  {nextCursor && <a href={base + '/apps?cursor=' + encodeURIComponent(nextCursor)}>Next page</a>}
+</Workspace>

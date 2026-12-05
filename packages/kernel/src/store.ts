@@ -192,6 +192,10 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getInstance(id: string) { return this.inner.getInstance(id); }
   listInstances(teamId?: string) { return this.inner.listInstances(teamId); }
   updateInstanceState(...args: Parameters<Store['updateInstanceState']>) { return this.inner.updateInstanceState(...args); }
+  reserveAppDraft(...args: Parameters<Store['reserveAppDraft']>) { return this.inner.reserveAppDraft(...args); }
+  listAppDrafts(...args: Parameters<Store['listAppDrafts']>) { return this.inner.listAppDrafts(...args); }
+  findAppDraft(...args: Parameters<Store['findAppDraft']>) { return this.inner.findAppDraft(...args); }
+  findAppDraftByOperation(...args: Parameters<Store['findAppDraftByOperation']>) { return this.inner.findAppDraftByOperation(...args); }
   putRepoConnection(conn: Parameters<Store['putRepoConnection']>[0]) { return this.inner.putRepoConnection(conn); }
   getRepoConnection(instanceId: string) { return this.inner.getRepoConnection(instanceId); }
   putProviderConnection(conn: Parameters<Store['putProviderConnection']>[0]) { return this.inner.putProviderConnection(conn); }

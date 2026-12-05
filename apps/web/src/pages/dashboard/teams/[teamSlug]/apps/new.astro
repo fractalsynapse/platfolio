@@ -1,0 +1,106 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
+const appId = Astro.url.searchParams.get('draft');
+let error: string | undefined;
+let app: components['schemas']['App'] | undefined;
+let source: components['schemas']['AppComposeSource'] | undefined;
+let inspection: components['schemas']['AppDeploymentDefinition'] | undefined;
+let slug = '';
+let displayName = '';
+
+if (Astro.request.method === 'POST' && !appId) {
+  const form = await Astro.request.formData().catch(() => null);
+  slug = String(form?.get('slug') ?? '').trim();
+  displayName = String(form?.get('displayName') ?? '').trim();
+  const file = form?.get('compose');
+  let text: string | undefined;
+  if (file instanceof File && file.size > 0 && file.size <= 1_048_576) {
+    try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()); }
+    catch { error = 'Choose a Compose file encoded as UTF-8.'; }
+  }
+  if (text && file instanceof File) {
+    const result = await client.POST('/teams/{teamId}/apps', { params: { path: { teamId: team.id },
+      header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+      body: { slug, displayName, source: { kind: 'compose_document', filename: file.name, text } } }).catch(() => null);
+    if (result?.data?.scope.appId) return redirect(base + '/new?draft=' + encodeURIComponent(result.data.scope.appId));
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the Compose file.';
+  } else error ??= 'Choose a UTF-8 Compose file up to 1 MiB.';
+}
+
+if (appId) {
+  const params = { path: { teamId: team.id, appId } };
+  const [appResult, definitionResult, sourceResult] = await Promise.all([
+    client.GET('/teams/{teamId}/apps/{appId}', { params }),
+    client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params }),
+    client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params }),
+  ]).catch(() => [null, null, null]);
+  if (appResult?.response.status === 404) return Astro.rewrite('/404');
+  app = appResult?.data;
+  source = sourceResult?.data;
+  inspection = definitionResult?.data;
+  if (!app || !inspection) return sessionUnavailable();
+}
+const title = inspection ? 'Inspect Compose services' : 'Add app';
+---
+<Workspace title={title} team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Apps</a> / <span aria-current="page">{app?.displayName ?? 'Add app'}</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">{title}</h1>
+    <p>{app ? app.displayName : 'Upload the Compose file you use for development.'}</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {inspection ? <>
+    {inspection.issues.length ? <ul class="workspace-error" aria-label="Source issues">
+      {inspection.issues.map(({ field, message }) => <li>{field && <strong>{field} </strong>}{message}</li>)}
+    </ul> : <p class="workspace-notice" role="status">Compose inspected. {inspection.services.length} {inspection.services.length === 1 ? 'service' : 'services'} found.</p>}
+    <div class="workspace-launch-layout">
+      <section class="workspace-block">
+        <h2>Detected services</h2>
+        <ul class="panel workspace-list">
+          {inspection.services.map((service) => <li><div><strong>{service.name}</strong>
+            <span>{service.source === 'build' ? 'Build from source' : service.image ?? 'Image unresolved'}</span>
+            {service.containerPorts.length > 0 && <span>Container ports {service.containerPorts.join(', ')}</span>}
+            {service.volumes.length > 0 && <span>Volumes {service.volumes.join(', ')}</span>}
+            {service.inputs.length > 0 && <span>Inputs {service.inputs.join(', ')}</span>}
+          </div></li>)}
+        </ul>
+      </section>
+      <section class="workspace-block">
+        <h2>Selected source</h2>
+        <p>{inspection.compose?.filename}</p>
+        <p class="workspace-wrap-code"><code>{inspection.definitionDigest}</code></p>
+        {source && <details class="panel workspace-source"><summary>View supplied Compose</summary><pre>{source.text}</pre></details>}
+      </section>
+    </div>
+    <div class="workspace-actions">
+      <a class="button secondary" href={base}>Back to apps</a>
+      {app?.latestOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(app.latestOperationId)}>View preparation</a>}
+    </div>
+  </> : <form class="workspace-form" method="post" enctype="multipart/form-data">
+    <input name="requestKey" type="hidden" value={randomUUID()} />
+    <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
+    <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" required /></label>
+    <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>
+    <button type="submit" class="button primary">Inspect Compose</button>
+  </form>}
+</Workspace>
+
+<style>
+.workspace-source { padding: .8rem; }
+.workspace-source summary { cursor: pointer; }
+.workspace-source pre { max-width: 100%; overflow: auto; font-size: .85rem; }
+</style>

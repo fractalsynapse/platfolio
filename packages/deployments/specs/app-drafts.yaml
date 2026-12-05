@@ -1,0 +1,17 @@
+name: App drafts
+version: 0.1.0
+owner: private workspace
+source:
+  format: UTF-8 Compose text
+  identity: SHA-256 of the original bytes
+  readAuthority: Interactive team owner
+  projection: Service names, image references, container ports, volume names, input names and validation issues
+persistence:
+  scope: Installation database and owning team
+  reservation: Unique app slug within the team
+  idempotency: Team, author and request key scoped to the same source and app intent
+  operation: Durable identifier for independent source preparation read-back
+  runtimeMutation: Requires a separate reviewed deployment
+productInterfaces:
+  openapi: ../../../docs/openapi.yaml
+  mcp: ../../../docs/mcp.yaml

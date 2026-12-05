@@ -1,3 +1,4 @@
+import type { AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
@@ -664,6 +665,11 @@ export interface Store {
   /** Oldest first, so a tenant's platforms keep the order they were created in. */
   listInstances(teamId?: string): Promise<Instance[]>;
   updateInstanceState(id: string, state: InstanceState, patch?: { desiredPlanHash?: string; lastAppliedPlanHash?: string }): Promise<StoreResult<Instance>>;
+
+  reserveAppDraft(input: AppDraft): Promise<AppDraft | undefined>;
+  findAppDraft(teamId: string, address: { id: string } | { slug: string }): Promise<AppDraft | undefined>;
+  findAppDraftByOperation(operationId: string): Promise<AppDraft | undefined>;
+  listAppDrafts(teamId: string): Promise<AppDraft[]>;
 
   /** Idempotent by instance: reconnecting a repository replaces the record, it does not accumulate history. */
   putRepoConnection(conn: RepoConnection): Promise<StoreResult<RepoConnection>>;

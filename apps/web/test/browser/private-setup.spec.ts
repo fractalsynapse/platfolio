@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
@@ -270,5 +271,25 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Review disconnection' }).click();
   await page.getByRole('button', { name: 'Disconnect Marketplace' }).click();
   await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
+
+  await page.goto(connections);
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Apps', exact: true }).click();
+  await page.getByRole('link', { name: 'Add app' }).click();
+  await page.getByLabel('App name', { exact: true }).fill('Starter Web');
+  await page.getByLabel('App URL name').fill('starter-web');
+  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(draftCompose) });
+  await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('2 services found.');
+  await expect(page.getByText('Container ports 8080')).toBeVisible();
+  await expect(page.getByText('Inputs DATABASE_URL')).toBeVisible();
+  const draft = page.url();
+  await page.reload();
+  await page.getByText('View supplied Compose', { exact: true }).click();
+  await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
+  await page.getByRole('link', { name: 'View preparation' }).click();
+  await expect(page.getByRole('heading', { name: 'App source prepared' })).toBeVisible();
+  await page.getByRole('link', { name: 'Inspect Compose' }).click();
+  await expect(page).toHaveURL(draft);
 
 });

@@ -1,0 +1,13 @@
+{
+  "name": "@platfolio/deployments",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./drafts": "./src/app-drafts.ts"
+  },
+  "dependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/manifest": "workspace:*"
+  }
+}

@@ -208,6 +208,9 @@ importers:
       '@platfolio/control-plane':
         specifier: workspace:*
         version: link:../control-plane
+      '@platfolio/deployments':
+        specifier: workspace:*
+        version: link:../../packages/deployments
       '@platfolio/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -353,6 +356,18 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+
+  packages/deployments:
+    dependencies:
+      '@platfolio/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@platfolio/manifest':
+        specifier: workspace:*
+        version: link:../manifest
 
   packages/kernel:
     dependencies:

@@ -1,10 +1,14 @@
 ---
+import { installationRole } from '../../server/installation.ts';
+
 interface Props { slug: string; owner?: boolean }
 const base = '/dashboard/teams/' + encodeURIComponent(Astro.props.slug);
-const links = [{ title: 'Overview', url: base }, { title: 'Members', url: base + '/members' },
+const links = [{ title: 'Overview', url: base },
+  ...(installationRole() === 'spoke' ? [{ title: 'Apps', url: base + '/apps' }] : []),
+  { title: 'Members', url: base + '/members' },
   ...(Astro.props.owner ? [{ title: 'Connections', url: base + '/connections' }, { title: 'Settings', url: base + '/settings' }] : [])];
 ---
 <nav class="workspace-tabs" aria-label="Team navigation">
   {links.map(({ title, url }) => <a href={url}
-    aria-current={Astro.url.pathname === url || url.endsWith('/connections') && Astro.url.pathname.startsWith(url + '/') ? 'page' : undefined}>{title}</a>)}
+    aria-current={Astro.url.pathname === url || [base + '/connections', base + '/apps'].includes(url) && Astro.url.pathname.startsWith(url + '/') ? 'page' : undefined}>{title}</a>)}
 </nav>

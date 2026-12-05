@@ -1,3 +1,4 @@
+import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
 import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
@@ -2012,6 +2013,43 @@ export class PostgresStore implements Store {
       [id, state, patch.desiredPlanHash ?? null, patch.lastAppliedPlanHash ?? null])).rows as Row[];
     const row = rows[0];
     return row ? this.asInstance(row) : err({ code: 'not-found', what: 'instance', id });
+  }
+
+  async reserveAppDraft(input: AppDraft) {
+    const draft = AppDraftSchema.parse(input);
+    const { rows } = await this.pool.query(
+      `INSERT INTO ${this.q('app_drafts')} (id, operation_id, team_id, author_id, slug, request_digest, document)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING document`,
+      [draft.id, draft.operationId, draft.teamId, draft.authorId, draft.slug, draft.requestDigest, draft],
+    );
+    if (rows[0]) return AppDraftSchema.parse(rows[0].document);
+    const replay = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
+      [draft.teamId, draft.authorId, draft.requestDigest],
+    );
+    const prior = replay.rows[0] && AppDraftSchema.parse(replay.rows[0].document);
+    return prior?.inputDigest === draft.inputDigest ? prior : undefined;
+  }
+
+  async listAppDrafts(teamId: string) {
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 ORDER BY slug`, [teamId]);
+    return rows.map(({ document }) => AppDraftSchema.parse(document));
+  }
+
+  async findAppDraft(teamId: string, address: { id: string } | { slug: string }) {
+    if ('id' in address && !z.uuid().safeParse(address.id).success) return;
+    const { rows } = await ('id' in address
+      ? this.pool.query(`SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND id = $2`, [teamId, address.id])
+      : this.pool.query(`SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND slug = $2`, [teamId, address.slug]));
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
+  }
+
+  async findAppDraftByOperation(operationId: string) {
+    if (!z.uuid().safeParse(operationId).success) return;
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE operation_id = $1`, [operationId]);
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
 
   async putRepoConnection(conn: RepoConnection) {
