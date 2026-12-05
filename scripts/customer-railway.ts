@@ -8,7 +8,7 @@ import { HttpRailwayTransport, type RailwayTransport } from '../packages/contrac
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from '../packages/contracts/src/railway-service.ts';
 import { createRailwayProject, listRailwayProjects, type RailwayProject } from '../packages/contracts/src/railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject } from '../packages/contracts/src/railway-removal.ts';
-import { customHostname, readRailwayCustomDomain, type RailwayCustomDomain } from '../packages/contracts/src/railway-domains.ts';
+import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from '../packages/contracts/src/railway-domains.ts';
 
 import { openBaoConfig, openBaoData, openBaoImage, openBaoStart, workerData, workerStart } from './customer-installation-topology.ts';
 
@@ -183,39 +183,12 @@ export async function customerRailway(target: CustomerProjectTarget, progress?: 
     if (!service || service.source?.repo || service.latestDeployment?.id !== deploymentId ||
         !service.activeDeployments.some(({ id, status }) => id === deploymentId && status === 'SUCCESS') ||
         service.domains.serviceDomains.length === 0) return { outcome: 'conflict' as const };
-    const serviceId = service.serviceId;
-    const read = async () => {
-      const data = await call<{ environment: { serviceInstances: Edges<{ serviceId: string; domains: { customDomains: RailwayCustomDomain[] } }> } }>(
-        'starter custom domain status',
-        'query($projectId:String!,$environmentId:String!){environment(projectId:$projectId,id:$environmentId){serviceInstances(first:100){edges{node{serviceId domains{customDomains{id domain status{verified certificateStatus verificationDnsHost verificationToken dnsRecords{fqdn hostlabel zone recordType requiredValue currentValue status purpose}}}}}}}}}',
-        scope,
-      );
-      const selected = data.environment.serviceInstances.edges.find(({ node }) => node.serviceId === serviceId);
-      if (!selected) throw new Error('Railway did not return the approved service');
-      return selected.node.domains.customDomains;
-    };
-    const domains = await read();
-    if (action === 'list') return { outcome: 'listed' as const, domains: domains.map(readRailwayCustomDomain) };
-    const existing = domains.find(({ domain }) => domain === host);
-    if (action === 'detach') {
-      if (existing) {
-        if (!existing.id) throw new Error('Railway did not return the domain ID');
-        await call<{ customDomainDelete: boolean }>('detach starter custom domain',
-          'mutation($id:String!){customDomainDelete(id:$id)}', { id: existing.id }).catch(() => undefined);
-        if ((await read()).some(({ domain }) => domain === host)) throw new Error('Railway still reports the domain');
-      }
-      return { outcome: 'detached' as const };
-    }
-    if (existing) return { outcome: 'attached' as const, domain: readRailwayCustomDomain(existing) };
-    if (domains.length > 0) return { outcome: 'conflict' as const };
-    const accepted = await call<{ customDomainCreate: { domain: string } }>('attach starter custom domain',
-      'mutation($input:CustomDomainCreateInput!){customDomainCreate(input:$input){id domain}}',
-      { input: { ...scope, serviceId, domain: host, targetPort: 8080 } })
-      .then(({ customDomainCreate }) => customDomainCreate.domain === host, () => false);
-    const attached = (await read()).find(({ domain }) => domain === host);
-    if (!attached && !accepted) return { outcome: 'not-available' as const };
-    if (!attached) throw new Error('Railway did not confirm the requested domain');
-    return { outcome: 'attached' as const, domain: readRailwayCustomDomain(attached) };
+    const domains = railwayServiceDomains(access, { ...scope, serviceId: service.serviceId }, 'starter');
+    if (action === 'list') return { outcome: 'listed' as const, domains: (await domains.list()).map(readRailwayCustomDomain) };
+    const beforeWrite = async () => {};
+    if (action === 'detach') return domains.detach(host!, beforeWrite);
+    const attached = await domains.attach(host!, 8080, beforeWrite);
+    return attached.outcome === 'attached' ? { ...attached, domain: readRailwayCustomDomain(attached.domain) } : attached;
   }
   async function privatePostgres(name: string, options: { existingOnly?: boolean } = {}) {
     if (!allowed.has(name)) throw new Error('Database is outside the approved platform project');

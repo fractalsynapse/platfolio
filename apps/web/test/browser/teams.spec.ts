@@ -128,6 +128,52 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
 });
 
+test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks separate', async ({ page }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'domains', 'Uses the saved workspace and the local Railway DNS fixture.');
+  await signIn(page, 'adrian');
+  await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  const workspace = page.url();
+  const installed = await page.locator('code').first().innerText();
+  await page.getByRole('link', { name: 'Manage domains' }).click();
+  await page.getByLabel('Hostname', { exact: true }).fill('workspace.example.com');
+  await page.getByRole('button', { name: 'Review domain', exact: true }).click();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(workspace + '/domains');
+  await page.getByLabel('Hostname', { exact: true }).fill('workspace.example.com');
+  await page.getByRole('button', { name: 'Review domain', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review domain change' })).toBeVisible();
+  await expect(page.getByText('Keep the workspace available at https://staged-fixture-site.up.railway.app.')).toBeVisible();
+  const complete = async () => {
+    await expect(page).toHaveURL(/\/dashboard\/operations\//);
+    await expect.poll(async () => {
+      await page.reload();
+      return page.getByRole('heading', { name: 'Domain check complete' }).count();
+    }).toBe(1);
+    await page.getByRole('link', { name: 'View domains' }).click();
+  };
+  await page.getByRole('button', { name: 'Approve domain change' }).click();
+  await complete();
+  const records = page.getByRole('list', { name: 'Required DNS records' });
+  await expect(records).toContainText('CNAME · workspace');
+  await expect(records).toContainText('target.up.railway.app');
+  await expect(page.getByRole('button', { name: 'Copy CNAME value for workspace' })).toBeVisible();
+  await page.getByRole('button', { name: 'Verify DNS and HTTPS' }).click();
+  await complete();
+  const checks = page.getByRole('list', { name: 'Domain checks' });
+  await expect(checks.getByRole('listitem').filter({ hasText: 'DNS' })).toContainText('Verified');
+  await expect(checks.getByRole('listitem').filter({ hasText: 'HTTPS' })).toContainText('Check failed');
+  await expect(checks).toContainText('Use the Railway address to sign in');
+  await page.getByRole('button', { name: 'Review removal' }).click();
+  await page.getByRole('button', { name: 'Approve domain change' }).click();
+  await complete();
+  await expect(page.getByRole('heading', { name: 'Add a custom domain' })).toBeVisible();
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  await expect(page.locator('code').first()).toHaveText(installed);
+  await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+});
+
 test('a verified invitee sees the named team and explicitly accepts membership', async ({ page, browser }) => {
   await signIn(page, 'adrian');
   const { destination, displayName } = await createTeam(page);

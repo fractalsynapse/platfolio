@@ -505,6 +505,14 @@ variables:
     environments: all
     deployedTo: railway:variable
     note: "Enables hub-only free-template enrollment and claims. Enabled for the staging hub and the local hub proof."
+  - name: PLATFOLIO_CUSTOM_DOMAINS
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    enum: ['on', 'off']
+    deployedTo: railway:variable
+    note: "Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable."
   - name: PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM
     kind: value
     secret: false

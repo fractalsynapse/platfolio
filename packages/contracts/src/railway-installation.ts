@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { InstallationCheckpointObserver, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
+import type { InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { customerInstallationNames, customerInstallationServices as services, installationWorkerReadiness, privateInstallationRole, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
@@ -7,6 +7,7 @@ import { deployRailwayTemplate, railwayTemplateDigest, readRailwayTemplate, type
 import { configureRailwayService, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { wipeRailwayProject } from './railway-removal.ts';
 import { HttpRailwayTransport } from './railway-transport.ts';
+import { customHostname, railwayServiceDomains, readRailwayCustomDomain } from './railway-domains.ts';
 
 const scope = 'workspace:admin';
 const healthPaths = { site: '/status', api: '/readyz', identity: '/realms/platfolio' } as const;
@@ -208,6 +209,12 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
           }
           return {
             expires, workspaces, launch, recover: launch,
+            async domains(target, action, beforeWrite) {
+              if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
+                throw new Error('The original workspace was not authorized');
+              }
+              return installationDomains(access, target, action, beforeWrite);
+            },
             async maintain(target, action, observe, beforeWrite) {
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
                 throw new Error('The original workspace was not authorized');
@@ -299,18 +306,11 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     await observe.step('Verify the hosting project is gone', 'READY');
     return;
   }
-  if (!project || project.workspaceId !== target.workspaceId || project.name !== target.name ||
-      project.description !== `Platfolio installation ${target.id}`) {
-    throw new Error('The original project could not be verified');
-  }
-  const placements = project.environments.edges.map(({ node }) => node);
-  if (!placements.length || placements.some(({ name }) => !target.requested.some((expected) => expected === name))) {
-    throw new Error('The project contains an unexpected environment');
-  }
+  const { project: verified, placements } = installationPlacement(target, project);
   if (action.action === 'wipe') {
     for (const placement of placements) {
       const expected = Object.values(customerInstallationNames(placement.name as InstallationEnvironment));
-      if ((await readServices(access, project.id, placement.id)).some((entry) =>
+      if ((await readServices(access, verified.id, placement.id)).some((entry) =>
         !expected.includes(entry.serviceName) && !isSpokeRegistryBackend(entry, placement.name))) {
         throw new Error('The project contains an unexpected service');
       }
@@ -318,8 +318,8 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     await observe.step('Remove the hosting project and its storage', 'WORKING');
     await beforeWrite();
     const failure = await wipeRailwayProject({
-      ...access, projectId: project.id,
-      projectExists: async () => (await projects()).some(({ id }) => id === project.id),
+      ...access, projectId: verified.id,
+      projectExists: async () => (await projects()).some(({ id }) => id === verified.id),
     });
     if (failure) throw new Error(failure.message);
     await observe.step('Verify the hosting project is gone', 'READY');
@@ -333,7 +333,7 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
   const desired = Object.values(plan.services);
   const names = customerInstallationNames(action.environment);
   const apiImage = desired.find(({ name }) => name === names.api)?.source?.image;
-  const existing = await readServices(access, project.id, placement.id);
+  const existing = await readServices(access, verified.id, placement.id);
   const core = existing.filter((entry) => !isSpokeRegistryBackend(entry, placement.name) &&
     !isSpokeSupportWorker(entry, action.environment, apiImage));
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
@@ -355,30 +355,66 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     await observe.step(label, 'WORKING');
     if (name === names.site) {
       await beforeWrite();
-      await writeRailwayVariable(access, { projectId: project.id, ...scope, ...privateInstallationRole });
+      await writeRailwayVariable(access, { projectId: verified.id, ...scope, ...privateInstallationRole });
     }
     if (name === names.api && target.hubSignInRegistration) {
       await beforeWrite();
-      await writeRailwayVariable(access, { projectId: project.id, ...scope,
+      await writeRailwayVariable(access, { projectId: verified.id, ...scope,
         name: 'PLATFOLIO_HUB_SIGN_IN_REGISTRATION', value: target.hubSignInRegistration });
     }
     await beforeWrite();
     if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });
     await beforeWrite();
     await deployRailwayService(access, scope);
-    let verified = false;
+    let deploymentVerified = false;
     for (let attempt = 0; attempt < 84; attempt++) {
-      const result = (await readServices(access, project.id, placement.id)).find(({ serviceId }) => serviceId === current.serviceId);
+      const result = (await readServices(access, verified.id, placement.id)).find(({ serviceId }) => serviceId === current.serviceId);
       const next = result?.latestDeployment;
       if (next && next.id !== current.latestDeployment?.id && result?.source?.image === image) {
-        if (next.status === 'SUCCESS') { verified = true; break; }
+        if (next.status === 'SUCCESS') { deploymentVerified = true; break; }
         if (['FAILED', 'CRASHED', 'REMOVED'].includes(next.status)) break;
       }
       await sleep(5000);
     }
-    if (!verified) throw new Error('The new deployment could not be verified');
+    if (!deploymentVerified) throw new Error('The new deployment could not be verified');
     await observe.step(label, 'READY');
   }
-  const origin = await readyOrigin(access, project.id, placement.id, action.environment, plan, request, sleep, config.revision, true);
+  const origin = await readyOrigin(access, verified.id, placement.id, action.environment, plan, request, sleep, config.revision, true);
   await observe.environment(action.environment, origin.site);
+}
+
+function installationPlacement(target: InstallationTarget,
+  project: Awaited<ReturnType<typeof listRailwayProjects>>[number] | undefined) {
+  if (!project || project.id !== target.projectId || project.workspaceId !== target.workspaceId || project.name !== target.name ||
+      project.description !== `Platfolio installation ${target.id}`) throw new Error('The original project could not be verified');
+  const placements = project.environments.edges.map(({ node }) => node);
+  if (!placements.length || placements.some(({ name }) => !target.requested.some((expected) => expected === name)) ||
+      new Set(placements.map(({ name }) => name)).size !== placements.length) throw new Error('The project contains an unexpected environment');
+  return { project, placements };
+}
+
+async function installationDomains(access: RailwayAccess, target: InstallationDomainTarget, command: InstallationDomainCommand,
+  beforeWrite: () => Promise<void>) {
+  const project = (await listRailwayProjects(access, target.workspaceId)).find(({ id }) => id === target.projectId);
+  const { placements } = installationPlacement(target, project);
+  const installation = placements.find(({ name }) => name === 'production');
+  if (!installation) throw new Error('The production environment is missing');
+  const site = (await readServices(access, target.projectId, installation.id))
+    .filter(({ serviceName }) => serviceName === customerInstallationNames('production').site);
+  const routes = site[0]?.domains.serviceDomains.filter(({ domain }) =>
+    /^[a-z0-9-]+\.up\.railway\.app$/.test(domain) && `https://${domain}` === target.siteOrigin);
+  if (site.length !== 1 || routes?.length !== 1) throw new Error('The original web service could not be verified');
+  const domains = railwayServiceDomains(access, { projectId: target.projectId, environmentId: installation.id, serviceId: site[0]!.serviceId }, 'workspace');
+  if (command.action !== 'list' && customHostname(command.hostname) !== command.hostname) throw new Error('The custom hostname is invalid');
+  if (command.action === 'attach') {
+    const port = routes[0]?.targetPort;
+    if (!port || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('The original web service port is unknown');
+    const result = await domains.attach(command.hostname, port, beforeWrite);
+    if (result.outcome !== 'attached') throw new Error('Railway could not attach the reviewed hostname');
+  }
+  if (command.action === 'detach') await domains.detach(command.hostname, beforeWrite, command.domainId);
+  return (await domains.list()).map((domain) => {
+    if (!domain.id || customHostname(domain.domain) !== domain.domain) throw new Error('Railway returned an invalid hostname');
+    return { ...readRailwayCustomDomain(domain), id: domain.id };
+  });
 }

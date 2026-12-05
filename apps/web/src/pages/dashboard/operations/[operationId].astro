@@ -37,13 +37,15 @@ const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const update = operation.action === 'update_private_workspace';
-const title = update ? 'Private workspace update' : 'Private workspace launch';
-const progress = update ? 'Update progress' : 'Launch progress';
+const domain = operation.action.endsWith('_workspace_domain');
+const title = domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
 ---
 <Workspace title={title} team={team} teams={teams ?? [team]}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{progress}</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{ready ? (update ? 'Private workspace updated' : 'Private workspace ready') : title}</h1>
-    <p>{ready ? 'Platfolio verified the production deployment on Railway.' : working ? 'Platfolio is checking the production deployment.' : 'The operation needs attention before it can continue.'}</p>
+  <header class="workspace-heading"><h1 class="workspace-title">{ready ? (domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title}</h1>
+    <p>{ready ? domain ? 'Review the DNS and HTTPS evidence on the Domains page.' : 'Platfolio verified the production deployment on Railway.' : working ? domain ? 'Platfolio is checking the workspace domain on Railway.' : 'Platfolio is checking the production deployment.' : 'The operation needs attention before it can continue.'}</p>
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
@@ -52,11 +54,11 @@ const progress = update ? 'Update progress' : 'Launch progress';
         <span>{entry.result === 'verified' ? 'Verified' : entry.result === 'failed' ? 'Failed' : 'In progress'}</span></div></li>)}
     </ul>}
     <div class="workspace-actions">
-      {ready && spokeId && <a class="button primary" href={base + '/spokes/' + encodeURIComponent(spokeId)}>View private workspace</a>}
+      {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
       {working && <a class="button secondary" href={Astro.url.pathname}>Refresh progress</a>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" class="button primary">{update ? 'Resume update' : 'Resume launch'}</button>
+        <button type="submit" class="button primary">{domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />

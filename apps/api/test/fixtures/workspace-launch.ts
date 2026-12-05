@@ -31,6 +31,7 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
+const domains = new Map<string, { hostname: string; checked: boolean }>();
 config.installation = { returnTo: site, configuration: { installer, revision, templateDigest: railwayTemplateDigest(installer),
   clientId: 'browser-fixture', templateCode: 'browser-fixture', callback } };
 config.hubBootstrapKey = 'h'.repeat(43);
@@ -64,6 +65,21 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         await beforeWrite();
         await observe.step('Verify the pinned update', 'READY');
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+      },
+      async domains(target, command, beforeWrite) {
+        if (target.projectId !== 'fixture-' + target.id || target.workspaceId !== 'local-workspace' ||
+          target.siteOrigin !== 'https://staged-fixture-site.up.railway.app') throw new Error('Wrong web service');
+        if (command.action !== 'list') await beforeWrite();
+        if (command.action === 'attach') domains.set(target.id, { hostname: command.hostname, checked: false });
+        if (command.action === 'detach') domains.delete(target.id);
+        const current = domains.get(target.id);
+        if (!current) return [];
+        if (command.action === 'list') current.checked = true;
+        return [{ id: 'fixture-domain', host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
+          certificateStatus: current.checked ? 'failed' : 'pending', records: [
+            { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
+              status: current.checked ? 'propagated' : 'requires-update', purpose: 'traffic' },
+          ] }];
       },
     };
   } };

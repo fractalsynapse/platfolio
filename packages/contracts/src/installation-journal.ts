@@ -1,5 +1,10 @@
 import { z } from 'zod';
 import { InstallationLaunchInputSchema } from './installation-provider.ts';
+import { HostedCustomDomainSchema } from './infra.ts';
+
+const domain = HostedCustomDomainSchema.extend({ id: z.string().min(1).max(160), observedAt: z.iso.datetime(),
+  endpoint: z.enum(['pending', 'verified', 'failed']) }).strict();
+export type InstallationDomainEvidence = z.infer<typeof domain>;
 
 const installationEnvironment = InstallationLaunchInputSchema.shape.environments.element;
 const safeId = z.string().min(1).max(128).regex(/^[A-Za-z0-9_/-]+$/);
@@ -16,6 +21,7 @@ export const InstallationJournalSchema = z.object({
   revision: z.string().regex(/^[a-f0-9]{40}$/),
   packageReleaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
   updateOperationId: z.uuid().optional(),
+  domains: z.array(domain).max(30).optional(),
   requested: z.array(installationEnvironment).min(1).max(2),
   projectId: safeId.optional(),
   submitted: z.array(installationEnvironment).max(2),
@@ -28,6 +34,7 @@ export const InstallationJournalSchema = z.object({
   }).strict()).max(100),
   maintenance: z.discriminatedUnion('action', [
     z.object({ action: z.literal('wipe') }).strict(),
+    z.object({ action: z.literal('domain') }).strict(),
     z.object({ action: z.literal('update'), environment: installationEnvironment, revision: z.string().regex(/^[a-f0-9]{40}$/),
       packageReleaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional() }).strict(),
   ]).optional(),

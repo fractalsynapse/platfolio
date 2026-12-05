@@ -7,9 +7,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0`, and the approved OpenAPI `0.1.1` invitation display field |
-| Next task | P3.1, finish custom DNS and independent DNS, TLS, and endpoint verification for the pinned private workspace. Then complete first-owner setup in P3.2. |
+| Next task | P3.2, connect the first-owner handoff to the private setup flow, then verify SMTP, local OpenBao, and marketplace enrollment. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | P3.1 launch, resume and exact-package update through the Hub UI, REST, MCP and local PostgreSQL. The provider rehearsal uses a local adapter. |
+| Latest verified local candidate | P3.1 launch, resume, exact-package update, and custom-domain review and evidence through the hub UI, REST, MCP, and local PostgreSQL. The provider rehearsal uses a local adapter. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) |
@@ -129,7 +129,7 @@ At the end of each work session, update this table and the relevant checklist li
 
 [Phase plan](plan.md#p3-workspace-launch-and-connections)
 
-- [ ] **P3.1** Launch, resume, and review update of a pinned private workspace with one production environment. Verify named target, DNS/TLS evidence, and unaffected app pins.
+- [x] **P3.1** Launch, resume, and review update of a pinned private workspace with one production environment. Verify named target, DNS/TLS evidence, and unaffected app pins locally. The hosted checkpoint is P4.4.
 - [ ] **P3.2** Complete first-owner setup, unified installation SMTP, local OpenBao restart/recovery, and scoped marketplace enrollment. Exercise interrupted setup and resume.
 - [ ] **P3.3** Verify provider catalog, connection reuse and reconnect, scoped return, disconnection impact and actual access changes.
 
@@ -147,7 +147,9 @@ At the end of each work session, update this table and the relevant checklist li
 - `pnpm run verify` passed against a fresh local PostgreSQL schema after re-bundling the managed action for the derived capability contract version. The suite passed 716 tests with the optional live Git probe skipped. The sitemap, OpenAPI, and MCP files match the staging baseline.
 - The update review binds the installed and proposed pins to the original Railway project and production environment. Live REST on local PostgreSQL refused a stale pin, left the original pin in place after an interruption, then verified the update on retry. MCP returned the same operation. The original launch record kept its verified pin while the workspace advanced. The retained adapter tests verified that maintenance preserved the other environment's services, the registry, and OpenBao. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts) · [Installation adapter](../packages/contracts/src/railway-installation.ts)
 - The browser passed the four original launch cases and four update cases, including restarting the local gateway with a new installer candidate, reauthorizing the original Railway scope, reviewing both pins and returning to the same workspace address. [Browser acceptance](../apps/web/test/browser/teams.spec.ts)
-- Custom domain verification and the first-sign-in handoff remain open. For domain setup, project the provider's returned routing and ownership records, then check DNS, TLS, and the application endpoint independently before changing the displayed workspace URL. The hosted launch is scheduled for the P4 staging checkpoint. [Railway domain API](https://docs.railway.com/integrations/api/manage-domains)
+- The local PostgreSQL gateway recorded one attachment and one removal despite repeated applies. The probe recorded evidence without a provider mutation. REST and MCP returned the same DNS records and refused a foreign team read. The Railway adapter tests verified project, environment, service, target port, and domain ID, including a lost response after an accepted write. [Gateway acceptance](../apps/api/test/spoke-packages.test.ts) · [Provider acceptance](../packages/contracts/test/railway-installation.test.ts)
+- Four launch cases and four domain cases passed in Playwright across light and dark themes and wide and compact layouts. Reconnect returned to Domains. The fixture emitted an exact CNAME, then reported DNS verified and HTTPS failed. Domain removal preserved the original workspace URL and release pin. The rehearsal used Compose Keycloak and PostgreSQL. It made no provider calls and removed its fixture schema afterward. [Browser acceptance](../apps/web/test/browser/teams.spec.ts) · [Rehearsal](MAINTAINING.md#rehearse-private-workspace-launch)
+- The endpoint check uses the verified Railway ingress and the custom hostname's TLS name to match the deployed version. Custom-hostname sign-in and real certificate issuance remain hosted checks. Keep the provider hostname as the sign-in entry until custom-hostname sign-in is independently verified. The hosted launch is scheduled for P4.4 and complete workspace domain acceptance follows in P5.2. [Railway domain API](https://docs.railway.com/integrations/api/manage-domains)
 
 ## P4 · App launch, CI, and release artifacts
 

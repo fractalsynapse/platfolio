@@ -6,6 +6,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import { recordedSpokePin, spokePackage } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
+import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/domains';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 
@@ -64,7 +65,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
   const reader = bindOperatorReader(contract, context, 'getPlan', async (personId, { path }) => {
     const stored = await store.readWorkspaceReview(String(path.planId), personId);
     if (!stored) return { status: 404 };
-    return { status: 200, body: presentWorkspaceReview(stored.document as WorkspaceReview, siteOrigin) };
+    const review = stored.document as WorkspaceReview | DomainReview;
+    if ('kind' in review) return review.command.action === 'probe' ? { status: 404 }
+      : { status: 200, body: presentDomainReview(review, siteOrigin) };
+    return { status: 200, body: presentWorkspaceReview(review, siteOrigin) };
   });
 
   const approve = bindProtectedOperation(contract, context, 'approvePlan', async ({ operator, path, body }) => {
@@ -72,7 +76,9 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     const stored = await store.readWorkspaceReview(String(path.planId), operator.person.id);
     if (!stored) return { status: 404 };
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Launch this workspace from the first-party browser' };
-    if (!release || release.id !== (stored.document as WorkspaceReview).intent.packageReleaseId) {
+    const review = stored.document as WorkspaceReview | DomainReview;
+    if ('kind' in review && review.command.action === 'probe') return { status: 404 };
+    if (!('kind' in review) && (!release || release.id !== review.intent.packageReleaseId)) {
       return { status: 409, reason: 'The offered package changed. Request a new review.' };
     }
     const approved = await store.approveWorkspaceReview(stored.id, operator.person.id, input.digest, randomUUID(), new Date().toISOString());

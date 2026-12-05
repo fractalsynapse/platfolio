@@ -3,7 +3,7 @@ import type { InstallationJournal } from '../../contracts/src/installation-journ
 import type { InstallationCheckpointObserver } from '../../contracts/src/installation-provider.ts';
 
 type JournalOperation = (observer: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
-  checkpoint: (change: (row: InstallationJournal) => Partial<InstallationJournal>) => Promise<void>) => Promise<void>;
+  checkpoint: (change: (row: InstallationJournal) => Partial<InstallationJournal>) => Promise<void>) => Promise<Pick<InstallationJournal, 'domains'> | void>;
 const leaseMs = 120_000;
 export const leaseDeadline = () => new Date(Date.now() + leaseMs).toISOString();
 export const journalState = (row: InstallationJournal) => {
@@ -60,7 +60,7 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
   active.add(stop);
   void (async () => {
     try {
-      await operation(observer, () => checkpoint(), checkpoint);
+      const evidence = await operation(observer, () => checkpoint(), checkpoint);
       await queue;
       if (initial.maintenance?.action === 'wipe') {
         await checkpoint(() => ({ state: 'ready', removedAt: new Date().toISOString(), maintenance: undefined, environments: [] }));
@@ -71,7 +71,7 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
           throw new Error('The hosting operation did not verify its target');
         }
         await checkpoint((row) => ({
-          state: 'ready', maintenance: undefined,
+          ...evidence, state: 'ready', maintenance: undefined,
           ...(update?.action === 'update' && update.packageReleaseId ? { packageReleaseId: update.packageReleaseId } : {}),
           ...(update?.action === 'update' ? { environments: row.environments.map((item) =>
             item.name === update.environment ? { ...item, revision: update.revision } : item) } : {}),

@@ -664,7 +664,8 @@ export class PostgresStore implements Store {
     const result = next.packageReleaseId ? await this.pool.query(`WITH saved AS (${write} RETURNING id, team_id, document),
       recorded AS (UPDATE ${this.q('workspace_reviews')} r SET operation = saved.document FROM saved
         WHERE r.id = COALESCE(saved.document->>'updateOperationId', saved.id::text)::uuid
-          AND r.team_id = saved.team_id AND r.approval_id IS NOT NULL RETURNING r.id)
+          AND r.team_id = saved.team_id AND (r.approval_id IS NOT NULL OR
+            (r.document->>'kind' = 'domain' AND r.document->'command'->>'action' = 'probe')) RETURNING r.id)
       SELECT id FROM saved`, fields) : await this.pool.query(write, fields);
     return result.rowCount === 1;
   }

@@ -100,6 +100,17 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=update pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'update reviews both pins'
 ```
 
+For domain setup, keep the saved workspaces and restart the fixture gateway
+to clear the temporary Railway grant. This checks the return to Domains,
+review, attachment, provider DNS records, verification, removal, and the
+unchanged workspace address and pin. The fixture reports DNS verification
+and a TLS failure separately.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=domains pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'workspace domains use the reviewed hostname'
+```
+
 The site and API use the same migration schema within an installation.
 The site encrypts its browser session records with its own key. Railway
 generates that key for each new hub and spoke. Keep the existing value

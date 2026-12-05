@@ -5,33 +5,40 @@ import type { KernelContext } from '@platfolio/kernel';
 import { presentSpoke, spokePackage } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
-import { leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
+import { domainAction, type DomainReview } from '@platfolio/workspaces/domains';
+import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import type { Operator } from './operator.ts';
+import { bindWorkspaceDomains, workspaceDomainOperations } from './workspace-domains.ts';
 
 type Operation = components['schemas']['Operation'];
 type Apply = components['schemas']['Apply'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
-  siteOrigin: string, connections: ReturnType<typeof workspaceConnections> | undefined) {
+  siteOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, customDomainsEnabled: boolean) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
   const release = spokePackage(config.installation?.configuration, config.build);
   const active = new Set<() => void>();
+  const domains = workspaceDomainOperations(context, connections, active);
 
-  const reply = (review: WorkspaceReview, row: InstallationJournal) => {
+  const reply = (review: WorkspaceReview | DomainReview, row: InstallationJournal) => {
     const status = presentSpoke(row);
+    const domain = 'kind' in review;
+    const current = journalState(row);
+    const state = !domain ? status.state : current === 'ready' ? 'succeeded' : current === 'running' ? 'applying' : 'failed';
     const href = new URL('/dashboard/operations/' + encodeURIComponent(review.id), siteOrigin).href;
     const body: Operation = {
       id: review.id, scope: { installationId: review.installationId, teamId: row.teamId, spokeId: row.id, environment: 'production' },
-      action: 'target' in review ? 'update_private_workspace' : 'launch_private_workspace', state: status.state, createdAt: review.createdAt, planId: review.id,
+      action: domain ? domainAction(review.command) : 'target' in review ? 'update_private_workspace' : 'launch_private_workspace',
+      state, createdAt: review.createdAt, ...(!domain || review.command.action !== 'probe' ? { planId: review.id } : {}),
       evidence: status.evidence ?? [], blockers: [], link: { rel: 'operation', href },
-      retryable: status.state === 'failed' || status.state === 'uncertain',
-      ...(status.state === 'succeeded' ? { observed: review.release.pin } : {}),
+      retryable: state === 'failed' || state === 'uncertain',
+      ...(status.state === 'succeeded' && !domain ? { observed: review.release.pin } : {}),
     };
     return { status: 202, body, location: href } as const;
   };
@@ -39,7 +46,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const resolve = async (id: string, actorId: string) => {
     const saved = await store.readWorkspaceReview(id, actorId);
     if (!saved) return;
-    const review = saved.document as WorkspaceReview;
+    const review = saved.document as WorkspaceReview | DomainReview;
     const owner = { teamId: saved.teamId, personId: actorId };
     const existing = saved.operation;
     return { review, owner, existing, saved };
@@ -71,13 +78,18 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
 
   async function provision({ review, owner, existing }: NonNullable<Awaited<ReturnType<typeof resolve>>>, operator: Operator) {
     if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
+    const member = await store.getTeamMember(owner.teamId, owner.personId);
+    if (!member.ok) return { status: 404 } as const;
+    if (member.value.role !== 'owner') return { status: 403 } as const;
+    if ('kind' in review) {
+      if (!customDomainsEnabled && review.command.action !== 'probe') return { status: 422 } as const;
+      const result = await domains.run(review, owner, Boolean(existing));
+      return 'row' in result ? reply(review, result.row) : result;
+    }
     if (!release) return { status: 503 } as const;
     if (review.release.id !== release.id || review.release.pin.recipeDigest !== release.pin.recipeDigest) {
       return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }
-    const member = await store.getTeamMember(owner.teamId, owner.personId);
-    if (!member.ok) return { status: 404 } as const;
-    if (member.value.role !== 'owner') return { status: 403 } as const;
     if ('target' in review) return update(review, owner);
     if (!secret || !bootstrap) return { status: 503 } as const;
     const email = operator.claims.emailVerified ? operator.claims.email : undefined;
@@ -137,5 +149,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return provision(record, operator);
   });
 
-  return { routes: [apply, retry], reader, close() { for (const stop of active) stop(); } };
+  const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
+  return { routes: [apply, retry, ...domainBindings.routes], readers: [reader, domainBindings.reader],
+    close() { for (const stop of active) stop(); } };
 }

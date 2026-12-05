@@ -42,10 +42,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
   const role = config.role === 'hub' ? 'hub' : 'spoke';
+  const customDomainsEnabled = role === 'hub' && Boolean(config.installation) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
   const installation: components['schemas']['Installation'] = {
     id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
     build: config.build.commit,
-    capabilities: config.marketplaceEnabled ? ['marketplace'] : [],
+    capabilities: [...(config.marketplaceEnabled ? ['marketplace' as const] : []), ...(customDomainsEnabled ? ['custom_domains' as const] : [])],
     commerceMode: config.stripeCheckout?.mode ?? 'off',
   };
   if (!validateResponse(contract.api, 'getInstallation', 200, installation).ok) {
@@ -60,10 +61,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
-      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, workspace.connections);
+      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, id, workspace.connections, customDomainsEnabled);
       const reviews = workspace && bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace.connections);
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
-        ...[workspace?.reader, launch?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
+        ...(launch?.readers ?? []), ...[workspace?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicReaders(context, installation))

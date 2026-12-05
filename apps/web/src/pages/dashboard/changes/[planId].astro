@@ -17,8 +17,9 @@ const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const update = plan.action === 'update_private_workspace';
-const title = update ? 'Review workspace update' : 'Review launch';
-const back = plan.scope.spokeId ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) : teamPath + '/spokes/new';
+const domain = plan.action.endsWith('_workspace_domain');
+const title = domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
+const back = plan.scope.spokeId ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
@@ -30,32 +31,32 @@ if (Astro.request.method === 'POST') {
   if (approval?.data) {
     const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
     if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
-    error = applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
-  } else error = approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
+    error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
+  } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
 }
 ---
 <Workspace title={title} team={team} teams={teams ?? [team]}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
+    <p>{domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
-    <h2>Deployment</h2>
+    <h2>{domain ? 'Domain change' : 'Deployment'}</h2>
     <ul>{plan.changes.map((change) => <li>{change}</li>)}</ul>
     {plan.expected && <><h2>Installed package</h2><p class="workspace-wrap-code"><code>{plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
-    <h2>{update ? 'Proposed package' : 'Installer pin'}</h2>
-    <p class="workspace-wrap-code"><code>{plan.proposed?.recipeDigest ?? plan.proposed?.digest}</code></p>
-    <ul class="panel workspace-list">{plan.services?.map(({ service, imageDigest }) => <li>
+    {plan.proposed && <><h2>{update ? 'Proposed package' : 'Installer pin'}</h2>
+    <p class="workspace-wrap-code"><code>{plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
+    {!!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest }) => <li>
       <div><strong>{service}</strong><code class="workspace-wrap-code">{imageDigest}</code></div>
-    </li>)}</ul>
+    </li>)}</ul>}
     <form method="post" class="workspace-form">
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
-        {!expired && !plan.blockers.length && <button class="button primary" type="submit">{update ? 'Approve and update' : 'Approve and launch'}</button>}
-        <a href={back}>{update ? 'Back to workspace' : 'Back to launch'}</a>
+        {!expired && !plan.blockers.length && <button class="button primary" type="submit">{domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        <a href={back}>{domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

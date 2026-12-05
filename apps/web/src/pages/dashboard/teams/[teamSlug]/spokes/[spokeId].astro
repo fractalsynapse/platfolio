@@ -54,6 +54,7 @@ if (owner && Astro.request.method === 'POST') {
     {update && <p>Platfolio {update.version} is available for this workspace.</p>}
     <div class="workspace-actions">
       {spoke.site && <a class="button primary" href={spoke.site}>Open private workspace</a>}
+      {owner && spoke.site && <a class="button secondary" href={Astro.url.pathname + '/domains'}>Manage domains</a>}
       {update && <form method="post">
         <input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="expected" value={spoke.packageReleaseId} />

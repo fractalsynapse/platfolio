@@ -7,7 +7,7 @@ type Spoke = components['schemas']['Spoke'];
 
 export function presentSpoke(row: InstallationJournal): Spoke {
   const production = row.environments.find(({ name }) => name === 'production');
-  const state = row.state === 'ready' ? 'succeeded' : row.state === 'failed' ? 'failed'
+  const state = row.state === 'ready' || row.maintenance?.action === 'domain' ? 'succeeded' : row.state === 'failed' ? 'failed'
     : Date.parse(row.leaseUntil) <= Date.now() ? 'uncertain' : 'applying';
   return {
     id: row.id, name: row.name, packageReleaseId: row.packageReleaseId!, state, launchOperationId: row.id,
@@ -30,10 +30,14 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'rea
       const row = (await store.readTeamSpokeJournals(teamId, personId))?.find((candidate) => candidate.id === id);
       if (!row) return;
       const spoke = presentSpoke(row);
-      if (!row.updateOperationId || !(await store.readWorkspaceReview(row.updateOperationId, personId))?.operation) return spoke;
+      if (!row.updateOperationId) return spoke;
+      const operation = await store.readWorkspaceReview(row.updateOperationId, personId);
+      if (!operation?.operation) return spoke;
+      const domain = 'kind' in operation.document && operation.document.kind === 'domain';
       return { ...spoke, evidence: [...(spoke.evidence ?? []).slice(-99), {
-        source: 'platfolio' as const, freshness: 'current' as const, reference: 'Workspace update',
-        link: { rel: 'workspace-update', label: 'Update progress', href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href },
+        source: 'platfolio' as const, freshness: 'current' as const, reference: domain ? 'Domain setup' : 'Workspace update',
+        link: { rel: domain ? 'workspace-domain' : 'workspace-update', label: domain ? 'Domain progress' : 'Update progress',
+          href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href },
       }] };
     },
   };

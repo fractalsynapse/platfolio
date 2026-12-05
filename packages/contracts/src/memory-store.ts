@@ -540,7 +540,10 @@ export class MemoryStore implements Store {
     }
     this.installationJournals.set(next.id, result.data);
     const review = next.packageReleaseId && this.workspaceReviews.get(next.updateOperationId ?? next.id);
-    if (review && review.teamId === next.teamId && review.approvalId) review.operation = copy(result.data);
+    if (review && review.teamId === next.teamId) {
+      const document = review.document as { kind?: string; command?: { action?: string } };
+      if (review.approvalId || (document.kind === 'domain' && document.command?.action === 'probe')) review.operation = copy(result.data);
+    }
     return true;
   }
 

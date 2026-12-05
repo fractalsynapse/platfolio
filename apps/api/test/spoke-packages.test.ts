@@ -43,6 +43,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     let exchanges = 0;
     let deployments = 0;
     let updates = 0;
+    let domainWrites = 0;
+    let domainAttached = false;
     if (scenario === 'verified') config.hubBootstrapKey = 'h'.repeat(43);
     if (scenario === 'verified') config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
       id: 'railway', revision, authorize: () => ({ state: 'provider-fixture-state',
@@ -75,6 +77,19 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               if (updates === 1) throw new Error('Fixture interruption after provider accepted the update');
               await observer.environment('production', 'https://existing-private.up.railway.app');
               await observer.step('Verified production update', 'READY');
+            },
+            async domains(target, command, beforeWrite) {
+              assert.deepEqual(target, { id: target.id, workspaceId: 'approved-workspace', projectId: 'fixture-private-project',
+                name: 'fixture-spoke', requested: ['production'], siteOrigin: 'https://private-site.up.railway.app' });
+              if (command.action !== 'list') {
+                assert.equal(command.hostname, 'workspace.example.com');
+                await beforeWrite();
+                domainWrites++;
+                domainAttached = command.action === 'attach';
+              }
+              return domainAttached ? [{ id: 'fixture-domain', host: 'workspace.example.com', dnsStatus: 'pending', certificateStatus: 'pending',
+                records: [{ host: 'workspace', fqdn: 'workspace.example.com', zone: 'example.com', type: 'CNAME',
+                  value: 'gateway-fixture.up.railway.app', status: 'requires-update', purpose: 'traffic' }] }] : [];
             },
           };
         } }),
@@ -201,7 +216,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       requestInit: { headers: { Authorization: 'Bearer ' + token } },
     }));
     assert.deepEqual((await mcp.listTools()).tools.map(({ name }) => name).sort(),
-      ['platfolio_get_operation', 'platfolio_get_plan', 'platfolio_get_spoke', 'platfolio_get_spoke_package', 'platfolio_list_spoke_packages', 'platfolio_list_spokes']);
+      ['platfolio_get_operation', 'platfolio_get_plan', 'platfolio_get_spoke', 'platfolio_get_spoke_package',
+        'platfolio_list_spoke_domains', 'platfolio_list_spoke_packages', 'platfolio_list_spokes']);
     const toolResult = await mcp.callTool({ name: 'platfolio_get_spoke_package', arguments: { releaseId: release.id } });
     assert.deepEqual(toolResult.structuredContent, { ok: true, result: release });
     const spokes = await mcp.callTool({ name: 'platfolio_list_spokes', arguments: path });
@@ -256,6 +272,50 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       }
       assert.fail(`Operation did not reach ${state}`);
     };
+    const domainPath = { ...path, spokeId: operationId };
+    const readDomains = (authorization = headers) => rest.GET('/teams/{teamId}/spokes/{spokeId}/domains', { headers: authorization, params: { path: domainPath } });
+    assert.equal((await readDomains(outsiderHeaders)).response.status, 404);
+    assert.deepEqual((await readDomains()).data, { items: [] });
+    const plannedDomain = (action: 'attach' | 'detach', currentDomainId?: string) => rest.POST('/teams/{teamId}/spokes/{spokeId}/domain-plans', {
+      headers: interactive, params: { path: domainPath, header: { 'Idempotency-Key': `fixture-domain-${action}-${currentDomainId ?? 'new'}` } },
+      body: { action, hostname: 'WORKSPACE.Example.com', service: 'site', ...(currentDomainId ? { currentDomainId } : {}) },
+    });
+    const applyDomain = async (id: string, digest: string) => {
+      const params = { path: { planId: id }, header: { 'Idempotency-Key': 'fixture-domain-apply' } };
+      const approval = await rest.POST('/plans/{planId}/approvals', { headers: interactive, params, body: { digest } });
+      assert.ok(approval.data, JSON.stringify(approval.error));
+      const apply = () => rest.POST('/plans/{planId}/applications', { headers: interactive, params, body: { digest, approvalId: approval.data!.id } });
+      const applications = await Promise.all([apply(), apply()]);
+      assert.deepEqual(applications.map(({ data }) => data?.id), [id, id], JSON.stringify(applications.map(({ error }) => error)));
+      return waitFor(id, 'succeeded');
+    };
+    const domain = await plannedDomain('attach');
+    assert.ok(domain.data, JSON.stringify(domain.error));
+    assert.equal(domain.data.action, 'attach_workspace_domain');
+    assert.equal(domainWrites, 0);
+    await applyDomain(domain.data.id, domain.data.digest);
+    assert.equal(domainWrites, 1);
+    const recorded = (await readDomains()).data;
+    assert.deepEqual(recorded?.items[0]?.records, [{ name: 'workspace', type: 'CNAME', value: 'gateway-fixture.up.railway.app' }]);
+    assert.equal(recorded?.items[0]?.identityVerified, false);
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_spoke_domains', arguments: domainPath })).structuredContent,
+      { ok: true, result: recorded });
+    const probe = () => rest.POST('/teams/{teamId}/spokes/{spokeId}/domain-probes', { headers: interactive,
+      params: { path: domainPath, header: { 'Idempotency-Key': 'fixture-domain-probe' } }, body: { domainId: 'fixture-domain' } });
+    const check = await probe();
+    assert.ok(check.data, JSON.stringify(check.error));
+    assert.equal((await probe()).data?.id, check.data.id);
+    assert.equal((await waitFor(check.data.id, 'succeeded')).planId, undefined);
+    assert.equal(domainWrites, 1);
+    assert.equal((await plannedDomain('detach', 'changed-domain')).response.status, 409);
+    const removal = await plannedDomain('detach', 'fixture-domain');
+    assert.ok(removal.data, JSON.stringify(removal.error));
+    await applyDomain(removal.data.id, removal.data.digest);
+    assert.equal(domainWrites, 2);
+    assert.deepEqual((await readDomains()).data, { items: [] });
+    const original = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: domainPath } });
+    assert.equal(original.data?.site, 'https://private-site.up.railway.app');
+    assert.equal(original.data?.packageReleaseId, release.id);
     await waitFor(update.data.id, 'failed');
     const activeSpoke = () => rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: { ...path, spokeId: priorId } } });
     assert.equal((await activeSpoke()).data?.packageReleaseId, priorReleaseId);

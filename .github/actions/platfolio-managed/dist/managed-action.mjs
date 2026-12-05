@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "10.4.0";
+var CONTRACT_VERSION = "10.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25658,8 +25658,8 @@ function dnsRecordName(fqdn, zone) {
 function dnsTarget(value, type) {
   return type === "CNAME" || type === "NS" ? value.toLowerCase().replace(/\.$/, "") : value;
 }
-function readRailwayCustomDomain(domain3) {
-  const raw = domain3.status?.dnsRecords ?? [];
+function readRailwayCustomDomain(domain4) {
+  const raw = domain4.status?.dnsRecords ?? [];
   const records = raw.flatMap((record2) => {
     const { fqdn, zone: zone2, requiredValue, currentValue, recordType, status, purpose } = record2;
     const type = recordType?.endsWith("_CNAME") ? "CNAME" : recordType?.endsWith("_TXT") ? "TXT" : recordType?.endsWith("_A") ? "A" : recordType?.endsWith("_NS") ? "NS" : void 0;
@@ -25676,8 +25676,8 @@ function readRailwayCustomDomain(domain3) {
       purpose: purpose?.endsWith("TRAFFIC_ROUTE") ? "traffic" : purpose?.endsWith("ACME_DNS01_CHALLENGE") ? "challenge" : "unspecified"
     }];
   });
-  const verificationHost = domain3.status?.verificationDnsHost;
-  const verificationValue = domain3.status?.verificationToken;
+  const verificationHost = domain4.status?.verificationDnsHost;
+  const verificationValue = domain4.status?.verificationToken;
   const zone = raw.find((record2) => record2.zone)?.zone.replace(/\.$/, "");
   if (verificationHost && verificationValue && zone) {
     const host = dnsRecordName(verificationHost, zone);
@@ -25689,17 +25689,17 @@ function readRailwayCustomDomain(domain3) {
       zone,
       type: "TXT",
       value: verificationValue,
-      status: domain3.status?.verified ? "propagated" : "requires-update",
+      status: domain4.status?.verified ? "propagated" : "requires-update",
       purpose: "ownership"
     });
     else records[index].purpose = "ownership";
   }
-  const certificate = domain3.status?.certificateStatus;
+  const certificate = domain4.status?.certificateStatus;
   const failed = certificate === "CERTIFICATE_STATUS_TYPE_ISSUE_FAILED";
   return {
-    host: domain3.domain,
+    host: domain4.domain,
     records,
-    dnsStatus: domain3.status?.verified ? "verified" : failed ? "failed" : "pending",
+    dnsStatus: domain4.status?.verified ? "verified" : "pending",
     certificateStatus: certificate === "CERTIFICATE_STATUS_TYPE_VALID" ? "issued" : failed ? "failed" : "pending"
   };
 }
@@ -26668,17 +26668,17 @@ var RailwayInfraProvider = class {
           if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
         }
       }
-      for (const domain3 of environment2.domains) {
-        const targetServiceId = serviceIds.get(`${environment2.name}/${domain3.service}`);
-        const domainServiceName = physical.get(domain3.service) ?? domain3.service;
+      for (const domain4 of environment2.domains) {
+        const targetServiceId = serviceIds.get(`${environment2.name}/${domain4.service}`);
+        const domainServiceName = physical.get(domain4.service) ?? domain4.service;
         const target2 = services.find((s) => s.name === domainServiceName && s.environment === environment2.name);
         if (!target2 || !targetServiceId) {
-          failures.push({ step: `domains.${domain3.host}`, code: "unknown-service", message: `domain targets "${domain3.service}", which this plan does not define in "${environment2.name}"` });
+          failures.push({ step: `domains.${domain4.host}`, code: "unknown-service", message: `domain targets "${domain4.service}", which this plan does not define in "${environment2.name}"` });
           continue;
         }
         const already = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
-        const reused = already?.domainHosts.find((h) => h === domain3.host) ?? (domain3.host.endsWith(".up.railway.app") ? already?.domainHosts.find((h) => h.endsWith(".up.railway.app")) : void 0);
-        const placed2 = reused ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? "pending" } : await this.createDomain(projectId, environmentId, targetServiceId, domain3, token, failures);
+        const reused = already?.domainHosts.find((h) => h === domain4.host) ?? (domain4.host.endsWith(".up.railway.app") ? already?.domainHosts.find((h) => h.endsWith(".up.railway.app")) : void 0);
+        const placed2 = reused ? { host: reused, dnsStatus: already?.domainStates[reused]?.dnsStatus ?? "pending" } : await this.createDomain(projectId, environmentId, targetServiceId, domain4, token, failures);
         const settled = await this.instanceStatus(projectId, environmentId, targetServiceId, token);
         const state = settled?.domainStates[placed2.host];
         domains.push({
@@ -26809,7 +26809,7 @@ var RailwayInfraProvider = class {
   async readStagingRecoveryProbe(snapshot, input2) {
     const probe = MarketplaceRecoveryDeclarationSchema.parse(input2);
     const name2 = physicalServiceName(probe.service, "staging");
-    const host = snapshot.domains.find((domain3) => domain3.targetService === name2 && domain3.certificateStatus === "issued" && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain3.host))?.host;
+    const host = snapshot.domains.find((domain4) => domain4.targetService === name2 && domain4.certificateStatus === "issued" && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4.host))?.host;
     if (!host || !snapshot.services.some((service) => service.name === name2 && service.environment === "staging" && service.status === "live")) {
       throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
     }
@@ -26858,7 +26858,7 @@ var RailwayInfraProvider = class {
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
   }
   async releaseHealthy(service, healthPath) {
-    const host = service.domainHosts.find((domain3) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain3));
+    const host = service.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
     if (!host) return true;
     const origin = "https://" + host;
     const url3 = new URL(healthPath, origin);
@@ -27810,11 +27810,11 @@ var RailwayInfraProvider = class {
             states[d.domain] = { dnsStatus: active2 ? "verified" : "pending", certificateStatus: active2 ? "issued" : "pending" };
             if (d.id) ids[d.domain] = d.id;
           }
-          for (const domain3 of domains?.customDomains ?? []) {
-            const { host, records, dnsStatus, certificateStatus } = readRailwayCustomDomain(domain3);
+          for (const domain4 of domains?.customDomains ?? []) {
+            const { host, records, dnsStatus, certificateStatus } = readRailwayCustomDomain(domain4);
             if (records.length) recordsByHost[host] = records;
             states[host] = { dnsStatus, certificateStatus };
-            if (domain3.id) ids[host] = domain3.id;
+            if (domain4.id) ids[host] = domain4.id;
           }
           return { domainHosts: Object.keys(states), domainStates: states, domainIds: ids, domainRecords: recordsByHost };
         })()
@@ -27825,38 +27825,38 @@ var RailwayInfraProvider = class {
   async instanceStatus(projectId, environmentId, serviceId, credential) {
     return (await this.environmentInstances(projectId, environmentId, credential)).get(serviceId) ?? null;
   }
-  async createDomain(projectId, environmentId, serviceId, domain3, credential, failures) {
-    const isRailwayDomain = domain3.host.endsWith(".up.railway.app");
+  async createDomain(projectId, environmentId, serviceId, domain4, credential, failures) {
+    const isRailwayDomain = domain4.host.endsWith(".up.railway.app");
     try {
-      let actual = domain3.host;
+      let actual = domain4.host;
       if (isRailwayDomain) {
-        actual = await createRailwayServiceDomain({ transport: this.transport, credential }, { environmentId, serviceId }, domain3.port);
+        actual = await createRailwayServiceDomain({ transport: this.transport, credential }, { environmentId, serviceId }, domain4.port);
       } else {
         const availability = await this.transport.graphql({
           operation: "customDomainAvailable",
           credential,
           query: "query ($domain: String!) { customDomainAvailable(domain: $domain) { available message } }",
-          variables: { domain: domain3.host }
+          variables: { domain: domain4.host }
         });
         if (!availability.customDomainAvailable.available) {
           failures.push({
-            step: `domains.${domain3.host}`,
+            step: `domains.${domain4.host}`,
             code: "domain-not-available",
-            message: availability.customDomainAvailable.message || `"${domain3.host}" is not available`
+            message: availability.customDomainAvailable.message || `"${domain4.host}" is not available`
           });
-          return { host: domain3.host, dnsStatus: "failed" };
+          return { host: domain4.host, dnsStatus: "failed" };
         }
         await this.transport.graphql({
           operation: "customDomainCreate",
           credential,
           query: "mutation ($input: CustomDomainCreateInput!) { customDomainCreate(input: $input) { id domain } }",
-          variables: { input: { projectId, environmentId, serviceId, domain: domain3.host, targetPort: domain3.port } }
+          variables: { input: { projectId, environmentId, serviceId, domain: domain4.host, targetPort: domain4.port } }
         });
       }
       return { host: actual, dnsStatus: isRailwayDomain ? "verified" : "pending" };
     } catch (error62) {
-      failures.push({ step: `domains.${domain3.host}`, code: "domain-create-failed", message: error62.message.slice(0, 200) });
-      return { host: domain3.host, dnsStatus: "failed" };
+      failures.push({ step: `domains.${domain4.host}`, code: "domain-create-failed", message: error62.message.slice(0, 200) });
+      return { host: domain4.host, dnsStatus: "failed" };
     }
   }
   async snapshot(projectId) {
@@ -28289,16 +28289,16 @@ var RailwayInfraProvider = class {
           else if (!placed.has(known.id)) missing.push(`${kind} "${name2}" is not placed in "${environment2.name}"`);
         }
       }
-      for (const domain3 of environment2.domains ?? []) {
-        const assigned = /\.up\.railway\.app$/.test(domain3.host);
+      for (const domain4 of environment2.domains ?? []) {
+        const assigned = /\.up\.railway\.app$/.test(domain4.host);
         if (assigned) {
-          const target2 = projectServices.find((s) => s.name === (physical.get(domain3.service) ?? domain3.service));
+          const target2 = projectServices.find((s) => s.name === (physical.get(domain4.service) ?? domain4.service));
           const info = target2 ? placed.get(target2.id) : void 0;
-          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain3.service}" in "${environment2.name}" (plan asserted the generated host "${domain3.host}")`);
+          if (!info || (info.domainHosts ?? []).length === 0) missing.push(`no domain bound to "${domain4.service}" in "${environment2.name}" (plan asserted the generated host "${domain4.host}")`);
           continue;
         }
-        const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain3.host));
-        if (!bound) missing.push(`domain "${domain3.host}" in "${environment2.name}"`);
+        const bound = [...placed.values()].some((info) => (info.domainHosts ?? []).includes(domain4.host));
+        if (!bound) missing.push(`domain "${domain4.host}" in "${environment2.name}"`);
       }
     }
     return { covered: missing.length === 0, missing };
@@ -28845,6 +28845,11 @@ var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("s
 ]);
 
 // packages/contracts/src/installation-journal.ts
+var domain2 = HostedCustomDomainSchema.extend({
+  id: external_exports.string().min(1).max(160),
+  observedAt: external_exports.iso.datetime(),
+  endpoint: external_exports.enum(["pending", "verified", "failed"])
+}).strict();
 var installationEnvironment2 = InstallationLaunchInputSchema.shape.environments.element;
 var safeId = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_/-]+$/);
 var readyEnvironment = external_exports.object({
@@ -28863,6 +28868,7 @@ var InstallationJournalSchema = external_exports.object({
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/),
   packageReleaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
   updateOperationId: external_exports.uuid().optional(),
+  domains: external_exports.array(domain2).max(30).optional(),
   requested: external_exports.array(installationEnvironment2).min(1).max(2),
   projectId: safeId.optional(),
   submitted: external_exports.array(installationEnvironment2).max(2),
@@ -28875,6 +28881,7 @@ var InstallationJournalSchema = external_exports.object({
   }).strict()).max(100),
   maintenance: external_exports.discriminatedUnion("action", [
     external_exports.object({ action: external_exports.literal("wipe") }).strict(),
+    external_exports.object({ action: external_exports.literal("domain") }).strict(),
     external_exports.object({
       action: external_exports.literal("update"),
       environment: installationEnvironment2,
@@ -28905,7 +28912,7 @@ var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
 var target = external_exports.object({ projectId: external_exports.string().min(1), deploymentId: external_exports.string().min(1) }).strict();
 var PrivateLaunchTemplateSchema = external_exports.enum(["shared-identity", "starter-worker"]);
-var domain2 = target.extend({ hostname: external_exports.string().min(1).max(253) });
+var domain3 = target.extend({ hostname: external_exports.string().min(1).max(253) });
 var encoded = external_exports.string().regex(/^[a-zA-Z0-9+/=]+$/);
 var boundEnvironment = external_exports.object({
   target: HostingTargetSchema,
@@ -28976,8 +28983,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("registry-ci-key-revoke", external_exports.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command("marketplace-enroll", external_exports.object({ handoff: external_exports.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
   command("domains-list", target),
-  command("domain-attach", domain2),
-  command("domain-detach", domain2),
+  command("domain-attach", domain3),
+  command("domain-detach", domain3),
   command("brand-read", target),
   command("brand-apply", target.extend({ value: external_exports.string().max(60) })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),

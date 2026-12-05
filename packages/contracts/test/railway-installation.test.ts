@@ -7,12 +7,13 @@ import { spokeRegistryBackendName, spokeRegistryPort } from '../src/customer-ins
 import { railwayIssuer } from '../src/railway-oauth.ts';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../src/railway-template.ts';
 import type { RailwayTransport } from '../src/railway-transport.ts';
+import type { RailwayCustomDomain } from '../src/railway-domains.ts';
 
 const names = ['private-site', 'private-api', 'private-identity', 'private-db', 'openbao', 'installation-worker'];
 const image = 'example.test/private-site-staging@sha256:' + 'c'.repeat(64);
 const raw = { services: Object.fromEntries(names.map((name, index) => [index, {
   name: name + '-staging', source: { image },
-  ...(index < 3 ? { networking: { serviceDomains: {} } } : {}),
+  ...(index < 3 ? { networking: { serviceDomains: {}, targetPort: 4321 } } : {}),
   variables: { HOST_REFERENCE: { defaultValue: '${{private-db-staging.RAILWAY_PRIVATE_DOMAIN}}' } },
   deploy: name === 'installation-worker' ? { healthcheckPath: '/readyz' } : {},
 }])) };
@@ -30,6 +31,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   let challenge = '';
   let interrupted = false;
   const revisions = new Map<string, number>();
+  let customDomain: RailwayCustomDomain | undefined;
   const request: typeof fetch = async (url, options) => {
     if (url === railwayIssuer + '/oauth/token') {
       const body = new URLSearchParams(String(options?.body));
@@ -140,6 +142,27 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
           return { environment: { serviceInstances: { edges, pageInfo: { hasNextPage: false } } } } as T;
         }
         case 'installationTcpIngress': return { tcpProxies: [] } as T;
+        case 'workspace custom domain status': {
+          assert.deepEqual(variables, { projectId, environmentId: 'env-production' });
+          return { environment: { serviceInstances: { pageInfo: { hasNextPage: false }, edges: [{ node: {
+            serviceId: 'private-site-production', domains: { customDomains: customDomain ? [customDomain] : [] },
+          } }] } } } as T;
+        }
+        case 'attach workspace custom domain': {
+          assert.deepEqual(variables?.input, { projectId, environmentId: 'env-production', serviceId: 'private-site-production',
+            domain: 'workspace.example.com', targetPort: 4321 });
+          customDomain = { id: 'domain-owned', domain: 'workspace.example.com', status: {
+            verified: true, certificateStatus: 'CERTIFICATE_STATUS_TYPE_ISSUE_FAILED',
+            dnsRecords: [{ fqdn: 'workspace.example.com', zone: 'example.com', recordType: 'DNS_RECORD_TYPE_CNAME',
+              requiredValue: 'target.up.railway.app', status: 'DNS_RECORD_STATUS_PROPAGATED' }],
+          } };
+          throw new Error('Mutation accepted before the response was lost');
+        }
+        case 'detach workspace custom domain': {
+          assert.deepEqual(variables, { id: 'domain-owned' });
+          customDomain = undefined;
+          return { customDomainDelete: true } as T;
+        }
         default: throw new Error('Unexpected Railway operation ' + operation);
       }
     },
@@ -199,6 +222,34 @@ test('browser install refuses unapproved workspaces, changed templates and pre-e
     await assert.rejects((await unsafe.grant).launch({ ...input, environments: ['staging'] }, unsafe.observer), /changed|could not be verified/);
     assert.ok(!unsafe.calls.includes('projectCreate'));
   }
+});
+
+test('domain writes are fenced to the owned production web service and settle by readback', async () => {
+  const run = fixture();
+  const grant = await run.grant;
+  assert.ok(grant.recover && grant.domains);
+  const id = 'marked-launch';
+  await grant.recover({ ...input, environments: ['production'] }, {
+    async step() {}, async project() {}, async environment() {},
+  }, { id, submitted: [], verified: [], async beforeWrite() {} });
+  const target = { id, name: input.name, projectId, workspaceId, requested: ['production'] as const,
+    siteOrigin: 'https://private-site-production.up.railway.app' };
+  const command = { action: 'attach', hostname: 'workspace.example.com' } as const;
+  let writes = 0;
+  const fence = async () => { writes++; };
+  await assert.rejects(grant.domains({ ...target, projectId: 'other' }, command, fence), /original project/);
+  await assert.rejects(grant.domains({ ...target, siteOrigin: 'https://private-api-production.up.railway.app' }, command, fence), /original web service/);
+  assert.equal(writes, 0);
+  const [domain] = await grant.domains(target, command, fence);
+  assert.equal(domain?.dnsStatus, 'verified');
+  assert.equal(domain?.certificateStatus, 'failed');
+  assert.equal(domain?.records[0]?.value, 'target.up.railway.app');
+  await grant.domains(target, command, fence);
+  assert.equal(writes, 1);
+  await assert.rejects(grant.domains(target, { ...command, action: 'detach', domainId: 'moved' }, fence), /changed after review/);
+  assert.deepEqual(await grant.domains(target, { ...command, action: 'detach', domainId: domain!.id }, fence), []);
+  assert.equal(writes, 2);
+  assert.equal(run.calls.filter((operation) => operation === 'templateDeployV2').length, 1);
 });
 
 test('browser install refuses readiness if Railway exposes OpenBao publicly', async () => {
