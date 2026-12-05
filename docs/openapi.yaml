@@ -20,6 +20,9 @@ x-design:
   mcp: mcp.yaml
   transport: One platform API policy surface across web, direct clients, product MCP, internal worker and
     future mobile. Native provider endpoints are used where interoperability requires it.
+  webSession: The first-party web adapter holds the installation-local session. It validates browser intent
+    and delegates the actual user's authority for allowlisted operations. Product REST authorization remains
+    bearer-based. Interactive and step-up authority cannot be constructed from an agent grant or key.
   installationPolicy:
     hub: Publish approved catalog and public proposals, operate marketplace and payments, and launch and manage
       the dedicated pinned spoke package. Each private installation has one production deployment. Hub itself
@@ -204,7 +207,7 @@ paths:
           description: Result
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Profile" }
+              schema: { $ref: "#/components/schemas/PublicPersonProfile" }
         "400": { $ref: "#/components/responses/Invalid" }
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
@@ -439,7 +442,7 @@ paths:
               required: true
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Profile" }
+              schema: { $ref: "#/components/schemas/AccountProfile" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -449,6 +452,8 @@ paths:
     put:
       operationId: updateProfile
       summary: Update your profile and visibility
+      description: Save the profile and its selected shared follows together. Shared IDs must belong
+        to the caller's current follows of explicitly public listings. Sharing does not alter notifications.
       tags: [ Account ]
       x-installation: both
       security:
@@ -461,13 +466,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Profile" }
+            schema: { $ref: "#/components/schemas/AccountProfile" }
       responses:
         "200":
           description: Result
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Profile" }
+              schema: { $ref: "#/components/schemas/AccountProfile" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -505,7 +510,7 @@ paths:
               schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Profile" }
+              schema: { $ref: "#/components/schemas/AccountProfile" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -936,6 +941,8 @@ paths:
     put:
       operationId: changeMemberRole
       summary: Change a role while preserving an authorized owner
+      description: At commit, reject any change that leaves the team without an active owner with a
+        409 last_owner_required problem. A pending owner invitation does not count.
       tags: [ Teams ]
       x-installation: both
       security:
@@ -975,6 +982,8 @@ paths:
     delete:
       operationId: removeMember
       summary: Revoke the selected membership
+      description: At commit, reject removal of the last active owner with a 409 last_owner_required problem.
+        On success, the removed membership ceases to authorize reads, writes, or delegated team actions.
       tags: [ Teams ]
       x-installation: both
       security:
@@ -1102,6 +1111,8 @@ paths:
     delete:
       operationId: revokeInvitation
       summary: Revoke a pending invitation
+      description: Withdraw the invitation before acceptance. Concurrent acceptance and withdrawal have
+        one winner. An accepted invitation requires the membership removal flow.
       tags: [ Teams ]
       x-installation: both
       security:
@@ -1119,6 +1130,48 @@ paths:
         - { $ref: "#/components/parameters/Idempotency" }
       responses:
         "204": { description: Completed without a response body }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/invitations/{invitationId}/replacement:
+    post:
+      operationId: replaceInvitation
+      summary: Replace a pending invitation with a corrected recipient or role
+      description: In one transaction, withdraw the pending invitation and create its replacement with
+        a new ID and expiry. If it was already accepted, return a conflict and leave membership unchanged.
+        Deliver after recording the change. An email delivery failure leaves the replacement pending and
+        eligible to resend. The original link cannot grant access after replacement.
+      tags: [ Teams ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: teams:write, effect: record }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: invitationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Invite" }
+      responses:
+        "201":
+          description: New pending invitation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Invitation" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1254,6 +1307,9 @@ paths:
     get:
       operationId: listNotifications
       summary: Read your notification inbox
+      description: The total unread count is for the current installation before filters or pagination.
+        The critical view returns open critical alerts that the caller can currently access, independent
+        of read state. Alert resolution and read state evolve independently.
       tags: [ Activity ]
       x-installation: both
       security:
@@ -1262,6 +1318,12 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - in: query
+          name: view
+          schema: { type: string, enum: [ all, unread, critical ], default: all }
+        - in: query
+          name: event
+          schema: { $ref: "#/components/schemas/NotificationEventKind" }
       responses:
         "200":
           description: Result
@@ -1300,6 +1362,87 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Notification" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /account/platform-follows:
+    get:
+      operationId: listPlatformFollows
+      summary: List your public marketplace follows
+      description: Return only the caller’s subscriptions in this installation and the current approved listing projection.
+        Connected spokes use public marketplace information. Following supplies no private publisher access.
+      tags: [ Account ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: session, scope: person, capability: account:read, effect: read }
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListingPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /account/platform-follows/{listingId}:
+    put:
+      operationId: followPlatform
+      summary: Follow a public marketplace listing
+      description: Follow persistently in this installation. A follow is private until explicitly shared on the profile.
+        Release email depends on the person’s notification rules.
+      tags: [ Account ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: session, scope: person, capability: account:write, effect: record }
+      parameters:
+        - name: listingId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "204":
+          description: Completed without a response body
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: unfollowPlatform
+      summary: Stop following a marketplace listing
+      description: Stop matching future release notifications from this follow and remove it from the public profile if
+        shared. Preserve subscription settings for other listings and existing inbox items.
+      tags: [ Account ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: session, scope: person, capability: account:write, effect: record }
+      parameters:
+        - name: listingId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "204":
+          description: Completed without a response body
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1368,9 +1511,9 @@ paths:
   /account/notification-rules:
     get:
       operationId: listNotificationRules
-      summary: List your app and environment notification rules
+      summary: List your installation-local notification rules
       tags: [ Activity ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: session, scope: person, capability: signals:read, effect: read }
@@ -1391,9 +1534,14 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     post:
       operationId: createNotificationRule
-      summary: Follow supported events for an authorized app
+      summary: Subscribe to an event for an authorized team scope or public marketplace follow
+      description: Managed events stay in the authorized spoke. Marketplace rules select only the person's
+        eligible public follows. When matching rules overlap, prefer more specific scope, then faster
+        delivery, then stable creation order. Reject a duplicate event and scope with a conflict. Recheck
+        rule, resource access, and address verification before dispatch. Deliver one inbox entry and at
+        most one email occurrence per person, event, and installation, including across digest retries.
       tags: [ Activity ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: session, scope: person, capability: signals:write, effect: record }
@@ -1427,7 +1575,7 @@ paths:
       operationId: getNotificationRule
       summary: Read a personal notification rule and its current revision
       tags: [ Activity ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: session, scope: person, capability: signals:read, effect: read }
@@ -1456,8 +1604,11 @@ paths:
     put:
       operationId: updateNotificationRule
       summary: Change a scoped subscription rule
+      description: A selected recipient must be verified. If that address later loses verification or is
+        removed, suspend email for this rule and retain inbox delivery. Following the primary address uses
+        the current verified primary. Reassignment updates the existing rule.
       tags: [ Activity ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: session, scope: person, capability: signals:write, effect: record }
@@ -1492,7 +1643,7 @@ paths:
       operationId: removeNotificationRule
       summary: Remove your notification rule
       tags: [ Activity ]
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy: { actor: session, scope: person, capability: signals:write, effect: record }
@@ -3075,7 +3226,7 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: setConfiguration
-      summary: Save nonsensitive draft settings and application enrollment policy
+      summary: Save nonsensitive draft settings
       tags: [ Apps ]
       x-installation: spoke
       security:
@@ -3113,6 +3264,171 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/app-access:
+    get:
+      operationId: getAppAccess
+      summary: Read the app enrollment policy and verified identity binding
+      description: Report the permitted roles, effective mode, issuer and exact callback verification. The deployment
+        environment and selected identity provider define the enrollment boundary.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: environment, capability: apps:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppAccess" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/app-access/grants:
+    get:
+      operationId: listAppAccessGrants
+      summary: List invitations and active app grants for this environment
+      description: Return only grants in this app environment to its authorized owner. Do not include credentials or
+        recipient details belonging to a different app or environment.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: environment, capability: apps:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppAccessGrantPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: inviteAppUser
+      summary: Invite an email address to the selected app role
+      description: Create a pending grant only when the active policy permits scoped invitations. The recipient proves
+        the invited address and accepts in the app or its selected issuer. Inviting or accepting grants no
+        Platfolio membership. Return the delayed or failed invitation delivery state when appropriate.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: apps:write, effect: record }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppUserInvite" }
+      responses:
+        "201":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppAccessGrant" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/app-access/plans:
+    post:
+      operationId: planAppAccessChange
+      summary: Review a registration policy or app role revocation
+      description: Before enabling enrollment, verify the provider can enforce it for the exact client, callback,
+        environment and app role. Public registration requires verified email and an app-only default role.
+        Unknown or unsupported isolation blocks enabling enrollment. Revocation targets one grant. Verify that the
+        app rejects the removed role and other memberships and accounts still work. Require first-party
+        approval and apply through the shared change journal.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: apps:write, effect: preview }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: appId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: environment
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppAccessChange" }
+      responses:
+        "201":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -4372,7 +4688,8 @@ paths:
       tags: [ Change journal ]
       description: Verify the approved digest, actor, target, current executor authorization for the underlying
         action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan
-        requires a new preview and approval.
+        requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes
+        require interactive team-owner execution. A delegated executor cannot apply those plans.
       x-installation: both
       security:
         - Operator: []
@@ -4411,6 +4728,8 @@ paths:
     get:
       operationId: getOperation
       summary: Read status and verification evidence for a resumable operation
+      description: Reauthorize the underlying action and scope before projection. Private payment, app-access,
+        and account security evidence stays within its authorized first-party views.
       tags: [ Change journal ]
       x-installation: both
       security:
@@ -4508,7 +4827,10 @@ paths:
   /platforms:
     get:
       operationId: listPlatforms
-      summary: Browse published platform listings by query and kind
+      summary: Search, filter, and sort published platform listings
+      description: Search title, summary, and publisher. The free filter includes a listing with a current
+        free release. Newest orders by first public listing date. Popular orders by completed acquisitions
+        across distinct teams. Use stable tie breakers and preserve filters in the cursor.
       tags: [ Catalog ]
       x-installation: both
       security: []
@@ -4528,6 +4850,18 @@ paths:
           name: publisher
           required: false
           schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: topic
+          schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: technology
+          schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: price
+          schema: { $ref: "#/components/schemas/MarketplacePriceFilter" }
+        - in: query
+          name: sort
+          schema: { $ref: "#/components/schemas/MarketplaceSort" }
       responses:
         "200":
           description: Result
@@ -4565,6 +4899,8 @@ paths:
     get:
       operationId: listPlatformReleases
       summary: List the published releases visible on the listing
+      description: Return newest published releases first, using publishedAt and then release ID for stable
+        cursor ordering. Include the published changelog and exact release identity for each entry.
       tags: [ Catalog ]
       x-installation: both
       security: []
@@ -5364,6 +5700,8 @@ paths:
     get:
       operationId: quoteOffer
       summary: Read the exact offer revision, eligibility, and price for the buyer team
+      description: For platform update coverage, quote the current published release as the exact
+        initial release. An offer is priced for the listing and can remain active across releases.
       tags: [ Commerce ]
       x-installation: hub
       security:
@@ -5434,6 +5772,9 @@ paths:
       operationId: draftOffer
       summary: Create a new immutable draft terms revision
       tags: [ Commerce ]
+      description: Save a new offer or a replacement revision. A replacement names the exact previous
+        revision. Existing orders retain their reviewed terms and seller. Public listings never expose
+        buyer-only fulfillment links.
       x-installation: hub
       security:
         - Operator: []
@@ -5556,7 +5897,10 @@ paths:
       summary: Start or resume Checkout for the exact approved offer terms
       tags: [ Commerce ]
       description: Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing
-        open order, then hand off to Stripe-hosted Checkout. No browser redirect confirms payment.
+        open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before
+        placing the order, require a new review. Store the reviewed release and terms on the order.
+        Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments,
+        by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -5599,6 +5943,9 @@ paths:
     get:
       operationId: getOrder
       summary: Read a purchased benefit, order evidence, and receipt when fulfilled
+      description: Show the confirmed coverage and renewal state independently. Offer changes apply to new
+        terms agreed by the buyer. A failed renewal cannot extend coverage. A full refund before fulfillment
+        grants no receipt. After delivery, end refunded future coverage and retain the delivered receipt.
       tags: [ Commerce ]
       x-installation: hub
       security:
@@ -5629,6 +5976,81 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/orders/{orderId}/invoices:
+    get:
+      operationId: listOrderInvoices
+      summary: List confirmed invoice and payment recovery evidence
+      description: Scope each record to this order and its verified buyer and seller provider accounts.
+        Where an eligible invoice is unpaid, show its hosted payment handoff to the buyer only.
+      tags: [ Commerce ]
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: offers:read, effect: read }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: orderId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderInvoicePage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/orders/{orderId}/renewal-plans:
+    post:
+      operationId: planCoverageRenewal
+      summary: Review stopping automatic renewal of platform coverage
+      description: Review the provider subscription attached to this buyer order and the verified paid-through date.
+        Use the first-party approval and apply flow. Confirm cancellation on canonical provider readback.
+        Stopping renewal preserves paid coverage and acquired receipts through the agreed terms.
+      tags: [ Commerce ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: offers:plan, effect: preview, feature: commerce, availability: feature_flag }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: orderId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CoverageRenewalChange" }
+      responses:
+        "201":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/orders/{orderId}/reconciliation:
@@ -6163,6 +6585,9 @@ paths:
       operationId: listProposals
       summary: Read public proposals and rank with separate votes and feedback credits
       tags: [ Proposals ]
+      description: Priority puts proposals eligible for voting or technical review first, ordered by their
+        active credit totals. Other sorts are publication time and distinct active supporters. Use a stable
+        tie breaker. Only approved public text is searchable.
       x-installation: hub
       security: []
       x-policy: { actor: public, scope: public, capability: proposals:read, effect: read }
@@ -6179,6 +6604,12 @@ paths:
           schema:
             type: string
             enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
+        - in: query
+          name: q
+          schema: { type: string, minLength: 1, maxLength: 140 }
+        - in: query
+          name: sort
+          schema: { $ref: "#/components/schemas/ProposalSort" }
       responses:
         "200":
           description: Result
@@ -6194,6 +6625,8 @@ paths:
       operationId: getProposal
       summary: Read proposal status, canonical link, rank and published delivery
       tags: [ Proposals ]
+      description: Include the reviewed Markdown document and explicitly public progress. Private reports,
+        attachments, ballot owners, and internal review evidence are excluded.
       x-installation: hub
       security: []
       x-policy: { actor: public, scope: public, capability: proposals:read, effect: read }
@@ -6436,10 +6869,14 @@ paths:
   /projects/{projectId}/contributors:
     get:
       operationId: listContributors
-      summary: Read opt-in supporters ranked by active credit capacity
+      summary: Read opt-in supporters in descending order of paid priority credit support
       tags: [ Proposals ]
-      description: Sort by total active capacity descending. Derive presentation tiers from the distribution
-        without separating equal capacities.
+      description: Rank by paid credit units granted to the team for this project in the trailing 12 months,
+        net of refunds or reversals. Exclude free credits and unpaid periods. Apply three fixed ascending,
+        positive credit thresholds configured for the project to yield four sizes (tier 1 is largest). Equal
+        totals share a tier, with team ID as a stable tie breaker. Omit zero totals, unpublished profiles, and
+        empty tiers in presentation. The feature requires configured thresholds. Do not disclose totals or
+        an explicit rank in the public projection.
       x-installation: hub
       security: []
       x-policy:
@@ -8184,6 +8621,7 @@ components:
         - verification_required
         - rate_limited
         - temporarily_unavailable
+        - last_owner_required
     Link:
       type: object
       additionalProperties: false
@@ -8262,9 +8700,8 @@ components:
         issuer: { $ref: "#/components/schemas/WebUrl" }
         verifiedPrimaryEmail: { type: string, format: email, maxLength: 254 }
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
-    Profile:
+    ProfileFields:
       type: object
-      additionalProperties: false
       required: [ displayName, handle, public ]
       properties:
         displayName: { type: string, minLength: 1, maxLength: 120 }
@@ -8273,6 +8710,41 @@ components:
         avatarUrl: { $ref: "#/components/schemas/WebUrl" }
         bio: { type: string, minLength: 1, maxLength: 1200 }
         website: { $ref: "#/components/schemas/WebUrl" }
+    Profile:
+      allOf:
+        - { $ref: "#/components/schemas/ProfileFields" }
+      unevaluatedProperties: false
+    AccountProfile:
+      allOf:
+        - { $ref: "#/components/schemas/ProfileFields" }
+        - type: object
+          properties:
+            sharedFollowIds:
+              type: array
+              maxItems: 100
+              uniqueItems: true
+              items: { $ref: "#/components/schemas/Id" }
+      unevaluatedProperties: false
+    PublicPersonProfile:
+      allOf:
+        - { $ref: "#/components/schemas/ProfileFields" }
+        - type: object
+          properties:
+            following:
+              type: array
+              maxItems: 100
+              items: { $ref: "#/components/schemas/PublicFollow" }
+      unevaluatedProperties: false
+    PublicFollow:
+      type: object
+      additionalProperties: false
+      required: [ listingId, title, publisher, kind, link ]
+      properties:
+        listingId: { $ref: "#/components/schemas/Id" }
+        title: { type: string, minLength: 1, maxLength: 140 }
+        publisher: { $ref: "#/components/schemas/Profile" }
+        kind: { $ref: "#/components/schemas/PlatformKind" }
+        link: { $ref: "#/components/schemas/Link" }
     EmailEntry:
       type: object
       additionalProperties: false
@@ -8380,45 +8852,77 @@ components:
         summary: { type: string, minLength: 1, maxLength: 500 }
         evidence: { $ref: "#/components/schemas/Observation" }
         link: { $ref: "#/components/schemas/Link" }
+    NotificationEventKind:
+      type: string
+      enum: [ incident_opened, incident_resolved, deployment_failed, release_applied, release_published, proposal_delivered ]
+    NotificationSource:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ kind, teamId ]
+          properties:
+            kind: { const: managed }
+            teamId: { $ref: "#/components/schemas/Id" }
+            platformKind: { $ref: "#/components/schemas/PlatformKind" }
+            appId: { $ref: "#/components/schemas/Id" }
+            environment: { $ref: "#/components/schemas/Slug" }
+          dependentRequired: { environment: [ appId ] }
+          not: { required: [ platformKind, appId ] }
+        - type: object
+          additionalProperties: false
+          required: [ kind ]
+          properties:
+            kind: { const: marketplace_follow }
+            publisherId: { $ref: "#/components/schemas/Id" }
+            platformKind: { $ref: "#/components/schemas/PlatformKind" }
+            listingId: { $ref: "#/components/schemas/Id" }
+          not: { required: [ platformKind, listingId ] }
+    NotificationRecipient:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ kind ]
+          properties:
+            kind: { const: primary }
+        - type: object
+          additionalProperties: false
+          required: [ kind, emailId ]
+          properties:
+            kind: { const: selected }
+            emailId: { $ref: "#/components/schemas/Id" }
+    NotificationRuleFields:
+      type: object
+      required: [ source, event, frequency, recipient, paused ]
+      properties:
+        source: { $ref: "#/components/schemas/NotificationSource" }
+        event: { $ref: "#/components/schemas/NotificationEventKind" }
+        frequency: { type: string, enum: [ immediate, daily, weekly ] }
+        recipient: { $ref: "#/components/schemas/NotificationRecipient" }
+        paused: { type: boolean }
     NotificationRuleWrite:
-      type: object
-      additionalProperties: false
-      required: [ appId, events, email, paused ]
-      properties:
-        appId: { $ref: "#/components/schemas/Id" }
-        environment: { $ref: "#/components/schemas/Slug" }
-        events:
-          type: array
-          maxItems: 10
-          items:
-            type: string
-            enum: [ incident_opened, incident_resolved, deployment_failed, release_applied, proposal_delivered ]
-        email: { type: boolean }
-        paused: { type: boolean }
+      allOf:
+        - { $ref: "#/components/schemas/NotificationRuleFields" }
+      unevaluatedProperties: false
     NotificationRule:
-      type: object
-      additionalProperties: false
-      required: [ id, appId, events, email, paused ]
-      properties:
-        id: { $ref: "#/components/schemas/Id" }
-        appId: { $ref: "#/components/schemas/Id" }
-        environment: { $ref: "#/components/schemas/Slug" }
-        events:
-          type: array
-          maxItems: 10
-          items:
-            type: string
-            enum: [ incident_opened, incident_resolved, deployment_failed, release_applied, proposal_delivered ]
-        email: { type: boolean }
-        paused: { type: boolean }
+      allOf:
+        - { $ref: "#/components/schemas/NotificationRuleFields" }
+        - type: object
+          required: [ id, emailStatus ]
+          properties:
+            id: { $ref: "#/components/schemas/Id" }
+            emailStatus: { type: string, enum: [ ready, disabled, paused, recipient_unverified ] }
+            nextDigestAt: { $ref: "#/components/schemas/Timestamp" }
+      unevaluatedProperties: false
     Notification:
       type: object
       additionalProperties: false
-      required: [ id, event, read ]
+      required: [ id, event, read, severity, alertState ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         event: { $ref: "#/components/schemas/Event" }
         read: { type: boolean }
+        severity: { type: string, enum: [ routine, critical ] }
+        alertState: { type: string, enum: [ none, open, resolved ] }
         emailState:
           type: string
           enum: [ disabled, queued, sent, failed ]
@@ -8922,9 +9426,82 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/ConfigValue" }
         identityBindingId: { $ref: "#/components/schemas/Id" }
-        registration:
+    AppRegistrationMode:
+      type: string
+      enum: [ closed, invite_only, public ]
+    AppAccess:
+      type: object
+      additionalProperties: false
+      required: [ scope, mode, enrollment, roles ]
+      properties:
+        scope: { $ref: "#/components/schemas/Scope" }
+        mode: { $ref: "#/components/schemas/AppRegistrationMode" }
+        enrollment:
           type: string
-          enum: [ closed, invite_only, public ]
+          enum: [ unconfigured, unsupported, unverified, verified ]
+        identityBindingId: { $ref: "#/components/schemas/Id" }
+        issuer: { $ref: "#/components/schemas/WebUrl" }
+        callback: { $ref: "#/components/schemas/WebUrl" }
+        roles:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Slug" }
+        defaultRole: { $ref: "#/components/schemas/Slug" }
+        evidence:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/Observation" }
+    AppUserInvite:
+      type: object
+      additionalProperties: false
+      required: [ address, role ]
+      properties:
+        address: { type: string, format: email, maxLength: 254 }
+        role: { $ref: "#/components/schemas/Slug" }
+    AppAccessGrant:
+      type: object
+      additionalProperties: false
+      required: [ id, role, status ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        address: { type: string, format: email, maxLength: 254 }
+        role: { $ref: "#/components/schemas/Slug" }
+        status: { type: string, enum: [ pending, active, expired, revoked ] }
+        delivery: { type: string, enum: [ queued, sent, failed, unknown ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    AppAccessGrantPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/AppAccessGrant" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    AppAccessChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ action, mode ]
+          properties:
+            action: { const: change_enrollment }
+            mode: { $ref: "#/components/schemas/AppRegistrationMode" }
+            defaultRole: { $ref: "#/components/schemas/Slug" }
+          if:
+            properties:
+              mode: { const: public }
+          then:
+            required: [ defaultRole ]
+          else:
+            not: { required: [ defaultRole ] }
+        - type: object
+          additionalProperties: false
+          required: [ action, grantId ]
+          properties:
+            action: { const: revoke_app_grant }
+            grantId: { $ref: "#/components/schemas/Id" }
     SecretPresence:
       type: object
       additionalProperties: false
@@ -8957,9 +9534,6 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/SecretPresence" }
         identityBindingId: { $ref: "#/components/schemas/Id" }
-        registration:
-          type: string
-          enum: [ closed, invite_only, public ]
     DnsRecord:
       type: object
       additionalProperties: false
@@ -9324,6 +9898,36 @@ components:
         retryable: { type: boolean }
         before: { $ref: "#/components/schemas/Pin" }
         observed: { $ref: "#/components/schemas/Pin" }
+    MarketplacePriceFilter:
+      type: string
+      enum: [ all, free ]
+      default: all
+    MarketplaceSort:
+      type: string
+      enum: [ newest, popular ]
+      default: newest
+    ListingPresentation:
+      type: object
+      additionalProperties: false
+      properties:
+        bannerUrl:
+          $ref: "#/components/schemas/WebUrl"
+          description: Approved listing banner. If omitted, the UI uses its platform-kind default.
+        readmeMarkdown:
+          type: string
+          minLength: 1
+          maxLength: 60000
+          description: Approved public README projection, included on listing detail.
+        topics:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Slug" }
+        technologies:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Slug" }
     Listing:
       type: object
       additionalProperties: false
@@ -9338,6 +9942,8 @@ components:
           type: string
           enum: [ draft, published, unlisted, retired ]
         summary: { type: string, minLength: 1, maxLength: 1200 }
+        presentation: { $ref: "#/components/schemas/ListingPresentation" }
+        publishedAt: { $ref: "#/components/schemas/Timestamp" }
         requirements:
           type: array
           maxItems: 100
@@ -9353,6 +9959,7 @@ components:
         kind: { $ref: "#/components/schemas/PlatformKind" }
         title: { type: string, minLength: 1, maxLength: 140 }
         summary: { type: string, minLength: 1, maxLength: 1200 }
+        presentation: { $ref: "#/components/schemas/ListingPresentation" }
         requirements:
           type: array
           maxItems: 100
@@ -9455,6 +10062,8 @@ components:
           type: string
           enum: [ active, expired, revoked, pending ]
         endsAt: { $ref: "#/components/schemas/Timestamp" }
+        startsAt: { $ref: "#/components/schemas/Timestamp" }
+        initialReleaseId: { $ref: "#/components/schemas/Id" }
         coveredReleaseIds:
           type: array
           maxItems: 100
@@ -9477,50 +10086,82 @@ components:
       properties:
         amountMinor: { type: integer, minimum: 0, maximum: 2147483647 }
         currency: { type: string, pattern: "^[a-z]{3}$" }
-    Offer:
+    OfferTerms:
       type: object
-      additionalProperties: false
-      required: [ id, revision, listingId, kind, state, price, seller ]
-      properties:
-        id: { $ref: "#/components/schemas/Id" }
-        revision: { type: integer, minimum: 0, maximum: 2147483647 }
-        listingId: { $ref: "#/components/schemas/Id" }
-        kind:
-          type: string
-          enum: [ release, service ]
-        state:
-          type: string
-          enum: [ draft, active, inactive ]
-        price: { $ref: "#/components/schemas/Price" }
-        seller: { $ref: "#/components/schemas/Profile" }
-        terms: { type: string, minLength: 1, maxLength: 8000 }
-        releaseId: { $ref: "#/components/schemas/Id" }
-        benefit:
-          type: string
-          enum: [ release_access, maintenance_coverage, development_subscription ]
-        interval:
-          type: string
-          enum: [ once, month ]
-        creditCapacity: { type: integer, minimum: 0, maximum: 2147483647 }
-    OfferWrite:
-      type: object
-      additionalProperties: false
       required: [ listingId, kind, price, terms, benefit, interval ]
       properties:
         listingId: { $ref: "#/components/schemas/Id" }
         kind:
           type: string
           enum: [ release, service ]
-        releaseId: { $ref: "#/components/schemas/Id" }
         price: { $ref: "#/components/schemas/Price" }
         terms: { type: string, minLength: 1, maxLength: 8000 }
+        releaseId: { $ref: "#/components/schemas/Id" }
         benefit:
           type: string
-          enum: [ release_access, maintenance_coverage, development_subscription ]
+          enum: [ release_access, maintenance_coverage, service_delivery, development_subscription ]
         interval:
           type: string
           enum: [ once, month ]
         creditCapacity: { type: integer, minimum: 0, maximum: 2147483647 }
+        coverageDays: { type: integer, minimum: 1, maximum: 3660 }
+    Offer:
+      allOf:
+        - { $ref: "#/components/schemas/OfferTerms" }
+        - type: object
+          required: [ id, revision, state, seller ]
+          properties:
+            id: { $ref: "#/components/schemas/Id" }
+            revision: { type: integer, minimum: 0, maximum: 2147483647 }
+            state: { type: string, enum: [ draft, active, inactive ] }
+            seller: { $ref: "#/components/schemas/Profile" }
+      unevaluatedProperties: false
+    OfferWrite:
+      allOf:
+        - { $ref: "#/components/schemas/OfferTerms" }
+        - type: object
+          properties:
+            replacesOfferId: { $ref: "#/components/schemas/Id" }
+            expectedRevision: { type: integer, minimum: 0, maximum: 2147483647 }
+            serviceDelivery:
+              $ref: "#/components/schemas/Link"
+              description: Reviewed fulfillment handoff. Expose to the authorized buyer only after verified payment.
+          dependentRequired: { replacesOfferId: [ expectedRevision ], expectedRevision: [ replacesOfferId ] }
+        - oneOf:
+            - properties:
+                kind: { const: release }
+                benefit: { const: release_access }
+                interval: { const: once }
+              required: [ releaseId ]
+              not:
+                anyOf: [ { required: [ coverageDays ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] } ]
+            - properties:
+                kind: { const: release }
+                benefit: { const: maintenance_coverage }
+              not:
+                anyOf: [ { required: [ releaseId ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] } ]
+              if:
+                properties:
+                  interval: { const: once }
+              then:
+                required: [ coverageDays ]
+              else:
+                not: { required: [ coverageDays ] }
+            - properties:
+                kind: { const: service }
+                benefit: { const: service_delivery }
+                interval: { const: once }
+              required: [ serviceDelivery ]
+              not:
+                anyOf: [ { required: [ releaseId ] }, { required: [ coverageDays ] }, { required: [ creditCapacity ] } ]
+            - properties:
+                kind: { const: service }
+                benefit: { const: development_subscription }
+                interval: { const: month }
+              required: [ creditCapacity ]
+              not:
+                anyOf: [ { required: [ releaseId ] }, { required: [ coverageDays ] }, { required: [ serviceDelivery ] } ]
+      unevaluatedProperties: false
     OfferPlan:
       type: object
       additionalProperties: false
@@ -9539,6 +10180,7 @@ components:
         offerId: { $ref: "#/components/schemas/Id" }
         offerRevision: { type: integer, minimum: 0, maximum: 2147483647 }
         expectedPrice: { $ref: "#/components/schemas/Price" }
+        initialReleaseId: { $ref: "#/components/schemas/Id" }
         renewOrderId: { $ref: "#/components/schemas/Id" }
     Order:
       type: object
@@ -9566,9 +10208,47 @@ components:
             ]
         receiptId: { $ref: "#/components/schemas/Id" }
         coverage: { $ref: "#/components/schemas/Coverage" }
+        renewal: { $ref: "#/components/schemas/CoverageRenewal" }
+        serviceDelivery: { $ref: "#/components/schemas/Link" }
         creditCycleId: { $ref: "#/components/schemas/Id" }
         evidence: { $ref: "#/components/schemas/Observation" }
         checkout: { $ref: "#/components/schemas/Link" }
+    CoverageRenewal:
+      type: object
+      additionalProperties: false
+      required: [ state ]
+      properties:
+        state: { type: string, enum: [ pending, renewing, past_due, ending, ended ] }
+        paidThrough: { $ref: "#/components/schemas/Timestamp" }
+        nextChargeAt: { $ref: "#/components/schemas/Timestamp" }
+        nextCharge: { $ref: "#/components/schemas/Price" }
+    CoverageRenewalChange:
+      type: object
+      additionalProperties: false
+      required: [ action ]
+      properties:
+        action: { const: stop_renewal }
+    OrderInvoice:
+      type: object
+      additionalProperties: false
+      required: [ id, state, amount ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        state: { type: string, enum: [ pending, open, paid, void, refunded, uncollectible ] }
+        amount: { $ref: "#/components/schemas/Price" }
+        periodStartsAt: { $ref: "#/components/schemas/Timestamp" }
+        periodEndsAt: { $ref: "#/components/schemas/Timestamp" }
+        paymentRecovery: { $ref: "#/components/schemas/Link" }
+    OrderInvoicePage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/OrderInvoice" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
     Subscription:
       type: object
       additionalProperties: false
@@ -9989,7 +10669,34 @@ components:
           type: string
           enum: [ approve_local, publish_for_voting, defer, close, merge ]
         publicSummary: { type: string, minLength: 1, maxLength: 4000 }
+        publicDocument: { $ref: "#/components/schemas/PublicProposalDocument" }
         canonicalProposalId: { $ref: "#/components/schemas/Id" }
+      if:
+        properties:
+          disposition: { const: publish_for_voting }
+      then:
+        required: [ publicSummary, publicDocument ]
+    ProposalSort:
+      type: string
+      enum: [ priority, newest, most_supporters ]
+      default: priority
+    PublicProposalDocument:
+      type: string
+      minLength: 1
+      maxLength: 24000
+      description: Reviewed Markdown following the public proposal template. Require Problem, Proposed
+        outcome, and Acceptance criteria sections. Open questions is optional. Render with safe Markdown.
+      externalDocs:
+        url: ./design/mockups/proposals/proposal-template.md
+    PublicProposalProgress:
+      type: object
+      additionalProperties: false
+      required: [ stage, occurredAt ]
+      properties:
+        stage: { type: string, enum: [ published, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ] }
+        occurredAt: { $ref: "#/components/schemas/Timestamp" }
+        note: { type: string, minLength: 1, maxLength: 500 }
+        link: { $ref: "#/components/schemas/Link" }
     Proposal:
       type: object
       additionalProperties: false
@@ -9999,11 +10706,18 @@ components:
         projectId: { $ref: "#/components/schemas/Id" }
         title: { type: string, minLength: 1, maxLength: 160 }
         summary: { type: string, minLength: 1, maxLength: 4000 }
+        publishedAt: { $ref: "#/components/schemas/Timestamp" }
+        document: { $ref: "#/components/schemas/PublicProposalDocument" }
+        progress:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PublicProposalProgress" }
         state:
           type: string
           enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
         publicIssueUrl: { $ref: "#/components/schemas/WebUrl" }
         releasedVersion: { type: string, minLength: 1, maxLength: 80 }
+        releaseLink: { $ref: "#/components/schemas/Link" }
         rank: { type: integer, minimum: 0, maximum: 2147483647 }
         supporters: { type: integer, minimum: 0, maximum: 2147483647 }
         voteCredits: { type: integer, minimum: 0, maximum: 2147483647 }
@@ -10019,11 +10733,17 @@ components:
         revision: { type: integer, minimum: 0, maximum: 2147483647 }
         title: { type: string, minLength: 1, maxLength: 160 }
         summary: { type: string, minLength: 1, maxLength: 4000 }
+        document: { $ref: "#/components/schemas/PublicProposalDocument" }
+        progress:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PublicProposalProgress" }
         state:
           type: string
           enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
         publicIssueUrl: { $ref: "#/components/schemas/WebUrl" }
         releasedVersion: { type: string, minLength: 1, maxLength: 80 }
+        releaseLink: { $ref: "#/components/schemas/Link" }
         evidenceReference: { type: string, minLength: 1, maxLength: 180 }
     Credits:
       type: object
@@ -10087,12 +10807,11 @@ components:
     Contributor:
       type: object
       additionalProperties: false
-      required: [ team, profile, capacity, tier ]
+      required: [ team, profile, tier ]
       properties:
         team: { $ref: "#/components/schemas/Id" }
         profile: { $ref: "#/components/schemas/Profile" }
-        capacity: { type: integer, minimum: 0, maximum: 2147483647 }
-        tier: { type: integer, minimum: 1, maximum: 5 }
+        tier: { type: integer, minimum: 1, maximum: 4 }
     ContributorWrite:
       type: object
       additionalProperties: false
@@ -10227,6 +10946,7 @@ components:
         offerRevision: { type: integer, minimum: 0, maximum: 2147483647 }
         teamId: { $ref: "#/components/schemas/Id" }
         price: { $ref: "#/components/schemas/Price" }
+        initialReleaseId: { $ref: "#/components/schemas/Id" }
         eligibility:
           type: string
           enum: [ eligible, already_covered, blocked ]
@@ -10307,12 +11027,13 @@ components:
     NotificationPage:
       type: object
       additionalProperties: false
-      required: [ items ]
+      required: [ items, totalUnread ]
       properties:
         items:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/Notification" }
+        totalUnread: { type: integer, minimum: 0 }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
     NotificationRulePage:
       type: object

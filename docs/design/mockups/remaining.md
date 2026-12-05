@@ -83,5 +83,5 @@ handoff. Use the [Keycloak examples](README.md#round-1-public-home-and-anonymous
 and [sitemap identity definitions](../../sitemap.yaml) for those states.
 
 - [ ] Walk the examples from entry through review and verified result. For each state, identify the installation, actor, team and environment where applicable, next action, and evidence the user needs.
-- [ ] Reconcile the public changelog index, compact feedback docking, and the private workspace list on team Overview with the draft sitemap. Include any new contract gaps discovered in these mockups.
-- [ ] Map the reviewed flows to the three draft contracts. Review route ownership, OpenAPI data and operations, and MCP tools and approval boundaries together. Use the resulting inventory to plan the UI, API, and MCP implementation and submit the exact contract revision for human approval. [Sitemap](../../sitemap.yaml) · [OpenAPI](../../openapi.yaml) · [MCP](../../mcp.yaml)
+- [x] Reconciled the public changelog index, compact feedback docking, and the private workspace list on team Overview with the draft sitemap.
+- [x] Mapped the reviewed flows to the three draft contracts. Route ownership, OpenAPI operations, and MCP approval boundaries are recorded in the [design index](../../design-index.md#contract-review). Submit the exact contract revision for human approval before implementation. [Sitemap](../../sitemap.yaml) · [OpenAPI](../../openapi.yaml) · [MCP](../../mcp.yaml)

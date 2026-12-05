@@ -1,0 +1,170 @@
+# Platfolio application architecture
+
+**Status:** Proposed for maintainer review. The [design index](design-index.md) traces each workflow to its pages, mockups, HTTP operations, and MCP tools. Use it to select and verify a vertical slice. Use the [service design guide](workflows.md) for user outcomes and the [design guide](design.md) and [color palette](design/platfolio-color-palette.png) for presentation.
+
+## Decisions for review
+
+1. Compose Platfolio from Cordis plugins. Apps assemble and expose capabilities. Packages own feature behavior, interfaces, tests, and provider adapters.
+2. Build `apps/web` with Astro pages and shared React components, `apps/api` with Hono, and `apps/mcp` as the product MCP adapter. Run Hono and MCP in one backend process initially, with one shared Cordis graph. Keep the Astro web process and durable workers independently executable.
+3. Use the sitemap, OpenAPI, and MCP documents as the three product contracts. Give each package an explicit, machine-readable contract for the object interfaces it exports. Bind gateways to one feature implementation and one operation policy.
+4. Keep web identity installation-local. Propose a server-side Astro session so the page knows the sign-in state before rendering, while Hono continues validating caller authority on every request.
+5. Build and release related workflows as vertical slices. Each slice starts with research, current implementation references, and deliberately failing acceptance tests. It ends with verified UI, API, and applicable MCP behavior.
+
+## Contract ownership
+
+Use the three contract files as fixed inputs for this review. The staging source still declares `0.1.0-draft` and `governance.state: draft`. Record the maintainer's approval of the exact revision before marking the set locked. After lock, every edit to the three files requires human approval, including a compatible edit or a generated change. Resolve contract decisions from the index through that process. [Shared governance](sitemap.yaml#L4) · [Contract review items](design-index.md#contract-review)
+
+| Authority | Owns | How it is used |
+| --- | --- | --- |
+| [Sitemap](sitemap.yaml) | Route IDs and paths, installation roles, audience, navigation, route states, and related operation IDs | Validate Astro route registration and shared navigation. Test URL resolution, sign-in continuity, role gates, and linked page states. |
+| [OpenAPI](openapi.yaml) | Product HTTP paths and methods, operation IDs, schemas, status codes, media types, security, and operation policy metadata | Bind Hono routes, validate the HTTP boundary, and generate the typed SDK. |
+| [MCP command language](mcp.yaml) | Tool names, argument and result schemas, OpenAPI bindings, authorization, and tool-specific limits | Register and validate product tools and their bindings to the same operations used by HTTP. |
+| `packages/<package>/specs/<spec>.yaml` | Object interfaces the package exposes, including its public DTOs, plugin configuration, service inputs and outputs, and persisted or emitted objects that cross a package boundary | Generate types and validators or enforce equivalence with an existing executable contract. Keep local implementation types with their source. |
+| [Design index](design-index.md) | References across workflows, routes, screenshots, and operations | Trace acceptance coverage and record design gaps for review. |
+
+Each shared shape has one owner. A package exports its authored schema and generated types and validators from its public entry point. For existing executable contracts, retain the checked representation and generate or verify the package YAML from it during migration. OpenAPI can reference the owning schema when the wire shape is identical. Where the locked OpenAPI already defines a shape inline, test it against the owning schema and propose any reference change through contract review. A legitimate wire projection, such as a public proposal derived from a private report, has its own explicit schema and mapping. MCP resolves its OpenAPI and package references into standalone advertised tool schemas. [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html) · [MCP tool bindings](mcp.yaml#L46)
+
+## Runtime and repository layout
+
+```mermaid
+flowchart TD
+    Browser --> Web[Astro web gateway and React islands]
+    Web --> API[Hono REST gateway]
+    REST[REST clients and native HTTP ingress] --> API
+    Agents[MCP clients] --> MCP[Product MCP gateway]
+    API --> Ops[Package operations and authorization]
+    MCP --> Ops
+    Ops --> Ports[Cordis capability plugins and adapters]
+    Ports --> State[(Installation-local durable state)]
+    Worker[Installation and support workers] --> State
+    Worker --> WorkerPorts[Worker Cordis graph and scoped adapters]
+    Ports --> Providers[Configured providers]
+    WorkerPorts --> Providers
+```
+
+| Location | Responsibility |
+| --- | --- |
+| `apps/web` | Astro routes, request and session middleware, layouts, data loading, island mounting, and first-party authentication handoffs. Assemble shared components and call product operations through the generated SDK. |
+| `apps/api` | Hono routing and HTTP protocol handling. Assemble the backend Cordis process and mount `apps/mcp` at `/mcp` in the initial deployment. The transport adapter passes validated inputs to package operations. |
+| `apps/mcp` | MCP discovery, tool registration, protocol and authorization handling, and typed bindings. Export a mountable handler so the backend can host both gateways without adding a provider service. |
+| `apps/identity`, `apps/installation-worker`, `apps/managed-action` | Retain the Keycloak interface, durable execution process, and CI integration. Keep their deployment and entry points explicit. |
+| `packages/kernel` | Cordis composition, plugin lifecycle, typed dependency access, and process startup and cleanup. Keep the direct Cordis import boundary here. |
+| `packages/contracts`, `packages/manifest`, `packages/api-contract` | Reuse existing provider and storage ports, Compose interpretation and provider plans, and specification tooling. Verify tooling against the new contracts before depending on it. |
+| `packages/ui` | Shared design tokens, React components, layouts and interaction primitives, browser state utilities, and the shared SDK entry point. Keep browser exports free of Node-only validation, storage, and provider dependencies. |
+| Feature packages | Own a cohesive feature such as workspace access, deployment, or marketplace acquisition. Keep its operations, policies, models, specs, adapters, and tests together. Create or extend a package when a slice establishes a clear owner. |
+
+`apps/control-plane` currently mounts machine ingress and carries the backend feature implementations. Its role-aware route registration is the starting point for the transport cutover. Inventory those consumers and verify each ingress path before moving it. Move reusable behavior into its owning package and switch the callers to it in the same slice. Once consumers pass against the new path, remove the superseded mount. [Current role and ingress binding](../apps/control-plane/src/routes.ts) · [Current HTTP contract tooling](../packages/api-contract/) · [Existing deployment topology](../compose.yaml)
+
+### Cordis composition
+
+- Register each feature, provider adapter, gateway, or worker integration as a plugin at its process's composition root. Give it a stable ID, declared capabilities provided and required, validated configuration, and explicit startup and cleanup. Use the existing kernel's scoped injection and extension lifecycle as the base. Fail readiness for missing required capabilities, dependency cycles, and duplicate registrations. Represent optional capabilities with an explicit unavailable state.
+- Inject capability interfaces for database, SCM, hosting, identity, registry, email, and other integrations. Choose adapters by validated installation configuration. A configurable adapter serves both roles where the operation is the same. Test alternatives through the same contract suite. Keep pure calculations and React components ordinary functions and compose them inside features.
+- Each server or worker process owns a graph. Cross-process work uses durable records or authenticated protocol calls. Plugin scope controls which dependencies code can see. Tenant isolation comes from verified installation, actor, and resource authority, scoped storage queries, and provider controls.
+- Ship application plugins from a reviewed build. Integration catalog entries select shipped adapters and capture configuration. Configure connections once in their owning installation and reuse their credential references. A future third-party code runner needs an explicit isolation and permission design.
+
+The local Cordis reference shows service lifecycle and visibility in `examples/cordis/packages/core/tests/service.spec.ts`, `service-dispose.spec.ts`, and `isolate.spec.ts`. DSH shows the application pattern in `examples/dsh/packages/preset/agent-preset/src/index.ts`. A small declarative preset declares its dependency and registers with its registry for the lifetime of the plugin. Use that composition pattern with Platfolio's existing npm Cordis pin and kernel types. [Cordis release](https://github.com/cordiverse/cordis/releases/tag/v4.0.0-rc.12) · [Platfolio extension lifecycle](../packages/kernel/src/extension.ts) · [Kernel startup](../packages/kernel/src/app.ts)
+
+### Hub and spoke roles
+
+Use one product build with explicit installation profiles. Filter registration where surfaces are role-specific and enforce role and resource authorization at execution. Prefer the product term `spoke` internally for new code and translate the current `private` role at the retained ingress adapter until it is retired. [Installation-aware routes](sitemap.yaml) · [Current role binding](../apps/control-plane/src/routes.ts)
+
+| Installation | Capabilities and data |
+| --- | --- |
+| Hub | Public marketplace and accounts, team launch and marketplace enrollment, public proposals and voting, and commerce when enabled. CI deploys the hub. The hub UI launches production-only private Platfolio workspaces from pinned image packages. |
+| Spoke | Operates private teams, apps and their environments, connections, local identity, secrets, registry, release retention and recovery. Publishes approved releases and proposal projections. Runs its opted-in support worker. |
+
+The deployment package separates a private Platfolio workspace from its apps. The workspace has a single production environment. Its apps can have staging and production, with deployment history and pins scoped to each environment. The hub obtains access through explicit revocable grants. A spoke's local identity, retained artifacts, and recovery remain usable with the hub offline. Private source, user feedback, and provider secrets remain under their configured custody in the spoke. [Workspace and release workflows](workflows.md) · [Hub and spoke architecture](design/02-architecture.md)
+
+## Astro and React
+
+Use shared Astro layouts for document structure, top-level navigation, and slots for page content. Use shared React components for reusable interaction and rendering, including forms, menus, tables, alerts, status and activity, approval and recovery views, and the feedback embed. Share design tokens, labels, and accessibility behavior across light and dark. Use container-based layout rules for compact states and review them against the approved mockups. Keep a single feedback iframe app and mount it in the shared web shell for Platfolio. The shell owns the dock sizing, application focus and pause behavior, and capture boundary. [Product design](design.md) · [UI implementation constraints](ui-architecture.md) · [Pages and mockups](design-index.md#pages-and-mockups)
+
+Astro middleware resolves installation and request identity in `Astro.locals`. Pages derive their route ID, allowed controls, canonical resource IDs, theme, and initial data from that request, then pass an explicit serializable view model to islands. Hydrate a workspace area as one React island when its components must share context, drafts, dialogs, focus, or updates. Independent interactions can hydrate separately. When independent islands genuinely need shared state, give them an explicit page-scoped store whose lifetime follows the page. Keep server request state, credentials, and cross-team data out of serialized props and global browser state. [Astro islands](https://docs.astro.build/en/concepts/islands/) · [Astro middleware](https://docs.astro.build/en/guides/middleware/) · [Sharing state between islands](https://docs.astro.build/en/recipes/sharing-state-islands/)
+
+Render protected pages and the sign-in-sensitive landing page on demand. Static content and assets can be cached when the response is identical for every visitor. If a document contains personalized navigation or data, apply private caching rules. The anonymous sign-in link goes straight to Keycloak. A signed-in root request goes to the dashboard. Expired sessions on protected routes go to sign-in with a validated return target. Preserve the same team, destination, and pending action through Railway and GitHub continuations, using the contract's continuation operations. Keep Keycloak pages under the sitemap's identity handoffs and reuse the documented palette and branding. [Astro on-demand rendering](https://docs.astro.build/en/guides/on-demand-rendering/) · [Routes and identity views](sitemap.yaml) · [Identity foundation](design/05-identity.md)
+
+**Web session proposal.** Use an opaque, host-only `Secure` and `HttpOnly` cookie. Keep the web session and any delegated credentials in installation-local server custody, with expiry, rotation, revocation, and protected token storage. The shared SDK uses a same-origin web session adapter for browser calls. That adapter resolves the cookie, validates browser intent and CSRF protections for mutations, and forwards allowlisted OpenAPI operations with the caller's identity to Hono. Preserve step-up requirements. Hono's product REST interface continues to take its specified credentials. Review the move from browser-memory tokens to server custody before building the sign-in slice. [Astro sessions](https://docs.astro.build/en/guides/sessions/) · [HTTP security schemes](openapi.yaml#L8420) · [Identity foundation](design/05-identity.md)
+
+All pages and islands use the shared SDK for product data. Use the same query keys and invalidation for the same resource. Use the documented event stream when available, with a polling fallback and clear freshness indicators. Keep drafts limited to explicitly allowed fields, with expiry and cleanup on sign-out or submission. Route files coordinate data and layout. Components handle presentation and interaction. Feature rules stay in the package operations. [Design index](design-index.md#pages-and-mockups) · [UI implementation constraints](ui-architecture.md)
+
+## Hono and the shared operation boundary
+
+Use Hono on Node as the HTTP adapter. Build its route registry from reviewed OpenAPI paths and `operationId`s, with one binding from each operation to an authorized package function. Reuse `packages/api-contract` where its supported schema and media types fit. Verify path parameters, query, headers, body, responses, and declared failures against the specification. Compile validators once at startup. A missing binder or undeclared product route fails the contract check. Keep request ID, logs, HTTP authentication, media handling, and response mapping in the gateway. [Hono Node adapter](https://hono.dev/docs/getting-started/nodejs) · [Hono validation](https://hono.dev/docs/guides/validation) · [OpenAPI contract](openapi.yaml)
+
+Every invocation constructs a verified caller and installation context. The shared operation boundary intersects identity or grant with current team membership, capability, installation role, object scope, and operation effect. It resolves state from the owning package, checks preconditions and credentials again at execution where needed, and maps failures to one sanitized Problem model. Use the same boundary for REST and MCP. Blob references, operation IDs, and approval references carry no authority. Log scope and outcome with sensitive fields redacted. [OpenAPI policy definitions](openapi.yaml) · [MCP operation bindings](mcp.yaml#L46)
+
+Operations with provider side effects save a durable record and return the reference the contract defines. Scope idempotency to the authorized operation and target. Equivalent retries return the recorded result. A conflicting request with the same key fails. Workers claim, reconcile, and verify work against the recorded target. Changes requiring review apply the approved immutable plan digest and verify current inputs at execution. Browser approval stays bound to the interactive role. [Operation and change contracts](openapi.yaml#L4646) · [Reviewed-change workflow](design-index.md#102-let-an-authorized-agent-carry-out-a-reviewed-workflow)
+
+Keep existing machine ingress declared at its protocol boundary. Stripe signature verification uses the exact request bytes before JSON body handling. Registry pull and push use OCI semantics. CI attestations, provider callbacks, uploads, and event streams keep their own method, content, size, authorization, and retry rules. The same domain packages handle the resulting authorized actions. The browser session adapter exposes only product operations intended for the web. [Current hosting ingress](../apps/control-plane/src/routes.ts) · [MCP protocol boundaries](mcp.yaml#L100)
+
+## Product MCP and worker tools
+
+Implement the `docs/mcp.yaml` target with Streamable HTTP at `/mcp`. The specified 2026-07-28 revision uses request-scoped POST exchanges, with JSON or request-scoped streaming responses. Verify the SDK and intended clients against that revision before choosing the adapter. Keep any required compatibility adapter behind the same tool registry, input validation, and operation policy. Transport cancellation stops waiting for a reply. Once work is durable, cancellation follows the scoped operation and its lifecycle rules. [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [Platfolio MCP transport](mcp.yaml#L14)
+
+Use OAuth resource discovery and audience-bound tokens. Support the owner-issued, MCP-audience API key fallback through the HTTPS `Authorization` header with revocation and the same effective policy. Check authority on discovery and every call, including optional browser origins and development bind rules defined by the contract. Map tool arguments through the declared bindings, call the shared operation, and validate the structured result. Scope by stable IDs on each call. Advertise only tools allowed by the caller's effective grant, installation role, and enabled capabilities. Hono receives its own REST-audience credentials from direct HTTP clients. [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) · [Platfolio tool policy](mcp.yaml#L36)
+
+Reuse the Cordis agent runner and Codex App Server adapter for the opt-in spoke support worker. Configure persona, goals, measures, constraints, scheduling, and tool grants as data. Keep concurrent runs independently scoped with durable run history. Retain the current defaults of three concurrent runs and a ten-minute support interval. The support worker uses a private, project-scoped tool binding. Its drafts, attachments, conversations, and source repository permissions stay with the spoke. The hub receives the approved public proposal and authorized delivery status. Product agents can prepare applicable plans and apply a human-approved plan when their grant permits it. Approval, credential placement, billing, and grant-management boundaries stay as defined in the contract. [Agent runner](../packages/kernel/src/agent-runner.ts) · [Default worker configuration](../apps/control-plane/src/support-worker/configuration.ts#L53) · [MCP execution and approval rules](mcp.yaml#L54)
+
+### Example from the design index
+
+| Step | User or agent action | Shared behavior |
+| --- | --- | --- |
+| Plan | An agent calls `platfolio_plan_deployment` to prepare a cold redeploy. | The binding invokes `planEnvironmentChange`. The deployment package resolves environment, current pin, and retained images and returns a preview and review URL. |
+| Approve | A team owner opens the reviewed change in the browser and, if eligible, approves it. | The web calls `getPlan` and `approvePlan`. Approval binds the actor and exact plan digest. A stale plan or insufficient authority blocks execution. |
+| Apply | The agent calls `platfolio_apply_approved_change` with the plan reference and its idempotency key. | `applyPlan` verifies the approval and the granted action, records the operation, and dispatches a redeploy of the recorded images. An equivalent retry returns the same operation. |
+| Verify | The operator follows the record in Activity and deployment history. The agent calls `platfolio_get_operation`. | `getOperation` reads the same durable result for both callers. The worker records verified outcomes, such as health and the active release, and each caller sees the data allowed by its scope. |
+
+Use the normal, stale, member-blocked, and verified views as acceptance cases. The app keeps its original release pin during this operation. [Agent walkthrough and mockups](design-index.md#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [MCP apply binding](mcp.yaml#L2165)
+
+## Preserve and reuse the hosting foundation
+
+The deployment package coordinates the existing pipeline. Keep the user's original Docker Compose definition intact. Read the Platfolio deployment configuration separately, including provider choice, domains, placement, environment settings, and service bindings. Pass both through the existing manifest planner and apply the reviewed plan using the selected provider adapter. Configuration pages show how each service maps to the hosting provider, including unsupported settings and the source of each value. A promotion uses the already verified image digests. A rollback or restore checks the app, environment, image availability, and applicable data checkpoint before execution. [Compose parser](../packages/manifest/src/compose.ts) · [Plan builder](../packages/manifest/src/build-plan.ts) · [Core hosting workflows](workflows.md#3-choose-a-platform-and-get-an-app-running)
+
+| Existing foundation | Reuse during the corresponding slice |
+| --- | --- |
+| Hub launch, private setup, and provider return paths | Keep pinned spoke packages, DNS instructions, resumable launch records, Keycloak first sign-in, mail setup, enrollment, and OpenBao custody. [Launch implementation](../apps/control-plane/src/customer-launch.ts) · [Return paths](../apps/control-plane/src/provider-return-paths.ts) |
+| Private installer, lifecycle, and recovery | Preserve acquisition receipts, retained digests and original pins, migration and verification behavior, and provider outcome evidence. Keep backup and offline recovery with the installation. [Private installer](../apps/control-plane/src/private-marketplace-install.ts) · [Recovery checkpoints](../apps/control-plane/src/private-recovery-checkpoints.ts) |
+| Registry, publishing, and payment gates | Preserve native registry authorization, private CI publishing, explicit promotion to the hub, and disabled commerce behavior until separately approved. Keep webhook retry handling in the owning feature. [Registry gateway](../apps/control-plane/src/artifact-gateway.ts) · [Checkout policy](../apps/control-plane/src/marketplace-checkout-policy.ts) |
+| Identity, shared services, and support | Reuse scoped provider grants, credential delivery and revocation, worker execution, and private feedback and public proposal boundaries. [Identity binding](../apps/control-plane/src/shared-identity-binding.ts) · [Support worker](../apps/control-plane/src/support-worker/) |
+
+During extraction, trace existing callers and contracts before moving code. Test equivalence at the normal entry point, especially around provider callbacks, authorization, resumability, and retry behavior. The local Compose topology remains the first integration environment. Staging and production use the established CI, with a role-specific composition and verified pinned images. Gateway names are source boundaries. The initial deployment fits the existing project topology. [Compose development overlay](../compose.dev.yaml) · [Project release policy](MAINTAINING.md)
+
+## Source organization and reuse
+
+- Keep implementation files at **500 lines or fewer, including comments**. Split a growing unit by responsibility before it reaches the ceiling. Keep classes, methods, and functions short enough to follow inputs, branches, state changes, and outputs in one reading. Use comments for boundaries, retry assumptions, invariants, and decisions whose reasons are absent from the code. Apply the limit to new and moved implementation files, and split over-limit retained modules as their slices migrate.
+- Group by capability or workflow within apps and packages. Give each package an explicit public entry point, its own `specs/`, and colocated source and tests. Use named exports and visible dependencies. Forbid cyclic package imports, internal paths across package boundaries, and packages importing gateway applications.
+- Treat duplicate implementations and multiple ways to perform the same operation as defects. Reuse or consolidate existing code when the rules are equivalent. A role, provider, layout, or interaction variant should select configuration or an adapter with a clear input contract. Consolidate rules and representations as well as copied code. Extract only the common behavior that can be named and verified, so differences in custody, approval, or user intent remain clear.
+- Keep shared variants close to the code that owns them. Gate dependency boundaries, file size, and duplicated authored code in CI. Review semantic duplication in changes, especially parallel authorization, scope resolution, SDK clients, provider mappings, and UI behaviors that a text matcher cannot detect. Generated artifacts have a reproducibility check and a distinct source policy.
+
+A deployment package could start with this structure. Keep the package flat until it has enough related files to warrant a subdirectory.
+
+```text
+packages/deployment/
+  specs/
+    environment.yaml
+    deployment-plan.yaml
+  src/
+    index.ts
+    plugin.ts
+    plan-environment-change.ts
+    execute-environment-change.ts
+  test/
+    plan-environment-change.test.ts
+    execute-environment-change.integration.test.ts
+```
+
+The entry point exposes the plugin and its supported interfaces. Operation files own one coherent capability. Shared provider decisions stay behind the provider interface, and tests call the same public operations that the gateways invoke.
+
+## Development and release sequence
+
+| Step | Evidence before proceeding |
+| --- | --- |
+| 1. Document and research | Start from a workflow in the design index. Read its design, mockups, contracts, and retained code. Check current primary web sources for the framework, protocol, or provider used by the slice. Record which foundation it reuses, which variants belong together, and any contract or mockup gap requiring review. |
+| 2. Design and write acceptance tests | Define a slice with its related pages, REST operations, MCP tools where specified, and required adapters. Turn the specs into executable cases. Observe an expected feature failure or mismatch before building. A failure in setup or credentials gives no acceptance signal. |
+| 3. Implement and add lower-level tests | Build or refactor feature packages first, then connect the three applicable surfaces in the same change. Add unit coverage for state and policies, integration coverage for actual package wiring and persistence, and conformance cases for interchangeable adapters. |
+| 4. Review against the design | Check the same identities, inputs, policies, and outcomes through authorized entry points. Review light, dark, compact, keyboard, loading, error, empty, and resume states against the relevant mockups. Verify tenant isolation, denial and idempotency, actual operation status, and redaction where applicable. |
+| 5. Release | Pass local Compose acceptance and CI, then verify the slice on the existing authorized staging installation. Release the exact reviewed image and migration set through the project release process. Preserve retained pins and rollback or recovery paths. |
+
+CI should match the sitemap and Astro route inventory, match OpenAPI and Hono method/path/operation bindings in both directions, and check MCP bindings, schemas, authority, and tool allowlists. Verify package spec ownership and reference resolution. Test production-like failures at the package seam and stage provider operations only where they need hosted evidence. A useful smoke slice crosses the UI, HTTP, and MCP under the same fixtures and reads the same result from durable state. Use existing recognized projects for any hosted acceptance. [Acceptance walkthroughs](design-index.md#acceptance-walkthroughs) · [Project release policy](MAINTAINING.md)
+
+Start with the common infrastructure needed to prove a complete slice. A suitable first slice is installation-aware navigation and marketplace release discovery, with the matching public HTTP read and the grant-filtered MCP release read. Follow it with team and sign-in continuation, then private workspace launch and setup. Deployment, publishing, operations, and commerce build on those verified flows. Reconcile the contract review items that directly affect each slice before implementing it. [Discovery, access, and setup workflows](workflows.md#1-discover-platfolio-and-get-access) · [Contract review](design-index.md#contract-review)
