@@ -1,5 +1,8 @@
 # Production commerce rollout
 
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
 Use the existing production hub at `platfolio.dev`, rebuild our private Platfolio from the hub's pinned installer, and verify one first-party release purchase end to end. Production public checkout, subscriptions and Connect each need a later go-live decision. See the [Phase 4 plan](23-checkout-and-seller-settlement-phase-four.md) and [release policy](../MAINTAINING.md#official-hub-and-private-spoke-release).
 
 ## 1. Prove the payment controls in staging

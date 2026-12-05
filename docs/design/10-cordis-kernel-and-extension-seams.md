@@ -4,7 +4,7 @@ Implements the maintainer's direction of 2026-11-07: **the platform is built as 
 with swappable providers at every seam, using Cordis** (vendored at [`vendor/cordis`](../../vendor/CORDIS.md),
 tag `v4.0.0-rc.12`). Read with
 [02 architecture](02-architecture.md), [03 manifest](03-manifest-spec.md),
-[11 UI component and page model](11-ui-components-and-page-model.md). Status: **proposal, with two
+[11 UI component and page model](../ui-architecture.md). Status: **proposal, with two
 decisions that need your call (OD6, OD7).**
 
 ## What Cordis actually is (read from the source, 2026-11-07)
@@ -95,7 +95,7 @@ implementation until someone asks to leave Railway.
 | `notification.channel` | email | Slack, webhook, mobile push | ops surface |
 | `observability.sink` | structured logs | OTel (Railway tracing exists with `OTEL_*` injection), Sentry | ops surface |
 | `entitlement.source` | Stripe Entitlements + local limits | own plan table | [06](06-billing-and-lifecycle.md) |
-| `ui.registry` | component library + page schema | — | [11](11-ui-components-and-page-model.md) |
+| `ui.registry` | component library + page schema | — | [11](../ui-architecture.md) |
 
 `provision.flow` deserves special note: **`import-existing`** (take over management of a Railway
 project the customer already runs, by `railway config pull` + a plan diff) is likely the single most
@@ -199,7 +199,7 @@ and it is only real if it is **mechanically enforced**. Proposal:
 - **R7 — not a frontend story.** `@deepseek-ai/dsh-client-ui-cordis` exists but peers onto harness
   client packages, so it is not reusable here; Cordis *can* run in a browser (`logger-console` ships
   `lib/browser.js`) but UI extension is a different problem. See
-  [11](11-ui-components-and-page-model.md): a **component library plus a declarative page schema**
+  [11](../ui-architecture.md): a **component library plus a declarative page schema**
   instead of hot-loaded React — which is also what makes the mobile app a renderer rather than a
   rewrite (D10).
 - **R8 — the meta-framework tax.** The failure mode of "build everything on a plugin framework" is

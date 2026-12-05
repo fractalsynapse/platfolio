@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
@@ -6,9 +7,13 @@ import { createAgentWorker } from '@platfolio/kernel';
 import { z } from 'zod';
 import { supportConfigFromEnv, supportIssuesFromEnv } from '../support-config.ts';
 import { agentConfiguration, defaultAgentYaml } from './configuration.ts';
-import { matchesCredential } from './mcp.ts';
 import { codexAgentRuntime } from './runtime.ts';
 import { supportWorkflow } from './workflow.ts';
+
+function matchesCredential(header: string | undefined, secret: string) {
+  const hash = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(hash(header ?? ''), hash('Bearer ' + secret));
+}
 
 async function configurationInput(request: IncomingMessage) {
   const chunks: Buffer[] = [];

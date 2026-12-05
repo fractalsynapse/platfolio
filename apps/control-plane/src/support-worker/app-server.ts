@@ -2,15 +2,20 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { EventEmitter, once } from 'node:events';
 import { z } from 'zod';
-import { SupportWorkerLoginSchema } from '@platfolio/contracts';
+import { SupportWorkerLoginSchema, type AgentTool } from '@platfolio/contracts';
 
-type Message = { id?: number; method?: string; result?: unknown; error?: unknown; params?: unknown };
+type Message = { id?: number | string; method?: string; result?: unknown; error?: unknown; params?: unknown };
 const account = z.object({ account: z.unknown().nullable() });
 const login = SupportWorkerLoginSchema.extend({ loginId: z.string(), type: z.literal('chatgptDeviceCode') });
 const threadResponse = z.object({ thread: z.object({ id: z.string() }) });
 const turnResponse = z.object({ turn: z.object({ id: z.string(), status: z.string() }) });
 const turnNotification = turnResponse.extend({ threadId: z.string() });
-const mcpCredentialVariable = 'PLATFOLIO_AGENT_MCP_TOKEN';
+const toolCall = z.object({
+  threadId: z.string(), turnId: z.string(), callId: z.string(), tool: z.string(),
+  namespace: z.null().optional(), arguments: z.json(),
+});
+const toolOutput = (success: boolean, text: string) => ({ success, contentItems: [{ type: 'inputText', text }] });
+type ActiveTools = { threadId: string; turnId?: string; tools: ReadonlyMap<string, AgentTool>; calls: Set<string> };
 
 /** The worker owns scheduling. This client drives the App Server protocol directly. */
 export class CodexAppServer {
@@ -19,8 +24,9 @@ export class CodexAppServer {
   #id = 0;
   #closed = false;
   #child;
+  #activeTools: ActiveTools | undefined;
 
-  constructor(options: { executable: string; home: string; cwd: string; mcpUrl: string; mcpCredential: string }) {
+  constructor(options: { executable: string; home: string; cwd: string }) {
     this.#child = spawn(options.executable, ['app-server', '--listen', 'stdio://',
       '-c', 'features.shell_tool=false', '-c', 'features.view_image=false',
       '-c', 'features.apps=false', '-c', 'features.image_generation=false',
@@ -29,13 +35,10 @@ export class CodexAppServer {
       '-c', 'features.skip_host_skill_discovery=true',
       '-c', 'web_search="disabled"', '-c', 'forced_login_method="chatgpt"',
       '-c', 'history.persistence="none"', '-c', 'cli_auth_credentials_store="file"',
-      '-c', 'mcp_servers.platfolio.url=' + JSON.stringify(options.mcpUrl),
-      '-c', 'mcp_servers.platfolio.bearer_token_env_var=' + JSON.stringify(mcpCredentialVariable),
-      '-c', 'mcp_servers.platfolio.required=true',
     ], {
       cwd: options.cwd, stdio: ['pipe', 'pipe', 'ignore'],
       env: { PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin', HOME: options.cwd,
-        CODEX_HOME: options.home, [mcpCredentialVariable]: options.mcpCredential },
+        CODEX_HOME: options.home },
     });
     const closed = () => {
       this.#closed = true;
@@ -50,9 +53,12 @@ export class CodexAppServer {
       try { message = JSON.parse(line) as Message; }
       catch { return; }
       if (message.method && message.id !== undefined) {
-        // The background worker has no interactive approval or arbitrary execution channel.
-        this.#send({ id: message.id, error: { code: -32601, message: 'Unsupported request from App Server' } });
-      } else if (message.id !== undefined) {
+        if (message.method === 'item/tool/call') {
+          void this.#callTool(message.id, message.params);
+        } else {
+          this.#send({ id: message.id, error: { code: -32601, message: 'Unsupported request from App Server' } });
+        }
+      } else if (typeof message.id === 'number') {
         this.#pending.get(message.id)?.(message);
       } else if (message.method) {
         // App Server sends an `error` notification for recoverable retries too.
@@ -65,6 +71,26 @@ export class CodexAppServer {
 
   #send(message: object) {
     if (!this.#closed) this.#child.stdin.write(JSON.stringify(message) + '\n');
+  }
+
+  async #callTool(id: number | string, params: unknown) {
+    const call = toolCall.safeParse(params);
+    const active = this.#activeTools;
+    if (call.success && active?.threadId === call.data.threadId &&
+        (!active.turnId || active.turnId === call.data.turnId) && !active.calls.has(call.data.callId)) {
+      const tool = active.tools.get(call.data.tool);
+      if (tool) {
+        active.calls.add(call.data.callId);
+        try {
+          const result = await tool.call(call.data.arguments);
+          this.#send({ id, result: toolOutput(true, JSON.stringify(result ?? null)) });
+          return;
+        } catch {
+          // Tool errors may contain report text or credentials. Return a generic refusal.
+        }
+      }
+    }
+    this.#send({ id, result: toolOutput(false, 'The spoke refused this tool call.') });
   }
 
   async request(method: string, params: object, timeout = 10_000) {
@@ -84,7 +110,7 @@ export class CodexAppServer {
   }
 
   async initialize() {
-    await this.request('initialize', { clientInfo: { name: 'platfolio-support-worker', title: 'Platfolio Support', version: '1.0.0' } });
+    await this.request('initialize', { capabilities: { experimentalApi: true }, clientInfo: { name: 'platfolio-support-worker', title: 'Platfolio Support', version: '1.0.0' } });
     this.#send({ method: 'initialized' });
   }
 
@@ -98,10 +124,19 @@ export class CodexAppServer {
     return { verificationUrl: result.verificationUrl, userCode: result.userCode };
   }
 
-  async turn(instructions: string, prompt: string) {
-    const { thread } = threadResponse.parse(await this.request('thread/start', {
+  async startThread(instructions: string, tools: readonly AgentTool[]) {
+    return threadResponse.parse(await this.request('thread/start', {
       ephemeral: true, developerInstructions: instructions, approvalPolicy: 'never', sandbox: 'read-only',
-    }));
+      dynamicTools: tools.map(({ name, description, inputSchema }) => ({
+        type: 'function', name, description, inputSchema,
+      })),
+    })).thread;
+  }
+
+  async turn(instructions: string, prompt: string, tools: readonly AgentTool[]) {
+    const thread = await this.startThread(instructions, tools);
+    const active: ActiveTools = { threadId: thread.id, tools: new Map(tools.map(tool => [tool.name, tool])), calls: new Set() };
+    this.#activeTools = active;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 180_000);
     const completed = (async () => {
@@ -122,6 +157,7 @@ export class CodexAppServer {
         sandboxPolicy: { type: 'readOnly', networkAccess: false },
       }));
       turnId = turn.id;
+      active.turnId = turn.id;
       const result = await completed;
       if (result.id !== turn.id || result.status !== 'completed') throw new Error('Codex turn did not complete');
     } catch (error) {
@@ -129,6 +165,7 @@ export class CodexAppServer {
       this.close();
       throw error;
     } finally {
+      this.#activeTools = undefined;
       clearTimeout(timeout);
       controller.abort();
       this.#events.off('closed', abort);

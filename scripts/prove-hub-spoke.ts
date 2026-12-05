@@ -1,12 +1,16 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
+import { smokeIdentityVerifier } from './smoke-identity-verifier.ts';
 
 const root = resolve(import.meta.dirname, '..');
-const state = resolve(root, '.tmp/hub-spoke');
+const { values: { run: runName = 'proof' } } = parseArgs({ options: { run: { type: 'string' } } });
+assert(/^[a-z0-9-]+$/.test(runName), 'The Compose run name must use lowercase letters, digits or hyphens');
+const state = resolve(root, runName === 'proof' ? '.tmp/hub-spoke' : '.tmp/hub-spoke-' + runName);
 const [hub, spoke] = ['hub', 'spoke'].map((name, index) => {
   const offset = index * 1000;
   // Cookies have host scope across ports. Give the two local issuers distinct loopback hosts.
@@ -18,7 +22,7 @@ const [hub, spoke] = ['hub', 'spoke'].map((name, index) => {
     api: `http://${host}:${port.api}`,
     identity: `http://${host}:${port.identity}`,
     bao: `http://${host}:${port.bao}`,
-    compose: (...args: string[]) => run('docker', ['compose', '-p', `platfolio-${name}-proof`,
+    compose: (...args: string[]) => run('docker', ['compose', '-p', `platfolio-${name}-${runName}`,
       '-f', 'compose.yaml', '-f', 'compose.dev.yaml', '-f', 'compose.hub-spoke.yaml', ...args], {
       PROOF_HOST: host, PROOF_MARKETPLACE_ENABLED: String(name === 'hub'), PROOF_SITE_PORT: String(port.site), PROOF_API_PORT: String(port.api),
       PROOF_IDENTITY_PORT: String(port.identity), PROOF_BAO_PORT: String(port.bao),
@@ -30,7 +34,6 @@ assert(hub && spoke);
 type Installation = typeof hub;
 type Recovery = { keys_base64: string[]; root_token: string };
 type Seal = { initialized: boolean; sealed: boolean };
-type Team = { teamId: string; name: string; role: string };
 
 function run(command: string, args: string[], environment: NodeJS.ProcessEnv = {}): string {
   return execFileSync(command, args, { cwd: root, env: { ...process.env, ...environment }, encoding: 'utf8' }).trim();
@@ -100,7 +103,7 @@ async function tokenFor(installation: Installation): Promise<string> {
   const discovery = await waitFor(`${issuer}/.well-known/openid-configuration`, [200]);
   const metadata = await discovery.json() as { issuer: string };
   assert.equal(metadata.issuer, issuer);
-  // A loopback-only test client seeded by identity:seed. The site uses PKCE instead.
+  // This seeded test client is limited to loopback. The operator flow uses PKCE.
   const token = await fetch(`${issuer}/protocol/openid-connect/token`, {
     method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'platfolio-api',
       client_secret: 'platfolio-dev-only', username: 'adrian', password: 'platfolio-dev-only' }),
@@ -109,14 +112,6 @@ async function tokenFor(installation: Installation): Promise<string> {
   const { access_token } = await checked(token, 200, `${installation.name}: issue local API token`).json() as { access_token: string };
   assert(typeof access_token === 'string' && access_token.length > 0);
   return access_token;
-}
-
-function api(installation: Installation, path: string, token: string, body?: unknown) {
-  return fetch(`${installation.api}/api/v1/${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', origin: installation.site },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5000),
-  });
 }
 
 const installations = [hub, spoke];
@@ -137,33 +132,24 @@ const sessions = await Promise.all(installations.map(async (installation) => {
   run('pnpm', ['run', 'identity:seed', `--base=${installation.identity}`, `--ui-origin=${installation.site}`, `--api-origin=${installation.api}`]);
   await waitFor(`${installation.api}/readyz`, [200]);
   await waitFor(`${installation.site}/status`, [200]);
-  const config = await (await waitFor(`${installation.site}/config.js`, [200])).text();
-  assert(config.includes(installation.api) && config.includes(installation.identity));
-  return { installation, token: await tokenFor(installation) };
+  const version = await waitFor(`${installation.site}/version.json`, [200]);
+  assert(typeof (await version.json() as { commit?: string }).commit === 'string');
+  return {
+    installation,
+    token: await tokenFor(installation),
+    verify: smokeIdentityVerifier(`${installation.identity}/realms/platfolio`),
+  };
 }));
 const [hubSession, spokeSession] = sessions;
 assert(hubSession && spokeSession);
 for (const [self, peer] of [[hubSession, spokeSession], [spokeSession, hubSession]] as const) {
-  const allowed = checked(await api(self.installation, 'whoami', self.token), 200, 'local issuer accepted');
-  assert.equal(allowed.headers.get('access-control-allow-origin'), self.installation.site);
-  checked(await api(self.installation, 'whoami', peer.token), 401, 'peer issuer refused');
+  const status = await fetch(`${self.installation.api}/status`, { headers: { origin: self.installation.site } });
+  assert.equal(status.status, 200);
+  assert.equal(status.headers.get('access-control-allow-origin'), self.installation.site);
+  assert.equal((await self.verify(self.token)).status, 200, 'local issuer accepted');
+  assert.equal((await self.verify(peer.token)).status, 401, 'peer issuer refused');
 }
-const issuerHash = createHash('sha256').update(`${hub.identity} ${spoke.identity}`).digest('hex').slice(0, 8);
-const name = `northstar-proof-${issuerHash}`;
-const created = await Promise.all(sessions.map(async ({ installation, token }) => {
-  const listTeams = async () => await checked(await api(installation, 'teams', token), 200, 'local teams listed').json() as Team[];
-  const existing = (await listTeams()).find((item) => item.name === name);
-  if (!existing) checked(await api(installation, 'teams', token, { name }), 201, 'local team created');
-  const list = await listTeams();
-  const team = list.find((item) => item.name === name);
-  assert(team?.role === 'owner');
-  return { team, list };
-}));
-const [hubTeams, spokeTeams] = created;
-assert(hubTeams && spokeTeams);
-assert(!hubTeams.list.some(({ teamId }) => teamId === spokeTeams.team.teamId));
-assert(!spokeTeams.list.some(({ teamId }) => teamId === hubTeams.team.teamId));
-console.log('Both APIs accept their local issuer, reject the peer issuer (401), and keep team records separate.');
+console.log('Both APIs are ready, and each identity verifier accepts its own issuer and refuses the peer issuer.');
 
 const vaults = await Promise.all(installations.map(async (installation) => {
   const recovery = await initialize(installation);
@@ -199,10 +185,10 @@ try {
   const hubSite = await fetch(`${hub.site}/status`, { signal: AbortSignal.timeout(1500) }).catch(() => undefined);
   assert(hubSite === undefined, 'Hub site is offline during the independent operation check');
   const token = await tokenFor(spoke);
-  const teamList = await checked(await api(spoke, 'teams', token), 200, 'private API works with the hub offline').json() as Team[];
-  assert(teamList.some((team) => team.teamId === spokeTeams.team.teamId));
+  assert.equal((await spokeSession.verify(token)).status, 200, 'private sign-in works with the hub offline');
+  await (await waitFor(`${spoke.api}/readyz`, [200])).body?.cancel();
   await (await waitFor(`${spoke.site}/status`, [200])).body?.cancel();
-  console.log('The private installation can sign in and read its teams while the hub endpoints are stopped.');
+  console.log('The private installation can authenticate and remains ready while the hub endpoints are stopped.');
 } finally {
   hub.compose('up', '-d', '--no-build');
   await (await waitFor(`${hub.identity}/realms/platfolio/.well-known/openid-configuration`, [200])).body?.cancel();

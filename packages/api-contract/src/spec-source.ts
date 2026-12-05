@@ -8,7 +8,7 @@ import { isMap, isPair, isScalar, isSeq, parseDocument, type Pair } from 'yaml';
  *  1. **A checker must fail with a finding, never crash.** `loadSpec` throws on a document that does not
  *     parse, which is right for a running server -- a control plane answering requests without a compiled
  *     validator is worse than one that refuses to boot -- and wrong for a gate. Measured on 2026-11-15: an
- *     unquoted scalar in `apps/control-plane/openapi.yaml` made the file unparseable and `api:check` printed
+ *     unquoted scalar in `apps/control-plane/backend-operation-schemas.yaml` made the file unparseable and `api:check` printed
  *     a `YAMLParseError` stack trace and nothing else, which buries every other finding in `verify` and lets
  *     the absence of findings read as the presence of health. `checkSpecSource` is what the gates call first;
  *     `loadSpec` keeps throwing for the runtime, because those two consumers want opposite things and the

@@ -5,7 +5,6 @@ WORKDIR /build
 COPY package.json ./
 COPY apps/identity/src/ ./apps/identity/src/
 COPY scripts/keycloak-browser-client.ts ./scripts/
-COPY packages/ui/src/web/browser-auth-policy.ts packages/ui/src/web/installation-owner-policy.ts ./packages/ui/src/web/
 RUN mkdir /realm \
     && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/operator-profile-migration.ts \
          > /realm/platfolio-operator-profile.json \
@@ -34,8 +33,6 @@ FROM keycloak
 COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
-COPY --chown=1000:0 packages/ui/src/tokens.css packages/ui/src/components/components.css /opt/keycloak/themes/platfolio/login/resources/css/
-COPY --chown=1000:0 apps/site/public/favicon.ico apps/site/public/platfolio-wordmark.png /opt/keycloak/themes/platfolio/login/resources/img/
 RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \

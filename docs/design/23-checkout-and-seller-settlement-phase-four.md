@@ -1,5 +1,8 @@
 # Phase 4 implementation plan
 
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
 The hub sells releases and services around a project. A connected private Platfolio uses the
 existing receipt and registry flow to install an acquired release, and the buyer keeps those
 versions when maintenance ends. A service offer can fund continued development of the free
@@ -47,9 +50,9 @@ request or reconcile an existing order. A new request may replace an attempt onl
 processor confirms expiry or failure. Project service fulfillment provides one calendar month
 of development participation from the confirmed payment time. Checkout runs locally with a
 test adapter and deployed hubs leave it unavailable until a payment adapter is configured in 4B.
-[OpenAPI](../../apps/control-plane/openapi.yaml) · [Offer migration](../../db/migrations/033_marketplace_offers.sql) · [Order migration](../../db/migrations/034_marketplace_orders.sql)
+[OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml) · [Offer migration](../../db/migrations/033_marketplace_offers.sql) · [Order migration](../../db/migrations/034_marketplace_orders.sql)
 
-1. Start in [OpenAPI](../../apps/control-plane/openapi.yaml). Specify operations to show an
+1. Start in [OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml). Specify operations to show an
    available release or project service offer, create or resume checkout as a buyer-team owner, read
    team-scoped order status, and receive signed processor events on the hub. Document the
    expected authentication and errors for each. Generate SDK types from the spec. Make offer
@@ -261,7 +264,7 @@ the preview before sending. Maintainers can acknowledge general feedback without
 publishing a proposal.
 
 1. Define the spoke support intake and hub proposal submission in
-   [OpenAPI](../../apps/control-plane/openapi.yaml). Apps embed the project support form through
+   [OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml). Apps embed the project support form through
    a hosted iframe or a versioned React component using the same contract. Ship the iframe
    first and reuse it in the React integration. Route submissions to the verified publisher
    spoke’s project support endpoint. Register approved embedding origins. Use a scoped submitter
@@ -440,7 +443,7 @@ sandbox fee proves the accounting. Live pricing and the fee treatment of lost di
 
 ### Implementation and staging evidence
 
-1. Start in [OpenAPI](../../apps/control-plane/openapi.yaml). Add hub seller onboarding and status
+1. Start in [OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml). Add hub seller onboarding and status
    for team owners. The staging configuration identifies the approved test account in advance.
    Bind the account and its sandbox to the publishing team after authenticated,
    server-side read-back. Show requirements and current capabilities. Require active card payments

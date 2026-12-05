@@ -140,11 +140,17 @@ async function readyOrigin(access: RailwayAccess, projectId: string, environment
             }
             if (!revision || logical === 'identity') return true;
             const build = await probe(logical === 'site' ? '/version.json' : '/version');
-            if (!build.ok || (await build.json() as { commit?: string }).commit !== revision) return false;
-            if (logical !== 'site') return true;
-            const overlay = await probe('/config.js');
-            if (!overlay.ok) return false;
-            const json = /^window\.__PLATFOLIO_SITE_CONFIG__ = ([\s\S]+);\s*$/.exec(await overlay.text())?.[1];
+            if (!build.ok) return false;
+            const metadata = await build.json() as { commit?: string; installationRole?: unknown };
+            if (metadata.commit !== revision) return false;
+            if (logical === 'site') return true;
+            if (metadata.installationRole !== undefined) return metadata.installationRole === privateInstallationRole.value;
+            // Previously published spokes reported their role through the site.
+            const siteDomain = entries.find(({ serviceName }) => serviceName === names.site)?.domains.serviceDomains[0]?.domain;
+            if (!siteDomain || !/^[a-z0-9-]+\.up\.railway\.app$/.test(siteDomain)) return false;
+            const legacy = await request(`https://${siteDomain}/config.js`, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+            if (!legacy.ok) return false;
+            const json = /^window\.__PLATFOLIO_SITE_CONFIG__ = ([\s\S]+);\s*$/.exec(await legacy.text())?.[1];
             return json !== undefined && (JSON.parse(json) as { installationRole?: string } | null)?.installationRole === privateInstallationRole.value;
           }).catch(() => false);
         return healthy ? { logical, origin } : undefined;

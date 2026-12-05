@@ -3,7 +3,7 @@ import {
   developmentCycle, type DevelopmentPrice, type DevelopmentSubscription,
   type MarketplacePaymentEvent,
 } from '@platfolio/contracts';
-import { workspacePaths } from '../../../packages/ui/src/workspace/routes.ts';
+import { workspacePaths } from './provider-return-paths.ts';
 import { stripeConnection, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
 const reference = (kind: string) => z.string().regex(new RegExp('^' + kind + '_[A-Za-z0-9]+$'));

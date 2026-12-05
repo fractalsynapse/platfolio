@@ -103,8 +103,8 @@ Copy-paste block per record, labelled with the *short* host (`probe`) and the FQ
 **and** the zone, because consoles differ on which one they want — that single confusion generates most of the
 support in this area.
 
-The checklist is shown on the instance page, in the connect flow's final step, and in the export package, from
-one source in `packages/page-schema` — not three renderings that can disagree.
+The domain workflow and handover use the same scoped DNS records returned by the hosting
+integration. Consult the [workflow guide](../workflows.md) for the current screen sequence.
 
 ## Apex and wildcards, the two places the tenant's provider matters
 

@@ -3,8 +3,9 @@
 The hub is the official hosted launcher and public marketplace for a network of independently
 operated Platfolio installations. A customer runs Platfolio in infrastructure they control and
 uses it to host private apps for their own teams. The hub and private installations use the
-same release, platform description, and installer. Configuration enables the public registry
-and launcher on the hub. The hub can use the same system to operate itself and services it offers.
+same release and Cordis capabilities. The hub runs from a CI-owned configuration and
+publishes its image-only private workspace package. Platfolio maintainers run their own
+private workspace to deploy and operate their apps.
 
 The redesigned private workspace launches one production deployment under [D86](01-product-and-decisions.md#decision-register). The deployment and recovery notes in this document also record earlier pilot topologies. Follow the current [private workspace launch workflow](../workflows.md#launch-or-resume-a-spoke-from-the-hub) for the redesign.
 
@@ -16,7 +17,7 @@ environment names, tenant membership, marketplace links and browser navigation.
 
 | Role | Deployment authority | Shared services |
 | --- | --- | --- |
-| Hub | CI/CD provisions the hub. Its product launcher deploys only the pinned, image-only Platfolio spoke package through the installation provider. | The hub owns marketplace publication, acquisition receipts, artifact grants, shared Keycloak identity and the future commerce service. |
+| Hub | CI/CD provisions the hub. Its product launcher deploys only the pinned, image-only Platfolio spoke package through the installation provider. | The hub owns marketplace publication, acquisition receipts, artifact grants, shared Keycloak identity and commerce. |
 | Private | Local owners deploy starter templates, shared services and hosted applications. Local CI/CD and owners manage their version pins. | Each spoke owns its Keycloak, OpenBao, provider connections and deployed app records. A scoped link enables hub services. |
 
 The Platfolio spoke package is a dedicated release channel outside marketplace listings. An existing
@@ -204,68 +205,23 @@ hostnames also give each Keycloak its own browser cookie scope.
 | Hub | `http://localhost:18173` | `http://localhost:18082` | `http://localhost:18081` | `http://localhost:18200` |
 | Private | `http://127.0.0.1:19173` | `http://127.0.0.1:19082` | `http://127.0.0.1:19081` | `http://127.0.0.1:19200` |
 
-Build once with the existing production-shaped Dockerfiles, then start and check both local
-installations. The site needs build-time addresses for its static shell and takes the actual
-installation addresses from its runtime config.
+Build once with the production-shaped Dockerfiles, then run the paired Compose proof.
 
 ```sh
 pnpm install --frozen-lockfile
 docker build -f apps/control-plane/Dockerfile -t platfolio-control-plane:hub-spoke-proof .
-docker build -f apps/site/Dockerfile -t platfolio-site:hub-spoke-proof \
-  --build-arg PLATFOLIO_SITE_ORIGIN=http://localhost:18173 \
-  --build-arg PLATFOLIO_URL=http://localhost:18082 \
-  --build-arg PLATFOLIO_IDENTITY_ISSUER=http://localhost:18081/realms/platfolio .
-pnpm exec tsx scripts/prove-hub-spoke.ts
+docker build -f apps/site/Dockerfile -t platfolio-site:hub-spoke-proof .
+pnpm exec tsx scripts/prove-hub-spoke.ts --run=local-check
 ```
 
-The proof checks image identity, endpoint health and site configuration for both
-installations. The repository’s authorization-code and PKCE sign-in check passed all six
-assertions on each installation. Each issuer's token reaches its own API, the peer token gets HTTP 401, and
-local teams with the same slug have separate IDs and memberships. Each OpenBao allows its
-own scoped token and returns HTTP 403 for the peer token and for a path outside its policy.
-The two servers each seal on restart, unseal with their own recovery material, and return the
-value written before the restart. The private installation obtains a new local token and reads
-its teams while the hub site, API and Keycloak are stopped. The command restores the hub
-before exiting.
+Choose an unused run name for fresh volumes. Reusing a run requires its original
+local OpenBao recovery files.
 
-This local proof uses loopback HTTP, the existing development Keycloak seed, and one
-OpenBao recovery share per instance. The proof script keeps the generated OpenBao root token
-and unseal material in private, Git-ignored files under `.tmp/hub-spoke/`. Keep those files
-with the local Raft volumes if you restart the proof. Keep an empty reserved recovery file for
-inspection if initialization is interrupted. An initialized server requires its original
-recovery material. A customer installation needs its own TLS, recovery and bootstrap policy.
-The local control plane has no OpenBao integration in this proof. A test client exercises
-OpenBao directly. Registry enrollment and optional shared sign-in are the connected pilot.
-
-### Railway staging
-
-The starter has a staging-only Railway project named `platfolio-starter-web`. It was deployed
-from the existing starter repository, revision `f2a095711f98696a98ed1711a87ed288ef034bf4`.
-The Railway probe is appended to the starter's staging image at build time and runs inside
-`web-staging` at startup. It logs a DNS result and a PostgreSQL protocol result with no
-addresses or credentials. The steady-state app uses the original starter source.
-
-| Check | Measured result |
-| --- | --- |
-| Same project and environment | `web-staging` resolved `app-db-staging.railway.internal` over IPv4 and IPv6. PostgreSQL answered the protocol probe on port 5432. The runtime's configured database reference used the same private hostname. |
-| Across projects | Both DNS queries for `api-staging.railway.internal` in `platfolio-selfhost` returned `ENOTFOUND` from the starter runtime. Railway reported the target endpoint active in a separate private network. This probes service discovery. Direct private-IP routing and isolation between environments in the same project remain unmeasured. |
-| Deployment and ingress | Railway marked both the instrumented run and the subsequent unmodified starter deployment successful. The starter's project has only `staging`. The PostgreSQL template initially created a public TCP proxy. It was removed and Railway returned zero proxies for the starter database. |
-
-The first probe reached PostgreSQL before Railway had resolved the application's database
-reference. Reapplying the reference after the database service existed made the reference
-resolve on the next deployment. The launcher should reuse the provider’s ordering, waiting
-for the database to be placed before wiring its reference, and verify the resulting runtime
-configuration. The starter reports whether a database URL was configured. The probe checks
-transport and the reference without using a database password. [Instrumented deployment](https://railway.com/project/d14c2c1a-0040-457d-b6e0-cc6381b76d68/service/61475175-f2c7-4be6-9825-da4662165d59?id=e038f55b-c400-4537-b537-ab49c3c51da9) · [Unmodified starter deployment](https://railway.com/project/d14c2c1a-0040-457d-b6e0-cc6381b76d68/service/61475175-f2c7-4be6-9825-da4662165d59?id=01bd35ea-1071-445e-bddf-8362dec90e9e)
-
-To rerun the networking check, copy `scripts/probe-railway-starter-network.ts` into a clean
-checkout of the pinned starter as `src/network-proof.mts`. Append this build-only override
-and deploy to the existing `web-staging` service. Read the two `PLATFOLIO_NETWORK_PROOF`
-lines from that deployment. Redeploy the unmodified revision when finished.
-
-```dockerfile
-CMD ["sh", "-c", "node src/network-proof.mts && exec node src/server.mjs"]
-```
+The proof checks pinned images and health for both installations. It verifies an issuer's
+own Keycloak token and refuses the peer token using the control plane's verifier. Each
+OpenBao refuses the peer token and reads its own saved secret after restart and unseal.
+Local sign-in and readiness still work on the private installation while the hub is
+stopped. The command restores the hub before exiting.
 
 ## Delivery sequence
 
@@ -280,16 +236,11 @@ OpenBao initialization and recovery flow. Optional Keycloak brokering follows th
 operator flow. It should demonstrate that a marketplace user has no private role until an
 owner assigns one. Paid claims build on the free install path.
 
-The one-use enrollment API is supported by the customer CLI. A hub owner uses
-`customer-marketplace.ts issue` to create a code in a private file. The private installation
-uses `enroll` with that file and an owner-configured OpenBao KV v2 mount named
-`platfolio-registry`. Grant the installation token read, create, and update only on
-`platfolio-registry/data/installation/<installation UUID>`. Use an HTTPS OpenBao endpoint
-or a loopback endpoint for local tests. The installation generates its registry credential
-inside the operator process and persists it in OpenBao before redeeming. The hub stores
-only SHA-256 verifiers. A private installation uses `claim-enrolled` to read the pinned
-release using its own credential. The hub owner's `disconnect` revokes that credential.
-The saved receipt remains usable while the hub is offline.
+The enrollment pilot stored a scoped registry credential in the private installation's
+OpenBao and used a one-time code to register its verifier with the hub. Disconnect
+revoked the credential but preserved the saved, pinned receipt. The
+[workspace launch workflow](../workflows.md#launch-or-resume-a-spoke-from-the-hub)
+defines the operator experience for the redesign.
 
 ## Customer launcher and free claim pilot
 
@@ -317,24 +268,9 @@ new pilot, finish Keycloak onboarding on the issuer URL returned by the launcher
 and retain OpenBao recovery materials under customer control before storing any secrets.
 Keep untrusted workloads out of a staging network with an uninitialized OpenBao.
 
-Marketplace operations are enabled only on the hub. In this pilot, a verified hub team
-owner links a customer-generated installation ID and claims the fixed free release. The
-hub persists the link and disconnects it permanently. The owner obtains a fresh access
-token for these operations. The launcher writes the claim receipt locally and hands Railway
-only the source files read through Git at the exact pinned revision. The install step uses
-a staging starter service and its private PostgreSQL in `starter-web`, reusing them when present. Runtime
-build base images retain the template's own policy. The pilot pins the template source revision.
-
-```sh
-pnpm exec tsx scripts/customer-marketplace.ts connect --hub "$hub" --team "$team" \
-  --installation "$installation" --identity-file "$owner_token_file"
-pnpm exec tsx scripts/customer-marketplace.ts claim --hub "$hub" --team "$team" \
-  --installation "$installation" --identity-file "$owner_token_file" --receipt "$receipt"
-pnpm exec tsx scripts/customer-marketplace.ts install --installation "$installation" \
-  --receipt "$receipt" --project "$app_project"
-pnpm exec tsx scripts/customer-marketplace.ts disconnect --hub "$hub" --team "$team" \
-  --installation "$installation" --identity-file "$owner_token_file"
-```
+The free claim pilot linked a customer installation ID to the owner's hub team and
+persisted a pinned source receipt. The installer read the exact committed source files
+and reused the staging Starter Web service and attached database when present.
 
 Connector requests carry the installation ID and hub team scope. The hub does not receive
 Railway grants, private DNS names, Keycloak administration credentials, OpenBao credentials,

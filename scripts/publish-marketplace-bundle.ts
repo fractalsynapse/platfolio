@@ -125,8 +125,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     'spoke-digest': { type: 'string' },
   } });
   const intentId = values.intent;
-  if (intentId && !/^[0-9a-f-]{36}$/.test(intentId)) throw new Error('Supply the GitHub publishing intent from the dispatch.');
-  const token = intentId ? () => githubJobToken(intentId) : process.env.PLATFOLIO_PUBLISH_TOKEN;
+  if (!intentId || !/^[0-9a-f-]{36}$/.test(intentId)) throw new Error('Supply the GitHub publishing intent from the dispatch.');
+  const token = () => githubJobToken(intentId);
   const spokeDigest = values['spoke-digest'];
   const spokeImage = process.env.PLATFOLIO_CI_IMAGE;
   const spokeUser = process.env.PLATFOLIO_CI_REGISTRY_USER;
@@ -135,11 +135,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     ? { spoke: { image: spokeImage, digest: spokeDigest, username: spokeUser, password: spokePassword } }
     : values.image && !spokeDigest ? { builtImage: values.image } : undefined;
   if (!values.api || !values.team || !values.platform || !values.version || !values.compose || !values.inventory ||
-      !values.configuration || !values.service || !source || !token || !['free', 'maintenance'].includes(values.offer!)) {
+      !values.configuration || !values.service || !source || !['free', 'maintenance'].includes(values.offer!)) {
     throw new Error('Supply the hub, team, platform, version, recipe files, service, publisher credential and exactly one image source.');
   }
   const release = await publishMarketplaceBundle({
-    api: values.api, teamId: values.team, platformId: values.platform, version: values.version, token, ...(intentId ? { intentId } : {}),
+    api: values.api, teamId: values.team, platformId: values.platform, version: values.version, token, intentId,
     compose: readFileSync(values.compose, 'utf8'), inventory: readFileSync(values.inventory, 'utf8'),
     configuration: readFileSync(values.configuration, 'utf8'), service: values.service, ...source,
     offer: values.offer === 'free' ? 'free' : 'maintenance',

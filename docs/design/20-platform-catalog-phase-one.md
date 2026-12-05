@@ -1,5 +1,8 @@
 # Platform catalog implementation plan
 
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
 This is phase one of the [marketplace migration](19-marketplace-migration.md). A marketplace platform
 is a publisher's listing. A release pins the publisher's inputs. An instance is the customer's local
 deployment. Keep [manifest topology](03-manifest-spec.md#kind-and-mode-defaults) independent of the
@@ -14,7 +17,7 @@ marketplace variant.
 ## 1A — OpenAPI and catalog migration
 
 1. Specify public reads for platforms and for a platform's release history in the
-   [control-plane OpenAPI contract](../../apps/control-plane/openapi.yaml). Define shared DTOs in
+   [control-plane OpenAPI contract](../../apps/control-plane/backend-operation-schemas.yaml). Define shared DTOs in
    `packages/contracts` and generate schemas and client types through the existing tools. Expose
    published coordinates and compatibility metadata without issuing deployment authority.
 2. Add platform identities and variants in a forward migration. Map `starter-web` and
@@ -67,7 +70,7 @@ deployment verification for 1C so this slice consumes no Railway service deploym
 ### Rollout for 1B
 
 Apply `025_marketplace_publication.sql` after `024_marketplace_platforms.sql` before serving the new
-operations in the [OpenAPI contract](../../apps/control-plane/openapi.yaml). The tables for team-owned
+operations in the [OpenAPI contract](../../apps/control-plane/backend-operation-schemas.yaml). The tables for team-owned
 releases and acquisitions are additive. The official templates keep their existing publication and
 claim paths. Their release history is also available through the new platform catalog.
 

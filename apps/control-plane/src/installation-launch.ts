@@ -9,7 +9,7 @@ import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec } from './respond.ts';
 import { signInRegistrationPath, type managedSignInRegistration } from './hub-sign-in-registration.ts';
 import { installationBootstrap } from './installation-bootstrap.ts';
-import { hubRailwayReturnPath } from '../../../packages/ui/src/workspace/routes.ts';
+import { hubRailwayReturnPath } from './provider-return-paths.ts';
 
 const collection = '/api/v1/teams/{teamId}/marketplace/installation-launches';
 export const installationAuthorizationCallback = '/api/v1/hosting/installation-authorization/callback';

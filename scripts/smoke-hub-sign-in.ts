@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { boot } from '../apps/control-plane/src/index.ts';
+import { composeControlPlane } from '../apps/control-plane/src/index.ts';
+import { capabilitiesForRole } from '../apps/control-plane/src/routes.ts';
 import { hubProofHeader } from '../apps/control-plane/src/hub-sign-in.ts';
 import { SHARED_IDENTITY_RELEASE } from '../packages/manifest/src/index.ts';
 import { browserClientShape } from './keycloak-browser-client.ts';
@@ -15,7 +16,7 @@ const callback = site + '/callback';
 const localAudience = 'platfolio-api';
 const hubAudience = 'private-sign-in-fixture';
 let stage = 'boot local containers';
-let api: Awaited<ReturnType<typeof boot>> | undefined;
+let api: Awaited<ReturnType<typeof composeControlPlane>> | undefined;
 
 const docker = (args: string[], env?: NodeJS.ProcessEnv) => execFileSync('docker', args, {
   encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000, env: { ...process.env, ...env },
@@ -121,13 +122,13 @@ try {
   const teamId = 'team-' + localRealm.subject;
 
   stage = 'start private API and prove the separate OIDC identities';
-  api = await boot({
+  api = await composeControlPlane({
     issuer: localRealm.issuer, audience: localAudience, jwksUri: localRealm.issuer + '/protocol/openid-connect/certs',
     host: '127.0.0.1', port: 0, cors: { allowedOrigins: [site] },
     build: { version: null, commit: '0'.repeat(40), buildTime: new Date().toISOString() },
     customerLaunch: { teamId, siteOrigin: site, ownerSubject: localRealm.subject, workerKey: secret(), workerUrl: 'http://127.0.0.1:1' },
     hubIdentity: { issuer: hubRealm.issuer, clientId: hubAudience },
-  });
+  }, fetch, capabilitiesForRole);
   const base = 'http://127.0.0.1:' + api.address.port + '/api/v1';
   const call = (path: string, token: string, method = 'GET', body?: object, proof?: string) => request(base + path, {
     method,

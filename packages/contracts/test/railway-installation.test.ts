@@ -21,7 +21,7 @@ const workspaceId = 'workspace-owned';
 const projectId = 'project-owned';
 const input = { workspaceId, name: 'platfolio', ownerEmail: 'owner@example.test', verifier: 'fixture-verifier', salt: 'fixture-salt' };
 
-function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after-submit' = 'none') {
+function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after-submit' = 'none', apiRole?: 'hub' | 'private') {
   const approved = [{ id: workspaceId, name: 'Owner workspace' }];
   const environments: { name: string; id: string }[] = [];
   const deployments = new Map<string, RailwayTemplateConfig>();
@@ -41,7 +41,10 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
     assert.match(String(url), /^https:\/\/[a-z-]+\.up\.railway\.app\/(status|readyz|version(?:\.json)?|config\.js|realms\/platfolio)$/);
     assert.equal(options?.redirect, 'error');
     assert.equal(options?.headers, undefined);
-    if (/\/version(?:\.json)?$/.test(String(url))) return Response.json({ commit: 'a'.repeat(40) });
+    if (/\/version(?:\.json)?$/.test(String(url))) {
+      const installationRole = String(url).endsWith('/version') ? apiRole : undefined;
+      return Response.json({ commit: 'a'.repeat(40), installationRole });
+    }
     if (String(url).endsWith('/config.js')) {
       assert.equal(url, 'https://private-site-staging.up.railway.app/config.js');
       assert.equal(revisions.get('private-site-staging'), 1);
@@ -184,6 +187,26 @@ for (const environments of [['staging'], ['production'], ['staging', 'production
       assert.match(JSON.stringify(worker), /workspace-owned/);
       assert.equal(worker?.networking, undefined);
     }
+  });
+}
+
+for (const apiRole of ['hub', 'private'] as const) {
+  test(`maintenance verifies a ${apiRole} role without consulting the old site`, async () => {
+    const run = fixture('none', apiRole);
+    const grant = await run.grant;
+    assert.ok(grant.recover && grant.maintain);
+    const observe = {
+      async step() {},
+      async project(id: string) { run.observer.project(id); },
+      async environment(name: InstallationEnvironment, origin: string) { run.observer.environment(name, origin); },
+    };
+    await grant.recover({ ...input, environments: ['staging'] }, observe,
+      { id: 'marked-launch', verified: [], submitted: [], async beforeWrite() {} });
+    const target = { id: 'marked-launch', projectId, workspaceId, name: input.name, requested: ['staging'] as const };
+    const update = grant.maintain(target, { action: 'update', environment: 'staging' }, observe, async () => {});
+    if (apiRole === 'hub') await assert.rejects(update, /did not become ready/);
+    else await update;
+    assert.equal(run.siteRoleChecks, 0);
   });
 }
 

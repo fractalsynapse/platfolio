@@ -25,7 +25,7 @@ import {
 import { contractSide } from '../src/spec-components.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
-const spec = loadSpec(await fs.readFile(path.join(ROOT, 'apps/control-plane/openapi.yaml'), 'utf8'));
+const spec = loadSpec(await fs.readFile(path.join(ROOT, 'apps/control-plane/backend-operation-schemas.yaml'), 'utf8'));
 const contracts = await import('../../contracts/src/index.ts');
 // The same derivation `scripts/check-api.ts` builds -- name-matched definitions plus the composed response
 // shapes. A test that assembled its own would be testing a comparison the shipped gate does not make.

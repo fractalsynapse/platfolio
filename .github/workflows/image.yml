@@ -65,10 +65,9 @@ jobs:
           test -f apps/control-plane/Dockerfile || { echo "Dockerfile missing"; exit 1; }
           grep -q "frozen-lockfile" apps/control-plane/Dockerfile || { echo "image install is not lockfile-frozen"; exit 1; }
           # Runtime files the app reads. Asserted here because their absence is invisible to `docker build`
-          # and fatal on the first validated request: without api/ every spec-checked response 500s on ENOENT,
-          # and without db/ PLATFOLIO_DB_MIGRATE=true cannot migrate.
-          test -f apps/control-plane/openapi.yaml || { echo "the OpenAPI document is missing from the app it governs"; exit 1; }
-          grep -q "^COPY apps/control-plane ./apps/control-plane" apps/control-plane/Dockerfile || { echo "the Dockerfile does not copy the app, so it cannot ship the app's own openapi.yaml"; exit 1; }
+          # and required to validate runtime responses and apply database migrations.
+          test -f apps/control-plane/backend-operation-schemas.yaml || { echo "backend operation schemas are missing"; exit 1; }
+          grep -q "^COPY apps/control-plane ./apps/control-plane" apps/control-plane/Dockerfile || { echo "the Dockerfile does not copy the control plane and its operation schemas"; exit 1; }
           grep -q "^COPY db ./db" apps/control-plane/Dockerfile || { echo "Dockerfile does not ship db/ -- migrations cannot run"; exit 1; }
 
       - name: Build
@@ -109,15 +108,9 @@ jobs:
           test "$status" = '{"status":"ok"}'
           curl --fail --silent "$origin/version.json" > site-version.json
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' site-version.json
-          curl --fail --silent --show-error --head "$origin/support/" > site-support-headers.txt
-          grep -Eiq '^cache-control: no-cache[[:space:]]*$' site-support-headers.txt
-          curl --fail --silent "$origin/" > site-landing.html
-          grep -Eq 'data-anonymous-session(="true")? hidden' site-landing.html
-          test "$(grep -o '>Sign in</a>' site-landing.html | wc -l)" -eq 1
-          if grep -q '<astro-island' site-landing.html; then exit 1; fi
-          curl --fail --silent "$origin/dashboard" | grep -q '<astro-island'
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/callback?state=smoke")" = 200
-          curl --fail --silent "$origin/config.js" | grep -F 'window.__PLATFOLIO_SITE_CONFIG__'
+          for retired in /dashboard /callback /support /config.js; do
+            test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin$retired")" = 404
+          done
 
       - name: Build and smoke-test the identity image
         id: identity
@@ -130,15 +123,15 @@ jobs:
           curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors --max-time 5 "http://$address/realms/master" >/dev/null
           digest() { sha256sum "$1" | cut -c1-16; }
           resources=/opt/keycloak/themes/platfolio/login/resources
-          docker cp "identity-smoke:$resources/css/tokens-$(digest packages/ui/src/tokens.css).css" identity-tokens.css
-          cmp packages/ui/src/tokens.css identity-tokens.css
-          docker cp "identity-smoke:$resources/css/components-$(digest packages/ui/src/components/components.css).css" identity-components.css
-          cmp packages/ui/src/components/components.css identity-components.css
-          wordmark=apps/site/public/platfolio-wordmark.png
+          docker cp "identity-smoke:$resources/css/tokens-$(digest apps/identity/themes/platfolio/login/resources/css/tokens.css).css" identity-tokens.css
+          cmp apps/identity/themes/platfolio/login/resources/css/tokens.css identity-tokens.css
+          docker cp "identity-smoke:$resources/css/components-$(digest apps/identity/themes/platfolio/login/resources/css/components.css).css" identity-components.css
+          cmp apps/identity/themes/platfolio/login/resources/css/components.css identity-components.css
+          wordmark=apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png
           docker cp "identity-smoke:$resources/img/platfolio-wordmark-$(digest "$wordmark").png" identity-wordmark.png
           cmp "$wordmark" identity-wordmark.png
           docker cp "identity-smoke:$resources/img/favicon.ico" identity-favicon.ico
-          cmp apps/site/public/favicon.ico identity-favicon.ico
+          cmp apps/identity/themes/platfolio/login/resources/img/favicon.ico identity-favicon.ico
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/realms/platfolio")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: text/html' "http://$address/realms/master/account/")" = 404
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -H 'Accept: application/json' "http://$address/realms/master/account/")" = 401
@@ -254,9 +247,9 @@ jobs:
             curl --fail --silent "$origin$css_path" > admin-auth.css
             wordmark="$(grep -Eo 'platfolio-wordmark-[a-f0-9]{16}\.png' admin-auth.css)"
             curl --fail --silent "$origin${css_path%/css/*}/img/$wordmark" > admin-wordmark.png
-            cmp apps/site/public/platfolio-wordmark.png admin-wordmark.png
+            cmp apps/identity/themes/platfolio/login/resources/img/platfolio-wordmark.png admin-wordmark.png
             curl --fail --silent "$origin${css_path%/css/*}/img/favicon.ico" > admin-favicon.ico
-            cmp apps/site/public/favicon.ico admin-favicon.ico
+            cmp apps/identity/themes/platfolio/login/resources/img/favicon.ico admin-favicon.ico
             count="$(docker logs "$identity" 2>&1 | grep -Ec 'Platfolio operator profile migration [0-9]+ applied' || true)"
             test "$count" -eq "$((2 - attempt))"
           done
@@ -290,13 +283,13 @@ jobs:
             sleep 2
           done
           if [ -z "$ok" ]; then echo "/status never returned ok"; docker logs cp-smoke; exit 1; fi
-          # Confirm /version serves the candidate commit and the anonymous data request receives HTTP 401.
+          # Confirm /version serves the candidate commit and the retired operator API is absent.
           version=$(docker exec cp-smoke node -e "fetch('http://127.0.0.1:8080/version').then(r=>r.text()).then(t=>process.stdout.write(t))")
           echo "  /version -> $version"
           jq -e --arg sha "$GITHUB_SHA" 'has("version") and .version == null and .commit == $sha' <<< "$version"
           code=$(docker exec cp-smoke node -e "fetch('http://127.0.0.1:8080/api/v1/instances').then(r=>process.stdout.write(String(r.status)))")
           echo "  unauthenticated GET /api/v1/instances -> $code"
-          [ "$code" = "401" ] || { echo "expected 401 from the auth guard, got $code -- routes are not registered or the guard is not applied"; docker logs cp-smoke; exit 1; }
+          [ "$code" = "404" ] || { echo "expected 404 for the retired operator API, got $code"; docker logs cp-smoke; exit 1; }
           echo "container healthy"
 
       - name: Smoke test the private installation worker

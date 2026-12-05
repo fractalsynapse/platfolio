@@ -29,7 +29,7 @@ import { loadSpec } from '../packages/api-contract/src/index.ts';
 import { generateApiTypes, unexpressedKeywords } from '../packages/api-contract/src/generate-types.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const SPEC_PATH = path.join(ROOT, 'apps/control-plane/openapi.yaml');
+const SPEC_PATH = path.join(ROOT, 'apps/control-plane/backend-operation-schemas.yaml');
 const OUT_PATH = path.join(ROOT, 'packages/api-contract/src/generated/types.ts');
 const MODE = process.argv.slice(2).find((a) => a.startsWith('--')) ?? '--write';
 

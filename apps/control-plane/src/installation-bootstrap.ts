@@ -1,6 +1,6 @@
 import { createHmac, pbkdf2 } from 'node:crypto';
 import { promisify } from 'node:util';
-import { installationOwnerHash } from '../../../packages/ui/src/web/installation-owner-policy.ts';
+import { installationOwnerHash } from '../../identity/src/installation-owner-policy.ts';
 import type { InstallationEnvironment } from '../../../packages/contracts/src/installation-provider.ts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 

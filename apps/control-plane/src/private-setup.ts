@@ -2,7 +2,7 @@ import { validateRequestBody } from '@platfolio/api-contract';
 import type { RequestBodyOf } from '@platfolio/api-contract/generated/types';
 import { SmtpEmailTransport } from '@platfolio/contracts';
 import type { ExtensionDescriptor, RouteDefinition } from '@platfolio/kernel';
-import { installationOwnerHash } from '../../../packages/ui/src/web/installation-owner-policy.ts';
+import { installationOwnerHash } from '../../identity/src/installation-owner-policy.ts';
 import type { scoped } from './capabilities.ts';
 import { badRequest, notFound, send, spec } from './respond.ts';
 

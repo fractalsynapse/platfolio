@@ -8,7 +8,7 @@ import { ENDPOINTS } from '../src/generated/types.ts';
 import { generateApiTypes, identifier, unexpressedKeywords } from '../src/generate-types.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
-const SPEC_REL = 'apps/control-plane/openapi.yaml';
+const SPEC_REL = 'apps/control-plane/backend-operation-schemas.yaml';
 const OUT_REL = 'packages/api-contract/src/generated/types.ts';
 const specText = await fs.readFile(path.join(ROOT, SPEC_REL), 'utf8');
 const spec = loadSpec(specText);

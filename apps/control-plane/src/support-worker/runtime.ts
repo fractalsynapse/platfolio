@@ -1,12 +1,10 @@
-import type { AgentRuntime, AgentTool } from '@platfolio/contracts';
+import type { AgentRuntime } from '@platfolio/contracts';
 import { CodexAppServer } from './app-server.ts';
-import { startAgentMcp } from './mcp.ts';
 
 export function codexAgentRuntime(options: { executable: string; home: string; cwd: string }) {
-  async function launch(tools: readonly AgentTool[]) {
-    const mcp = await startAgentMcp(tools);
-    const app = new CodexAppServer({ ...options, mcpUrl: mcp.url, mcpCredential: mcp.credential });
-    const close = () => { app.close(); mcp.close(); };
+  async function launch() {
+    const app = new CodexAppServer(options);
+    const close = () => app.close();
     try {
       await app.initialize();
       return { app, close };
@@ -17,13 +15,13 @@ export function codexAgentRuntime(options: { executable: string; home: string; c
   }
 
   // The account service stays open for device authorization. Each turn has a separate
-  // child and one immutable MCP catalog, all reading the spoke's connected account.
+  // child and one turn-local tool catalog, all reading the spoke's connected account.
   let account: ReturnType<typeof launch> | undefined;
   async function accountService() {
-    const current = await (account ??= launch([]));
+    const current = await (account ??= launch());
     if (!current.app.closed) return current.app;
     current.close();
-    account = launch([]);
+    account = launch();
     return (await account).app;
   }
 
@@ -35,12 +33,12 @@ export function codexAgentRuntime(options: { executable: string; home: string; c
   const runtime: AgentRuntime = {
     async run(instructions, tools, signal) {
       if (signal.aborted) throw signal.reason;
-      const session = await launch(tools);
+      const session = await launch();
       const stop = () => session.close();
       signal.addEventListener('abort', stop, { once: true });
       try {
         if (signal.aborted) throw signal.reason;
-        await session.app.turn(instructions, 'Work on the inputs assigned to this run. Record decisions through the available tools.');
+        await session.app.turn(instructions, 'Work on the inputs assigned to this run. Record decisions through the available tools.', tools);
       } finally {
         signal.removeEventListener('abort', stop);
         stop();

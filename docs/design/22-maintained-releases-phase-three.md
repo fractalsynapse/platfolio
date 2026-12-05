@@ -1,5 +1,8 @@
 # Phase 3 implementation plan
 
+> Backend implementation and acceptance record. For current product workflows and interfaces,
+> use the [design guide](../design.md), [workflow guide](../workflows.md), and product contracts.
+
 A publisher ships an immutable OCI release. A private Platfolio owner acquires it, deploys it to
 staging, and promotes the tested images to production. The owner can restore a previously acquired
 release and its data with the hub offline, even after maintenance eligibility expires. This plan
@@ -11,7 +14,7 @@ starter templates are outside this phase.
 
 - The hub already issues version-scoped upload grants, publishes immutable bundles, records
   acquisitions, checks maintenance eligibility, and issues short-lived pull grants from receipts.
-  Use the existing [OpenAPI operations](../../apps/control-plane/openapi.yaml) and
+  Use the existing [OpenAPI operations](../../apps/control-plane/backend-operation-schemas.yaml) and
   [Phase 1 artifact delivery model](20-platform-catalog-phase-one.md).
 - A private installation retains the receipt and plan for an exact release. Preparing the same
   install again returns the existing instance. Selecting a different release under that name
@@ -26,7 +29,7 @@ starter templates are outside this phase.
 
 ## 3A — Define the API and preserve existing pins
 
-Start in [OpenAPI](../../apps/control-plane/openapi.yaml). Add private, instance-scoped operations
+Start in [OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml). Add private, instance-scoped operations
 to stage an acquired release, read update status, promote the verified candidate, and restore a
 retained release. Use explicit platform ID, version, and descriptor digest to select a release.
 Mutation requests carry an idempotency key. Promotion names the staged operation and the expected
@@ -156,7 +159,7 @@ pull path. Reuse the existing registry gateway, OCI graph verification and
 [copy worker](../../scripts/customer-marketplace-retention.ts).
 The hub and spoke have separate credentials and signing authority.
 
-Start in [OpenAPI](../../apps/control-plane/openapi.yaml) with team-scoped registry status,
+Start in [OpenAPI](../../apps/control-plane/backend-operation-schemas.yaml) with team-scoped registry status,
 release sync, and key creation, listing and revocation. An owner creates a registry key with
 pull access to selected repositories or releases within the team. The spoke displays the secret
 once, stores a verifier locally, and returns only key metadata on later reads. Docker and

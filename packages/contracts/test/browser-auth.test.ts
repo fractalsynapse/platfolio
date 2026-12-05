@@ -239,9 +239,9 @@ test('D4: no control-plane audit detail key is token-shaped (the API has nowhere
 });
 
 test('D4: the API surface accepts tokens only in credential headers', () => {
-  const spec = fs.readFileSync(path.join(root, 'apps/control-plane/openapi.yaml'), 'utf8');
+  const spec = fs.readFileSync(path.join(root, 'apps/control-plane/backend-operation-schemas.yaml'), 'utf8');
   const propertyNames = [...spec.matchAll(/^\s{2,}([A-Za-z_][\w-]*):/gm)].map((m) => m[1]!);
-  assert.ok(propertyNames.length > 40, `the scan read ${String(propertyNames.length)} keys from openapi.yaml -- it has stopped reading`);
+  assert.ok(propertyNames.length > 40, `the scan read ${String(propertyNames.length)} keys from the backend schemas -- it has stopped reading`);
   const offenders = [...new Set(propertyNames)].filter((n) => isTokenShapedName(n));
   assert.deepEqual(offenders, [], `the public API declares a credential-bearing field: ${offenders.join(', ')}`);
   assert.ok(!/^\s*(name:\s*)(access_token|refresh_token|client_secret)\s*$/m.test(spec), 'no operation may take a token as a parameter');
