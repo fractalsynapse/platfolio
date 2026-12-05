@@ -9,7 +9,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The local vault recovery contract uses OpenAPI `0.1.2` and sitemap `0.1.1`. |
 | Next task | P3.3, complete spoke Railway and GitHub connection handoffs and reviewed disconnection. The catalog, connection reads, and hub Railway reconnect passed locally. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | `d2ae0df` covers owner sign-in, SMTP, and encrypted OpenBao setup. The fresh browser, local restart, and API evidence are below. |
+| Latest verified local candidate | `18f92df` passed the full repository gate for P3.2. `f24a5db` passed focused REST, MCP, and browser acceptance for the P3.3 catalog and hub Railway reconnect. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) · [P3.3 integration evidence](#p33-integration-evidence) |
@@ -168,6 +168,7 @@ At the end of each work session, update this table and the relevant checklist li
 - The Railway adapter test confirmed the grant is injected only into the verified project's production worker. The live PostgreSQL hub rejected an expired proof, a different project, and a different team. After the test dropped the response to a successful enrollment, the worker reopened the same link and read the catalog. A revocation then refused a new enrollment and blocked the catalog read. [Adapter test](../packages/contracts/test/railway-installation.test.ts) · [Hub and worker test](../apps/api/test/marketplace-enrollment.test.ts)
 - Live spoke REST recorded an unavailable enrollment and one successful retry despite concurrent requests. The read-only MCP tool returned the same connection as REST. The store check verified a replay of a previous setup choice preserves the newer choice. [Spoke API and MCP test](../apps/api/test/private-setup.test.ts) · [Store conformance](../packages/contracts/src/store-conformance.ts)
 - Playwright skipped enrollment, returned through the private dashboard, and saw the named hub team. A local interruption left the choice selected and offered a retry. The retry connected the exact workspace, which the actual local hub API recorded. The worker subsequently read the saved vault secret after restart with that hub shut down. [Owner browser test](../apps/web/test/browser/private-setup.spec.ts) · [Local rehearsal](MAINTAINING.md#rehearse-private-owner-setup)
+- The full repository gate passed on `18f92df` with 724 tests passing, including the live PostgreSQL enrollment and MCP cases. The optional credentialed GitHub probe was skipped.
 
 ### P3.3 integration evidence
 
