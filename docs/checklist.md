@@ -6,7 +6,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 
 | Item | Current handoff |
 | --- | --- |
-| Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The local vault recovery contract uses OpenAPI `0.1.2` and sitemap `0.1.1`. |
+| Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
 | Next task | P3.3, finish the repository gate for marketplace reauthorization. Then begin P4.1 with Compose import and a persistent app draft. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `7aee0a1` passed the full repository gate after spoke Railway disconnection. `9081c1a` passed the full gate after GitHub disconnection. `47f9383` passed local marketplace reauthorization, with a full gate pending. |
@@ -194,6 +194,10 @@ At the end of each work session, update this table and the relevant checklist li
 [Phase plan](plan.md#p4-app-launch-ci-and-release-artifacts)
 
 - [ ] **P4.1** Exercise starter repository/CI, existing unchanged Compose import, and exact-release shared service and hosted app starts. Verify placement mapping and unsupported cases.
+  - [x] Record the approved Compose inspection and hosting mapping contracts. The browser owner can reopen the source. Product MCP can inspect detected services and save named mappings under a revision. [Contract review](design-index.md#contract-review)
+  - [ ] Implement upload, persistent app drafts, source read-back, and service inspection. Verify that the raw UTF-8 text and digest survive reload and restart.
+  - [ ] Add the scoped GitHub source and starter handoff, exact acquisition import, and environment mappings. Verify approval and stale revisions through HTTP, MCP, and the browser.
+
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
 - [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.

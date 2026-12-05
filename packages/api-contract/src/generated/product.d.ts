@@ -1312,6 +1312,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/apps/{appId}/deployment-definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect the pinned source and detected services in the app draft
+         * @description Report source provenance, service names, container ports, volume names and input names. Use this operation before choosing a hosting target. Raw Compose and secret values are excluded.
+         */
+        get: operations["getAppDeploymentDefinition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/deployment-definition/compose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reopen the original Compose file inside the spoke workspace
+         * @description An interactive team owner may read the unchanged UTF-8 Compose text saved for this app. Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
+         */
+        get: operations["getAppComposeSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/apps/{appId}/environments": {
         parameters: {
             query?: never;
@@ -1375,6 +1415,31 @@ export interface paths {
         get: operations["getConfiguration"];
         /** Save nonsensitive draft settings */
         put: operations["setConfiguration"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Read the hosting mappings saved for one app environment */
+        get: operations["getHostingMappings"];
+        /**
+         * Save separate hosting mappings for one app environment
+         * @description Save draft mappings against the exact Compose digest and revision. Resolve scoped connections and validate each service and named input. This operation does not deploy, change Compose, or deliver credentials.
+         */
+        put: operations["setHostingMappings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3927,6 +3992,80 @@ export interface components {
             releaseId: components["schemas"]["Id"];
         };
         AppSource: components["schemas"]["ComposeInput"] | components["schemas"]["ComposeDocument"] | components["schemas"]["StarterInput"] | components["schemas"]["AcquiredInput"];
+        ComposeServiceName: string;
+        ComposeSourceReference: {
+            filename: string;
+            digest: components["schemas"]["Digest"];
+            repository?: string;
+            commit?: string;
+        };
+        AppComposeSource: {
+            source: components["schemas"]["ComposeSourceReference"];
+            text: string;
+        };
+        DetectedComposeService: {
+            name: components["schemas"]["ComposeServiceName"];
+            /** @enum {string} */
+            source: "image" | "build" | "release" | "unresolved";
+            image?: string;
+            containerPorts: number[];
+            volumes: components["schemas"]["ComposeServiceName"][];
+            inputs: string[];
+        };
+        AppDeploymentDefinition: {
+            definitionDigest: components["schemas"]["Digest"];
+            /** @enum {string} */
+            sourceKind: "compose" | "compose_document" | "starter" | "acquisition";
+            compose?: components["schemas"]["ComposeSourceReference"];
+            releaseId?: components["schemas"]["Id"];
+            services: components["schemas"]["DetectedComposeService"][];
+            issues: components["schemas"]["Issue"][];
+        };
+        HostingMappingRevision: string;
+        HostingInputMapping: {
+            input: string;
+            /** @enum {string} */
+            source: "secret" | "variable";
+            name: string;
+        } | {
+            input: string;
+            /** @constant */
+            source: "resource";
+            service: components["schemas"]["ComposeServiceName"];
+            /** @enum {string} */
+            output: "connection_url" | "host" | "port";
+        };
+        HostingVolumeMapping: {
+            volume: components["schemas"]["ComposeServiceName"];
+            /** @constant */
+            storage: "new";
+        } | {
+            volume: components["schemas"]["ComposeServiceName"];
+            /** @constant */
+            storage: "existing";
+            resourceId: components["schemas"]["Id"];
+        };
+        ServiceHostingMapping: {
+            service: components["schemas"]["ComposeServiceName"];
+            /** @enum {string} */
+            runtime: "container" | "managed_postgres" | "managed_redis";
+            /** @enum {string} */
+            exposure: "private" | "https";
+            containerPort?: number;
+            inputs: components["schemas"]["HostingInputMapping"][];
+            volumes: components["schemas"]["HostingVolumeMapping"][];
+        };
+        HostingMappings: {
+            /** @description Digest of the inspected Compose text or pinned deployment recipe */
+            definitionDigest: components["schemas"]["Digest"];
+            connectionId?: components["schemas"]["Id"];
+            services: components["schemas"]["ServiceHostingMapping"][];
+        };
+        EnvironmentHostingMappings: {
+            revision: components["schemas"]["HostingMappingRevision"];
+            mappings: components["schemas"]["HostingMappings"];
+            issues: components["schemas"]["Issue"][];
+        };
         AppCreate: {
             slug: components["schemas"]["Slug"];
             displayName: string;
@@ -8184,6 +8323,65 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getAppDeploymentDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description App definition and inspection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppDeploymentDefinition"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAppComposeSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Original Compose text and its pinned digest */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppComposeSource"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listEnvironments: {
         parameters: {
             query?: {
@@ -8384,6 +8582,80 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Configuration"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getHostingMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mappings, revision, and validation issues */
+            200: {
+                headers: {
+                    /** @description Same revision supplied in the response body for MCP callers */
+                    ETag: components["schemas"]["HostingMappingRevision"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentHostingMappings"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setHostingMappings: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+                "If-Match": components["parameters"]["Revision"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HostingMappings"];
+            };
+        };
+        responses: {
+            /** @description Saved mappings and their new revision */
+            200: {
+                headers: {
+                    /** @description New revision of the environment mappings */
+                    ETag: components["schemas"]["HostingMappingRevision"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentHostingMappings"];
                 };
             };
             400: components["responses"]["Invalid"];
