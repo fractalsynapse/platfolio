@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema } from './github-connection.ts';
+import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
 import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
@@ -115,6 +115,8 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('registry-status', empty),
   command('github-connection-status', empty),
+  command('github-starter-inspect', GithubStarterSourceSchema),
+  command('github-starter-publish', GithubStarterPublishSchema),
   command('github-compose-source', GithubComposeSourceSchema),
   command('github-register', GithubRegistrationSchema),
   command('github-disconnect-target', empty),

@@ -638,6 +638,12 @@ export class PostgresStore implements Store {
   }
 
   reserveWorkspaceReview(...args: Parameters<WorkspaceReviews['reserveWorkspaceReview']>) { return this.workspaceReviews.reserveWorkspaceReview(...args); }
+  findWorkspaceReviewByRequest(...args: Parameters<WorkspaceReviews['findWorkspaceReviewByRequest']>) {
+    return this.workspaceReviews.findWorkspaceReviewByRequest(...args);
+  }
+  workspaceReviewCompleted(...args: Parameters<WorkspaceReviews['workspaceReviewCompleted']>) {
+    return this.workspaceReviews.workspaceReviewCompleted(...args);
+  }
   readWorkspaceReview(...args: Parameters<WorkspaceReviews['readWorkspaceReview']>) { return this.workspaceReviews.readWorkspaceReview(...args); }
   approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
   completeWorkspaceReview(...args: Parameters<WorkspaceReviews['completeWorkspaceReview']>) { return this.workspaceReviews.completeWorkspaceReview(...args); }

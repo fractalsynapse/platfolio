@@ -172,6 +172,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     const command = parsed.data;
     switch (command.action) {
       case 'github-connection-status': reply(200, await github.status()); return;
+      case 'github-starter-inspect':
+      case 'github-starter-publish': {
+        const result = command.action === 'github-starter-inspect'
+          ? await github.inspectStarter(command.body) : await github.publishStarter(command.body);
+        reply(result ? 200 : 409, result ?? null);
+        return;
+      }
       case 'github-compose-source': {
         const source = await github.readCompose(command.body);
         reply(source ? 200 : 422, source ?? null);

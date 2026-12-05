@@ -184,7 +184,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
     const form = new URLSearchParams(route.request().postData() ?? '');
     const manifest = JSON.parse(form.get('manifest') ?? '{}');
     expect(manifest).toMatchObject({ url: site, public: false, setup_url: github,
-      default_permissions: { metadata: 'read', contents: 'read', actions: 'read' } });
+      default_permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'read' } });
     const callback = new URL(manifest.redirect_url);
     expect(callback.hostname).toBe('127.0.0.1');
     expect(callback.pathname).toBe('/api/v2/callbacks/integrations/github');
@@ -228,21 +228,6 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Selected GitHub file');
   const importedDraft = page.url();
-  await page.goto(github);
-  await page.getByRole('button', { name: 'Review disconnection' }).click();
-  await expect(page.getByRole('heading', { name: 'Review GitHub disconnection' })).toBeVisible();
-  await expect(page.getByText('Repository: platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
-  await expect(page.getByText('App: Compose from GitHub uses ' + githubFixtureRepo, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Disconnect GitHub' }).click();
-  await expect(page.getByRole('heading', { name: 'GitHub disconnected' })).toBeVisible();
-  await expect(page.getByText('GitHub installation and spoke grant removed', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Back to connection' }).click();
-  await expect(page.getByText(/Revoked connection for/)).toBeVisible();
-  await page.goto(importedDraft);
-  await page.getByText('View supplied Compose', { exact: true }).click();
-  await expect(page.locator('pre')).toContainText('# Selected GitHub file');
-
-
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
@@ -302,6 +287,42 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
   await expect(page.getByText('Pinned release image')).toBeVisible();
+  const browseMarketplace = () => page.getByRole('navigation', { name: 'Team navigation' })
+    .getByRole('link', { name: 'Marketplace', exact: true }).click();
+  await browseMarketplace();
+  await page.getByRole('link', { name: 'Starter Web source', exact: true }).click();
+  await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
+  await page.getByRole('button', { name: 'Acquire release' }).click();
+  await page.getByRole('link', { name: 'Start from this release' }).click();
+  await page.getByLabel('App name', { exact: true }).fill('Reviewed Starter Web');
+  await page.getByLabel('App URL name').fill('reviewed-starter-web');
+  await page.getByRole('combobox', { name: 'Destination repository', exact: true }).selectOption(githubFixtureRepo);
+  await page.getByRole('button', { name: 'Review starter import' }).click();
+  await expect(page.getByRole('heading', { name: 'Review starter import' })).toBeVisible();
+  await expect(page.getByText(/Copy the released source from platfolio-fixtures\/starter-template at [a-f0-9]{40}/)).toBeVisible();
+  await expect(page.getByText('Include .github/workflows/build.yaml.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/source-fixture · main/)).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Starter repository ready' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open GitHub Actions' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureRepo + '/actions');
+  await page.getByRole('link', { name: 'Inspect Compose' }).click();
+  await page.getByText('View supplied Compose', { exact: true }).click();
+  await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
+
+  await page.goto(github);
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await expect(page.getByRole('heading', { name: 'Review GitHub disconnection' })).toBeVisible();
+  await expect(page.getByText('Repository: platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
+  await expect(page.getByText('App: Compose from GitHub uses ' + githubFixtureRepo, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect GitHub' }).click();
+  await expect(page.getByRole('heading', { name: 'GitHub disconnected' })).toBeVisible();
+  await expect(page.getByText('GitHub installation and spoke grant removed', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to connection' }).click();
+  await expect(page.getByText(/Revoked connection for/)).toBeVisible();
+  await page.goto(importedDraft);
+  await page.getByText('View supplied Compose', { exact: true }).click();
+  await expect(page.locator('pre')).toContainText('# Selected GitHub file');
+
   await page.goto(marketplace);
   // End disconnected so the fixture can rehearse offline recovery afterward.
   await page.getByRole('button', { name: 'Review disconnection' }).click();

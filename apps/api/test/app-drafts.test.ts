@@ -33,18 +33,38 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const descriptorDigest = marketplacePlatformDescriptorDigest(descriptor);
   const evidence = { id: 'fixture-acquisition', teamId: 'fixture-hub-team', acquiredAt: new Date().toISOString() };
   const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
-    pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + 'b'.repeat(64),
+    pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + createHash('sha256').update(draftCompose).digest('hex'),
       sourceCommit: descriptor.source.revision } };
   const oci = fixtureOciAcquisition();
   let imageChecks = 0;
   let imagesVerified = false;
   let marketplaceCalls = 0;
+  let starterInspections = 0;
+  let starterPushes = 0;
+  let confirmPush = false;
+  const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
+  const starterCommit = 'a1'.repeat(20);
+  const starterTree = 'b1'.repeat(20);
   let marketplaceOnline = true;
   const keys: typeof fetch = async (input, init) => {
     if (String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
+    if (command.action === 'github-starter-inspect') {
+      assert.equal(command.body.sourceRepository, descriptor.source.repo);
+      assert.equal(command.body.repository, starterTarget.repository);
+      assert.equal(command.body.commit, descriptor.source.revision);
+      starterInspections++;
+      return Response.json({ destination: starterTarget, commit: starterCommit, tree: starterTree,
+        compose: draftCompose, workflows: ['.github/workflows/build.yaml'] });
+    }
+    if (command.action === 'github-starter-publish') {
+      assert.equal(command.body.source.commit, descriptor.source.revision);
+      assert.deepEqual(command.body.expected, { destination: starterTarget, commit: starterCommit, tree: starterTree });
+      starterPushes++;
+      return confirmPush ? Response.json({ commit: starterCommit }) : new Response(null, { status: 409 });
+    }
     if (command.action === 'marketplace-verify-receipt') {
       assert.equal(command.body.target.teamId, teamId);
       assert.deepEqual(command.body.receipt, oci.acquisition);
@@ -254,4 +274,54 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(toolMapping.isError, false);
   assert.deepEqual((await readMappings()).data?.mappings.services, []);
 
+  const starterKey = randomUUID();
+  const starterInput = { slug: 'my-starter-web', displayName: 'My Starter Web',
+    source: { kind: 'starter' as const, connectionId: 'github', repository: starterTarget.repository, releaseId } };
+  const starter = await mcp.callTool({ name: 'platfolio_prepare_app_draft',
+    arguments: { teamId, requestKey: starterKey, input: starterInput } });
+  assert.equal(starter.isError, false);
+  const waiting = (starter.structuredContent as { result: components['schemas']['Operation'] }).result;
+  assert.equal(waiting.state, 'waiting');
+  assert.equal(starterInspections, 1);
+  assert.equal(starterPushes, 0);
+  assert.ok(waiting.planId);
+  const planPath = { planId: waiting.planId };
+  const plan = await client().GET('/plans/{planId}', { headers: auth('draft-owner'), params: { path: planPath } });
+  assert.equal(plan.data?.proposed?.sourceCommit, starterCommit);
+  assert.ok(plan.data?.changes.some((change) => change.includes(starterTarget.repository)));
+  assert.ok(plan.data?.changes.some((change) => change.includes('.github/workflows/build.yaml')));
+  const approveParams = { path: planPath, header: { 'Idempotency-Key': randomUUID() } };
+  const approveStarter = (headers = auth('draft-owner')) => client().POST('/plans/{planId}/approvals',
+    { headers, params: approveParams, body: { digest: plan.data!.digest } });
+  assert.equal((await approveStarter(auth('outside-team'))).response.status, 404);
+  assert.equal((await approveStarter(auth('draft-owner', 'automation-client'))).response.status, 403);
+  const approved = await approveStarter();
+  assert.ok(approved.data, JSON.stringify(approved.error));
+  const applyStarter = (headers = auth('draft-owner')) => client().POST('/plans/{planId}/applications', {
+    headers, params: approveParams, body: { digest: plan.data!.digest, approvalId: approved.data!.id },
+  });
+  assert.equal((await applyStarter(auth('draft-owner', 'automation-client'))).response.status, 403);
+  assert.equal(starterPushes, 0);
+  assert.equal((await applyStarter()).response.status, 503);
+  confirmPush = true;
+  const [published, replayed] = await Promise.all([applyStarter(), applyStarter()]);
+  assert.equal(published.data?.state, 'succeeded', JSON.stringify(published.error));
+  assert.deepEqual(replayed.data, published.data);
+  assert.equal(starterPushes, 2);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_prepare_app_draft',
+    arguments: { teamId, requestKey: starterKey, input: starterInput } })).structuredContent, { ok: true, result: published.data });
+  assert.equal(starterInspections, 1);
+  assert.ok(published.data?.scope.appId);
+  const startedApp = await client().GET('/teams/{teamId}/apps/{appId}', {
+    headers: auth('draft-owner'), params: { path: { teamId, appId: published.data.scope.appId } },
+  });
+  assert.equal(startedApp.data?.kind, 'starter_template');
+  assert.equal(startedApp.data?.state, 'ready');
+  assert.equal(startedApp.data?.source?.sourceCommit, starterCommit);
+  const changedReview = await client().POST('/teams/{teamId}/apps', {
+    headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },
+    body: { ...starterInput, source: { ...starterInput.source, repository: 'platfolio-fixtures/other-destination' } },
+  });
+  assert.equal(changedReview.response.status, 409);
+  assert.equal(starterInspections, 1);
 });

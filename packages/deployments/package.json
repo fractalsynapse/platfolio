@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     "./drafts": "./src/app-drafts.ts",
-    "./environments": "./src/app-environments.ts"
+    "./environments": "./src/app-environments.ts",
+    "./starter-review": "./src/starter-review.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",

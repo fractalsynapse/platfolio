@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import Workspace from '../../../../../layouts/Workspace.astro';
+import RepositorySelect from '../../../../../features/deployment/RepositorySelect.astro';
 import ComposeSource from '../../../../../features/deployment/ComposeSource.astro';
 import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../server/installation.ts';
@@ -24,7 +25,8 @@ if (receiptResult?.response.status === 404) return Astro.rewrite('/404');
 if (receiptId && !appId && !receiptResult?.data) return sessionUnavailable();
 const receipt = receiptResult?.data;
 const githubSource = !requestedRelease && !receipt && Astro.url.searchParams.get('source') === 'github';
-const github = !appId && githubSource
+const starter = receipt?.pin.kind === 'source';
+const github = !appId && (githubSource || starter)
   ? await client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'github' } } }).catch(() => null)
   : undefined;
 const repos = github?.data?.items.find((connection) => connection.status === 'verified')?.allowedResources ?? [];
@@ -55,8 +57,10 @@ if (Astro.request.method === 'POST' && !appId) {
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t acquire the selected release.';
   } else if (receipt?.pin.kind === 'release') {
     selected = { kind: 'acquisition', receiptId: receipt.id, releaseId: receipt.releaseId };
-  } else if (receipt) {
-    error = 'This receipt is for a source starter.';
+  } else if (receipt && starter) {
+    repository = String(form?.get('repository') ?? '');
+    if (repos.includes(repository)) selected = { kind: 'starter', connectionId: 'github', repository, releaseId: receipt.releaseId };
+    else error = 'Choose an approved destination repository.';
   } else if (githubSource) {
     repository = String(form?.get('repository') ?? '');
     commit = String(form?.get('commit') ?? '').trim().toLowerCase();
@@ -77,8 +81,9 @@ if (Astro.request.method === 'POST' && !appId) {
   if (selected && form) {
     const result = await client.POST('/teams/{teamId}/apps', { params: { path: { teamId: team.id },
       header: { 'Idempotency-Key': requestKey } }, body: { slug, displayName, source: selected } }).catch(() => null);
+    if (result?.data?.planId && result.data.state === 'waiting') return redirect('/dashboard/changes/' + encodeURIComponent(result.data.planId));
     if (result?.data?.scope.appId) return redirect(base + '/new?draft=' + encodeURIComponent(result.data.scope.appId));
-    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the Compose file.';
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare this app.';
     if (result?.response.status === 409) requestKey = randomUUID().toString();
   }
 }
@@ -108,7 +113,7 @@ if (appId) {
 }
 const fromAcquisition = inspection?.sourceKind === 'acquisition';
 const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect Compose services')
-  : requestedRelease ? 'Acquire release' : receipt ? 'Prepare acquired app' : 'Add app';
+  : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : 'Add app';
 ---
 <Workspace title={title} team={team} teams={teams}>
   <TeamNavigation slug={team.slug} owner />
@@ -164,21 +169,22 @@ const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect
     <input type="hidden" name="requestKey" value={requestKey} />
     <p><strong>Release</strong> <code>{requestedRelease}</code></p>
     <button type="submit" class="button primary">Acquire release</button>
-  </form> : githubSource && !repos.length ? <section>
-    <p>Connect GitHub and grant access to the repository that contains your Compose file.</p>
+  </form> : (githubSource || starter) && !repos.length ? <section>
+    <p>{starter ? 'Connect GitHub and grant access to the repository where you want to start your project.'
+      : 'Connect GitHub and grant access to the repository that contains your Compose file.'}</p>
     <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/github'}>Open GitHub connection</a>
   </section> : <form class="workspace-form" method="post" enctype={githubSource || receipt ? undefined : 'multipart/form-data'}>
     <input name="requestKey" type="hidden" value={requestKey} />
     <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
     <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" required /></label>
-    {receipt ? null : githubSource ? <>
-      <label>Repository <select name="repository" required>
-        <option value="">Select a repository</option>
-        {repos.map((repo) => <option value={repo} selected={repo === repository}>{repo}</option>)}
-      </select></label>
+    {starter ? <>
+      <RepositorySelect repositories={repos} selected={repository} label="Destination repository" />
+      <p>Use a repository with an empty default branch. Platfolio will show the commit and workflows before making any changes.</p>
+    </> : receipt ? null : githubSource ? <>
+      <RepositorySelect repositories={repos} selected={repository} />
       <label>Commit SHA <input name="commit" value={commit} pattern="[A-Fa-f0-9]{40}([A-Fa-f0-9]{24})?" maxlength="64" required /></label>
       <label>Compose path <input name="composePath" value={composePath} maxlength="300" required /></label>
     </> : <label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>}
-    <button type="submit" class="button primary">{receipt ? "Verify release images" : "Inspect Compose"}</button>
+    <button type="submit" class="button primary">{starter ? 'Review starter import' : receipt ? 'Verify release images' : 'Inspect Compose'}</button>
   </form>}
 </Workspace>

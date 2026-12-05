@@ -22,7 +22,8 @@ const team = teams?.find(({ id }) => id === operation.scope.teamId);
 const mail = operation.action === 'verify_mail';
 const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
 const marketplace = operation.action === 'enroll_marketplace';
-const preparedApp = operation.action === 'prepare_app';
+const starter = operation.action === 'prepare_starter';
+const preparedApp = operation.action === 'prepare_app' || starter;
 const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
@@ -53,15 +54,17 @@ const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const update = operation.action === 'update_private_workspace';
 const domain = operation.action.endsWith('_workspace_domain');
-const title = disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const title = disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
+const heading = ready ? (disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
 const description = disconnectName === 'Marketplace'
   ? 'The hub confirmed revocation. Installed apps, receipts, and verified retained releases stay available in this workspace.'
   : disconnectName === 'GitHub' ? 'GitHub confirmed removal and the spoke retired the App key. Running apps keep their current deployments.'
   : disconnect ? (installationRole() === 'hub' ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
     : 'The spoke removed its active Railway grant. Running deployments keep their current services and storage.')
+  : starter ? (ready ? 'GitHub confirmed the starter commit and its CI workflows in the selected repository.'
+    : 'Review the repository change before Platfolio creates the starter commit.')
   : preparedApp ? (ready ? 'The source is available to review in this workspace.' : 'Review the source issues before setting up deployment.')
   : marketplace ? (ready ? 'Platfolio verified the hub team and private workspace. Return to setup to continue.'
   : working ? 'Platfolio is checking the hub team’s marketplace access.' : 'Return to setup to retry or connect later.')
@@ -71,8 +74,11 @@ const description = disconnectName === 'Marketplace'
   : ready ? (domain ? 'Review the DNS and HTTPS evidence on the Domains page.' : 'Platfolio verified the production deployment on Railway.')
   : working ? (domain ? 'Platfolio is checking the workspace domain on Railway.' : 'Platfolio is checking the production deployment.')
   : 'The operation needs attention before it can continue.';
-const draftPage = team && preparedApp && operation.scope.appId
+const draftPage = team && preparedApp && (!starter || ready) && operation.scope.appId
   ? base + '/apps/new?draft=' + encodeURIComponent(operation.scope.appId) : undefined;
+const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel === 'branch')?.link?.href;
+const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
+  ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
 const reviewed = disconnect && operation.planId && await client.GET('/plans/{planId}', {
   params: { path: { planId: operation.planId } },
@@ -95,6 +101,8 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
         {connectionId ? 'Back to connection' : 'Back to connections'}
       </a>}
+      {starter && !ready && operation.planId && <a class="button primary" href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>Review starter import</a>}
+      {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
       {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
       {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}

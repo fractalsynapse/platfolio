@@ -9,9 +9,10 @@ import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type
 import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/domains';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindOperatorReader } from './operator-reader.ts';
+import type { StarterReview } from '@platfolio/deployments/starter-review';
 import type { ConnectionReview } from './connection-reviews.ts';
 
-export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview;
+export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -70,7 +71,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     const review = stored.document as StoredReviewDocument;
     if ('kind' in review) {
-      if (review.kind === 'connection') return { status: 200, body: review.plan };
+      if (review.kind === 'connection' || review.kind === 'starter') return { status: 200, body: review.plan };
       return review.command.action === 'probe' ? { status: 404 } : { status: 200, body: presentDomainReview(review, siteOrigin) };
     }
     return { status: 200, body: presentWorkspaceReview(review, siteOrigin) };

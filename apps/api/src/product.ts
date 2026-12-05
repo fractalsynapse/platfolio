@@ -33,6 +33,7 @@ import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
 import { bindMarketplaceConnectionReviews } from './marketplace-connection-reviews.ts';
 import { bindReviewApplications } from './review-applications.ts';
 import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
+import { starterReviews } from '@platfolio/deployments/starter-review';
 import { bindAppDrafts } from './app-drafts.ts';
 import { bindAppEnvironments } from './app-environments.ts';
 import { bindSpokeAcquisitions } from './spoke-acquisitions.ts';
@@ -105,7 +106,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
         customDomainsEnabled);
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections);
-      const applications = bindReviewApplications(contract, context, connectionReviews, launch);
+      const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
+      const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
@@ -114,7 +116,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys) : undefined;
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
         readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
-      }) : undefined;
+      }, starters) : undefined;
       const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect,
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
@@ -126,8 +128,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
-        return await setupJournal.read(personId, operationId) ?? await drafts?.readOperation(personId, operationId) ??
-          await applications.readOperation(personId, operationId) ?? { status: 404 };
+        return await setupJournal.read(personId, operationId) ?? await applications.readOperation(personId, operationId) ??
+          await drafts?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
         ...(setup?.readers ?? []), ...connectionReaders, ...bindSpokeRegistry(contract, context, config, fetchKeys),

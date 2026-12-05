@@ -13,7 +13,8 @@ type AppCreate = components['schemas']['AppCreate'];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 type Operation = components['schemas']['Operation'];
 export type AppDraftScope = { teamId: string; personId: string };
-type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' | 'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition'>;
+type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' |
+  'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition' | 'workspaceReviewCompleted'>;
 export type ReadCompose = (scope: AppDraftScope, source: GithubComposeSource) => Promise<GithubComposeFile | undefined>;
 
 export type VerifyAcquisition = (scope: AppDraftScope, target: { id: string; name: string }, receipt: SpokeAcquiredRelease['acquisition']) => Promise<boolean>;
@@ -69,9 +70,11 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
   }
 
   async function present(draft: AppDraft): Promise<App> {
-    const [environments, release] = await Promise.all([
+    const [environments, release, starter] = await Promise.all([
       store.listAppEnvironments(draft.teamId, draft.id), receiptDefinition(draft),
+      draft.starterReviewId ? store.workspaceReviewCompleted(draft.teamId, draft.starterReviewId) : undefined,
     ]);
+    const pending = draft.starterReviewId && !starter;
     const repositorySource = draft.compose?.repositorySource;
     const composeDigest = draft.compose?.digest;
     const source: App['source'] = release?.source ?? (repositorySource && composeDigest ? {
@@ -79,7 +82,7 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       digest: sha256(JSON.stringify([repositorySource.repository, repositorySource.commit, repositorySource.composePath, composeDigest])),
     } : undefined);
     return { id: draft.id, teamId: draft.teamId, slug: draft.slug, displayName: draft.displayName, kind: draft.kind,
-      state: draft.compose && inspectCompose(draft.compose).issues.length ? 'preparing' : 'ready',
+      state: pending || draft.compose && inspectCompose(draft.compose).issues.length ? 'preparing' : 'ready',
       environments: environments.map(({ name }) => name), latestOperationId: draft.operationId, ...(source ? { source } : {}) };
   }
 

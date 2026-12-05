@@ -1,7 +1,8 @@
+import { customerGithubStarters } from './customer-github-starters.ts';
 import { createHash } from 'node:crypto';
 import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeSourceSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeSource, type GithubComposeFile,
-  type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration } from '../packages/contracts/src/github-connection.ts';
+  type GithubDisconnect, type GithubDisconnectTarget, type GithubRegistration, type GithubStarterPublish, type GithubStarterSource } from '../packages/contracts/src/github-connection.ts';
 import { createAppJwt, createInstallationAccessToken, exchangeManifestCode, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
 
 type GithubAppGrant = GithubConnectionOwner & { appId: number; slug: string; privateKeyPem: string };
@@ -98,6 +99,20 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     } catch { return { status: 'failed', ...(slug ? { slug } : {}) }; }
   }
 
+  const starters = customerGithubStarters(async (name) => {
+    const { grant } = await vault.readGithubGrant();
+    if (!grant || 'disconnectedBy' in grant) return;
+    const result = await inspect(grant);
+    if (result.state !== 'available' || !result.selected || result.selected.suspended_at ||
+      result.selected.repository_selection !== 'selected') return;
+    const repository = (await listRepositories(grant, result.selected.id))
+      .find(({ full_name }) => full_name.toLowerCase() === name.toLowerCase());
+    if (repository) return { id: repository.id, fullName: repository.full_name,
+      app: { appId: grant.appId, installationId: result.selected.id, privateKeyPem: grant.privateKeyPem } };
+  }, createInstallationAccessToken, github);
+  const inspectStarter = (input: GithubStarterSource) => starters.inspect(input).catch(() => undefined);
+  const publishStarter = (input: GithubStarterPublish) => exclusive(() => starters.publish(input), undefined);
+
   async function readCompose(input: GithubComposeSource): Promise<GithubComposeFile | undefined> {
     const source = GithubComposeSourceSchema.safeParse(input);
     if (!source.success) return;
@@ -156,5 +171,5 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, 'unavailable');
   }
 
-  return { register, status, disconnectTarget, disconnect, readCompose };
+  return { register, status, disconnectTarget, disconnect, readCompose, inspectStarter, publishStarter };
 }

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "12.0.0";
+var CONTRACT_VERSION = "12.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28622,6 +28622,29 @@ var GithubComposeSourceSchema = external_exports.strictObject({
   composePath: external_exports.string().min(1).max(300).refine((path2) => !/[\u0000-\u001f\u007f\\]/.test(path2) && path2.split("/").every((part) => part && part !== "." && part !== ".."))
 });
 var GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: external_exports.string().min(1).max(1048576) });
+var GithubStarterSourceSchema = external_exports.strictObject({
+  sourceRepository: repositoryName,
+  commit: external_exports.string().regex(/^[a-f0-9]{40}$/),
+  composeDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  repository: repositoryName,
+  reviewedAt: external_exports.iso.datetime()
+});
+var GithubStarterDestinationSchema = external_exports.strictObject({
+  repository: repositoryName,
+  repositoryId: external_exports.number().int().positive(),
+  branch: external_exports.string().min(1).max(160)
+});
+var GithubStarterPreviewSchema = external_exports.strictObject({
+  destination: GithubStarterDestinationSchema,
+  commit: external_exports.string().regex(/^[a-f0-9]{40}$/),
+  tree: external_exports.string().regex(/^[a-f0-9]{40}$/),
+  compose: external_exports.string().min(1).max(1048576),
+  workflows: external_exports.array(external_exports.string().min(1).max(180)).min(1).max(50)
+});
+var GithubStarterPublishSchema = external_exports.strictObject({
+  source: GithubStarterSourceSchema,
+  expected: GithubStarterPreviewSchema.omit({ compose: true, workflows: true })
+});
 var GithubDisconnectTargetSchema = external_exports.object({
   resource: external_exports.string().min(1).max(256),
   revision: external_exports.number().int().positive(),
@@ -28668,6 +28691,7 @@ var AppDraftSchema = external_exports.object({
   requestDigest: digest3,
   inputDigest: digest3,
   createdAt: external_exports.iso.datetime(),
+  starterReviewId: external_exports.uuid().optional(),
   compose: external_exports.object({
     filename: external_exports.string().min(1).max(300),
     text: external_exports.string().min(1).max(1048576),
@@ -29261,6 +29285,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("registry-status", empty),
   command("github-connection-status", empty),
+  command("github-starter-inspect", GithubStarterSourceSchema),
+  command("github-starter-publish", GithubStarterPublishSchema),
   command("github-compose-source", GithubComposeSourceSchema),
   command("github-register", GithubRegistrationSchema),
   command("github-disconnect-target", empty),

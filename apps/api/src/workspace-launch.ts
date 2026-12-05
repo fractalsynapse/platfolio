@@ -137,7 +137,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
     if (!saved?.operation) return { status: 404 };
     const review = saved.document as StoredReviewDocument;
-    if ('kind' in review && review.kind === 'connection') return { status: 404 };
+    if ('kind' in review && review.kind !== 'domain') return { status: 404 };
     const current = reply(review, saved.operation);
     if (!current.body.retryable) return current;
     return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: saved.operation }, operator);

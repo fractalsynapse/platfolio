@@ -15,6 +15,7 @@ export const AppDraftSchema = z.object({
   requestDigest: digest,
   inputDigest: digest,
   createdAt: z.iso.datetime(),
+  starterReviewId: z.uuid().optional(),
   compose: z.object({
     filename: z.string().min(1).max(300),
     text: z.string().min(1).max(1048576),

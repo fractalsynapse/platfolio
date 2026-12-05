@@ -29,6 +29,33 @@ export const GithubComposeSourceSchema = z.strictObject({
 export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: z.string().min(1).max(1048576) });
 export type GithubComposeSource = z.infer<typeof GithubComposeSourceSchema>;
 export type GithubComposeFile = z.infer<typeof GithubComposeFileSchema>;
+export const GithubStarterSourceSchema = z.strictObject({
+  sourceRepository: repositoryName,
+  commit: z.string().regex(/^[a-f0-9]{40}$/),
+  composeDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  repository: repositoryName,
+  reviewedAt: z.iso.datetime(),
+});
+export const GithubStarterDestinationSchema = z.strictObject({
+  repository: repositoryName,
+  repositoryId: z.number().int().positive(),
+  branch: z.string().min(1).max(160),
+});
+export const GithubStarterPreviewSchema = z.strictObject({
+  destination: GithubStarterDestinationSchema,
+  commit: z.string().regex(/^[a-f0-9]{40}$/),
+  tree: z.string().regex(/^[a-f0-9]{40}$/),
+  compose: z.string().min(1).max(1048576),
+  workflows: z.array(z.string().min(1).max(180)).min(1).max(50),
+});
+export const GithubStarterPublishSchema = z.strictObject({
+  source: GithubStarterSourceSchema,
+  expected: GithubStarterPreviewSchema.omit({ compose: true, workflows: true }),
+});
+export type GithubStarterSource = z.infer<typeof GithubStarterSourceSchema>;
+export type GithubStarterDestination = z.infer<typeof GithubStarterDestinationSchema>;
+export type GithubStarterPreview = z.infer<typeof GithubStarterPreviewSchema>;
+export type GithubStarterPublish = z.infer<typeof GithubStarterPublishSchema>;
 export const GithubDisconnectTargetSchema = z.object({
   resource: z.string().min(1).max(256),
   revision: z.number().int().positive(),
@@ -68,7 +95,7 @@ export function githubConnectionConfig(owner: GithubConnectionOwner, state: stri
     name: githubConnectionName(siteOrigin, state), url: siteOrigin, callbackUrl, setupUrl,
     ...(owner.kind === 'organization' ? { org: owner.account } : {}),
     description: 'Connect approved source repositories to your private Platfolio workspace',
-    permissions: { metadata: 'read', contents: 'read', actions: 'read' },
+    permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'read' },
   };
 }
 

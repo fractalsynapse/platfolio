@@ -7,6 +7,10 @@ source:
   repository: Optional provenance from a repository selected in the spoke's GitHub connection
   repositoryEvidence: Exact Git commit, relative path, and verified Git blob bytes
   acquiredRelease: A verified local receipt and exact recipe digest. The private worker verifies the images before preparing the app.
+  starterHandoff:
+    review: The team owner approves the exact acquired source commit, selected repository identity, destination branch, and bundled CI workflow paths.
+    write: The private worker uses a short-lived, repository-scoped GitHub App token. It creates an initial commit from the released tree if the selected default branch is empty.
+    verification: Read back the exact reviewed commit. Repeating the handoff recovers the same result.
   readAuthority: Interactive team owner for uploaded and connected repository sources
   projection: Service names, container ports, volume names, input names, release identity, and validation issues. Source imports may include image references.
 persistence:

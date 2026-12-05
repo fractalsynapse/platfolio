@@ -19,6 +19,7 @@ import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/cu
 import { productGateway } from '../../src/product.ts';
 import { fixtureMarketplaceOci } from './oci-marketplace.ts';
 import { seedMarketplaceLaunch } from './marketplace-launch.ts';
+import { starterRepositoryFixture } from './starter-repository.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -168,6 +169,7 @@ try {
   hub = await boot(hubConfig, keys, [productGateway(hubConfig, hubEnv, keys)]);
   const { placement, workerConfig } = await seedMarketplaceLaunch(hub.ctx.store, hubIdentity.issuer, hubOrigin, hubSecret);
   await marketplaceOci.publish(hub.ctx.store, placement.hubTeamId);
+  const starter = await starterRepositoryFixture(directory, hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {
@@ -217,7 +219,7 @@ try {
     'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
     PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
     PLATFOLIO_RETAINED_REGISTRY: origin(registryPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
-    PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState });
+    PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path });
   await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
   await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
@@ -233,6 +235,8 @@ try {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
+  await starter.verify();
+  console.log('The reviewed starter branch contains the pinned Compose and CI files.');
   assert.deepEqual(await hub.ctx.store.listMarketplaceInstallations(placement.hubTeamId), [
     { installationId: placement.spokeId, state: 'disconnected' },
   ]);

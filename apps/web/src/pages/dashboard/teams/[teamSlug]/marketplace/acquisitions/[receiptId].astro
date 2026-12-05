@@ -24,8 +24,9 @@ const receipt = result.data;
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/marketplace/acquisitions'}>Acquisitions</a> / <span aria-current="page">Acquired release</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">{receipt.releaseId}</h1>
-    {owner && receipt.pin.kind === 'release' &&
-      <a class="button primary" href={teamPath + '/apps/new?receipt=' + encodeURIComponent(receipt.id)}>Prepare app</a>}
+    {owner && <a class="button primary" href={teamPath + '/apps/new?receipt=' + encodeURIComponent(receipt.id)}>
+      {receipt.pin.kind === 'release' ? 'Prepare app' : 'Start from this release'}
+    </a>}
   </header>
   <dl class="panel workspace-facts">
     <div><dt>Status</dt><dd>Acquired</dd></div>

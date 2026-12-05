@@ -32,6 +32,18 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
         RETURNING ${projection}`, [id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document]);
       return display(rows[0]);
     },
+    async findWorkspaceReviewByRequest(teamId, actorId, requestKey) {
+      const { rows } = await pool.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p
+        WHERE team_id = $1 AND actor_id = $2 AND request_key = $3 AND ${authorized('p.team_id', '$2')}`,
+      [teamId, actorId, requestKey]);
+      return display(rows[0]);
+    },
+    async workspaceReviewCompleted(teamId, id) {
+      if (!z.uuid().safeParse(id).success) return false;
+      const result = await pool.query(`SELECT 1 FROM ${tables.reviews} WHERE team_id = $1 AND id = $2 AND completed_at IS NOT NULL`,
+        [teamId, id]);
+      return result.rowCount === 1;
+    },
     async readWorkspaceReview(id, actorId) {
       if (!z.uuid().safeParse(id).success) return;
       const { rows } = await pool.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p

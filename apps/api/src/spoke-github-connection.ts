@@ -3,8 +3,9 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
+import type { StarterRepository } from '@platfolio/deployments/starter-review';
 import type { ReadCompose } from '@platfolio/deployments/drafts';
-import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubConnectionStatusSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
+import { GITHUB_CONNECTION_CALLBACK, GithubComposeFileSchema, GithubConnectionStatusSchema, GithubStarterPreviewSchema, type GithubDisconnect, githubConnectionConfig, githubConnectionOwner, githubInstallationTarget, githubRegistrationTarget,
   type GithubConnectionOwner } from '../../../packages/contracts/src/github-connection.ts';
 import { integrationCallback } from './integration-callback.ts';
 import type { OperatorInput } from './protected-operation.ts';
@@ -44,6 +45,21 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     const file = GithubComposeFileSchema.safeParse(result.ok ? result.body : undefined);
     if (file.success && file.data.commit === source.commit && file.data.composePath === source.composePath &&
         file.data.repository.toLowerCase() === source.repository.toLowerCase()) return file.data;
+  };
+
+  const starter: StarterRepository = {
+    async inspect(scope, input) {
+      if (scope.teamId !== teamId) return;
+      const result = await worker.call('github-starter-inspect', input);
+      const preview = GithubStarterPreviewSchema.safeParse(result.ok ? result.body : undefined);
+      if (preview.success && preview.data.destination.repository.toLowerCase() === input.repository.toLowerCase()) return preview.data;
+    },
+    async publish(scope, input) {
+      if (scope.teamId !== teamId) return;
+      const result = await worker.call('github-starter-publish', input);
+      const verified = result.ok ? result.body as { commit?: unknown } | null : undefined;
+      if (verified?.commit === input.expected.commit) return input.expected.commit;
+    },
   };
 
   const provider = integrationCallback(contract, siteOrigin, 'github', async ({ code, state, error }) => {
@@ -116,6 +132,6 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     } finally { completing = false; }
   }
 
-  return { ...provider, teamId, authorize, status, disconnect, readCompose, disconnectTarget: () => worker.call('github-disconnect-target'),
+  return { ...provider, teamId, authorize, status, disconnect, readCompose, starter, disconnectTarget: () => worker.call('github-disconnect-target'),
     close() { pending = undefined; } };
 }

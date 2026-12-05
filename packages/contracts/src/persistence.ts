@@ -558,6 +558,8 @@ export interface Store {
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
   reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];
+  findWorkspaceReviewByRequest: WorkspaceReviews['findWorkspaceReviewByRequest'];
+  workspaceReviewCompleted: WorkspaceReviews['workspaceReviewCompleted'];
   readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
   approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
   completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];

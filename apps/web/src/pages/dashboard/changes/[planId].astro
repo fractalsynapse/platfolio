@@ -18,12 +18,13 @@ const plan = result.data;
 const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const starter = plan.action === 'prepare_starter';
 const update = plan.action === 'update_private_workspace';
 const domain = plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
-const back = disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
+const title = starter ? 'Review starter import' : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
+const back = starter ? teamPath + '/marketplace/acquisitions' : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
 let error: string | undefined;
@@ -43,7 +44,7 @@ if (Astro.request.method === 'POST') {
 <Workspace title={title} team={team} teams={teams ?? [team]}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+    <p>{starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
       : installationRole() === 'hub' ? 'Check which private workspaces use this Railway connection.'
       : 'Review which apps use this Railway connection and which actions require fresh access.')
@@ -52,11 +53,11 @@ if (Astro.request.method === 'POST') {
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
-    <h2>{disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
+    <h2>{starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
     <ul class:list={[disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
     {plan.expected && <><h2>Installed package</h2><p class="workspace-wrap-code"><code>{plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
-    {plan.proposed && <><h2>{update ? 'Proposed package' : 'Installer pin'}</h2>
-    <p class="workspace-wrap-code"><code>{plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
+    {plan.proposed && <><h2>{starter ? 'Proposed starter commit' : update ? 'Proposed package' : 'Installer pin'}</h2>
+    <p class="workspace-wrap-code"><code>{starter ? plan.proposed.sourceCommit : plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
     {!!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest }) => <li>
       <div><strong>{service}</strong><code class="workspace-wrap-code">{imageDigest}</code></div>
     </li>)}</ul>}
@@ -65,8 +66,8 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
         {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
-        <a href={back}>{disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+          type="submit">{starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        <a href={back}>{starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

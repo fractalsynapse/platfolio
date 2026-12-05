@@ -91,7 +91,7 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
     GitHub did not confirm the new App. Check the account and organization, then try again.
   </p>}
   {githubRegistered && item.status !== 'verified' && <p class="workspace-notice" role="status">
-    Open GitHub and grant this workspace access to only the repositories you want to use. Return here to verify access.
+    Select the repositories this workspace can use. Preparing a starter writes its initial commit and workflows only after you approve the change.
   </p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>

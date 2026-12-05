@@ -516,6 +516,18 @@ export class MemoryStore implements Store {
     return copy(input);
   }
 
+  async findWorkspaceReviewByRequest(teamId: string, actorId: string, requestKey: string) {
+    if (this.members.get(`${teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const found = [...this.workspaceReviews.values()].find((row) =>
+      row.teamId === teamId && row.actorId === actorId && row.requestKey === requestKey);
+    return found && copy(found);
+  }
+
+  async workspaceReviewCompleted(teamId: string, id: string) {
+    const row = this.workspaceReviews.get(id);
+    return row?.teamId === teamId && Boolean(row.completedAt);
+  }
+
   async readWorkspaceReview(id: string, actorId: string) {
     const row = this.workspaceReviews.get(id);
     if (row?.actorId === actorId && this.members.get(`${row.teamId}\u0000${actorId}`)?.role === 'owner') return copy(row);

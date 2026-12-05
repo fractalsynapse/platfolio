@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `a00abc20d9d1cae0`.
- * MAJOR 11.12.0 -> 12.0.0 (surface diff: 3 removed, 0 widened, 23 added, 0 reordered); acknowledged: App drafts now represent either an unchanged source file or an exact acquired image release, as required by the approved clean-slate product contracts. The deployed OpenAPI and MCP definitions are unchanged.
+ * Derived from the baseline digest `c7617470d721a0f0`.
+ * MINOR 12.0.0 -> 12.1.0 (surface diff: 0 removed, 0 widened, 42 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '12.0.0';
+export const CONTRACT_VERSION: string = '12.1.0';

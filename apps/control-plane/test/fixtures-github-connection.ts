@@ -41,7 +41,9 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     }
     if (url.pathname === '/app/installations/42/access_tokens') {
       const body = JSON.parse(String(init?.body)) as { permissions: Record<string, string> };
-      if (body.permissions.contents) assert.deepEqual(body, { repository_ids: [123], permissions: { contents: 'read' } });
+      if (body.permissions.contents === 'write') {
+        assert.deepEqual(body, { repository_ids: [123], permissions: { contents: 'write', workflows: 'write' } });
+      } else if (body.permissions.contents) assert.deepEqual(body, { repository_ids: [123], permissions: { contents: 'read' } });
       else assert.deepEqual(body, { permissions: { metadata: 'read' } });
       calls.tokens++;
       return Response.json({ token: 'fixture-repository-token', expires_at: '2099-01-01T00:00:00Z', repository_selection: 'selected' });
@@ -49,6 +51,8 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     assert.equal(authorization, 'Bearer fixture-repository-token');
     if (url.pathname === '/installation/repositories') return Response.json({ total_count: 1, repositories: [{ id: 123, full_name: githubFixtureRepo }] });
     const contentPath = '/repos/' + githubFixtureRepo;
+    if (url.pathname === contentPath) return Response.json({ id: 123, full_name: githubFixtureRepo,
+      default_branch: 'main', archived: false, disabled: false });
     if (url.pathname.startsWith(contentPath + '/git/commits/')) {
       return url.pathname.endsWith('/' + githubFixtureCommit) ? Response.json({ sha: githubFixtureCommit })
         : Response.json({ message: 'Not Found' }, { status: 404 });
