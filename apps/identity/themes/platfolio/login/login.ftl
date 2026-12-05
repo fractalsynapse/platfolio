@@ -1,11 +1,13 @@
 <#-- Adapted from Keycloak 26.8.2 theme/base/login/login.ftl, licensed under Apache-2.0. -->
 <#import "template.ftl" as layout>
 <#import "passkeys.ftl" as passkeys>
-<#assign showRegistration = (properties.platfolioInstallationRole!"") == "hub" && realm.name == "platfolio" && !registrationDisabled?? && !usernameHidden??>
+<#assign isHub = (properties.platfolioInstallationRole!"") == "hub">
+<#assign showRegistration = (isHub || realm.registrationAllowed) && realm.name == "platfolio" && !registrationDisabled?? && !usernameHidden??>
 <@layout.registrationLayout displayMessage=!messagesPerField.existsError('username','password'); section>
     <#if section = "header">
         ${msg("loginAccountTitle")}
     <#elseif section = "form">
+        <p class="ui-workspace-meta auth-description">${msg(isHub?then("platfolioHubSignIn", "platfolioPrivateSignIn"))}</p>
         <div id="kc-form">
           <div id="kc-form-wrapper">
             <#if realm.password>
@@ -61,14 +63,14 @@
                                     </label>
                                 </div>
                             </#if>
+                            <a tabindex="7" id="kc-forgot-password"
+                               href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
                             </div>
                       </div>
 
                       <div id="kc-form-buttons" class="${properties.kcFormButtonsClass!}">
                           <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
                           <input tabindex="6" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
-                          <a tabindex="7" id="kc-forgot-password" class="ui-workspace-secondary ui-hit-primary"
-                             href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
                       </div>
                 </form>
                 <#if !realm.resetPasswordAllowed>
@@ -80,6 +82,7 @@
                 </#if>
                 <#if showRegistration>
                     <p id="kc-registration-container">
+                        <span>${msg("platfolioNewAccount")}</span>
                         <a tabindex="8" id="kc-register" href="<#if realm.registrationAllowed>${url.registrationUrl}<#else>#kc-registration-help</#if>">${msg("doRegister")}</a>
                     </p>
                     <#if !realm.registrationAllowed>

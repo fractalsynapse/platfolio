@@ -8,6 +8,7 @@ import type { BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
 import { Hono } from 'hono';
+import { sessionReader } from './operator-session.ts';
 import { bindPublicReader, publicReaders, toolArguments } from './public-operations.ts';
 
 function origin(value: string | undefined): string {
@@ -43,7 +44,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
 
   return {
     id: 'product-gateways',
-    requires: ['store'],
+    requires: ['store', 'identity'],
     onBoot(context) {
       const readers = new Map(Object.entries(publicReaders(context, installation))
         .map(([operation, handler]) => [operation, bindPublicReader(contract, operation, handler)] as const)
@@ -73,6 +74,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
       });
       const app = new Hono();
+      const session = sessionReader(contract, context, id);
+      app.get(session.path, (request) => session.read(request.req.raw));
       for (const reader of readers.values()) {
         app.get(reader.path, async ({ req }) => {
           const reply = await reader.call({ path: req.param(), query: req.query() });

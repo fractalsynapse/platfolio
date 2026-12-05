@@ -109,6 +109,7 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
     if (launcher) manifest.spec.services[name]!.secrets.push({ name: 'PLATFOLIO_HUB_SIGN_IN_KEY', source: 'preserve' });
   }
   if (launcher) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
+  manifest.spec.services.site!.secrets.push({ name: 'PLATFOLIO_WEB_SESSION_KEY', source: 'preserve' });
   if (artifacts) {
     const gateway = manifest.spec.services['artifact-gateway']!;
     const backend = manifest.spec.services['artifact-backend']!;
@@ -312,6 +313,7 @@ async function main() {
   const relayKey = randomBytes(32).toString('base64url');
   const signInKey = randomBytes(32).toString('base64url');
   const bootstrapKey = randomBytes(32).toString('base64url');
+  const webSessionKey = randomBytes(32).toString('hex');
   const artifactKey = artifacts ? randomBytes(32).toString('base64url') : undefined;
   const identitySecret = (service: string, name: string, value: string) =>
     service === 'identity' ? value : '${{' + physicalServiceName('identity', environment) + '.' + name + '}}';
@@ -328,6 +330,7 @@ async function main() {
       : name === 'PLATFOLIO_ARTIFACT_KEY' && artifactKey ? (service === 'artifact-gateway' ? artifactKey
         : '${{' + physicalServiceName('artifact-gateway', environment) + '.' + name + '}}')
       : name === 'PLATFOLIO_HUB_BOOTSTRAP_KEY' && service === 'api' ? bootstrapKey
+      : name === 'PLATFOLIO_WEB_SESSION_KEY' && service === 'site' ? webSessionKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? r2AccessKey
       : service === 'artifact-backend' && r2 && name === 'REGISTRY_STORAGE_S3_SECRETKEY' ? r2SecretKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey

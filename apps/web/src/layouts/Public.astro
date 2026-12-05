@@ -2,6 +2,7 @@
 import '@platfolio/ui/styles/tokens.css';
 import '@platfolio/ui/styles/public.css';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+import SignInControl from '../features/account/SignInControl.astro';
 import { installationRole } from '../server/installation.ts';
 import mark from '../../../identity/themes/platfolio/login/resources/img/platfolio-wordmark.png';
 import favicon from '../../../identity/themes/platfolio/login/resources/img/favicon.ico?url';
@@ -57,7 +58,7 @@ const current = Astro.url.pathname;
         </nav>
         <div class="header-end">
           <ThemeControl client:load />
-          <a class="button secondary compact" href="/sign-in">Sign in</a>
+          <SignInControl />
         </div>
       </div>
     </header>

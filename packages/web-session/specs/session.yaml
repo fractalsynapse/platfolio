@@ -1,0 +1,15 @@
+package: "@platfolio/web-session"
+version: 0.1.0
+interfaces:
+  sessionView: ../../../docs/openapi.yaml#/components/schemas/Session
+  browserHandoff:
+    owner: Installation-local web gateway
+    state: Single-use PKCE exchange bound to the initiating browser
+    lifetimeSeconds: 900
+  browserSession:
+    owner: Installation-local web gateway
+    browserCredential: Opaque host-only cookie
+    lifetimeSeconds: 2592000
+    storedCredentials: Authenticated encryption with the installation's session key
+    refresh: Serialized per opaque session identifier
+    revocation: Delete the session before ending the issuer session

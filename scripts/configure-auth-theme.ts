@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { API_CLIENT_ID, REQUIRED_SCOPE, WEB_CLIENT_ID } from './browser-auth.ts';
 import { isLoopback, LOOPBACK_CREDENTIAL, resolveCredential } from './identity-credentials.ts';
 import { operatorDisplayName } from '../apps/identity/src/operator-profile.ts';
+import { operatorSessionSettings } from '../apps/identity/src/operator-session.ts';
 import { passwordResetAttributes } from '../apps/identity/src/password-recovery.ts';
 import { accountProfileMappers, keycloakAccountClient, keycloakManageOwnAccount } from './keycloak-browser-client.ts';
 
@@ -56,7 +57,7 @@ const basePath = `/realms/${realm}`;
 const server = await (await request('/serverinfo')).json() as { themes?: { login?: { name: string }[] } };
 if (!server.themes?.login?.some(({ name }) => name === theme)) throw new Error('Deploy the themed Platfolio identity image before selecting the login theme');
 
-interface RealmSettings {
+interface RealmSettings extends Partial<typeof operatorSessionSettings> {
   loginTheme?: string;
   registrationAllowed?: boolean;
   resetPasswordAllowed?: boolean;
@@ -89,7 +90,7 @@ async function client(id: string): Promise<Client> {
 const current = await (await request(basePath)).json() as RealmSettings;
 const web = await client(WEB_CLIENT_ID);
 const consoleClient = await findClient('account-console');
-const patch: RealmSettings = { loginTheme: theme };
+const patch: RealmSettings = { loginTheme: theme, ...operatorSessionSettings };
 if (values['enable-account-profile']) {
   const account = await client(keycloakAccountClient);
   const scopePath = `${basePath}/clients/${web.id}/scope-mappings/clients/${account.id}`;
@@ -158,6 +159,7 @@ await request(basePath, 'PUT', patch);
 if (consoleClient?.enabled) await request(`${basePath}/clients/${consoleClient.id}`, 'PUT', { enabled: false });
 const readback = await (await request(basePath)).json() as RealmSettings;
 if (readback.loginTheme !== theme || (await findClient('account-console'))?.enabled ||
+    Object.entries(operatorSessionSettings).some(([key, value]) => readback[key as keyof typeof operatorSessionSettings] !== value) ||
     (values['enable-account-profile'] && !readback.editUsernameAllowed) ||
     (enableRecovery && (!readback.resetPasswordAllowed ||
       Object.entries(passwordResetAttributes).some(([key, seconds]) => readback.attributes?.[key] !== seconds))) ||

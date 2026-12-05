@@ -1,0 +1,12 @@
+---
+import { safeDestination } from '../../server/session.ts';
+const identity = Astro.locals.identity;
+const destination = safeDestination(Astro.url.pathname + Astro.url.search);
+const signInHref = destination === '/dashboard' ? '/sign-in' : '/sign-in?next=' + encodeURIComponent(destination);
+---
+{identity.state === 'authenticated' && (
+  <form method="post" action="/sign-out">
+    <button class="button secondary compact" type="submit">Sign out</button>
+  </form>
+)}
+{identity.state === 'anonymous' && <a class="button secondary compact" href={signInHref}>Sign in</a>}

@@ -61,4 +61,22 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   const restToken = signToken(issuer, { audience: issuer.audience, scope: 'system:read' });
   const response = await fetch(new URL('/mcp', localOrigin), { headers: { Authorization: 'Bearer ' + restToken } });
   assert.equal(response.status, 401);
+
+  const session = (token?: string) => rest.GET('/account/session',
+    token ? { headers: { Authorization: 'Bearer ' + token } } : {});
+  assert.equal((await session()).response.status, 401);
+  assert.equal((await session(restToken)).response.status, 403);
+  assert.equal((await session(signToken(issuer, { audience: mcpResource, scope: 'platfolio.user' }))).response.status, 401);
+  const verified = await session(signToken(issuer, {
+    scope: 'platfolio.user', email: 'operator@example.test', emailVerified: true,
+  }));
+  const pending = await session(signToken(issuer, {
+    scope: 'platfolio.user', email: 'operator-pending@example.test', emailVerified: false,
+  }));
+  assert.equal(verified.response.status, 200);
+  assert.equal(pending.response.status, 200);
+  assert.equal(verified.data?.verifiedPrimaryEmail, 'operator@example.test');
+  assert.equal(pending.data?.verifiedPrimaryEmail, undefined);
+  assert.ok(verified.data?.subjectId);
+  assert.equal(verified.data?.subjectId, pending.data?.subjectId);
 });

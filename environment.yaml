@@ -286,6 +286,18 @@ variables:
     environments: [development]
     deployedTo: host:shell
     note: "Compose service origin used by Astro for server-side API calls. Hosted layouts use the configured API origin when no internal route is available."
+  - name: PLATFOLIO_INTERNAL_IDENTITY_ORIGIN
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Local Keycloak backchannel address. Browser redirects and the expected issuer use the configured public origin."
+  - name: PLATFOLIO_WEB_SESSION_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Web-only 32-byte hex key generated independently in each Railway installation to encrypt its local sessions. The Compose overlay supplies disposable loopback material."
   - name: PLATFOLIO_WEB_CACHE_DIR
     kind: value
     secret: false

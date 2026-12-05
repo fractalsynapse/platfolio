@@ -11,6 +11,7 @@
     "@astrojs/react": "5.0.7",
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/ui": "workspace:*",
+    "@platfolio/web-session": "workspace:*",
     "astro": "6.4.8",
     "react": "19.2.7",
     "react-dom": "19.2.7"

@@ -98,6 +98,7 @@ jobs:
         run: |
           docker compose --env-file /dev/null -f compose.yaml -f compose.dev.yaml up --build --wait --wait-timeout 240
           pnpm run identity:seed
+          pnpm run identity:theme --enable-self-service --enable-account-profile --local-mailpit
           pnpm exec tsx scripts/seed-local-catalog.ts "$COMPOSE_PROJECT_NAME"
 
       - name: Verify the browser, HTTP, and MCP flows

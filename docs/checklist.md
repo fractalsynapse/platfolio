@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0` |
-| Next task | P2.1, request-scoped browser sessions and Keycloak sign-in and recovery |
+| Next task | P2.2, teams, invitations, and the signed-in workspace dashboard |
 | Active branch or PR | `feat/288-rebuild-phase-zero` |
-| Latest verified local candidate | P1 public discovery and pinned catalog on `feat/288-rebuild-phase-zero` |
+| Latest verified local candidate | P2.1 local hub and spoke sign-in, registration, and recovery on `feat/288-rebuild-phase-zero` |
 | Latest verified staging candidate | `17acb74`, baseline hub read-back |
 | Blocked tasks or required approvals | Before the first hosted checkpoint, select a fresh staging database schema and review the rollback boundary. Launch the Fractal Synapse spoke from the rebuilt UI when its workflow is ready. |
-| Current evidence or last failed check | [P1 discovery acceptance](#p13-and-p14-discovery-acceptance) · [Staging baseline](#p04-staging-evidence) |
+| Current evidence or last failed check | [P2.1 local sign-in evidence](#p21-local-evidence) · [Staging baseline](#p04-staging-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -81,16 +81,23 @@ At the end of each work session, update this table and the relevant checklist li
 - Playwright passed 20 browser cases on the local Compose hub at widths 1,440 and 360, each in light and dark. Covered public home, interactive walkthrough, private launch introduction, docs search, filtered catalog, listing README, the selected release and its deploy URL, and the 404. Verified directly that the private Compose site renders its own welcome and returns the branded 404 for a hub-only listing. [Browser tests](../apps/web/test/browser/public.spec.ts)
 - Seeded the approved Starter Web `0.1.0` fixture from commit `f2a095711f98696a98ed1711a87ed288ef034bf4` into the local hub's fresh schema. REST and a token minted by the local Keycloak returned the same listing and immutable release through MCP. A missing release returned 404. Integration rejected a REST-audience token at MCP and filtered discovery by tool scope. [Live catalog check](../apps/mcp/test/local-catalog.acceptance.ts)
 - Built both runtime images. Their local smoke verified API readiness, REST and MCP metadata, working Astro home and marketplace routes, and orderly API shutdown. The image test caught missing SSR dependencies and now builds a standalone web artifact.
+- Local candidate `79778c9` passed the repository gates and 708 tests with PostgreSQL enabled. The optional live Git check skipped. The three locked interface files matched the staging baseline byte for byte.
 - Signed-in entry and team profiles follow in P2, deployment follows in P4, and self-service catalog publication and offer data follow in P7 and P10. The approved listing mockup also shows contributors, which the locked listing schema does not expose. Record that projection for contract review before adding it.
 
 ## P2 · Accounts, teams, and sign-in
 
 [Phase plan](plan.md#p2-accounts-teams-and-sign-in)
 
-- [ ] **P2.1** Verify session resolution, Keycloak themes and compact recovery, registration, verification, reset, sign-out, expiry, first-owner sign-in, and safe same-task continuation.
+- [x] **P2.1** Verify session resolution, Keycloak themes and compact recovery, registration, verification, reset, sign-out, expiry, first-owner sign-in, and safe same-task continuation. [Evidence](#p21-local-evidence)
 - [ ] **P2.2** Verify dashboard and team switching, invitation and role flows, atomic invitation replacement, and last-owner protection, including concurrent and unauthorized cases.
 - [ ] **P2.3** Verify profiles, optional avatar, multiple verified emails and primary change, appearance, recovery, and approved privacy projections.
 - [ ] **P2.4 · Staging** Verify P1/P2 on the reviewed image candidate. Record hub site and issuer read-back, public UI, mail delivery, role checks, and provider or identity returns.
+
+### P2.1 local evidence
+
+- Built the same-origin Astro and Hono sign-in flow with an opaque 30-day browser cookie, encrypted PostgreSQL sessions, and single-use PKCE handoffs. Verified Keycloak session defaults, sign-in directly from a protected route, returning to the requested page, hidden Sign in after authentication, and sign-out. The local API integration rejected missing, under-scoped, and wrong-audience credentials and exposed the primary address only when the issuer verified it. [Browser acceptance](../apps/web/test/browser/session.spec.ts) · [REST integration](../apps/api/test/product-gateway.test.ts)
+- The PostgreSQL integration proved concurrent requests can consume a handoff once and perform one credential refresh. It also verified storage encryption, expiration, and revocation. The private Compose sign-in and temporary-password change passed while the local hub site, API, and identity service were stopped. All hub services were restarted afterward. [Session integration](../packages/web-session/test/postgres.test.ts) · [Private sign-in acceptance](../apps/web/test/browser/private-session.spec.ts)
+- On local Keycloak 26.8.2, verified registration through Mailpit from a separate browser context, then set the first password and reset it by email. The registration form explains that password setup follows verified email. The locked contract files were unchanged.
 
 ## P3 · Workspace launch and connections
 

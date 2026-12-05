@@ -116,7 +116,10 @@ services:
       PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       PLATFOLIO_URL: http://localhost:8082
       PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
+      PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
+      PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
+      PLATFOLIO_WEB_SESSION_KEY: 'b1a2be74f2ccd6a6e92020883ceda53058c4df00ff6625b23808f5aafa2c2c63'
       PLATFOLIO_WEB_CACHE_DIR: /tmp/platfolio-web-cache
 
   identity:
@@ -129,9 +132,11 @@ services:
       KC_DB_SCHEMA: keycloak
       KC_BOOTSTRAP_ADMIN_USERNAME: platfolio-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: platfolio-dev-only
+      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       KC_HTTP_PORT: '8080'
+      PLATFOLIO_SITE_ORIGIN: *development-site-origin
       KC_HOSTNAME_STRICT: 'false'
-      KC_HOSTNAME: !reset null
+      KC_HOSTNAME: http://localhost:8081
       KC_HEALTH_ENABLED: !reset null
       KC_PROXY_HEADERS: !reset null
     ports:

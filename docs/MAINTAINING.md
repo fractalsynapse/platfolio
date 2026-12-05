@@ -18,7 +18,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build --wait
 | --- | --- | --- |
 | API and MCP | `http://localhost:8082` | `/readyz` confirms identity and database readiness. `/api/v2/system` describes the installation. `/mcp` requires an audience-bound bearer credential. |
 | Site | `http://localhost:5173` | Astro serves `/status` and `/version.json`. Page coverage is tracked in the [implementation checklist](checklist.md). |
-| Keycloak | `http://localhost:8081` | Seed the local realm with `pnpm run identity:seed`. Use `pnpm run identity:pkce:smoke --sign-in-only` to check the local authorization-code flow. |
+| Keycloak | `http://localhost:8081` | Seed the local realm with `pnpm run identity:seed`. Configure the local login theme and account mail before running the browser tests. |
 | Postgres | `127.0.0.1:5432` | Use the development database from the Compose overlay for local tests. |
 | Mailpit | `http://localhost:8025` | The inbox shows local email. SMTP listens on port 1025. |
 
@@ -37,6 +37,8 @@ project name shown by `docker compose ls`. The final argument is the
 application schema and defaults to `platfolio`.
 
 ```sh
+pnpm run identity:seed
+pnpm run identity:theme --enable-self-service --enable-account-profile --local-mailpit
 pnpm exec tsx scripts/seed-local-catalog.ts platfolio
 pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
 pnpm exec playwright install chromium
@@ -45,7 +47,14 @@ pnpm run test:browser
 
 The MCP acceptance registers a temporary client and scope on the local
 issuer and removes them afterward. Playwright runs the public flows in
-both themes at wide and compact browser widths.
+both themes at wide and compact browser widths. The hub registration test
+opens the Mailpit verification message in a separate browser context.
+Keycloak verifies the address before prompting for the first password.
+
+The site and API use the same migration schema within an installation.
+The site encrypts its browser session records with its own key. Railway
+generates that key for each new hub and spoke. Keep the existing value
+during application image upgrades so users can keep their sessions.
 
 Published development ports bind to loopback. The Compose files and
 [environment registry](../environment.yaml) own runtime configuration. The
