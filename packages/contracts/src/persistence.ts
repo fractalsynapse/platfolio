@@ -556,6 +556,7 @@ export interface Store {
   reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];
   readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
   approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
+  completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
   reserveSetupOperation: SetupOperations['reserveSetupOperation'];
   readSetupOperation: SetupOperations['readSetupOperation'];
   latestSetupOperation: SetupOperations['latestSetupOperation'];

@@ -19,6 +19,7 @@ const team = teams?.find(({ id }) => id === operation.scope.teamId);
 const mail = operation.action === 'verify_mail';
 const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].includes(operation.action);
 const marketplace = operation.action === 'enroll_marketplace';
+const disconnect = operation.action === 'disconnect_railway';
 const setup = mail || vault || marketplace;
 if (!team && !setup) return Astro.rewrite('/404');
 const fromSetup = Astro.url.searchParams.get('from') === 'setup';
@@ -44,11 +45,12 @@ const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
 const update = operation.action === 'update_private_workspace';
 const domain = operation.action.endsWith('_workspace_domain');
-const title = marketplace ? 'Connect marketplace' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = marketplace ? 'Marketplace enrollment' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const title = disconnect ? 'Railway disconnection' : marketplace ? 'Connect marketplace' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (marketplace ? 'Marketplace connected' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
-const description = marketplace ? (ready ? 'Platfolio verified the hub team and private workspace. Return to setup to continue.'
+const heading = ready ? (disconnect ? 'Railway disconnected' : marketplace ? 'Marketplace connected' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
+const description = disconnect ? 'The hub removed this Railway connection. Running private workspaces keep their deployments.'
+  : marketplace ? (ready ? 'Platfolio verified the hub team and private workspace. Return to setup to continue.'
   : working ? 'Platfolio is checking the hub team’s marketplace access.' : 'Return to setup to retry or connect later.')
   : vault ? (ready ? 'Return to setup to continue.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The OpenBao operation needs attention.')
   : mail ? (ready ? 'Your installation sent the verification email and saved the relay.' : working
@@ -57,6 +59,10 @@ const description = marketplace ? (ready ? 'Platfolio verified the hub team and 
   : working ? (domain ? 'Platfolio is checking the workspace domain on Railway.' : 'Platfolio is checking the production deployment.')
   : 'The operation needs attention before it can continue.';
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
+const reviewed = disconnect && operation.planId && await client.GET('/plans/{planId}', {
+  params: { path: { planId: operation.planId } },
+}).catch(() => null);
+const connectionId = reviewed && reviewed.data?.targetConnection;
 ---
 <Workspace title={title} {...(team ? { team } : {})} teams={teams ?? []}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{progress}</span></nav>
@@ -71,6 +77,9 @@ const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) 
     </ul>}
     {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
+      {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
+        {connectionId ? 'Back to connection' : 'Back to connections'}
+      </a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
       {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}
       {operation.retryable && <form method="post">

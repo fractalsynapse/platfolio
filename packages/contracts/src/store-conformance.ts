@@ -215,10 +215,22 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     }
     const approvals = await Promise.all([randomUUID(), randomUUID()].map((id) =>
       store.approveWorkspaceReview(first.id, owner.id, input.digest, id, time)));
-    if (!approvals[0]?.approvalId || approvals[0].approvalId !== approvals[1]?.approvalId) throw new Error('approval retries diverged');
+    const approvalId = approvals[0]?.approvalId;
+    if (!approvalId || approvalId !== approvals[1]?.approvalId) throw new Error('approval retries diverged');
+    if (await store.completeWorkspaceReview(first.id, other.id, approvalId, time) ||
+        await store.completeWorkspaceReview(first.id, owner.id, randomUUID(), time)) {
+      throw new Error('another owner or approval could complete the review');
+    }
+    const completions = await Promise.all([time, '2026-09-01T00:06:00.000Z'].map((finished) =>
+      store.completeWorkspaceReview(first.id, owner.id, approvalId, finished)));
+    if (!completions[0]?.completedAt || completions[0].completedAt !== completions[1]?.completedAt ||
+        (await store.readWorkspaceReview(first.id, owner.id))?.completedAt !== completions[0].completedAt) {
+      throw new Error('completion retries must preserve the first durable result');
+    }
     mustOk(await store.changeTeamMember(team.id, other.id, owner.id, 'member'), 'revoke approval authority');
     if (await store.readWorkspaceReview(first.id, owner.id) ||
-        await store.approveWorkspaceReview(first.id, owner.id, input.digest, randomUUID(), time)) {
+        await store.approveWorkspaceReview(first.id, owner.id, input.digest, randomUUID(), time) ||
+        await store.completeWorkspaceReview(first.id, owner.id, approvalId, time)) {
       throw new Error('the former owner can still use the review');
     }
     return { status: 'pass', detail: 'one immutable, owner-scoped review and approval' };

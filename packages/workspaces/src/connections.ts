@@ -8,9 +8,12 @@ type Owner = { teamId: string; personId: string };
 type Origin = { key: string; label: string; path: string; resource?: string };
 type Callback = Parameters<InstallationAuthorizationRequest['complete']>[0];
 type Pending = {
-  owner: Owner; origin: Origin; request: InstallationAuthorizationRequest; flow: Flow; expiry: number; claimed: boolean;
+  owner: Owner; origin: Origin; request: InstallationAuthorizationRequest; flow: Flow; expiry: number; sequence: number; claimed: boolean;
 };
-type Authorized = { owner: Owner; connection: Connection; grant?: InstallationAuthorization; expiry: number };
+type Authorized = {
+  owner: Owner; connection: Connection; grant?: InstallationAuthorization; expiry: number;
+  revision: string; sequence: number; disconnectedBy?: string;
+};
 
 const attemptLifetime = 10 * 60_000;
 const metadataLifetime = 24 * 60 * 60_000;
@@ -22,6 +25,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
   const pending = new Map<string, Pending>();
   const requests = new Map<string, Pending>();
   const authorized = new Map<string, Authorized>();
+  let sequence = 0;
 
   function prune() {
     const time = now();
@@ -51,7 +55,7 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
     const request = provider.authorize();
     const expiry = now() + attemptLifetime;
     const flow = { id: randomUUID(), href: request.url, expiresAt: new Date(expiry).toISOString() };
-    const record = { owner, origin, request, flow, expiry, claimed: false };
+    const record = { owner, origin, request, flow, expiry, sequence: ++sequence, claimed: false };
     pending.set(request.state, record);
     requests.set(key, record);
     return { status: 200, body: flow } as const;
@@ -70,12 +74,14 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
       for (const workspace of grant.workspaces) {
         if (record.origin.resource && workspace.id !== record.origin.resource) continue;
         const id = 'railway-' + digest([record.owner.teamId, record.owner.personId, workspace.id]);
+        if ((authorized.get(id)?.sequence ?? 0) > record.sequence) continue;
         const connection: Connection = {
           id, integrationId: provider.id, teamId: record.owner.teamId, label: workspace.name,
           status: 'verified', approvedBy: record.owner.personId, allowedResources: [workspace.id],
           evidence: { source: 'provider', freshness: 'current', observedAt: new Date(now()).toISOString(), result: 'verified' },
         };
-        authorized.set(id, { connection, owner: record.owner, grant, expiry: grant.expires });
+        authorized.set(id, { connection, owner: record.owner, grant, expiry: grant.expires,
+          revision: randomUUID(), sequence: record.sequence });
       }
     } catch {
       // A rejected callback returns to the same form so the owner can request a new grant.
@@ -83,18 +89,39 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
     return record.origin.path;
   }
 
+  function owned(owner: Owner, id: string) {
+    prune();
+    const record = authorized.get(id);
+    return record && sameOwner(record.owner, owner) ? record : undefined;
+  }
+
   return {
     begin, complete, prune,
     retire() { pending.clear(); requests.clear(); authorized.clear(); },
     list(owner: Owner): Connection[] {
       prune();
-      return [...authorized.values()].filter((record) => sameOwner(record.owner, owner)).map(({ connection, grant }) =>
-        grant ? connection : { ...connection, status: 'expired', evidence: { ...connection.evidence!, freshness: 'stale' } });
+      return [...authorized.values()].filter((record) => sameOwner(record.owner, owner)).map(({ connection, grant, disconnectedBy }) =>
+        grant || disconnectedBy ? connection : { ...connection, status: 'expired', evidence: { ...connection.evidence!, freshness: 'stale' } });
+    },
+    revision(owner: Owner, id: string) {
+      const record = owned(owner, id);
+      return record?.disconnectedBy ? undefined : record?.revision;
+    },
+    disconnect(owner: Owner, id: string, revision: string, planId: string) {
+      const record = owned(owner, id);
+      if (record?.revision !== revision) return false;
+      if (record.disconnectedBy) return record.disconnectedBy === planId;
+      delete record.grant;
+      record.disconnectedBy = planId;
+      record.sequence = ++sequence;
+      record.expiry = now();
+      record.connection = { ...record.connection, status: 'revoked',
+        evidence: { source: 'platfolio', freshness: 'current', result: 'verified', observedAt: new Date(record.expiry).toISOString() } };
+      return true;
     },
     grant(owner: Owner, id: string, workspace: string): InstallationAuthorization | undefined {
-      prune();
-      const record = authorized.get(id);
-      if (record && sameOwner(record.owner, owner) && record.connection.allowedResources?.includes(workspace)) return record.grant;
+      const record = owned(owner, id);
+      if (record?.connection.allowedResources?.includes(workspace)) return record.grant;
     },
   };
 }

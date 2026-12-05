@@ -18,8 +18,10 @@ if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const update = plan.action === 'update_private_workspace';
 const domain = plan.action.endsWith('_workspace_domain');
-const title = domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
-const back = plan.scope.spokeId ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
+const disconnect = plan.action === 'disconnect_railway';
+const title = disconnect ? 'Review Railway disconnection' : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
+const back = disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
+  ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
@@ -38,13 +40,14 @@ if (Astro.request.method === 'POST') {
 <Workspace title={title} team={team} teams={teams ?? [team]}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
-    <p>{domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
+    <p>{disconnect ? 'Check which private workspaces use this Railway connection.'
+      : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
-    <h2>{domain ? 'Domain change' : 'Deployment'}</h2>
-    <ul>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+    <h2>{disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
+    <ul class:list={[disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
     {plan.expected && <><h2>Installed package</h2><p class="workspace-wrap-code"><code>{plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
     {plan.proposed && <><h2>{update ? 'Proposed package' : 'Installer pin'}</h2>
     <p class="workspace-wrap-code"><code>{plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
@@ -55,8 +58,9 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
-        {!expired && !plan.blockers.length && <button class="button primary" type="submit">{domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
-        <a href={back}>{domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+        {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
+          type="submit">{disconnect ? 'Disconnect Railway' : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        <a href={back}>{disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

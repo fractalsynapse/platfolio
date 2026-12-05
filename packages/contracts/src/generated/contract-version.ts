@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `566691f25a4685f1`.
- * MAJOR 10.8.0 -> 11.0.0 (surface diff: 1 removed, 4 widened, 23 added, 0 reordered); acknowledged: The private setup operation seam gains explicit marketplace enrollment and persisted preferences for the clean-slate product; all in-repository consumers and fixtures move together.
+ * Derived from the baseline digest `5f2f3f9976aee1b5`.
+ * MINOR 11.0.0 -> 11.1.0 (surface diff: 0 removed, 0 widened, 5 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '11.0.0';
+export const CONTRACT_VERSION: string = '11.1.0';

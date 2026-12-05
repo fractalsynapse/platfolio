@@ -519,6 +519,14 @@ export class MemoryStore implements Store {
     return copy(row);
   }
 
+  async completeWorkspaceReview(id: string, actorId: string, approvalId: string, now: string) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || row.operation ||
+        this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.completedAt ??= now;
+    return copy(row);
+  }
+
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     const row = this.installationJournals.get(id);
     return row?.teamId === teamId && row.personId === personId ? copy(row) : undefined;

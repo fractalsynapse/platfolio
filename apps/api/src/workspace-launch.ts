@@ -13,12 +13,15 @@ import type { InstallationJournal } from '../../../packages/contracts/src/instal
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { Operator } from './operator.ts';
 import { bindWorkspaceDomains, workspaceDomainOperations } from './workspace-domains.ts';
+import type { bindConnectionReviews } from './connection-reviews.ts';
+import type { StoredReviewDocument } from './workspace-reviews.ts';
 
 type Operation = components['schemas']['Operation'];
 type Apply = components['schemas']['Apply'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
-  siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, customDomainsEnabled: boolean) {
+  siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined,
+  customDomainsEnabled: boolean, connectionReviews: ReturnType<typeof bindConnectionReviews> | undefined) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
@@ -46,7 +49,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
   const resolve = async (id: string, actorId: string) => {
     const saved = await store.readWorkspaceReview(id, actorId);
     if (!saved) return;
-    const review = saved.document as WorkspaceReview | DomainReview;
+    const review = saved.document as StoredReviewDocument;
     const owner = { teamId: saved.teamId, personId: actorId };
     const existing = saved.operation;
     return { review, owner, existing, saved };
@@ -78,7 +81,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return reply(review, next);
   }
 
-  async function provision({ review, owner, existing }: NonNullable<Awaited<ReturnType<typeof resolve>>>, operator: Operator) {
+  type ProvisioningRecord = Omit<NonNullable<Awaited<ReturnType<typeof resolve>>>, 'review'> & { review: WorkspaceReview | DomainReview };
+  async function provision({ review, owner, existing }: ProvisioningRecord, operator: Operator) {
     if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
     const member = await store.getTeamMember(owner.teamId, owner.personId);
     if (!member.ok) return { status: 404 } as const;
@@ -136,22 +140,34 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     if (!record) return { status: 404 };
     const input = body as Apply;
     if (input.digest !== record.saved.digest || input.approvalId !== record.saved.approvalId) return { status: 412 };
-    if (record.existing) return reply(record.review, record.existing);
+    const { review } = record;
+    if ('kind' in review && review.kind === 'connection') {
+      if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+      return await connectionReviews?.apply(review, record.saved, input) ?? { status: 503 };
+    }
+    if (record.existing) return reply(review, record.existing);
     if (Date.parse(record.saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the workspace change again' };
-    return provision(record, operator);
+    return provision({ ...record, review }, operator);
   });
 
   async function readOperation(personId: string, id: string) {
     const record = await resolve(id, personId);
-    return record?.existing ? reply(record.review, record.existing) : undefined;
+    if (!record) return;
+    const { review, saved } = record;
+    if ('kind' in review && review.kind === 'connection') {
+      return saved.completedAt ? connectionReviews?.operation(review, saved.completedAt) : undefined;
+    }
+    return record.existing ? reply(review, record.existing) : undefined;
   }
 
   const retry = bindProtectedOperation(contract, context, 'retryOperation', async ({ path, operator }) => {
     const record = await resolve(String(path.operationId), operator.person.id);
     if (!record?.existing) return { status: 404 };
-    const current = reply(record.review, record.existing);
+    const { review } = record;
+    if ('kind' in review && review.kind === 'connection') return { status: 404 };
+    const current = reply(review, record.existing);
     if (!current.body.retryable) return current;
-    return provision(record, operator);
+    return provision({ ...record, review }, operator);
   });
 
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);

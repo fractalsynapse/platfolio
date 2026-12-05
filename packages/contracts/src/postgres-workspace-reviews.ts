@@ -4,12 +4,15 @@ import { InstallationJournalSchema } from './installation-journal.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
-  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", operation`;
-type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation'> & { expiresAt: Date; approvalId: string | null; operation: unknown };
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation`;
+type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt'> & {
+  expiresAt: Date; approvalId: string | null; operation: unknown; completedAt: Date | null;
+};
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, operation, ...fields } = row;
+  const { expiresAt, approvalId, operation, completedAt, ...fields } = row;
   return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
+    ...(completedAt ? { completedAt: completedAt.toISOString() } : {}),
     ...(operation ? { operation: InstallationJournalSchema.parse(operation) } : {}) };
 };
 
@@ -41,6 +44,14 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
         WHERE id = $1 AND actor_id = $2 AND plan_digest = $3 AND expires_at > $5::timestamptz
           AND ${authorized('p.team_id', '$2')}
         RETURNING ${projection}`, [id, actorId, digest, approvalId, now]);
+      return display(rows[0]);
+    },
+    async completeWorkspaceReview(id, actorId, approvalId, now) {
+      if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(approvalId).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p SET completed_at = COALESCE(completed_at, $4::timestamptz)
+        WHERE id = $1 AND actor_id = $2 AND approval_id = $3 AND operation IS NULL
+          AND ${authorized('p.team_id', '$2')}
+        RETURNING ${projection}`, [id, actorId, approvalId, now]);
       return display(rows[0]);
     },
   };

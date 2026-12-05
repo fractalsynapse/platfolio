@@ -9,6 +9,9 @@ import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type
 import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/domains';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindOperatorReader } from './operator-reader.ts';
+import type { ConnectionReview } from './connection-reviews.ts';
+
+export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -65,9 +68,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
   const reader = bindOperatorReader(contract, context, 'getPlan', async (personId, { path }) => {
     const stored = await store.readWorkspaceReview(String(path.planId), personId);
     if (!stored) return { status: 404 };
-    const review = stored.document as WorkspaceReview | DomainReview;
-    if ('kind' in review) return review.command.action === 'probe' ? { status: 404 }
-      : { status: 200, body: presentDomainReview(review, siteOrigin) };
+    const review = stored.document as StoredReviewDocument;
+    if ('kind' in review) {
+      if (review.kind === 'connection') return { status: 200, body: review.plan };
+      return review.command.action === 'probe' ? { status: 404 } : { status: 200, body: presentDomainReview(review, siteOrigin) };
+    }
     return { status: 200, body: presentWorkspaceReview(review, siteOrigin) };
   });
 
@@ -75,9 +80,9 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     const input = body as components['schemas']['ApprovalWrite'];
     const stored = await store.readWorkspaceReview(String(path.planId), operator.person.id);
     if (!stored) return { status: 404 };
-    if (input.intendedExecutorGrantId) return { status: 422, reason: 'Launch this workspace from the first-party browser' };
-    const review = stored.document as WorkspaceReview | DomainReview;
-    if ('kind' in review && review.command.action === 'probe') return { status: 404 };
+    if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
+    const review = stored.document as StoredReviewDocument;
+    if ('kind' in review && review.kind === 'domain' && review.command.action === 'probe') return { status: 404 };
     if (!('kind' in review) && (!release || release.id !== review.intent.packageReleaseId)) {
       return { status: 409, reason: 'The offered package changed. Request a new review.' };
     }

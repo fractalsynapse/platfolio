@@ -4,7 +4,7 @@ import Workspace from '../../../../../layouts/Workspace.astro';
 import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { connectionLabels } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
-import { sessionUnavailable } from '../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { installationRole } from '../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
@@ -20,16 +20,25 @@ if (!result?.data) return sessionUnavailable();
 const item = result.data;
 const name = item.label ?? item.integrationId;
 const reauthorize = item.integrationId === 'railway' && installationRole() === 'hub';
+const disconnect = reauthorize && (item.status === 'verified' || item.status === 'expired');
 let error: string | undefined;
 if (reauthorize && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
-  const consent = await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
-    params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
-    body: { continuation: 'connection-detail' },
-  }).catch(() => null);
-  const handoff = openProviderFlow(consent?.data?.href);
-  if (handoff) return handoff;
-  error = consent?.error?.title ?? 'Platfolio couldn’t open Railway authorization.';
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'disconnect') {
+    const plan = await client.POST('/teams/{teamId}/connection-plans', {
+      params: { path: { teamId: team.id }, header }, body: { action: 'disconnect', connectionId: item.id },
+    }).catch(() => null);
+    if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
+    error = plan?.error?.detail ?? 'Platfolio couldn’t prepare the disconnection review.';
+  } else {
+    const consent = await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+      params: { path, header }, body: { continuation: 'connection-detail' },
+    }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.detail ?? 'Platfolio couldn’t open Railway authorization.';
+  }
 }
 ---
 <Workspace title={name} team={team} teams={teams}>
@@ -53,7 +62,8 @@ if (reauthorize && Astro.request.method === 'POST') {
   </section>}
   {reauthorize && <form method="post" class="workspace-actions">
     <input type="hidden" name="requestKey" value={randomUUID()} />
-    <button class="button primary" type="submit">Reconnect Railway</button>
+    <button class="button primary" name="action" value="reconnect" type="submit">Reconnect Railway</button>
+    {disconnect && <button class="button secondary" name="action" value="disconnect" type="submit">Review disconnection</button>}
   </form>}
   {item.integrationId === 'marketplace' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}
 </Workspace>

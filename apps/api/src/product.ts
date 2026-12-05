@@ -29,6 +29,7 @@ import { bindSetupMail } from './setup-mail.ts';
 import { setupOperations } from './setup-operations.ts';
 import { bindMarketplaceEnrollment } from './marketplace-enrollment.ts';
 import { bindConnectionDirectory } from './connection-directory.ts';
+import { bindConnectionReviews } from './connection-reviews.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -68,7 +69,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
-      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections, customDomainsEnabled);
+      const connectionReviews = workspace?.connections && bindConnectionReviews(contract, context, siteOrigin, id, workspace.connections);
+      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
+        customDomainsEnabled, connectionReviews);
       const reviews = workspace && bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace.connections);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
@@ -92,16 +95,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {
         const reader = readers.get(tool.operationId);
         const operatorReader = operatorReaders.get(tool.operationId);
-        if (tool.audience !== 'product' || (!reader && !operatorReader) ||
+        const preview = tool.operationId === 'planConnectionChange' ? connectionReviews?.tool : undefined;
+        if (tool.audience !== 'product' || (!reader && !operatorReader && !preview) ||
           (tool.installation !== role && tool.installation !== 'both')) return [];
         const operation = contract.operations.get(tool.operationId)!;
-        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader),
+        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader || preview),
           invoke: async (args: Record<string, unknown>, operatorId?: string) => {
             if (operatorReader && operatorReader.name !== operationReader.name && setup && !await setup.admitted().catch(() => false)) {
               return { result: { ok: false, problem: describeProblem(503, 'The private workspace owner must verify its mail relay first') }, isError: true };
             }
             const input = toolArguments(tool.argumentBindings, args);
-            const reply = reader ? await reader.call(input) : operatorId && operatorReader
+            const reply = preview ? await preview(args, operatorId) : reader ? await reader.call(input) : operatorId && operatorReader
               ? await operatorReader.call(operatorId, input)
               : { status: 403, body: describeProblem(403) };
             return reply.status >= 200 && reply.status < 300
@@ -141,6 +145,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(workspace ? [workspace.begin, workspace.reauthorize] : []), ...(reviews?.routes ?? []), ...(launch?.routes ?? []),
+        ...(connectionReviews ? [connectionReviews.route] : []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }

@@ -179,9 +179,9 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     });
     assert.deepEqual((await detail(headers)).data, connection);
     assert.equal((await detail(outsiderHeaders)).response.status, 404);
-    const reconnect = (credentials: typeof headers, continuation = 'connection-detail') =>
+    const reconnect = (credentials: typeof headers, continuation = 'connection-detail', key = 'fixture-scope-preserving-reconnect') =>
       rest.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
-        headers: credentials, params: { path: connectionPath, header: { 'Idempotency-Key': 'fixture-scope-preserving-reconnect' } },
+        headers: credentials, params: { path: connectionPath, header: { 'Idempotency-Key': key } },
         body: { continuation },
       });
     const interactiveOutsider = { Authorization: 'Bearer ' + signToken(identity, {
@@ -264,13 +264,13 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       versionNegotiation: { mode: { pin: '2026-07-28' } },
     });
     t.after(() => mcp.close());
-    const token = signToken(identity, { subject, audience: apiOrigin + '/mcp', scope: 'platfolio.user spokes:read plan:read' });
+    const token = signToken(identity, { subject, audience: apiOrigin + '/mcp', scope: 'platfolio.user spokes:read plan:read connect:plan' });
     await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', origin), {
       requestInit: { headers: { Authorization: 'Bearer ' + token } },
     }));
     assert.deepEqual((await mcp.listTools()).tools.map(({ name }) => name).sort(),
       ['platfolio_get_operation', 'platfolio_get_plan', 'platfolio_get_spoke', 'platfolio_get_spoke_package',
-        'platfolio_list_spoke_domains', 'platfolio_list_spoke_packages', 'platfolio_list_spokes']);
+        'platfolio_list_spoke_domains', 'platfolio_list_spoke_packages', 'platfolio_list_spokes', 'platfolio_plan_connection_change']);
     const toolResult = await mcp.callTool({ name: 'platfolio_get_spoke_package', arguments: { releaseId: release.id } });
     assert.deepEqual(toolResult.structuredContent, { ok: true, result: release });
     const spokes = await mcp.callTool({ name: 'platfolio_list_spokes', arguments: path });
@@ -383,6 +383,52 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal((await reviewUpdate('stale-after-update')).response.status, 409);
     assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: update.data.id } })).structuredContent,
       { ok: true, result: completedUpdate });
+
+    const disconnectInput = { action: 'disconnect' as const, connectionId: connection.id };
+    const previewDisconnect = (key: string, credentials = headers) => rest.POST('/teams/{teamId}/connection-plans', {
+      headers: credentials, params: { path, header: { 'Idempotency-Key': key } }, body: disconnectInput,
+    });
+    const confirmDisconnect = async (plan: NonNullable<Awaited<ReturnType<typeof previewDisconnect>>['data']>) => {
+      const params = { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } };
+      const approval = await rest.POST('/plans/{planId}/approvals', { params, headers: interactive, body: { digest: plan.digest } });
+      assert.ok(approval.data, JSON.stringify(approval.error));
+      return (credentials = interactive) => rest.POST('/plans/{planId}/applications', {
+        params, headers: credentials, body: { digest: plan.digest, approvalId: approval.data!.id },
+      });
+    };
+    const refreshGrant = async () => {
+      assert.equal((await reconnect(interactive, 'connection-detail', randomUUID())).response.status, 200);
+      assert.equal((await fetch(origin + installationAuthorizationCallback + query, { redirect: 'manual' })).status, 303);
+    };
+    assert.equal((await previewDisconnect(randomUUID(), outsiderHeaders)).response.status, 404);
+    const old = (await previewDisconnect(randomUUID())).data;
+    assert.ok(old);
+    const applyOld = await confirmDisconnect(old);
+    await refreshGrant();
+    assert.equal((await applyOld()).response.status, 412, 'an approval cannot revoke a later grant');
+    const requestKey = randomUUID();
+    const disconnect = await previewDisconnect(requestKey);
+    assert.ok(disconnect.data, JSON.stringify(disconnect.error));
+    assert.ok(disconnect.data.changes.includes('Private workspace: existing-spoke'));
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_connection_change',
+      arguments: { ...path, input: disconnectInput, requestKey } })).structuredContent, { ok: true, result: disconnect.data });
+    assert.equal((await detail(headers)).data?.status, 'verified');
+    const applyDisconnect = await confirmDisconnect(disconnect.data);
+    assert.equal((await applyDisconnect(headers)).response.status, 403, 'MCP and non-interactive callers only preview');
+    const [first, repeated] = await Promise.all([applyDisconnect(), applyDisconnect()]);
+    assert.equal(first.response.status, 202, JSON.stringify(first.error));
+    assert.deepEqual(repeated.data, first.data);
+    assert.equal(first.data?.state, 'succeeded');
+    assert.equal((await detail(headers)).data?.status, 'revoked');
+    assert.equal((await review('fixture-after-disconnect')).response.status, 422);
+    assert.equal((await activeSpoke()).data?.packageReleaseId, release.id);
+    assert.deepEqual((await getOperation(disconnect.data.id)).data, first.data);
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation',
+      arguments: { operationId: disconnect.data.id } })).structuredContent, { ok: true, result: first.data });
+    await refreshGrant();
+    assert.deepEqual((await applyDisconnect()).data, first.data);
+    assert.equal((await detail(headers)).data?.status, 'verified', 'retry returns the previous receipt without changing renewed access');
+    assert.equal(deployments, 1);
     await mcp.close();
   });
 }

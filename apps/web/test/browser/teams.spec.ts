@@ -98,6 +98,8 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('link', { name: 'View private workspace' }).click();
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+  const workspaceUrl = page.url();
+  const packagePin = await page.locator('code').first().innerText();
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
   await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Connections' }).click();
   await page.getByRole('link', { name: 'Local rehearsal' }).click();
@@ -109,6 +111,24 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
   await expect(page).toHaveURL(connection);
   await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await expect(page.getByRole('heading', { name: 'Review Railway disconnection' })).toBeVisible();
+  await expect(page.getByText('Private workspace: ' + name, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await page.getByRole('button', { name: 'Disconnect Railway' }).click();
+  await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
+  await expect(page.getByText('Hub connection removed', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to connection', exact: true }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText(/Revoked connection for/)).toBeVisible();
+  await page.getByRole('link', { name: 'View workspace' }).click();
+  await expect(page).toHaveURL(workspaceUrl);
+  await expect(page.locator('code').first()).toHaveText(packagePin);
 });
 
 test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {
