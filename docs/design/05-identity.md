@@ -185,7 +185,7 @@ Upstream-documented ([keycloak.org/server/bootstrap-admin-recovery](https://www.
   exists, mode 0600, exactly those two keys — names read, values not printed)*
 - **Railway / the plan:** the bootstrap password is delivered as the shared-variable secret
   `KC_BOOTSTRAP_ADMIN_PASSWORD` (environment.yaml declares it: `kind: secret`, `rotate: on-demand`) —
-  through `PUT …/secrets/{name}` (D53) or `platform-deploy --deliver-secrets`, which write it through and
+  through the authorized secret delivery operation (D53), which writes it through and
   keep nothing. **platfolio holds no secret values** (D4/D53): after a rotation the control plane's view is
   *presence*, never content, and there is no platfolio-side read-back of this credential at all — the
   operator's secrets file is the only local copy by design.

@@ -144,22 +144,16 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
     assert.fail('compose.yaml is the reference case for D29; it must stay in the tree');
   }
   const base = fs.readFileSync(path.join(dir, 'compose.yaml'), 'utf8');
-  const overlay = fs.readFileSync(path.join(dir, 'compose.prod.yaml'), 'utf8');
-  const parsed = parseCompose([base, overlay], {
-    resolveArtifact: (service) => ['site', 'identity'].includes(service) ? `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}` : undefined,
+  const parsed = parseCompose(base, {
+    resolveArtifact: (service) => `ghcr.io/platfolio-fixtures/${service}:ci@sha256:${DIGEST_PIN}`,
   });
-  // This used to assert the OPPOSITE -- "the tree cannot describe a deployable self-host" -- because the
-  // overlay pinned a digest belonging to a deleted service and had no image of its own. #172 changed that:
-  // the pin is now read from the registry by scripts/render-platform-overlay.ts, so the composition renders.
-  // The assertion is inverted rather than deleted, and the history is here because the previous state was a
-  // real finding, not a mistake to erase.
   assert.deepEqual(parsed.issues.map((x) => x.code), [], JSON.stringify(parsed.issues.map((x) => x.code)));
   assert.ok(parsed.manifest, 'the self-host composition must produce a manifest');
   assert.equal(parsed.manifest.metadata.name, 'platfolio-control-plane');
   assert.equal(validateManifest(parsed.manifest).length, 0, JSON.stringify(validateManifest(parsed.manifest)));
 
   const services = Object.keys(parsed.manifest.spec.services).sort();
-  assert.deepEqual(services, ['api', 'identity', 'site']);
+  assert.deepEqual(services, ['api', 'artifact-backend', 'artifact-gateway', 'identity', 'openbao', 'site']);
 
   // 'selfhost' here is the INSTANCE id, which the provider turns into the Railway project name
   // `platfolio-selfhost` (measured, and the live project carries that name). It is not a path: renaming it

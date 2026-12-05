@@ -199,30 +199,6 @@ variables:
     environments: [development]
     deployedTo: host:shell
     note: "referenced by scripts/seed-identity.ts, scripts/smoke-identity.ts"
-  - name: LIVE_DEPLOY_TIMEOUT_MS
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: LIVE_IMAGE_DIGEST
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: LIVE_POLL_MS
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
-  - name: LIVE_TOTAL_TIMEOUT_MS
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/railway-live-conformance.ts"
   - name: MAILPIT_HOST
     kind: value
     secret: false
@@ -339,13 +315,13 @@ variables:
     secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by apps/managed-action/src/main.ts, scripts/platform-deploy.ts"
+    note: "referenced by apps/managed-action/src/main.ts"
   - name: PLATFOLIO_DEPLOY_TIMEOUT_MS
     kind: value
     secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by apps/managed-action/src/main.ts, scripts/platform-deploy.ts"
+    note: "referenced by apps/managed-action/src/main.ts"
   - name: PLATFOLIO_DISPATCH_TOKEN
     kind: secret
     secret: true
@@ -467,12 +443,6 @@ variables:
     environments: [development]
     deployedTo: host:shell
     note: "which realm identity:seed targets; production realm is `platfolio`, staging is `platfolio-staging` (D56)"
-  - name: PLATFOLIO_IMAGE_TAG
-    kind: value
-    secret: false
-    environments: [development]
-    deployedTo: host:shell
-    note: "referenced by scripts/render-platform-overlay.ts"
   - name: PLATFOLIO_ISSUED_AT
     kind: value
     secret: false
@@ -792,6 +762,12 @@ variables:
     environments: [staging, production]
     deployedTo: github:environment-secret
     note: "Bucket-scoped secret access key for this hub's registry."
+  - name: REGISTRY_STORAGE_DELETE_ENABLED
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Disable registry deletion for retained OCI releases."
   - name: REGISTRY_STORAGE
     kind: value
     secret: false
@@ -1115,7 +1091,7 @@ variables:
     secret: false
     environments: [development]
     deployedTo: ci:env
-    note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, scripts/open-install-pr.ts, scripts/platform-deploy.ts"
+    note: "referenced by .github/workflows/platfolio-managed.yml, apps/managed-action/src/main.ts, scripts/open-install-pr.ts"
   - name: REDIS_URL
     kind: value
     secret: false

@@ -1,11 +1,8 @@
 # platfolio — Cordis kernel and extension seams
 
 Implements the maintainer's direction of 2026-11-07: **the platform is built as a plugin framework,
-with swappable providers at every seam, using Cordis** (vendored at [`vendor/cordis`](../../vendor/CORDIS.md),
-tag `v4.0.0-rc.12`). Read with
-[02 architecture](02-architecture.md), [03 manifest](03-manifest-spec.md),
-[11 UI component and page model](../ui-architecture.md). Status: **proposal, with two
-decisions that need your call (OD6, OD7).**
+with swappable providers at every seam, using Cordis**. The kernel consumes the
+published `cordis@4.0.0-rc.12` package through the shared pnpm lockfile (D88).
 
 ## What Cordis actually is (read from the source, 2026-11-07)
 
@@ -103,7 +100,7 @@ important early flow, because hands-off migration is why a team would switch ven
 
 ## E9 result (2026-11-07) — the kernel boots as designed, and one assumption died
 
-Experiment and full evidence: [spikes/e9-cordis-kernel](../../spikes/e9-cordis-kernel/README.md).
+The E9 experiment established the initial boundary. The current [kernel tests](../../packages/kernel/test/) exercise the behavior directly.
 Outcome: 6 assertions passed, 0 failed, 4 observations, on Node 22.22.1 **without**
 `--expose-internals`.
 
@@ -212,30 +209,9 @@ and it is only real if it is **mechanically enforced**. Proposal:
 
 **OD6 and OD7 are decided (2026-11-07), recorded as D15.**
 
-- **OD6 — vendoring: decided (a).** Cordis is vendored at
-  [`vendor/cordis`](../../vendor/CORDIS.md) at tag `v4.0.0-rc.12` (commit `01b396240ce4`), MIT license
-  and notice preserved, with the nested `.git` removed because upstream is public. Management is
-  scripted: `scripts/vendor-cordis.ts` (`adopt | verify | check | list | plan | apply`) with
-  `vendor/cordis.lock.json` as the machine record and `vendor/patches/*.patch` as the only sanctioned
-  way to carry a local change. `verify` is the CI gate.
-- **OD7 — toolchain: decided.** platfolio keeps its own build; the framework keeps its `yakumo` +
-  esbuild + `unyaml` conventions inside `vendor/`; the two meet **only** at `packages/contracts`.
-  Your addition is the important part: **if the framework's own surface proves unstable, the
-  instability is absorbed by a shell rather than leaked into our contracts.** That shell is
-  `packages/kernel`, deliberately thin — it wires plugins, translates framework events into platfolio
-  intents, and maps lifecycle — and it is the only importer of `cordis`/`@cordisjs/*`, enforced by a
-  CI grep.
-
-**Open:**
-
-- **OD6a — how the vendored tree becomes a dependency.** Publish patched forks under our own scope
-  (recommended: real provenance, reproducible CI, no build coupling), or depend on upstream npm at
-  `4.0.0-rc.12` and apply patches at install. Making `vendor/` a workspace member is rejected: it
-  drags the framework's toolchain into platfolio's tree, which is what OD7 rules out.
-- **OD8 — which seams get a second real implementation at MVP.** See
-  [§ The seams](#the-seams-capability-names-not-implementations) for the recommendation: declare all
-  twelve, conformance-test a double for each, and multi-implement only `render.target` and
-  `provision.flow`.
-
-Consequences already applied elsewhere: [02](02-architecture.md) keeps HTTP in a kernel-owned adapter,
-and [09](09-delivery-plan.md) carries experiments E9–E12 plus prerequisites P6–P8.
+- **OD6 and OD7.** Depend on the exact upstream npm version in
+  [the kernel package](../../packages/kernel/package.json). Keep Cordis imports and
+  lifecycle wiring in `packages/kernel`, and keep the shared contracts framework-free.
+  The [kernel tests](../../packages/kernel/test/) run in the normal verification suite.
+- **OD8.** Keep a conformance-tested in-memory or local implementation for each
+  capability seam. Add a second production provider when a workflow needs it.

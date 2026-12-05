@@ -362,7 +362,7 @@ function guess(name: string, places: Set<string>): Entry {
   // name. A prefix rule put RAILWAY_TOKEN in `railway:variable` when every workflow that reads it takes it from
   // a GitHub environment secret -- a registry whose only job is custody must not be right by guesswork.
   const inComposition = hosts.some((h) => /^compose\.(prod\.)?yaml/.test(h));
-  const sharedVariableDeclared = ['compose.yaml', 'compose.prod.yaml']
+  const sharedVariableDeclared = ['compose.yaml']
     .some((f) => fs.existsSync(path.join(ROOT, f)) && fs.readFileSync(path.join(ROOT, f), 'utf8').includes(`{ name: ${name}, source: shared-variable }`));
   const inWorkflows = hosts.some((h) => h.startsWith('.github/'));
   const deployedTo = secret
@@ -625,7 +625,7 @@ for (const e of entries) {
     // The four template composition files that used to be listed here are gone with the directory: a secret
     // declared only in a published template is that template's business, checked by the acceptance test against
     // the repository that ships it, not a claim this registry has to be able to see.
-    const declaredByComposition = ['compose.yaml', 'compose.prod.yaml', 'compose.dev.yaml', '.platfolio/environment.yaml'].some((f) => {
+    const declaredByComposition = ['compose.yaml', 'compose.dev.yaml', '.platfolio/environment.yaml'].some((f) => {
       const p = path.join(ROOT, f);
       return fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes(name);
     });

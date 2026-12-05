@@ -23,7 +23,6 @@ const SOURCES = [
   'packages/contracts/src/railway-removal.ts',
   'packages/contracts/src/railway-service.ts',
   'packages/contracts/src/railway-transport.ts',
-  'scripts/railway-live-conformance.ts',
   'scripts/customer-railway.ts',
 ];
 

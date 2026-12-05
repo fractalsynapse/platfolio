@@ -73,15 +73,12 @@ stripe?: Pick<StripeCheckoutConfig, 'account' | 'mode' | 'development' | 'connec
   const apiOrigin = 'https://' + api;
   const identityOrigin = 'https://' + identity;
   const issuer = identityOrigin + '/realms/platfolio';
-  const compose = ['compose.yaml', 'compose.hub.yaml'].map((name) => readFileSync(new URL(name, root), 'utf8'));
-  const configuration = parseComposeDeploymentConfiguration(readFileSync(new URL('platfolio.hub.yaml', root), 'utf8'));
+  const compose = readFileSync(new URL('compose.yaml', root), 'utf8');
+  const configuration = parseComposeDeploymentConfiguration(stringify(parseYaml(compose)['x-platfolio-hub']));
   if (artifacts) {
-    const { services } = parseYaml(readFileSync(new URL('compose.marketplace-artifacts.yaml', root), 'utf8')) as {
-      services: Record<string, Record<string, unknown>>;
-    };
-    const { environment: _localEnvironment, ports: _localPorts, ...gateway } = services['artifact-gateway']!;
-    compose.unshift(stringify({ services: { 'artifact-backend': services['artifact-backend'], 'artifact-gateway': gateway } }));
     configuration.services = { ...configuration.services, 'artifact-gateway': { hosting: { public: true } } };
+  } else {
+    configuration.omitServices = ['artifact-backend', 'artifact-gateway'];
   }
   const parsed = parseCompose(compose, {
     configuration,

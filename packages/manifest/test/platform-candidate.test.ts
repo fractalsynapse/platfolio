@@ -24,7 +24,9 @@ function candidate(digest: string, sourceCommit = commit) {
 
 function planFor(record: unknown, options: Pick<InstanceConfig, 'domains' | 'environment'> = {}) {
   const resolveArtifact = candidateArtifactResolver(parseReleaseCandidate(record), commit);
-  const parsed = parseCompose([composition], { resolveArtifact });
+  const parsed = parseCompose(composition, {
+    resolveArtifact: (service) => resolveArtifact(service === 'artifact-gateway' ? 'api' : service),
+  });
   assert.deepEqual(parsed.issues, []);
   assert.ok(parsed.manifest);
   return buildPlan(parsed.manifest, { instanceId: 'selfhost', teamId: 'platfolio', ...options });
@@ -77,6 +79,25 @@ test('the release candidate refuses a tag, a mismatched checkout, and a missing 
   const record = parseReleaseCandidate(candidate(digestA));
   assert.throws(() => candidateArtifactResolver(record, 'cd'.repeat(20)), /this checkout is/);
   assert.throws(() => candidateArtifactResolver(record, commit)('worker'), /no published image for service "worker"/);
+});
+
+test('the shared composition renders the pinned private installer with its own readiness checks', async (t) => {
+  const { renderRailwayInstaller } = await import('../../../scripts/render-railway-installer.ts');
+  const cwd = mkdtempSync(join(tmpdir(), 'platfolio-private-package-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const file = join(cwd, 'release-candidate.json');
+  writeFileSync(file, JSON.stringify(candidate(digestA)));
+
+  const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', 'production');
+  const services = Object.values(installer.serializedConfig.services);
+  const api = services.find(({ name }) => name === 'private-api-production');
+  const site = services.find(({ name }) => name === 'private-site-production');
+  assert.equal(installer.sourceCommit, commit);
+  assert.equal(services.length, 6, 'the spoke package includes its database, API, site, identity, OpenBao and worker');
+  assert.equal(api?.source.image, image + '@' + digestA);
+  assert.equal(api?.deploy?.healthcheckPath, '/readyz');
+  assert.equal(site?.deploy?.healthcheckPath, '/status');
+  assert.ok(services.every(({ source }) => /@sha256:[a-f0-9]{64}$/.test(source.image)));
 });
 
 test('the candidate accepts a SemVer release tag only on its exact source commit', (t) => {

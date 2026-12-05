@@ -41,6 +41,10 @@ templates everyone actually forks, and it hides the fact that the real projects 
 projects also cost the templates directly — a probe repo that works because it was hand-fitted proves nothing
 about a fork.
 
+Run routine tests locally or in CI. Reuse the named staging target when Railway
+is required. Temporary hosted projects require explicit approval and verified
+teardown, including an accounting of any retained volumes.
+
 **The boundary, stated because a literal reading would break the system.** This rule is about *targets*:
 deployed, provisioned, externally visible things. It does not abolish test doubles, and the project's own
 history says why. `railway-mock`, `MemoryScm`, the fake infra provider, the in-memory `Store`,
