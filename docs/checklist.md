@@ -7,9 +7,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P3.3, finish the repository gate for marketplace reauthorization. Then begin P4.1 with Compose import and a persistent app draft. |
+| Next task | P4.1, implement the Compose upload and persistent app draft through HTTP, MCP, and the spoke UI. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | `7aee0a1` passed the full repository gate after spoke Railway disconnection. `9081c1a` passed the full gate after GitHub disconnection. `47f9383` passed local marketplace reauthorization, with a full gate pending. |
+| Latest verified local candidate | `563caa9` passed the full P3 repository gate. The approved P4 contracts on `c90f500` passed contract validation. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) · [P3.3 integration evidence](#p33-integration-evidence) |
@@ -131,7 +131,7 @@ At the end of each work session, update this table and the relevant checklist li
 
 - [x] **P3.1** Launch, resume, and review update of a pinned private workspace with one production environment. Verify named target, DNS/TLS evidence, and unaffected app pins locally. The hosted checkpoint is P4.4.
 - [x] **P3.2** Complete first-owner setup, unified installation SMTP, local OpenBao restart/recovery, and scoped marketplace enrollment. Exercise interrupted setup and resume. [Evidence](#p32-implementation-acceptance)
-- [ ] **P3.3** Verify provider catalog, connection reuse and reconnect, scoped return, disconnection impact and actual access changes.
+- [x] **P3.3** Verify provider catalog, connection reuse and reconnect, scoped return, disconnection impact and actual access changes locally. Hosted acceptance is tracked under P4.4.
 
 ### P3.1 implementation acceptance
 
@@ -187,14 +187,16 @@ At the end of each work session, update this table and the relevant checklist li
 - On `73ab20b`, live HTTP and MCP returned a matching GitHub disconnection preview with its affected app and repository. Only owner approval could apply it, concurrent retries shared a receipt, and the app’s source link remained in place. The worker rejected a changed installation scope and waited for GitHub read-back before retiring the vault key. The local Compose and Playwright rehearsal confirmed the receipt and verified that the original OpenBao key version was unreadable. [Gateway acceptance](../apps/api/test/private-setup.test.ts) · [Worker acceptance](../apps/control-plane/test/customer-github-connection.test.ts) · [GitHub installation removal](https://docs.github.com/en/rest/apps/apps#delete-an-installation-for-the-authenticated-app)
 - The full gate on `1de5cc2` caught a direct schema-library import in the worker entry path. `96a36cd` moves validation into the contracts package. The full gate on `9081c1a` then passed with 726 passing tests and one skipped credentialed GitHub probe.
 - On `47f9383`, a hub owner authorized a fresh connection for the same spoke. Local HTTP denied an unrelated account, a machine client, an expired authorization, and an authorization tied to another installation. The spoke replaced its retired credential after verification. An interrupted response resumed the same grant. The old credential remained invalid, the launch journal stayed identical, and the local Starter Web 0.1.0 release was still available. The scoped MCP read matched HTTP after reconnection. [Hub and worker acceptance](../apps/api/test/marketplace-enrollment.test.ts) · [Spoke gateway acceptance](../apps/api/test/private-setup.test.ts)
-- The local Compose and Playwright rehearsal confirmed reconnect and revocation through private workspace setup. It caught a referrer policy that suppressed the browser’s origin during confirmation. The corrected form retained the same-origin check and passed on retry. The hub authorization was exercised over HTTP. The hosted browser checkpoint remains P4.4. [Owner setup rehearsal](MAINTAINING.md#rehearse-private-owner-setup) [Connection workflow](design-index.md#25-inspect-repair-or-disconnect-an-integration) · [GitHub App authorization](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps)
+- The local Compose and Playwright rehearsal confirmed reconnect and revocation through private workspace setup. It caught a referrer policy that suppressed the browser’s origin during confirmation. The corrected form retained the same-origin check and passed on retry. The hub authorization was exercised over HTTP. The hosted browser checkpoint remains P4.4. [Owner setup rehearsal](MAINTAINING.md#rehearse-private-owner-setup) · [Connection workflow](design-index.md#25-inspect-repair-or-disconnect-an-integration) · [GitHub App authorization](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps)
+
+- The full repository gate on `563caa9` passed with 727 tests and one skipped credentialed GitHub probe. The marketplace reconnection rehearsal used local provider fixtures and the existing hub bridge. Staging remains scheduled for P4.4.
 
 ## P4 · App launch, CI, and release artifacts
 
 [Phase plan](plan.md#p4-app-launch-ci-and-release-artifacts)
 
 - [ ] **P4.1** Exercise starter repository/CI, existing unchanged Compose import, and exact-release shared service and hosted app starts. Verify placement mapping and unsupported cases.
-  - [x] Record the approved Compose inspection and hosting mapping contracts. The browser owner can reopen the source. Product MCP can inspect detected services and save named mappings under a revision. [Contract review](design-index.md#contract-review)
+  - [x] Record the approved Compose inspection and hosting mapping contracts. They specify the owner’s source view and MCP access to detected services and revisioned mappings. [Contract review](design-index.md#contract-review)
   - [ ] Implement upload, persistent app drafts, source read-back, and service inspection. Verify that the raw UTF-8 text and digest survive reload and restart.
   - [ ] Add the scoped GitHub source and starter handoff, exact acquisition import, and environment mappings. Verify approval and stale revisions through HTTP, MCP, and the browser.
 
