@@ -9,7 +9,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The local vault recovery contract uses OpenAPI `0.1.2` and sitemap `0.1.1`. |
 | Next task | P3.2, wire the guided marketplace checkbox to scoped hub enrollment and persist the setup choice. SMTP and OpenBao setup passed locally. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | `f89829f` passed the full verify gate for launch, update, and domain setup. The owner password handoff has separate local gateway and browser evidence below. |
+| Latest verified local candidate | `d2ae0df` covers owner sign-in, SMTP, and encrypted OpenBao setup. The fresh browser, local restart, and API evidence are below. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | P2 acceptance complete. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P3.1 implementation acceptance](#p31-implementation-acceptance) · [P3.2 implementation acceptance](#p32-implementation-acceptance) |
@@ -162,6 +162,12 @@ At the end of each work session, update this table and the relevant checklist li
 - Live REST on the local spoke verified that concurrent retries yield one SMTP write and one vault initialization. An unrelated account could see readiness without a worker key or recovery link. The recovery download returned only ciphertext and required the owner's interactive session. The package test verified that the seal key is generated only for the new spoke's vault service. [Gateway acceptance](../apps/api/test/private-setup.test.ts) · [Installer package test](../packages/manifest/test/platform-candidate.test.ts)
 - The local repository gate passed with 723 tests, including live HTTP and MCP acceptance on local listeners. The optional credentialed GitHub adapter test was skipped. The browser rehearsal verified the recovery form at compact width in dark mode after starting in the wide light layout.
 - Marketplace enrollment and the registry setup choice remain open. Hosted owner setup and enrollment are part of P4.4.
+
+#### Marketplace enrollment acceptance still to run
+
+- The reviewed launch places a purpose-bound grant only in the private worker. The hub checks the grant against the approved launch, exact Railway project, and current hub team ownership before issuing a one-time enrollment. The local owner can elect to connect later.
+- A wrong team or workspace, an unrelated actor, and a revoked grant cannot establish a connection. Replaying the same successful request must return the original relationship. Verify catalog access separately from any acquisition and keep credentials in the spoke’s vault.
+- Cover the setup checkbox, skipped and resumed enrollment, and hub-unavailable state in Playwright. Verify the enrolled team and project through live HTTP and the scoped read-only MCP tool. [Enrollment workflow](design-index.md#23-connect-the-marketplace-during-guided-setup) · [JWT validation guidance](https://www.rfc-editor.org/rfc/rfc8725.html#section-3)
 
 ## P4 · App launch, CI, and release artifacts
 
