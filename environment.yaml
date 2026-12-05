@@ -271,9 +271,39 @@ variables:
   - name: PLATFOLIO_API_ORIGIN
     kind: value
     secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Canonical API origin used by the product gateway and local identity seed. It establishes the exact MCP resource audience."
+  - name: PLATFOLIO_INSTALLATION_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Stable product installation identifier derived from the deployment target. Local Compose uses the selected project name."
+  - name: PLATFOLIO_INTERNAL_API_ORIGIN
+    kind: value
+    secret: false
     environments: [development]
     deployedTo: host:shell
-    note: "referenced by scripts/seed-identity.ts"
+    note: "Compose service origin used by Astro for server-side API calls. Hosted layouts use the configured API origin when no internal route is available."
+  - name: PLATFOLIO_INTERNAL_IDENTITY_ORIGIN
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Local Keycloak backchannel address. Browser redirects and the expected issuer use the configured public origin."
+  - name: PLATFOLIO_WEB_SESSION_KEY
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Web-only 32-byte hex key generated independently in each Railway installation to encrypt its local sessions. The Compose overlay supplies disposable loopback material."
+  - name: PLATFOLIO_WEB_CACHE_DIR
+    kind: value
+    secret: false
+    environments: [development]
+    deployedTo: host:shell
+    note: "Keeps Vite's development cache inside the local Compose container."
   - name: PLATFOLIO_AUDIENCE
     kind: value
     secret: false

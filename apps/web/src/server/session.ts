@@ -1,0 +1,131 @@
+import { createHash } from 'node:crypto';
+import type { AstroCookies } from 'astro';
+import { createSessionStore, isOpaqueCredential, opaqueCredential } from '@platfolio/web-session';
+import type { components } from '@platfolio/api-contract/product-types';
+import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
+import { operatorIdentity, siteOrigin } from './oidc.ts';
+import { productClient } from './product.ts';
+
+const browserCookie = 'platfolio-authorization';
+const sessionCookie = 'platfolio-session';
+const handoffSeconds = 15 * 60;
+const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+
+export type RequestIdentity =
+  | { state: 'anonymous' }
+  | { state: 'unavailable' }
+  | { state: 'authenticated'; session: components['schemas']['Session']; access: string };
+
+let store: ReturnType<typeof createSessionStore> | undefined;
+function sessions() {
+  const connectionString = process.env.PLATFOLIO_DB_URL;
+  const key = process.env.PLATFOLIO_WEB_SESSION_KEY;
+  if (!connectionString || !key) throw new Error('Configure installation-local web session storage');
+  return store ??= createSessionStore({ connectionString, schema: process.env.PLATFOLIO_DB_SCHEMA ?? 'platfolio', key });
+}
+
+function cookieOptions() {
+  return { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: siteOrigin().startsWith('https:') };
+}
+
+const acceptedPath = /^\/(?:dashboard|marketplace|docs|integrations|run-private|proposals|contributors|teams|people|invitations)(?:\/|$)/;
+export function safeDestination(candidate: string | null, fallback = '/dashboard'): string {
+  if (!candidate || candidate.length > 2048 || !candidate.startsWith('/') || /[\\\u0000-\u001f\u007f]/.test(candidate)) return fallback;
+  const target = URL.parse(candidate, 'https://installation.invalid');
+  if (!target || target.origin !== 'https://installation.invalid' || !acceptedPath.test(target.pathname) ||
+    /%(?:2f|5c|00)/i.test(target.pathname)) return fallback;
+  return target.pathname + target.search;
+}
+
+export function redirect(destination: string | URL): Response {
+  return new Response(null, { status: 303, headers: { ...noStore, Location: String(destination) } });
+}
+
+export function sessionUnavailable(): Response {
+  return new Response('Platfolio could not check sign-in. Try again in a moment.', {
+    status: 503, headers: { ...noStore, 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+
+export async function resolveRequestIdentity(request: Request, cookies: AstroCookies): Promise<RequestIdentity> {
+  const handle = cookies.get(sessionCookie)?.value;
+  if (!isOpaqueCredential(handle)) return { state: 'anonymous' };
+  try {
+    const lease = await sessions().active(handle, (previous) => operatorIdentity().refresh(previous));
+    if (lease) {
+      const result = await productClient(request, lease.access).GET('/account/session');
+      if (result.data) return { state: 'authenticated', session: result.data, access: lease.access };
+      if (![401, 403].includes(result.response.status)) return { state: 'unavailable' };
+      await sessions().revoke(handle);
+    }
+    cookies.delete(sessionCookie, cookieOptions());
+    return { state: 'anonymous' };
+  } catch {
+    return { state: 'unavailable' };
+  }
+}
+
+export async function startSignIn(cookies: AstroCookies, destination: string): Promise<Response> {
+  try {
+    const previous = cookies.get(browserCookie)?.value;
+    const browser = isOpaqueCredential(previous) ? previous : opaqueCredential();
+    const state = opaqueCredential();
+    const verifier = opaqueCredential();
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    await sessions().beginAuthorization(state, browser, { verifier, destination }, new Date(Date.now() + handoffSeconds * 1000));
+    cookies.set(browserCookie, browser, { ...cookieOptions(), maxAge: handoffSeconds });
+    const force = cookies.get('platfolio-confirm-sign-in')?.value === '1';
+    return redirect(operatorIdentity().authorize({ state, challenge, ...(force ? { prompt: 'login' } : {}) }));
+  } catch {
+    return sessionUnavailable();
+  }
+}
+
+export async function finishSignIn(request: Request, cookies: AstroCookies): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const state = params.get('state') ?? undefined;
+  const browser = cookies.get(browserCookie)?.value;
+  // A completion opened in a new browser requires a fresh exchange in that browser.
+  if (!isOpaqueCredential(state) || !isOpaqueCredential(browser)) return redirect('/sign-in');
+  const provider = operatorIdentity();
+  if (!provider.acceptsIssuer(params.get('iss'))) return new Response('The identity provider could not be verified.', { status: 400, headers: noStore });
+  try {
+    const flow = await sessions().takeAuthorization(state, browser);
+    if (!flow) return redirect('/sign-in');
+    const code = params.get('code');
+    if (!code || code.length > 2048) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
+    const credentials = await provider.exchange(code, flow.verifier);
+    if (!credentials) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
+    const verified = await productClient(request, credentials.access).GET('/account/session');
+    if (!verified.data) {
+      if (verified.response.status === 403) return new Response('This account has no access to this installation.', { status: 403, headers: noStore });
+      console.warn('Unable to verify the new operator session', { status: verified.response.status });
+      return sessionUnavailable();
+    }
+    const previous = cookies.get(sessionCookie)?.value;
+    if (isOpaqueCredential(previous)) await sessions().revoke(previous);
+    const handle = await sessions().create(credentials, new Date(Date.now() + operatorSessionSeconds * 1000));
+    cookies.set(sessionCookie, handle, { ...cookieOptions(), maxAge: operatorSessionSeconds });
+    cookies.delete('platfolio-confirm-sign-in', cookieOptions());
+    return redirect(flow.destination);
+  } catch (error) {
+    console.warn('Unable to complete the operator sign-in handoff', { reason: error instanceof Error ? error.name : 'unknown' });
+    return sessionUnavailable();
+  }
+}
+
+export async function endSignIn(request: Request, cookies: AstroCookies): Promise<Response> {
+  if (request.headers.get('Origin') !== siteOrigin()) return new Response('Open this page on your Platfolio site to sign out.', { status: 403, headers: noStore });
+  try {
+    const handle = cookies.get(sessionCookie)?.value;
+    const previous = isOpaqueCredential(handle) ? await sessions().revoke(handle) : undefined;
+    if (previous && !await operatorIdentity().logout(previous).catch(() => false)) {
+      cookies.set('platfolio-confirm-sign-in', '1', { ...cookieOptions(), maxAge: operatorSessionSeconds });
+    }
+    cookies.delete(sessionCookie, cookieOptions());
+    cookies.delete(browserCookie, cookieOptions());
+    return redirect('/');
+  } catch {
+    return sessionUnavailable();
+  }
+}

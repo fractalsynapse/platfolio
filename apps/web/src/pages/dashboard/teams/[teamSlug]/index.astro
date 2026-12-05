@@ -1,0 +1,19 @@
+---
+import Workspace from '../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../features/account/TeamNavigation.astro';
+import { sessionUnavailable } from '../../../../server/session.ts';
+import { readTeamPage } from '../../../../server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams } = scope;
+---
+<Workspace title={team.displayName} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">{team.displayName}</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">{team.displayName}</h1>
+    <p>{team.role === 'owner' ? 'Team owner' : 'Team member'}</p>
+  </header>
+  <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
+</Workspace>

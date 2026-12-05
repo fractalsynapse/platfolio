@@ -1,0 +1,10 @@
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import './palette.css';
+
+:root {
+  --sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --radius: 0.375rem;
+  --panel-radius: 0.625rem;
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@platfolio/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build"
+  },
+  "dependencies": {
+    "@astrojs/node": "10.1.4",
+    "@astrojs/react": "5.0.7",
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/ui": "workspace:*",
+    "@platfolio/web-session": "workspace:*",
+    "astro": "6.4.8",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12"
+  }
+}

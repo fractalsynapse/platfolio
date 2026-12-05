@@ -1,0 +1,13 @@
+package: "@platfolio/ui"
+version: 0.1.0
+interface: createProductClient
+operationContract: ../../../docs/openapi.yaml
+input:
+  baseUrl: Origin and product API base path selected by the calling gateway.
+  fetch: Optional transport supplied by the calling gateway or test.
+output:
+  client: Typed HTTP methods from the generated product operation paths.
+policy:
+  session: Resolve browser sessions and forward scoped requests at the first-party web gateway.
+  authorization: The API authorizes calls against current actor and object scope.
+  storage: The client holds no session, provider or registry credentials.

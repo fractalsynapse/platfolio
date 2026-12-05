@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `49ff55ca71054704`.
- * MINOR 8.31.0 -> 8.32.0 (surface diff: 0 removed, 0 widened, 3 added, 0 reordered)
+ * Derived from the baseline digest `0353482cc8961b51`.
+ * MINOR 10.0.0 -> 10.1.0 (surface diff: 0 removed, 0 widened, 37 added, 0 reordered); acknowledged: Add installation-scoped operator profiles and avatars to the Cordis store
  */
-export const CONTRACT_VERSION: string = '8.32.0';
+export const CONTRACT_VERSION: string = '10.1.0';

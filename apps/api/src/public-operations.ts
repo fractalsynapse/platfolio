@@ -1,0 +1,97 @@
+import { randomUUID } from 'node:crypto';
+import { InvalidCursor, resolveNode, validateAgainst, validateResponse, type SpecDocument } from '@platfolio/api-contract';
+import type { ProductContract } from '@platfolio/api-contract/product';
+import type { components } from '@platfolio/api-contract/product-types';
+import { publicCatalog } from '@platfolio/catalog';
+import { accountProfiles } from '@platfolio/accounts';
+import type { KernelContext } from '@platfolio/kernel';
+
+type Installation = components['schemas']['Installation'];
+type Problem = components['schemas']['Problem'];
+export type Groups = { path: Record<string, unknown>; query: Record<string, unknown> };
+export type Operation = ProductContract['operations'] extends ReadonlyMap<string, infer Value> ? Value : never;
+type Reader = (input: Groups) => Promise<object | undefined>;
+type Outcome = { status: 200; body: object } | { status: 400 | 404 | 503; body: Problem };
+
+export function publicReaders(context: KernelContext, installation: Installation): Record<string, Reader> {
+  const catalog = async () => publicCatalog(await context.store.readMarketplaceCatalogPublications());
+  const profiles = accountProfiles(context.store);
+  return {
+    getInstallation: async () => installation,
+    listPlatforms: async ({ query }) => (await catalog()).listPlatforms(query),
+    getPlatform: async ({ path }) => (await catalog()).getPlatform(String(path.listingId)),
+    listPlatformReleases: async ({ path, query }) => (await catalog()).listPlatformReleases(String(path.listingId), query),
+    getPlatformRelease: async ({ path }) => (await catalog()).getPlatformRelease(String(path.listingId), String(path.releaseId)),
+    getPublicTeam: async ({ path }) => {
+      const handle = String(path.teamSlug);
+      const profile = await context.store.readPublicTeamPresentation(handle);
+      if (profile) return { handle, ...profile };
+    },
+    getPublicPerson: async ({ path }) => profiles.published(String(path.handle)),
+  };
+}
+
+function problem(status: 400 | 404 | 503, code: Problem['code'], title: string): Outcome {
+  return { status, body: { type: 'about:blank', title, status, code, requestId: randomUUID(), retryable: status === 503 } };
+}
+
+export function declaredParameters(api: SpecDocument, operation: Operation): SpecDocument[] {
+  const item = api.paths[operation.path];
+  const definition = item[operation.method.toLowerCase()];
+  return [...item.parameters ?? [], ...definition.parameters ?? []].map((node) => resolveNode(node, api));
+}
+
+export const operationPath = (base: string, operation: Operation) => base + operation.path.replace(/\{([^}]+)\}/g, ':$1');
+
+export function validateParameters(api: SpecDocument, parameters: SpecDocument[], input: Groups) {
+  const typed: Groups = { path: {}, query: {} };
+  for (const parameter of parameters) {
+    const group = parameter.in === 'path' ? 'path' : 'query';
+    const name = String(parameter.name);
+    const raw = input[group][name];
+    if (raw === undefined && !parameter.required) continue;
+    const value = typeof raw === 'string' && parameter.schema.type === 'integer' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (!validateAgainst(api, parameter.schema, value).ok) return { valid: false as const, name };
+    typed[group][name] = value;
+  }
+  return { valid: true as const, input: typed };
+}
+
+export function bindPublicReader(contract: ProductContract, name: string, read: Reader) {
+  const operation = contract.operations.get(name);
+  if (!operation || operation.policy.actor !== 'public' || operation.policy.scope !== 'public' ||
+      operation.policy.effect !== 'read' || operation.method !== 'GET') {
+    throw new Error(`${name} must be a declared public read`);
+  }
+  const { api, base } = contract;
+  const parameters = declaredParameters(api, operation);
+  const path = operationPath(base, operation);
+  return {
+    operation,
+    path,
+    async call(input: Groups): Promise<Outcome> {
+      const checked = validateParameters(api, parameters, input);
+      if (!checked.valid) return problem(400, 'invalid_request', `Check the ${checked.name} parameter and try again`);
+      try {
+        const body = await read(checked.input);
+        if (!body) return problem(404, 'not_found', 'The requested page or release is unavailable');
+        if (!validateResponse(api, operation.operationId, 200, body).ok) {
+          return problem(503, 'temporarily_unavailable', 'Platfolio could not verify this result');
+        }
+        return { status: 200, body };
+      } catch (error) {
+        if (error instanceof InvalidCursor) return problem(400, 'invalid_request', 'Restart the search with the same filters');
+        return problem(503, 'temporarily_unavailable', 'Platfolio could not load this result');
+      }
+    },
+  };
+}
+
+export function toolArguments(bindings: Record<string, string>, args: Record<string, unknown>): Groups {
+  const input: Groups = { path: {}, query: {} };
+  for (const [name, binding] of Object.entries(bindings)) {
+    const [location, key] = binding.split(':');
+    if ((location === 'path' || location === 'query') && key && Object.hasOwn(args, name)) input[location][key] = args[name];
+  }
+  return input;
+}

@@ -3419,6 +3419,8 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 The maintainer approved the three contracts together at `b986011f586211c4645d05d66da5ffc4582216e3`. Version `0.1.0` is the implementation baseline. The following scenarios describe the expected contract behavior. Local schema validation supports this review. Hosted results belong to implementation acceptance. [Shared governance](sitemap.yaml#L4) · [Architecture](architecture.md)
 
+The maintainer approved `Invitation.teamDisplayName` on December 5, 2026 for OpenAPI `0.1.1`. It is an optional display field for owners and verified invite recipients. The existing route, acceptance proof, and MCP tool surface stay as specified. [Invitation schema](openapi.yaml#L8803) · [Invitations](#invitations)
+
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |
 | Sign-in and verification | Existing sessions continue directly. Open a verification link in a different browser and show confirmed verification with direct sign-in, preserving the invitation or safe destination. Expired links offer a fresh request. Compact Keycloak edge states still need a design pass. [Sign in](#sign-in) · [Complete sign-in](#auth-callback) · [Keycloak error](#keycloak-auth-error) |

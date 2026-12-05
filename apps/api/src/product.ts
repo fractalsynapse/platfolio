@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { getRequestListener } from '@hono/node-server';
+import { validateResponse } from '@platfolio/api-contract';
+import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
+import { readProductContract } from '@platfolio/api-contract/product';
+import type { components } from '@platfolio/api-contract/product-types';
+import { EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider } from '@platfolio/contracts';
+import type { BootConfig } from '@platfolio/control-plane';
+import type { ExtensionDescriptor } from '@platfolio/kernel';
+import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
+import { Hono } from 'hono';
+import { sessionReader } from './operator-session.ts';
+import { accountEmailRoutes } from './account-emails.ts';
+import { accountProfileRoutes } from './account-profiles.ts';
+import { readAvatarAsset } from './avatar-assets.ts';
+import { invitationRoutes } from './invitations.ts';
+import { identifyOperator } from './operator.ts';
+import { describeProblem, productProblem } from './product-problem.ts';
+import { bindPublicReader, publicReaders, toolArguments } from './public-operations.ts';
+import { bindTeamOperations } from './team-operations.ts';
+import { memberRoutes } from './team-members.ts';
+
+function origin(value: string | undefined): string {
+  if (!value) throw new Error('configure the public installation origins before starting the product API');
+  const url = new URL(value);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.origin !== value || (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:'))) {
+    throw new Error('installation origins must be HTTPS origins or loopback HTTP origins');
+  }
+  return url.origin;
+}
+
+export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetchKeys: typeof fetch = fetch): ExtensionDescriptor {
+  const apiOrigin = origin(env.PLATFOLIO_API_ORIGIN);
+  const siteOrigin = origin(env.PLATFOLIO_SITE_ORIGIN ?? config.cors?.allowedOrigins[0]);
+  const id = env.PLATFOLIO_INSTALLATION_ID;
+  if (!id) throw new Error('PLATFOLIO_INSTALLATION_ID is required for the product gateway');
+  if (!config.role) throw new Error('an explicit installation role is required for the product gateway');
+  const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
+  const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
+  const role = config.role === 'hub' ? 'hub' : 'spoke';
+  const installation: components['schemas']['Installation'] = {
+    id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
+    build: config.build.commit,
+    capabilities: config.marketplaceEnabled ? ['marketplace'] : [],
+    commerceMode: config.stripeCheckout?.mode ?? 'off',
+  };
+  if (!validateResponse(contract.api, 'getInstallation', 200, installation).ok) {
+    throw new Error('the installation configuration failed the product contract');
+  }
+  const trust = IdentityConfigSchema.parse({ issuer: config.issuer, audience: new URL(MCP_PATH, apiOrigin).href });
+  const verifier = new JwksIdentityProvider({ config: trust, keySource: new EndpointKeySource(trust, fetchKeys, config.jwksUri) });
+
+  return {
+    id: 'product-gateways',
+    requires: ['store', 'identity', 'email'],
+    onBoot(context) {
+      const teamBindings = bindTeamOperations(contract, context);
+      const teamReaders = new Map(teamBindings.routes.map((reader) => [reader.name, reader]));
+      const readers = new Map(Object.entries(publicReaders(context, installation))
+        .map(([operation, handler]) => [operation, bindPublicReader(contract, operation, handler)] as const)
+        .filter(([, binding]) => binding.operation.installation === 'both' || binding.operation.installation === role));
+      const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {
+        const reader = readers.get(tool.operationId);
+        const teamReader = teamReaders.get(tool.operationId);
+        if (tool.audience !== 'product' || (!reader && !teamReader) ||
+          (tool.installation !== role && tool.installation !== 'both')) return [];
+        const operation = contract.operations.get(tool.operationId)!;
+        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(teamReader),
+          invoke: async (args: Record<string, unknown>, operatorId?: string) => {
+            const input = toolArguments(tool.argumentBindings, args);
+            const reply = reader ? await reader.call(input) : operatorId && teamReader
+              ? await teamReader.read(operatorId, input)
+              : { status: 403, body: describeProblem(403) };
+            return reply.status === 200
+              ? { result: { ok: true, result: reply.body }, isError: false }
+              : { result: { ok: false, problem: reply.body }, isError: true };
+          },
+        }];
+      });
+      const mcp = productMcp({
+        apiOrigin,
+        issuer: config.issuer,
+        allowedOrigins: config.cors?.allowedOrigins ?? [],
+        tools: publishedTools,
+        authorize: async (credential) => {
+          const result = await verifier.verifyAccessToken(credential);
+          if (!result.ok || result.claims.audience.length !== 1) return;
+          const { claims } = result;
+          const known = claims.scope.includes('platfolio.user') && claims.scope.includes('teams:read')
+            ? await context.store.getPersonByIdentity(claims.issuer, claims.subject) : undefined;
+          return { clientId: result.claims.clientId, scopes: result.claims.scope,
+            ...(known?.ok && known.value.kind === 'human' ? { extra: { operatorId: known.value.id } } : {}),
+            expiresAt: Date.parse(result.claims.expiresAt) / 1000 };
+        },
+      });
+      const app = new Hono();
+      for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
+        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config)]) {
+        app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
+      }
+      app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
+      const session = sessionReader(contract, context, id);
+      app.get(session.path, (request) => session.read(request.req.raw));
+      app.post(teamBindings.create.path, ({ req }) => teamBindings.create.handle(req.raw));
+      for (const binding of teamBindings.routes) {
+        app.get(binding.path, async ({ req }) => {
+          try {
+            const identity = await identifyOperator(context, req.raw);
+            if (identity.status !== 200) return productProblem(identity.status);
+            const reply = await binding.read(identity.operator.person.id, { path: req.param(), query: req.query() });
+            return Response.json(reply.body, { status: reply.status, headers: {
+              'Cache-Control': 'no-store', 'Content-Type': reply.status === 200 ? 'application/json' : 'application/problem+json',
+              ...('etag' in reply && reply.etag ? { ETag: reply.etag } : {}),
+            } });
+          } catch {
+            return productProblem(503);
+          }
+        });
+      }
+      for (const reader of readers.values()) {
+        app.get(reader.path, async ({ req }) => {
+          const reply = await reader.call({ path: req.param(), query: req.query() });
+          return Response.json(reply.body, { status: reply.status, headers: {
+            'Cache-Control': 'no-store',
+            'Content-Type': reply.status === 200 ? 'application/json' : 'application/problem+json',
+          } });
+        });
+      }
+      app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
+      app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
+      const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH].map((prefix) => context.server.mountGateway(prefix, listener));
+      return async () => {
+        for (const unmount of dispose) unmount();
+        await mcp.close();
+      };
+    },
+  };
+}

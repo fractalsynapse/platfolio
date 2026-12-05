@@ -3481,7 +3481,7 @@ var require_split2 = __commonJS({
 var require_helper = __commonJS({
   "node_modules/.pnpm/pgpass@1.0.5/node_modules/pgpass/lib/helper.js"(exports, module) {
     "use strict";
-    var path = __require("path");
+    var path2 = __require("path");
     var Stream = __require("stream").Stream;
     var split = require_split2();
     var util = __require("util");
@@ -3520,7 +3520,7 @@ var require_helper = __commonJS({
     };
     module.exports.getFileName = function(rawEnv) {
       var env = rawEnv || process.env;
-      var file2 = env.PGPASSFILE || (isWin ? path.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path.join(env.HOME || "./", ".pgpass"));
+      var file2 = env.PGPASSFILE || (isWin ? path2.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path2.join(env.HOME || "./", ".pgpass"));
       return file2;
     };
     module.exports.usePgPass = function(stats, fname) {
@@ -3652,7 +3652,7 @@ var require_helper = __commonJS({
 var require_lib = __commonJS({
   "node_modules/.pnpm/pgpass@1.0.5/node_modules/pgpass/lib/index.js"(exports, module) {
     "use strict";
-    var path = __require("path");
+    var path2 = __require("path");
     var fs = __require("fs");
     var helper = require_helper();
     module.exports = function(connInfo, cb) {
@@ -6167,10 +6167,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path) {
-  if (!path)
+function getElementAtPath(obj, path2) {
+  if (!path2)
     return obj;
-  return path.reduce((acc, key) => acc?.[key], obj);
+  return path2.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -6510,11 +6510,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path, issues) {
+function prefixIssues(path2, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path);
+    iss.path.unshift(path2);
     return iss;
   });
 }
@@ -6976,16 +6976,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path = []) => {
+  const processError = (error63, path2 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else {
-        const fullpath = [...path, ...issue2.path];
+        const fullpath = [...path2, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -7024,17 +7024,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path = []) => {
+  const processError = (error63, path2 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
       } else {
-        const fullpath = [...path, ...issue2.path];
+        const fullpath = [...path2, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -7073,8 +7073,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path) {
+  const path2 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path2) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -24212,13 +24212,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path = ref.slice(1).split("/").filter(Boolean);
-  if (path.length === 0) {
+  const path2 = ref.slice(1).split("/").filter(Boolean);
+  if (path2.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path[0] === defsKey) {
-    const key = path[1] === void 0 ? void 0 : decodeJSONPointerSegment(path[1]);
+  if (path2[0] === defsKey) {
+    const key = path2[1] === void 0 ? void 0 : decodeJSONPointerSegment(path2[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "8.32.0";
+var CONTRACT_VERSION = "10.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26026,7 +26026,7 @@ var SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]{0,39}[a-z0-9])?$/;
 var SLUG_MESSAGE = "names are slugs: lowercase letters, digits and interior hyphens, 1-40 characters";
 var TeamSchema = external_exports.object({
   id: external_exports.string().min(1),
-  name: external_exports.string().min(1).max(40).regex(SLUG_PATTERN, SLUG_MESSAGE),
+  name: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   createdAt: external_exports.string().min(1)
 }).strict();
 var InstanceStateSchema = external_exports.enum(["pending", "provisioning", "live", "degraded", "paused", "failed", "deprovisioning", "removed"]);
@@ -26351,7 +26351,7 @@ var MarketplaceRecoveryDeclarationSchema = external_exports.object({
   schema: schemaName,
   previousSchema: schemaName.optional(),
   service: schemaName,
-  path: external_exports.string().regex(/^\/[a-zA-Z0-9_/-]{1,128}$/).refine((path) => !path.startsWith("//"))
+  path: external_exports.string().regex(/^\/[a-zA-Z0-9_/-]{1,128}$/).refine((path2) => !path2.startsWith("//"))
 }).strict();
 var MarketplaceRecoveryProbeSchema = external_exports.object({
   schema: schemaName,
@@ -27343,6 +27343,9 @@ var RailwayInfraProvider = class {
     const projects = (await this.workspaceProjects(await this.credentials.workspace())).filter((project2) => project2.name === name2);
     if (projects.length > 1) throw new Error("More than one Railway project matches this instance");
     const project = this.toProject(projects[0]);
+    if (this.project?.existingId && project?.id !== this.project.existingId) {
+      throw new Error("The approved Railway project ID no longer matches the target");
+    }
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
     return project;
   }
@@ -28395,6 +28398,8 @@ var VerifiedClaimsSchema = external_exports.object({
   issuer: external_exports.string().min(1),
   audience: external_exports.array(external_exports.string()).min(1),
   clientId: external_exports.string().min(1),
+  displayName: external_exports.string().min(1).max(120).optional(),
+  handleHint: external_exports.string().min(1).max(255).optional(),
   scope: external_exports.array(external_exports.string()),
   expiresAt: external_exports.string().min(1),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
@@ -29055,6 +29060,9 @@ var IdentityClientPlacementSchema = external_exports.object({
   clientId: id.optional()
 }).strict();
 
+// packages/contracts/src/migrations.ts
+import path from "node:path";
+
 // node_modules/.pnpm/pg@8.23.1/node_modules/pg/esm/index.mjs
 var import_lib = __toESM(require_lib2(), 1);
 var Client = import_lib.default.Client;
@@ -29068,6 +29076,9 @@ var escapeLiteral = import_lib.default.escapeLiteral;
 var Result = import_lib.default.Result;
 var TypeOverrides = import_lib.default.TypeOverrides;
 var defaults = import_lib.default.defaults;
+
+// packages/contracts/src/migrations.ts
+var defaultDirectory = path.resolve(import.meta.dirname, "../../../db/migrations");
 
 // packages/contracts/src/store-conformance.ts
 var nonce = "a".repeat(32);

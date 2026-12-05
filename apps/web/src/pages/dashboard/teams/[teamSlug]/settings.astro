@@ -1,0 +1,58 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../features/account/TeamNavigation.astro';
+import { readTeamPage } from '../../../../server/team.ts';
+import { siteOrigin } from '../../../../server/oidc.ts';
+import { redirect, sessionUnavailable } from '../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const path = { teamId: team.id };
+const current = await client.GET('/teams/{teamId}', { params: { path } }).catch(() => null);
+const revision = current?.response.headers.get('ETag');
+if (!current?.data || !revision) return sessionUnavailable();
+let profile = current.data.profile;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== siteOrigin()) return new Response(null, { status: 403 });
+  const values = await Astro.request.formData().catch(() => null);
+  const text = (name: string) => String(values?.get(name) ?? '').trim();
+  const displayName = text('displayName');
+  const avatarUrl = text('avatarUrl');
+  const bio = text('bio');
+  const website = text('website');
+  profile = { displayName, handle: team.slug, public: values?.get('public') === 'yes',
+    ...(avatarUrl ? { avatarUrl } : {}), ...(bio ? { bio } : {}), ...(website ? { website } : {}) };
+  const result = await client.PUT('/teams/{teamId}', { params: { path, header: {
+    'Idempotency-Key': text('idempotency'), 'If-Match': text('revision'),
+  } }, body: { displayName, profile } }).catch(() => null);
+  if (result?.data) return redirect(base + '/settings?saved=1');
+  Astro.response.status = result?.response.status ?? 503;
+  error = result?.error?.title ?? 'Platfolio couldn’t save the team settings.';
+}
+---
+<Workspace title="Team settings" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Settings</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">Team settings</h1></header>
+  <TeamNavigation slug={team.slug} owner />
+  <section class="workspace-block">
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {!error && Astro.url.searchParams.get('saved') === '1' && <p role="status">Team settings saved.</p>}
+    <form class="workspace-form" method="post">
+      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="idempotency" value={randomUUID()} />
+      <label>Team name <input name="displayName" required maxlength="120" value={profile.displayName} /></label>
+      <label>Team address <input readonly value={team.slug} /></label>
+      <label>Logo URL <input name="avatarUrl" type="url" value={profile.avatarUrl} /></label>
+      <label>Description <textarea name="bio" maxlength="1200" rows="4">{profile.bio}</textarea></label>
+      <label>Website <input name="website" type="url" value={profile.website} /></label>
+      <label class="workspace-checkbox"><input type="checkbox" name="public" value="yes" checked={profile.public} /> Publish team profile</label>
+      <p>The profile shows the name, logo, description, and website you enter.</p>
+      <div><button class="button primary" type="submit">Save team settings</button></div>
+    </form>
+  </section>
+</Workspace>

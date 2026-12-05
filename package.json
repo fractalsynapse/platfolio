@@ -21,10 +21,10 @@
     "api:types:check": "tsx scripts/gen-api-types.ts --check",
     "action:check": "tsx scripts/bundle-action.ts --check",
     "environment:registry": "tsx scripts/check-environment-registry.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.browser.json",
     "test": "tsx --test --test-concurrency=1 packages/*/test/*.test.ts apps/*/test/*.test.ts",
     "contracts:check": "tsx scripts/check-contracts.ts",
-    "verify": "pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run action:check && pnpm run typecheck && pnpm run test && pnpm run contracts:check",
+    "verify": "pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run product:check && pnpm run product:types:check && pnpm run action:check && pnpm run typecheck && pnpm --filter @platfolio/web exec astro check && pnpm run test && pnpm run contracts:check",
     "graphql:snapshot": "tsx scripts/refresh-railway-schema.ts",
     "app:local": "tsx scripts/github-app-local.ts",
     "app:local:check": "tsx scripts/github-app-local.ts --check",
@@ -38,11 +38,17 @@
     "marketplace:releases:smoke": "tsx scripts/smoke-marketplace-releases.ts",
     "stripe:listen": "tsx scripts/stripe-listen.ts",
     "db:migrate": "tsx scripts/migrate-db.ts",
-    "email:smoke": "tsx scripts/email-smoke.ts"
+    "email:smoke": "tsx scripts/email-smoke.ts",
+    "product:types": "openapi-typescript docs/openapi.yaml --output packages/api-contract/src/generated/product.d.ts",
+    "product:types:check": "openapi-typescript docs/openapi.yaml --output packages/api-contract/src/generated/product.d.ts --check",
+    "product:check": "tsx scripts/check-product-contracts.ts",
+    "test:browser": "playwright test --config apps/web/test/playwright.config.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/node": "^22.10.2",
     "esbuild": "0.25.8",
+    "openapi-typescript": "7.13.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "yaml": "^2.7.0"

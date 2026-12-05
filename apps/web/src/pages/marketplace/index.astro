@@ -1,0 +1,79 @@
+---
+import Public from '../../layouts/Public.astro';
+import CatalogCard from '../../features/public/CatalogCard.astro';
+import { catalogHref, catalogQuery, catalogTabs, labelFor } from '../../features/public/catalog.ts';
+import { productClient } from '../../server/product.ts';
+import '../../features/public/marketing.css';
+import '../../features/public/catalog.css';
+
+const query = catalogQuery(Astro.url.searchParams);
+const result = await productClient(Astro.request).GET('/platforms', { params: { query } }).catch(() => null);
+const items = result?.data?.items ?? [];
+const filters: { name: 'publisher' | 'topic' | 'technology'; label: string; options: string[] }[] = [
+  { name: 'topic', label: 'Topic', options: [...new Set(items.flatMap((item) => item.presentation?.topics ?? []))] },
+  { name: 'technology', label: 'Technology', options: [...new Set(items.flatMap((item) => item.presentation?.technologies ?? []))] },
+  { name: 'publisher', label: 'Publisher', options: [...new Set(items.map((item) => item.publisher.handle))] },
+];
+const filtersApplied = Object.keys(query).some((key) => key !== 'cursor');
+if (!result?.data) Astro.response.status = result?.response.status === 400 ? 400 : 503;
+---
+<Public title="Explore platforms" description="Browse starter templates, shared services, and hosted applications.">
+  <section class="navy launch-background catalog-hero">
+    <div class="wrap">
+      <div>
+        <h1 class="public-title">Find your next platform.</h1>
+        <p>Start from a template, connect a shared service, or deploy a ready-to-run app in private Platfolio.</p>
+      </div>
+      <a class="button secondary" href="/run-private">Run private Platfolio <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+  <section class="section-band catalog-main">
+    <div class="wrap">
+      <h2 class="section-title benefit-title">Browse platforms</h2>
+      <form class="catalog-form" action="/marketplace" method="get">
+        {query.kind && <input type="hidden" name="kind" value={query.kind} />}
+        <div class="catalog-bar">
+          <nav aria-label="Platform type" class="catalog-tabs">
+            {catalogTabs.map(({ label, kind }) => <a href={catalogHref(query, { kind, cursor: undefined })} aria-current={query.kind === kind ? 'page' : undefined}>{label}</a>)}
+          </nav>
+          <div class="catalog-search">
+            <label class="search-field"><span class="visually-hidden">Search platforms</span>
+              <input name="q" type="search" maxlength="140" value={query.q ?? ''} placeholder="Search titles, descriptions, or publishers" />
+            </label>
+            <button type="submit" class="button primary compact">Search</button>
+          </div>
+        </div>
+        <div class="catalog-filters">
+          {filters.map(({ name, label, options }) => <label>
+            <span>{label}</span>
+            <select name={name} aria-label={label}>
+              <option value="">Any</option>
+              {[...new Set([...options, ...(query[name] ? [query[name]] : [])])].sort().map((value) =>
+                <option value={value} selected={query[name] === value}>{labelFor(value)}</option>)}
+            </select>
+          </label>)}
+          <label><span>Price</span><select name="price" aria-label="Price"><option value="all">Any price</option><option value="free" selected={query.price === 'free'}>Free</option></select></label>
+          <label><span>Sort by</span><select name="sort" aria-label="Sort by"><option value="newest">Recently posted</option><option value="popular" selected={query.sort === 'popular'}>Popular</option></select></label>
+        </div>
+      </form>
+      {result?.data ? (
+        <>
+          <p class="catalog-count">{items.length} {items.length === 1 ? 'platform' : 'platforms'} {filtersApplied && <a href="/marketplace">Clear filters</a>}</p>
+          {items.length ? <div class="tiles catalog-grid">{items.map((listing) => <CatalogCard listing={listing} showFree={query.price === 'free'} />)}</div>
+            : <div class="panel panel-body"><h3>{filtersApplied ? 'No platforms match these filters' : 'No platforms are published yet'}</h3>
+              <p>{filtersApplied ? 'Try a broader search or clear the filters.' : 'Bring an existing Docker Compose project to your private workspace.'}</p>
+              <a href={filtersApplied ? '/marketplace' : '/docs/docker-compose'}>{filtersApplied ? 'Clear filters' : 'See how importing works'}</a>
+            </div>}
+          {result.data.nextCursor && <div class="catalog-next"><a class="button secondary" href={catalogHref(query, { cursor: result.data.nextCursor })}>Next page</a></div>}
+        </>
+      ) : <div class="panel panel-body catalog-count"><h3>The marketplace is temporarily unavailable</h3>
+        <p>Try the search again or see how to deploy the project you already have.</p>
+        <a href={catalogHref(query)}>Retry marketplace</a>
+      </div>}
+      <aside class="panel panel-body catalog-import">
+        <div><h3>Already have a Compose project?</h3><p>Bring the definition you already use to a private workspace.</p></div>
+        <a class="button secondary" href="/docs/docker-compose">See how importing works <span aria-hidden="true">→</span></a>
+      </aside>
+    </div>
+  </section>
+</Public>

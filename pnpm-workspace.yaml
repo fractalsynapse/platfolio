@@ -16,3 +16,4 @@ ignoredBuiltDependencies:
 # Record the build-script decision so a fresh CI install leaves this file clean.
 allowBuilds:
   esbuild: false
+  sharp: false

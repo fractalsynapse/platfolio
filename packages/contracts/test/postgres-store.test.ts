@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { Pool } from 'pg';
 import { marketplacePlatformDescriptorDigest } from '../src/marketplace-release.ts';
 import type { MarketplaceReleasePin } from '../src/marketplace-release-update.ts';
 import { PostgresStore } from '../src/postgres-store.ts';
@@ -48,20 +44,15 @@ test('Postgres serializes provider execution across control-plane processes', { 
   assert.equal(await second.withMarketplaceReleaseExecution('same-install', async () => 'reconciled'), 'reconciled');
 });
 
-test('commerce pilot migration preserves orders and shares one reservation across processes', { skip: !url }, async t => {
+test('commerce pilot shares one order reservation across processes and restarts', { skip: !url }, async t => {
   const schema = `pilot_${Date.now().toString(36)}`;
-  const previous = await mkdtemp(join(tmpdir(), 'platfolio-before-pilot-'));
-  const dir = resolve(import.meta.dirname, '../../../db/migrations');
   const first = new PostgresStore({ connectionString: dbUrl, schema });
   const second = new PostgresStore({ connectionString: dbUrl, schema });
   t.after(async () => {
     await Promise.all([first.close(), second.close()]);
     await dropSchema(dbUrl, schema);
-    await rm(previous, { recursive: true, force: true });
   });
-  const files = (await readdir(dir)).filter(file => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) < 44);
-  await Promise.all(files.map(file => copyFile(join(dir, file), join(previous, file))));
-  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: previous })).at.at(-1), 43);
+  await applyMigrations({ connectionString: dbUrl, schema });
   const seller = await first.createTeam({ name: 'pilot-seller' });
   const buyer = await first.createTeam({ name: 'pilot-buyer' });
   const other = await first.createTeam({ name: 'pilot-other' });
@@ -76,7 +67,7 @@ test('commerce pilot migration preserves orders and shares one reservation acros
     assert.ok(started.ok && started.value.state === 'order');
     return started.value.order;
   }));
-  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [44]);
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied, []);
   const [one, two] = orders;
   assert.ok(one && two);
   const stores = [first, second] as const;
@@ -88,19 +79,14 @@ test('commerce pilot migration preserves orders and shares one reservation acros
   }
 });
 
-test('the release-update migration preserves a pre-Phase 3 OCI receipt and applied plan', { skip: !url }, async (t) => {
+test('an OCI receipt and applied plan survive restart without inventing provider verification', { skip: !url }, async (t) => {
   const schema = `release_updates_${Date.now().toString(36)}`;
-  const before030 = await mkdtemp(join(tmpdir(), 'platfolio-before-release-updates-'));
-  const dir = resolve(import.meta.dirname, '../../../db/migrations');
   const store = new PostgresStore({ connectionString: dbUrl, schema });
   t.after(async () => {
     await store.close();
     await dropSchema(dbUrl, schema);
-    await rm(before030, { recursive: true, force: true });
   });
-  const earlier = (await readdir(dir)).filter((file) => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) < 30);
-  await Promise.all(earlier.map((file) => copyFile(join(dir, file), join(before030, file))));
-  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: before030 })).at.at(-1), 29);
+  await applyMigrations({ connectionString: dbUrl, schema });
   const team = await store.createTeam({ name: 'existing-buyer' });
   assert.ok(team.ok);
   const instanceId = 'inst-existing-bundle';
@@ -120,28 +106,20 @@ test('the release-update migration preserves a pre-Phase 3 OCI receipt and appli
   assert.ok((await store.setInstanceEnvironment({ instanceId, environment: 'staging', state: 'live', appliedPlanHash: plan.planHash })).ok);
   const before = await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]);
-  const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
-  assert.deepEqual(upgraded.applied.map(({ version }) => version), [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]);
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied, []);
   assert.deepEqual(await Promise.all([store.getMarketplaceInstall(team.value.id, 'portal'), store.getPlan(instanceId),
     store.getInstanceEnvironment(instanceId, 'staging')]), before);
-  assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'migration cannot invent provider evidence');
+  assert.equal(await store.getMarketplaceReleasePin(instanceId, 'staging'), undefined, 'startup cannot invent provider evidence');
 });
 
-test('the commerce migrations preserve existing free and maintenance acquisitions and a verified private release pin', { skip: !url }, async (t) => {
+test('checkout and renewal preserve acquisitions and the verified private release pin', { skip: !url }, async (t) => {
   const schema = `offers_${Date.now().toString(36)}`;
-  const earlier = await mkdtemp(join(tmpdir(), 'platfolio-before-offers-'));
-  const dir = resolve(import.meta.dirname, '../../../db/migrations');
   const store = new PostgresStore({ connectionString: dbUrl, schema });
-  const legacy = new Pool({ connectionString: dbUrl });
   t.after(async () => {
-    await legacy.end();
     await store.close();
     await dropSchema(dbUrl, schema);
-    await rm(earlier, { recursive: true, force: true });
   });
-  const files = (await readdir(dir)).filter((file) => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) < 33);
-  await Promise.all(files.map((file) => copyFile(join(dir, file), join(earlier, file))));
-  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: earlier })).at.at(-1), 32);
+  await applyMigrations({ connectionString: dbUrl, schema });
 
   const seller = await store.createTeam({ name: 'offers-seller' });
   const buyer = await store.createTeam({ name: 'offers-buyer' });
@@ -164,11 +142,8 @@ test('the commerce migrations preserve existing free and maintenance acquisition
     assert.equal(await store.publishMarketplacePlatformRelease(sellerId, descriptor), 'created');
     const release = { platformId, version, descriptorDigest: marketplacePlatformDescriptorDigest(descriptor) };
     const requiresMaintenance = offer === 'maintenance';
-    // Seed the existing receipt schema before the new hub's acquisition path can see purchased benefits.
-    const acquired = { id: randomUUID(), teamId: buyerId, acquiredAt: now };
-    await legacy.query(`INSERT INTO "${schema}".marketplace_platform_acquisitions
-      (team_id, platform_id, version, descriptor_digest, id, acquired_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [acquired.teamId, platformId, version, release.descriptorDigest, acquired.id, now]);
+    const acquired = await store.acquireMarketplacePlatformRelease(installationId, registryDigest, release, requiresMaintenance);
+    assert.ok(acquired);
     return { release, acquired, requiresMaintenance, receipt: { ...acquired, variant: 'hosted-application' as const, release: { ...descriptor, ...release } } };
   }
   const free = await publish('free', '0.1.0', 'a'.repeat(64));
@@ -199,7 +174,7 @@ test('the commerce migrations preserve existing free and maintenance acquisition
   assert.ok(published);
   assert.equal(marketplacePlatformDescriptorDigest(published), maintained.release.descriptorDigest);
 
-  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied.map(({ version }) => version), [33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44]);
+  assert.deepEqual((await applyMigrations({ connectionString: dbUrl, schema })).applied, []);
   assert.deepEqual(await store.listMarketplaceOffers(platform.value.id), []);
   const newOffer = { id: randomUUID(), sellerTeamId: seller.value.id, revision: 1,
     offer: { kind: 'release', release: maintained.release, title: 'Portal maintenance', maintenanceDays: 30, available: true,
@@ -246,67 +221,45 @@ test('the commerce migrations preserve existing free and maintenance acquisition
   assert.ok(await store.acquireMarketplacePlatformRelease(installationId, registryDigest, newerRelease, true));
 });
 
-test('the Postgres Store satisfies the same conformance suite as the double', { skip: url ? false : 'PLATFOLIO_DB_URL is not set -- run docker compose up -d postgres && pnpm run db:migrate' }, async () => {
+test('the Postgres Store satisfies the same conformance suite as the double', { skip: !url }, async (t) => {
   // A scratch schema, migrated from the same files production uses, torn down afterwards. Conformance asserts
   // counts and ordering, so it must not share a schema with a previous run or with the app.
   const schema = `conform_${Date.now().toString(36)}`;
-  const store = () => new PostgresStore({ connectionString: dbUrl, schema });
+  const stores: PostgresStore[] = [];
+  t.after(async () => {
+    await Promise.all(stores.map((store) => store.close()));
+    await dropSchema(dbUrl, schema);
+  });
   const migrations = await applyMigrations({ connectionString: dbUrl, schema });
   assert.ok(migrations.at.length >= 1, 'the suite is meaningless against an unmigrated schema');
 
-  const report = await runStoreConformance(store);
-  await dropSchema(dbUrl, schema);
+  const report = await runStoreConformance(() => {
+    const store = new PostgresStore({ connectionString: dbUrl, schema });
+    stores.push(store);
+    return store;
+  });
   assert.equal(report.driver, 'postgres');
   assert.equal(report.ok, true, `postgres conformance:\n${summarize(report)}`);
   assert.ok(report.passed >= 16, `expected the full case list, got ${String(report.passed)} of ${String(report.results.length)}`);
 });
 
-test('a closed Postgres store stops reporting healthy', { skip: url ? false : 'no PLATFOLIO_DB_URL' }, async () => {
-  const store = new PostgresStore({ connectionString: dbUrl });
+test('a closed Postgres store stops reporting healthy', { skip: !url }, async (t) => {
+  const schema = `closed_${Date.now().toString(36)}`;
+  t.after(() => dropSchema(dbUrl, schema));
+  await applyMigrations({ connectionString: dbUrl, schema });
+  const store = new PostgresStore({ connectionString: dbUrl, schema });
   assert.equal(await store.ping(), true, 'ping must confirm the migrations ledger, not just a socket');
   await store.close();
   assert.equal(await store.ping(), false);
   assert.equal(store.describe().schemaReady, false, 'describe() must not keep claiming readiness after close()');
 });
 
-test('readiness distinguishes an unreachable database from a half-migrated schema', { skip: url ? false : 'no PLATFOLIO_DB_URL' }, async () => {
-  const bad = new PostgresStore({ connectionString: `${dbUrl.replace(/\/.*$/, '')}/does_not_exist` });
+test('readiness rejects a missing database', { skip: url ? false : 'no PLATFOLIO_DB_URL' }, async () => {
+  const missing = new URL(dbUrl);
+  missing.pathname = '/platfolio_missing_database';
+  const bad = new PostgresStore({ connectionString: missing.toString() });
   assert.equal(await bad.ping(), false, 'a missing database must not read as ready');
   await bad.close();
-});
-
-test('the platform catalog migration leaves existing release pins and legacy publication intact', { skip: url ? false : 'no PLATFOLIO_DB_URL' }, async (context) => {
-  const schema = `catalog_${Date.now().toString(36)}`;
-  const before024 = await mkdtemp(join(tmpdir(), 'platfolio-before-platforms-'));
-  const migrationDir = resolve(import.meta.dirname, '../../../db/migrations');
-  const store = new PostgresStore({ connectionString: dbUrl, schema });
-  context.after(async () => {
-    await store.close();
-    await dropSchema(dbUrl, schema);
-    await rm(before024, { recursive: true, force: true });
-  });
-  const oldFiles = (await readdir(migrationDir)).filter((file) => /^\d+_.*\.sql$/.test(file) && Number(file.slice(0, 3)) <= 23);
-  await Promise.all(oldFiles.map((file) => copyFile(join(migrationDir, file), join(before024, file))));
-  assert.equal((await applyMigrations({ connectionString: dbUrl, schema, dir: before024 })).at.at(-1), 23);
-
-  const identity = { template: 'shared-identity', version: '1.2.3', revision: 'a'.repeat(40),
-    installer: 'shared-identity@1', image: `keycloak/keycloak:1.2.3@sha256:${'b'.repeat(64)}` } as const;
-  assert.equal(await store.publishMarketplaceRelease(identity), 'created');
-  assert.deepEqual(await store.listMarketplaceReleases(), [identity]);
-
-  const upgraded = await applyMigrations({ connectionString: dbUrl, schema });
-  assert.ok(upgraded.applied.some(({ version }) => version === 24));
-  assert.deepEqual(await store.listMarketplaceReleases(), [identity]);
-  assert.deepEqual(await store.listMarketplacePlatformAliases(), [
-    { id: 'platfolio.shared-identity', variant: 'shared-service', legacyTemplate: 'shared-identity' },
-    { id: 'platfolio.starter-web', variant: 'starter-template', legacyTemplate: 'starter-web' },
-    { id: 'platfolio.starter-worker', variant: 'starter-template', legacyTemplate: 'starter-worker' },
-  ]);
-  const next = { ...identity, version: '1.2.4', revision: 'c'.repeat(40) };
-  assert.equal(await store.publishMarketplaceRelease(next), 'created');
-  assert.equal(await store.publishMarketplaceRelease(identity), 'existing');
-  assert.equal(await store.publishMarketplaceRelease({ ...identity, revision: next.revision }), 'conflict');
-  assert.deepEqual((await store.listMarketplaceReleases()).sort((a, b) => a.version.localeCompare(b.version)), [identity, next]);
 });
 
 test('Postgres scopes publishing and atomically records one acquisition per team and release', { skip: url ? false : 'no PLATFOLIO_DB_URL' }, async (context) => {

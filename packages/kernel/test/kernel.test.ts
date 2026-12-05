@@ -43,7 +43,7 @@ test('an unwired railway provider fails loudly rather than pretending', async ()
 });
 
 test('an unsatisfiable contract range refuses to boot', async () => {
-  await assert.rejects(() => createKernel({ provider: 'fake', contract: '^9.0.0' }), /does not satisfy required range/);
+  await assert.rejects(() => createKernel({ provider: 'fake', contract: '<0.0.0' }), /does not satisfy required range/);
 });
 
 test('a bad provider config is refused by the schema, not coerced', () => {

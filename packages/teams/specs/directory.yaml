@@ -1,0 +1,11 @@
+package: "@platfolio/teams"
+version: 0.1.0
+interfaces:
+  team: ../../../docs/openapi.yaml#/components/schemas/Team
+  create: ../../../docs/openapi.yaml#/components/schemas/TeamCreate
+  page: ../../../docs/openapi.yaml#/components/schemas/TeamPage
+operations: [ listTeams, createTeam, resolveTeam, getTeam ]
+policy:
+  membership: Every directory row requires membership in the same installation.
+  creation: Scope idempotency to the acting person and bind it to the request. Record the initial owner atomically.
+  visibility: First-time teams have private profiles until an owner opts in.

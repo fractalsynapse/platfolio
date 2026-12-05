@@ -16,9 +16,9 @@ docker compose -f compose.yaml -f compose.dev.yaml up --build --wait
 
 | Service | Local address | First check |
 | --- | --- | --- |
-| Control plane | `http://localhost:8082` | `/readyz` confirms the database is ready. The API runs the schema migrations on startup. |
-| Site | `http://localhost:5173` | `/status` and `/version.json` are available during the rebuild. The root shows the rebuild status as a 404. |
-| Keycloak | `http://localhost:8081` | Seed the local realm with `pnpm run identity:seed`. Use `pnpm run identity:pkce:smoke --sign-in-only` to check the local authorization-code flow. |
+| API and MCP | `http://localhost:8082` | `/readyz` confirms identity and database readiness. `/api/v2/system` describes the installation. `/mcp` requires an audience-bound bearer credential. |
+| Site | `http://localhost:5173` | Astro serves `/status` and `/version.json`. Page coverage is tracked in the [implementation checklist](checklist.md). |
+| Keycloak | `http://localhost:8081` | Seed the local realm with `pnpm run identity:seed`. Configure the local login theme and account mail before running the browser tests. |
 | Postgres | `127.0.0.1:5432` | Use the development database from the Compose overlay for local tests. |
 | Mailpit | `http://localhost:8025` | The inbox shows local email. SMTP listens on port 1025. |
 
@@ -26,6 +26,35 @@ Use `docker compose -f compose.yaml -f compose.dev.yaml logs -f api` while
 developing and `docker compose -f compose.yaml -f compose.dev.yaml down` to stop.
 Restart `api` after backend source changes. The local Postgres volume persists
 through shutdown.
+
+Run `pnpm exec tsx scripts/check-local-gateways.ts http://localhost:8082 hub`
+to check the product gateway and retained ingress together. For a private
+Compose instance, use its API origin and pass `spoke` as the expected role.
+
+To check the catalog through the same Compose instance, seed the local
+Keycloak realm and insert the pinned public Starter Web fixture. Use the
+project name shown by `docker compose ls`. The final argument is the
+application schema and defaults to `platfolio`.
+
+```sh
+pnpm run identity:seed
+pnpm run identity:theme --enable-self-service --enable-account-profile --local-mailpit
+pnpm exec tsx scripts/seed-local-catalog.ts platfolio
+pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
+pnpm exec playwright install chromium
+pnpm run test:browser
+```
+
+The MCP acceptance registers a temporary client and scope on the local
+issuer and removes them afterward. Playwright runs the public flows in
+both themes at wide and compact browser widths. The hub registration test
+opens the Mailpit verification message in a separate browser context.
+Keycloak verifies the address before prompting for the first password.
+
+The site and API use the same migration schema within an installation.
+The site encrypts its browser session records with its own key. Railway
+generates that key for each new hub and spoke. Keep the existing value
+during application image upgrades so users can keep their sessions.
 
 Published development ports bind to loopback. The Compose files and
 [environment registry](../environment.yaml) own runtime configuration. The
@@ -62,9 +91,15 @@ that realm. It confirms the active account's primary address before each send.
 CI builds immutable candidate images and tests the control plane, site container,
 Keycloak, and workers. For the exact commit and image digests, use the
 `release-candidate-<attempt>` artifact from the **Image** workflow. The hub uses
-the same deploy job for its staging and production targets. The site's health
-and version endpoints are available during the rebuild. Browser acceptance
-resumes when the redesigned application has a candidate.
+the same deploy job for its staging and production targets. Use the [implementation
+checklist](checklist.md) for the browser and gateway checks each staging candidate owes.
+
+The rebuild's staging hub deploy uses the `platfolio_product` schema for both
+the API and site within the existing PostgreSQL database. Keep the prior
+`platfolio` schema, Keycloak realm, and staging project in place. The initial
+product catalog, profile, and team records start empty. For infrastructure
+rollback, restore the previous candidate's service images and schema settings
+together. Record those deployment IDs before switching the staging hub.
 
 For an approved isolated preview, dispatch **Image** with `deploy_preview`.
 If a staging push produces no Image run or needs an authorized retry, dispatch
@@ -163,7 +198,8 @@ build and runtime evidence.
 
 For design work, review linked routes, anchors, mockup assets and claims.
 For backend work, verify normal runtime construction and preserve scope,
-credential custody, migration compatibility and provider read-back. Use the
+credential custody, database readiness and provider read-back. Exercise fresh
+startup and restart against the [rebuild database baseline](../db/migrations/README.md). Use the
 conformance suite for each changed seam. Follow the [tenant safety skill](../.agents/skills/tenant-safety-check/SKILL.md)
 for control-plane and execution changes.
 

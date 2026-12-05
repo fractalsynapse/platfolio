@@ -1,0 +1,26 @@
+---
+interface Props {
+  eyebrow?: string;
+  title: string;
+  id?: string;
+  description?: string;
+  tone?: 'subtle' | 'navy';
+  link?: { label: string; href: string };
+}
+const { title, eyebrow, id, description, tone, link } = Astro.props;
+---
+<section class:list={['section-band', tone]} id={id}>
+  <div class="wrap">
+    <div class="section-intro">
+      <div>
+        {eyebrow && <p class="eyebrow">{eyebrow}</p>}
+        <h2 class="section-title">{title}</h2>
+      </div>
+      {(description || link) && <div>
+        {description && <p>{description}</p>}
+        {link && <a href={link.href}>{link.label} <span aria-hidden="true">→</span></a>}
+      </div>}
+    </div>
+    <slot />
+  </div>
+</section>

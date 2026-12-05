@@ -20,7 +20,7 @@ services:
     image: node:22.22.1-slim
     build: !reset null
     working_dir: /workspace
-    command: ['node', '--import', 'tsx', 'apps/control-plane/src/index.ts']
+    command: ['node', '--import', 'tsx', 'apps/api/src/index.ts']
     environment:
       PORT: '8080'
       HOST: '0.0.0.0'
@@ -28,7 +28,9 @@ services:
       PLATFOLIO_IDENTITY_AUDIENCE: platfolio-api
       PLATFOLIO_IDENTITY_JWKS_URI: http://identity:8080/realms/platfolio/protocol/openid-connect/certs
       PLATFOLIO_ALLOWED_ORIGINS: &development-site-origin http://localhost:5173
-      PLATFOLIO_INSTALLATION_ROLE:
+      PLATFOLIO_API_ORIGIN: http://localhost:8082
+      PLATFOLIO_INSTALLATION_ID: ${COMPOSE_PROJECT_NAME}
+      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       PLATFOLIO_MARKETPLACE_ENABLED:
       PLATFOLIO_ARTIFACT_ORIGIN:
       PLATFOLIO_ARTIFACT_BACKEND:
@@ -99,13 +101,26 @@ services:
         condition: service_healthy
 
   site:
-    image: platfolio-site:dev
+    image: node:22.22.1-slim
+    build: !reset null
+    working_dir: /workspace/apps/web
+    command: ['node', 'node_modules/astro/bin/astro.mjs', 'dev', '--host', '0.0.0.0', '--port', '4321']
+    deploy:
+      resources:
+        limits: { memory: 768M }
+    volumes:
+      - .:/workspace
     ports: ['127.0.0.1:5173:4321']
     environment:
       PLATFOLIO_SITE_ORIGIN: *development-site-origin
-      PLATFOLIO_INSTALLATION_ROLE:
+      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       PLATFOLIO_URL: http://localhost:8082
+      PLATFOLIO_INTERNAL_API_ORIGIN: http://api:8080
+      PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: http://identity:8080
       PLATFOLIO_IDENTITY_ISSUER: *development-issuer
+      PLATFOLIO_DB_URL: postgresql://postgres:platfolio-dev-only@main:5432/platfolio
+      PLATFOLIO_WEB_SESSION_KEY: 'b1a2be74f2ccd6a6e92020883ceda53058c4df00ff6625b23808f5aafa2c2c63'
+      PLATFOLIO_WEB_CACHE_DIR: /tmp/platfolio-web-cache
 
   identity:
     command: ['start-dev']
@@ -117,9 +132,11 @@ services:
       KC_DB_SCHEMA: keycloak
       KC_BOOTSTRAP_ADMIN_USERNAME: platfolio-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: platfolio-dev-only
+      PLATFOLIO_INSTALLATION_ROLE: ${PLATFOLIO_INSTALLATION_ROLE:-hub}
       KC_HTTP_PORT: '8080'
+      PLATFOLIO_SITE_ORIGIN: *development-site-origin
       KC_HOSTNAME_STRICT: 'false'
-      KC_HOSTNAME: !reset null
+      KC_HOSTNAME: http://localhost:8081
       KC_HEALTH_ENABLED: !reset null
       KC_PROXY_HEADERS: !reset null
     ports:
@@ -140,7 +157,7 @@ services:
           [[ "$$status" == 'HTTP/1.1 200 '* ]]
       interval: 5s
       timeout: 3s
-      start_period: 30s
+      start_period: 90s
 
   openbao:
     profiles: [vault]

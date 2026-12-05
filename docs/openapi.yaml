@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.0
+  version: 0.1.1
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -8807,6 +8807,11 @@ components:
       properties:
         id: { $ref: "#/components/schemas/Id" }
         teamId: { $ref: "#/components/schemas/Id" }
+        teamDisplayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Display name of the inviting team, visible to an authorized owner or verified recipient.
         role: { $ref: "#/components/schemas/TeamRole" }
         address: { type: string, format: email, maxLength: 254 }
         status:

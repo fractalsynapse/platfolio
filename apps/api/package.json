@@ -1,0 +1,21 @@
+{
+  "name": "@platfolio/api",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/catalog": "workspace:*",
+    "@platfolio/accounts": "workspace:*",
+    "@platfolio/teams": "workspace:*",
+    "@platfolio/contracts": "workspace:*",
+    "@platfolio/control-plane": "workspace:*",
+    "@platfolio/kernel": "workspace:*",
+    "@platfolio/mcp": "workspace:*",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@platfolio/ui": "workspace:*"
+  }
+}

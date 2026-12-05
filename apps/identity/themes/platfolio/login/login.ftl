@@ -1,11 +1,13 @@
 <#-- Adapted from Keycloak 26.8.2 theme/base/login/login.ftl, licensed under Apache-2.0. -->
 <#import "template.ftl" as layout>
 <#import "passkeys.ftl" as passkeys>
-<#assign showRegistration = (properties.platfolioInstallationRole!"") == "hub" && realm.name == "platfolio" && !registrationDisabled?? && !usernameHidden??>
+<#assign isHub = (properties.platfolioInstallationRole!"") == "hub">
+<#assign showRegistration = (isHub || realm.registrationAllowed) && realm.name == "platfolio" && !registrationDisabled?? && !usernameHidden??>
 <@layout.registrationLayout displayMessage=!messagesPerField.existsError('username','password'); section>
     <#if section = "header">
         ${msg("loginAccountTitle")}
     <#elseif section = "form">
+        <p class="ui-workspace-meta auth-description">${msg(isHub?then("platfolioHubSignIn", "platfolioPrivateSignIn"))}</p>
         <div id="kc-form">
           <div id="kc-form-wrapper">
             <#if realm.password>
@@ -52,24 +54,22 @@
 
                     </div>
 
-                    <div class="${properties.kcFormGroupClass!} ${properties.kcFormSettingClass!}">
-                        <div id="kc-form-options">
-                            <#if realm.rememberMe && !usernameHidden??>
-                                <div class="checkbox">
-                                    <label>
-                                        <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
-                                    </label>
-                                </div>
-                            </#if>
+                    <div id="kc-form-options" class="${properties.kcFormGroupClass!} ${properties.kcFormSettingClass!}">
+                        <#if realm.rememberMe && !usernameHidden??>
+                            <div class="checkbox">
+                                <label>
+                                    <input tabindex="5" id="rememberMe" name="rememberMe" type="checkbox"<#if login.rememberMe?? || realm.name == "platfolio"> checked</#if>> ${msg("rememberMe")}
+                                </label>
                             </div>
-                      </div>
+                        </#if>
+                        <a tabindex="6" id="kc-forgot-password"
+                           href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
+                    </div>
 
-                      <div id="kc-form-buttons" class="${properties.kcFormButtonsClass!}">
-                          <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
-                          <input tabindex="6" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
-                          <a tabindex="7" id="kc-forgot-password" class="ui-workspace-secondary ui-hit-primary"
-                             href="<#if realm.resetPasswordAllowed>${url.loginResetCredentialsUrl}<#else>#kc-recovery-help</#if>">${msg("doForgotPassword")}</a>
-                      </div>
+                    <div id="kc-form-buttons" class="${properties.kcFormButtonsClass!}">
+                        <input type="hidden" id="id-hidden-input" name="credentialId" <#if auth.selectedCredential?has_content>value="${auth.selectedCredential}"</#if>/>
+                        <input tabindex="7" class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonBlockClass!} ${properties.kcButtonLargeClass!}" name="login" id="kc-login" type="submit" value="${msg("doLogIn")}"/>
+                    </div>
                 </form>
                 <#if !realm.resetPasswordAllowed>
                     <section id="kc-recovery-help" class="platfolio-auth-notice platfolio-auth-help" tabindex="-1" aria-labelledby="kc-recovery-title">
@@ -80,6 +80,7 @@
                 </#if>
                 <#if showRegistration>
                     <p id="kc-registration-container">
+                        <span>${msg("platfolioNewAccount")}</span>
                         <a tabindex="8" id="kc-register" href="<#if realm.registrationAllowed>${url.registrationUrl}<#else>#kc-registration-help</#if>">${msg("doRegister")}</a>
                     </p>
                     <#if !realm.registrationAllowed>

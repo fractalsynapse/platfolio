@@ -1,0 +1,52 @@
+---
+import { randomUUID } from 'node:crypto';
+import { TeamAddressFields } from '@platfolio/ui/components/TeamAddressFields.tsx';
+import Workspace from '../../layouts/Workspace.astro';
+import { installationRole } from '../../server/installation.ts';
+import { siteOrigin } from '../../server/oidc.ts';
+import { productClient } from '../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../server/session.ts';
+import { resumeTeamTask } from '../../server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const role = installationRole();
+let displayName = '';
+let slug = '';
+let key: string = randomUUID();
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== siteOrigin()) {
+    return new Response('Open the team form on this installation.', { status: 403 });
+  }
+  const values = await Astro.request.formData().catch(() => null);
+  displayName = String(values?.get('displayName') ?? '').trim().slice(0, 120);
+  slug = String(values?.get('slug') ?? '').slice(0, 63);
+  const submittedKey = String(values?.get('idempotency') ?? '');
+  if (/^[a-f0-9-]{36}$/.test(submittedKey)) key = submittedKey;
+  const result = await productClient(Astro.request, identity.access).POST('/teams', {
+    params: { header: { 'Idempotency-Key': key } }, body: { displayName, slug },
+  }).catch(() => null);
+  if (result?.data) return redirect(resumeTeamTask(Astro.url.searchParams.get('next'), result.data.slug));
+  Astro.response.status = result?.response.status ?? 503;
+  if (result?.response.status === 409) key = randomUUID();
+  error = result?.error?.title ?? 'Platfolio couldn’t create this team. Try again in a moment.';
+}
+---
+<Workspace title="Create team">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Create team</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Create team</h1>
+    <p>{role === 'hub' ? 'Create a team to manage access and private workspaces.' : 'Create a team to manage access to your apps and shared services.'}</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <form class="workspace-form" method="post">
+    <input type="hidden" name="idempotency" value={key} />
+    <TeamAddressFields client:load initialName={displayName} initialAddress={slug} />
+    <p>You’ll be the team owner. You can invite people after the team is created.</p>
+    <div class="workspace-actions">
+      <button type="submit" class="button primary">Create team</button>
+      <a href="/dashboard">Cancel</a>
+    </div>
+  </form>
+</Workspace>

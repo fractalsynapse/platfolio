@@ -1254,8 +1254,9 @@ export function buildCapabilities(deps: CapabilityDeps): ExtensionDescriptor[] {
           const name = normaliseName(parsed.value.name);
           const created = await context.store.createTeam({ name });
           if (created.ok === false) {
-            const status = created.code === 'conflict' && reasonOf(created).includes('already exists') ? 409 : 400;
-            return { status, body: { error: created.code, message: reasonOf(created) } };
+            const reason = reasonOf(created);
+            return created.code === 'conflict' && reason.includes('already exists')
+              ? { status: 409, body: { error: created.code, message: reason } } : badRequest(reason);
           }
           const member = await context.store.putTeamMember({ teamId: created.value.id, personId, role: 'owner' });
           if (member.ok === false) {

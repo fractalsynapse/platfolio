@@ -183,13 +183,16 @@ async function authorize(opts: {
       throw new Error('The candidate sign-in form points outside its configured issuer');
     }
     if (recovery) {
-      const actions = /<div id="kc-form-buttons"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? '';
-      const link = /<a[^>]*id="kc-forgot-password"[^>]*href="([^"]+)"/.exec(actions)?.[1];
+      const form = /<form id="kc-form-login"[^>]*>([\s\S]*?)<\/form>/.exec(html)?.[1] ?? '';
+      const recoveryField = /<a[^>]*id="kc-forgot-password"[^>]*href="([^"]+)"/.exec(form);
+      const button = form.indexOf('id="kc-login"');
+      const link = recoveryField?.[1];
       const destination = link && new URL(link.replace(/&amp;/g, '&'), u);
       const correct = recovery === 'email'
         ? destination && destination.origin === new URL(issuer).origin && destination.pathname === `/realms/${realm}/login-actions/reset-credentials`
         : link === '#kc-recovery-help' && html.includes('id="kc-recovery-help"');
-      check('Forgot password is beside Sign in and opens the correct recovery option', actions.includes('id="kc-login"') && Boolean(correct), recovery);
+      check('Forgot password precedes the Sign in button and opens the correct recovery option',
+        button >= 0 && recoveryField !== null && recoveryField.index < button && Boolean(correct), recovery);
     }
     if (registration) {
       const link = /<a[^>]*id="kc-register"[^>]*href="([^"]+)"/.exec(html)?.[1];

@@ -19,9 +19,8 @@ export const StoreConfigSchema = z.object({
   /** Only for postgres. Read from the environment at the composition root, never embedded in a plan. */
   connectionString: z.string().min(10).optional(),
   schema: z.string().default('platfolio'),
-  /** Apply migrations at boot. Off by default: a control plane that migrates on start can race its own replicas. */
+  /** Apply migrations at boot. Replicas serialize schema changes through the migration runner. */
   migrate: z.boolean().default(false),
-  expectedMigrations: z.array(z.number().int().positive()).default([1]),
 }).strict();
 
 export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
@@ -38,7 +37,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     this.config = config;
     if (config.driver === 'postgres') {
       if (!config.connectionString) throw new Error('store driver "postgres" requires a connectionString (PLATFOLIO_DB_URL) -- refusing to fall back to memory, because silently losing records is worse than failing to start');
-      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema), expectedMigrations: config.expectedMigrations });
+      this.feedback = new PostgresStore({ connectionString: config.connectionString, schema: safeSchema(config.schema) });
     } else {
       this.feedback = new MemoryStore();
     }
@@ -121,6 +120,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getMarketplacePublisherPlatform(...args: Parameters<Store['getMarketplacePublisherPlatform']>) { return this.inner.getMarketplacePublisherPlatform(...args); }
   publishMarketplacePlatformRelease(...args: Parameters<Store['publishMarketplacePlatformRelease']>) { return this.inner.publishMarketplacePlatformRelease(...args); }
   listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }
+  readMarketplaceCatalogPublications() { return this.inner.readMarketplaceCatalogPublications(); }
   acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
   hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
   getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }
@@ -158,6 +158,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   verifyMarketplaceCredential(...args: Parameters<Store['verifyMarketplaceCredential']>) { return this.inner.verifyMarketplaceCredential(...args); }
   createTeam(input: { name: string }) { return this.inner.createTeam(input); }
   seedInstallationTeam(...args: Parameters<Store['seedInstallationTeam']>) { return this.inner.seedInstallationTeam(...args); }
+  readTeamDirectory(...args: Parameters<Store['readTeamDirectory']>) { return this.inner.readTeamDirectory(...args); }
+  readTeamPresentation(...args: Parameters<Store['readTeamPresentation']>) { return this.inner.readTeamPresentation(...args); }
+  readPublicTeamPresentation(...args: Parameters<Store['readPublicTeamPresentation']>) { return this.inner.readPublicTeamPresentation(...args); }
+  updateTeamPresentation(...args: Parameters<Store['updateTeamPresentation']>) { return this.inner.updateTeamPresentation(...args); }
+  writeTeamInvitation(...args: Parameters<Store['writeTeamInvitation']>) { return this.inner.writeTeamInvitation(...args); }
+  claimInvitationResend(...args: Parameters<Store['claimInvitationResend']>) { return this.inner.claimInvitationResend(...args); }
   getTeam(id: string) { return this.inner.getTeam(id); }
   listTeams() { return this.inner.listTeams(); }
   // Parameters and returns come from the interface itself. Hand-copying a union here is how a new state
@@ -174,11 +180,16 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getProviderConnection(instanceId: string) { return this.inner.getProviderConnection(instanceId); }
   putTeamMember(...args: Parameters<Store['putTeamMember']>) { return this.inner.putTeamMember(...args); }
   getTeamMember(...args: Parameters<Store['getTeamMember']>) { return this.inner.getTeamMember(...args); }
+  readTeamMemberRevision(...args: Parameters<Store['readTeamMemberRevision']>) { return this.inner.readTeamMemberRevision(...args); }
   listTeamMembers(...args: Parameters<Store['listTeamMembers']>) { return this.inner.listTeamMembers(...args); }
   changeTeamMember(...args: Parameters<Store['changeTeamMember']>) { return this.inner.changeTeamMember(...args); }
   teamsForPerson(...args: Parameters<Store['teamsForPerson']>) { return this.inner.teamsForPerson(...args); }
   resolvePerson(...args: Parameters<Store['resolvePerson']>) { return this.inner.resolvePerson(...args); }
   getPerson(...args: Parameters<Store['getPerson']>) { return this.inner.getPerson(...args); }
+  readPersonProfile(...args: Parameters<Store['readPersonProfile']>) { return this.inner.readPersonProfile(...args); }
+  readPublicPersonProfile(...args: Parameters<Store['readPublicPersonProfile']>) { return this.inner.readPublicPersonProfile(...args); }
+  readProfileAvatar(...args: Parameters<Store['readProfileAvatar']>) { return this.inner.readProfileAvatar(...args); }
+  writePersonProfile(...args: Parameters<Store['writePersonProfile']>) { return this.inner.writePersonProfile(...args); }
   listPersons() { return this.inner.listPersons(); }
   linkIdentity(...args: Parameters<Store['linkIdentity']>) { return this.inner.linkIdentity(...args); }
   unlinkIdentity(...args: Parameters<Store['unlinkIdentity']>) { return this.inner.unlinkIdentity(...args); }

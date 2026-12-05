@@ -69,16 +69,18 @@ services:
       PLATFOLIO_SITE_ORIGIN: *production-site-origin
       PLATFOLIO_URL: https://api.platfolio.dev
       PLATFOLIO_IDENTITY_ISSUER: *production-issuer
+      PLATFOLIO_DB_SCHEMA: platfolio
       PORT: *site-port
     build:
       context: .
-      dockerfile: apps/site/Dockerfile
+      dockerfile: apps/web/Dockerfile
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4321/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
     deploy:
       resources:
         limits: { cpus: '1', memory: 256M }
     x-platfolio:
+      references: *api-database-references
       public: true
       domains: [platfolio.dev]
       environmentDomains:

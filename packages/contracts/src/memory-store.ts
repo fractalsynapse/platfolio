@@ -5,6 +5,9 @@ import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorPr
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
 import { isDeepStrictEqual } from 'node:util';
+import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileAvatar, type ProfileSnapshot } from './person-profile.ts';
+import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
+  type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
 import { applyMarketplacePayment, marketplaceCheckoutAccess, marketplaceConnectFee, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
   marketplaceOrderProject, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckoutInput,
@@ -14,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
-  type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
+  type MarketplaceCatalogPublication, type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
   type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplacePublisherPlatform, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
@@ -27,7 +30,7 @@ import { AttestationRecordSchema, AuditEntrySchema, BindingRecordSchema, Capabil
   ArtifactRecordSchema,
   type ArtifactRecord, type AttestationRecord, type AuditEntry, type BindingRecord, type CapabilityOffer, type CapabilityShare, type NewBinding, type NewCapabilityOffer, type NewCapabilityShare, type DispatchRecord, type Instance, type InstanceEnvironmentState, type Invitation, type NewInvitation, type ProviderConnection, type RepoConnection, type Store, type StoreError, type NewInstance, type StoreResult, type Team, type TeamMember, type TeamRole, type Identity, type Person } from './persistence.ts';
 import { reasonOf } from './persistence.ts';
-import { normaliseEmail, normaliseName } from './persistence.ts';
+import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
 import { nextAppCheck } from './hosted-availability.ts';
 import { notificationEventFor } from './notification-events.ts';
@@ -70,6 +73,17 @@ export class MemoryStore implements Store {
     registryDigest?: string;
   }>();
   private readonly teams = new Map<string, Team>();
+  private readonly teamProfiles = new Map<string, TeamPresentation>();
+  private readonly personProfiles = new Map<string, ProfileSnapshot>();
+  private readonly profileAvatars = new Map<string, ProfileAvatar>();
+  private readonly profileMutations = new Map<string, { contentHash: string; result: ProfileSnapshot }>();
+  private readonly teamProfileRevisions = new Map<string, number>();
+  private readonly teamProfileMutations = new Map<string, { contentHash: string; result: TeamDirectoryEntry }>();
+  private readonly teamCreationHashes = new Map<string, string>();
+  private readonly replacedInvitations = new Map<string, string>();
+  private readonly invitationMailAttempts = new Set<string>();
+  private readonly memberRevisions = new Map<string, string>();
+  private readonly memberMutations = new Map<string, { contentHash: string; result: TeamMember }>();
   private readonly notificationRules = new Map<string, { personId: string; rule: NotificationRule; activeSince: string }>();
   private readonly notificationEmail = new Map<string, NotificationEmailPreference>();
   private readonly notificationDeliveries = new Map<string, { leaseId: string; attempts: number; dueAt: string | null }>();
@@ -613,6 +627,8 @@ export class MemoryStore implements Store {
       [...this.platformReleases.get(platform.id)?.values() ?? []].map((descriptor) => copy({ platform, descriptor })));
   }
 
+  async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> { return []; }
+
   async getMarketplacePublisherRelease(teamId: string, platformId: string, version: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== teamId) return undefined;
     return copy(this.platformReleases.get(platformId)?.get(version));
@@ -879,6 +895,7 @@ export class MemoryStore implements Store {
     // Uniqueness mirrored from Postgres's unique index (D45): `team/name` addresses one thing only if the
     // team half cannot collide, and a rule enforced by one driver is a rule the other will forget.
     const name = normaliseName(input.name);
+    if (name.length > 40 || !SLUG_PATTERN.test(name)) return err({ code: 'conflict', reason: SLUG_MESSAGE });
     if ([...this.teams.values()].some((x) => x.name === name)) {
       return err({ code: 'conflict', reason: `a team named "${name}" already exists` });
     }
@@ -887,17 +904,19 @@ export class MemoryStore implements Store {
     this.teams.set(admitted.value.id, admitted.value);
     return ok(admitted.value);
   }
-  async seedInstallationTeam({ id, name, personId }: { id: string; name: string; personId: string }) {
+  async seedInstallationTeam({ id, name, personId, displayName, requestHash }: TeamSeed) {
     if (this.closed) return this.refuse('seedInstallationTeam');
     const existing = this.teams.get(id);
-    if (existing?.name === name) return ok(copy(existing));
+    if (existing?.name === name && this.teamCreationHashes.get(id) === requestHash) return ok(copy(existing));
     if (existing || [...this.teams.values()].some((team) => team.name === name) || !this.persons.has(personId)) {
-      return err({ code: 'conflict', reason: 'The predefined installation team could not be created' });
+      return err({ code: 'conflict', reason: 'The requested team could not be created' });
     }
     const now = this.clock();
     const admitted = admit(TeamSchema, { id, name, createdAt: now }, 'installation team');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     this.teams.set(id, admitted.value);
+    if (displayName) this.teamProfiles.set(id, initialTeamPresentation(admitted.value, displayName));
+    if (requestHash) this.teamCreationHashes.set(id, requestHash);
     this.members.set(`${id}\u0000${personId}`, { teamId: id, personId, role: 'owner', addedAt: now });
     return ok(copy(admitted.value));
   }
@@ -908,6 +927,66 @@ export class MemoryStore implements Store {
   }
   async listTeams() {
     return [...this.teams.values()].map(copy);
+  }
+  async readTeamDirectory(personId: string): Promise<TeamDirectoryEntry[]> {
+    return [...this.teams.values()].flatMap((team) => {
+      const member = this.members.get(team.id + '\u0000' + personId);
+      return member ? [{ team: copy(team), role: member.role, revision: this.teamProfileRevisions.get(team.id) ?? 0,
+        profile: copy(this.teamProfiles.get(team.id) ?? initialTeamPresentation(team)) }] : [];
+    }).sort((a, b) => a.team.name.localeCompare(b.team.name));
+  }
+  async readTeamPresentation(teamId: string): Promise<TeamPresentation | undefined> {
+    const team = this.teams.get(teamId);
+    if (team) return copy(this.teamProfiles.get(teamId) ?? initialTeamPresentation(team));
+  }
+  async readPersonProfile(personId: string): Promise<ProfileSnapshot | undefined> {
+    const current = this.personProfiles.get(personId);
+    if (current) return copy(current);
+  }
+  async readPublicPersonProfile(handle: string): Promise<PersonProfile | undefined> {
+    const found = [...this.personProfiles.values()].find(({ profile }) => profile.handle === handle && profile.public);
+    if (found) return copy(found.profile);
+  }
+  async readProfileAvatar(id: string, personId?: string): Promise<Uint8Array | undefined> {
+    for (const [owner, avatar] of this.profileAvatars) {
+      if (avatar.id === id && (owner === personId || this.personProfiles.get(owner)?.profile.public)) return avatar.image.slice();
+    }
+  }
+  async writePersonProfile(input: PersonProfileWrite) {
+    if (!this.persons.has(input.personId)) return err({ code: 'not-found', what: 'person', id: input.personId });
+    const replay = this.profileMutations.get(input.proof.id);
+    if (replay) return replay.contentHash === input.proof.contentHash ? ok(copy(replay.result)) :
+      err({ code: 'conflict', reason: 'The profile request is already in use' });
+    const previous = this.personProfiles.get(input.personId);
+    if ((previous?.revision ?? 0) !== input.revision) return err({ code: 'conflict', reason: staleProfile });
+    const same = [...this.personProfiles].some(([personId, { profile }]) => personId !== input.personId && profile.handle === input.profile.handle);
+    if (same) return err({ code: 'conflict', reason: 'This username is already in use' });
+    const result = { profile: copy(input.profile), revision: input.revision + 1 };
+    this.personProfiles.set(input.personId, result);
+    if (input.avatar) this.profileAvatars.set(input.personId, { ...input.avatar, image: input.avatar.image.slice() });
+    else if (previous?.profile.avatarUrl !== result.profile.avatarUrl) this.profileAvatars.delete(input.personId);
+    this.profileMutations.set(input.proof.id, { result, contentHash: input.proof.contentHash });
+    return ok(copy(result));
+  }
+  async readPublicTeamPresentation(slug: string): Promise<TeamPresentation | undefined> {
+    const team = [...this.teams.values()].find(({ name }) => name === slug);
+    const profile = team && this.teamProfiles.get(team.id);
+    if (profile?.public) return copy(profile);
+  }
+  async updateTeamPresentation(input: TeamProfileUpdate) {
+    const role = this.members.get(input.teamId + '\u0000' + input.actorId)?.role;
+    const team = this.teams.get(input.teamId);
+    if (role !== 'owner' || !team) return err({ code: 'not-found', what: 'team', id: input.teamId });
+    const replay = this.teamProfileMutations.get(input.proof.id);
+    if (replay) return replay.contentHash === input.proof.contentHash ? ok(copy(replay.result)) :
+      err({ code: 'conflict', reason: 'The team settings request is already in use' });
+    const revision = this.teamProfileRevisions.get(input.teamId) ?? 0;
+    if (revision !== input.revision) return err({ code: 'conflict', reason: staleTeamProfile });
+    const result: TeamDirectoryEntry = { team: copy(team), role, profile: copy(input.profile), revision: revision + 1 };
+    this.teamProfiles.set(input.teamId, result.profile);
+    this.teamProfileRevisions.set(input.teamId, result.revision);
+    this.teamProfileMutations.set(input.proof.id, { contentHash: input.proof.contentHash, result });
+    return ok(copy(result));
   }
 
   async createInstance(input: NewInstance) {
@@ -1389,31 +1468,54 @@ export class MemoryStore implements Store {
     if (!this.persons.has(member.personId)) return err({ code: 'not-found', what: 'person', id: member.personId });
     const admitted = admit(TeamMemberSchema, { ...member, addedAt: member.addedAt ?? this.clock() }, 'team member');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
-    this.members.set(`${admitted.value.teamId}\u0000${admitted.value.personId}`, admitted.value);
+    const key = `${admitted.value.teamId}\u0000${admitted.value.personId}`;
+    this.members.set(key, admitted.value);
+    this.memberRevisions.set(key, randomUUID());
     return ok(admitted.value);
   }
   async getTeamMember(teamId: string, personId: string) {
     const found = this.members.get(`${teamId}\u0000${personId}`);
     return found ? ok(copy(found)) : err({ code: 'not-found', what: 'team membership', id: `${teamId}/${personId}` });
   }
+  async readTeamMemberRevision(teamId: string, personId: string) {
+    const key = `${teamId}\u0000${personId}`;
+    const member = this.members.get(key);
+    if (!member) return;
+    const revision = this.memberRevisions.get(key) ?? randomUUID();
+    this.memberRevisions.set(key, revision);
+    return { member: copy(member), revision };
+  }
   async listTeamMembers(teamId: string) {
     return [...this.members.values()].filter((m) => m.teamId === teamId).map(copy);
   }
 
-  async changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null): Promise<StoreResult<TeamMember>> {
+  async changeTeamMember(teamId: string, actorId: string, personId: string, role: TeamRole | null,
+    proof?: TeamMemberChangeProof): Promise<StoreResult<TeamMember>> {
     if (this.closed) return this.refuse('changeTeamMember');
     const owner = this.members.get(`${teamId}\u0000${actorId}`);
     if (owner?.role !== 'owner') return err({ code: 'not-found', what: 'ownership', id: teamId });
-    if (actorId === personId) return err({ code: 'conflict', reason: 'Another owner must change your membership' });
+    if (actorId === personId) {
+      const sole = ![...this.members.values()].some((member) => member.teamId === teamId && member.role === 'owner' && member.personId !== personId);
+      return err({ code: 'conflict', reason: sole && role !== 'owner' ? lastOwnerRequired : 'Another owner must change your membership' });
+    }
+    const operation = proof?.idempotency;
+    const replay = operation && this.memberMutations.get(operation.id);
+    if (replay) return replay.contentHash === operation?.contentHash ? ok(copy(replay.result)) :
+      err({ code: 'conflict', reason: 'The membership request is already in use' });
     const key = `${teamId}\u0000${personId}`;
     const member = this.members.get(key);
     if (!member) return err({ code: 'not-found', what: 'team membership', id: personId });
+    if (proof?.revision && this.memberRevisions.get(key) !== proof.revision) return err({ code: 'conflict', reason: staleMembership });
     if (role === null) {
       this.members.delete(key);
+      this.memberRevisions.delete(key);
+      if (operation) this.memberMutations.set(operation.id, { contentHash: operation.contentHash, result: copy(member) });
       return ok(copy(member));
     }
     const updated = { ...member, role };
     this.members.set(key, updated);
+    this.memberRevisions.set(key, randomUUID());
+    if (operation) this.memberMutations.set(operation.id, { contentHash: operation.contentHash, result: copy(updated) });
     return ok(copy(updated));
   }
 
@@ -1575,6 +1677,37 @@ export class MemoryStore implements Store {
     const found = this.invitations.get(id);
     return found ? ok(copy(found)) : err({ code: 'not-found', what: 'invitation', id });
   }
+
+  async writeTeamInvitation(input: TeamInvitationWrite) {
+    if (this.closed) return this.refuse('writeTeamInvitation');
+    const role = this.members.get(input.teamId + '\u0000' + input.actorId)?.role;
+    if (role !== 'owner') return err({ code: 'not-found', what: 'team', id: input.teamId });
+    const parsed = admit(InvitationSchema, pendingTeamInvitation(input, this.clock()), 'team invitation');
+    if (!parsed.accepted) return err({ code: 'conflict', reason: parsed.reason });
+    const planned = parsed.value;
+    const existing = this.invitations.get(input.id);
+    if (existing) {
+      const matches = existing.teamId === input.teamId && existing.invitedBy === input.actorId && existing.email === planned.email &&
+        existing.role === input.role && this.replacedInvitations.get(input.id) === input.replacesId;
+      return matches ? ok({ invitation: copy(this.ageIfExpired(existing)), created: false }) :
+        err({ code: 'conflict', reason: 'The invitation request is already in use' });
+    }
+    const previous = input.replacesId ? this.invitations.get(input.replacesId) : undefined;
+    if (input.replacesId && (!previous || previous.teamId !== input.teamId)) {
+      return err({ code: 'not-found', what: 'invitation', id: input.replacesId });
+    }
+    if (previous && this.ageIfExpired(previous).state !== 'pending') {
+      return err({ code: 'conflict', reason: 'Only a pending invitation can be replaced' });
+    }
+    const conflict = [...this.invitations.values()].some((invitation) =>
+      invitation.id !== input.replacesId && invitation.teamId === input.teamId &&
+      invitation.email === planned.email && this.ageIfExpired(invitation).state === 'pending');
+    if (conflict) return err({ code: 'conflict', reason: 'This address already has a pending team invitation' });
+    if (previous) this.invitations.set(previous.id, { ...previous, state: 'revoked', revokedAt: planned.createdAt });
+    if (input.replacesId) this.replacedInvitations.set(input.id, input.replacesId);
+    this.invitations.set(input.id, planned);
+    return ok({ invitation: copy(planned), created: true });
+  }
   async listInvitations(teamId: string) {
     return [...this.invitations.values()].filter((i) => i.teamId === teamId).map((i) => copy(this.ageIfExpired(i)));
   }
@@ -1622,13 +1755,18 @@ export class MemoryStore implements Store {
   async setInvitationEmailResult(id: string, result: { receipt?: string; error?: string }) {
     const found = this.invitations.get(id);
     if (!found) return err({ code: 'not-found', what: 'invitation', id });
-    const updated: Invitation = {
-      ...found,
-      ...(result.receipt === undefined ? {} : { emailReceipt: result.receipt }),
-      ...(result.error === undefined ? {} : { emailError: result.error }),
-    };
+    const updated: Invitation = { ...found, ...(result.receipt ? { emailReceipt: result.receipt } : {}),
+      ...(result.error ? { emailError: result.error } : {}) };
     this.invitations.set(id, updated);
     return ok(copy(updated));
+  }
+  async claimInvitationResend({ id, invitationId, teamId, actorId }: { id: string; invitationId: string; teamId: string; actorId: string }) {
+    const invitation = this.invitations.get(invitationId);
+    const member = this.members.get(teamId + '\u0000' + actorId);
+    if (member?.role !== 'owner' || !invitation || invitation.teamId !== teamId ||
+      this.ageIfExpired(invitation).state !== 'pending' || this.invitationMailAttempts.has(id)) return false;
+    this.invitationMailAttempts.add(id);
+    return true;
   }
 
   async setInstanceEnvironment(input: { instanceId: string; environment: string; state: Instance['state']; appliedPlanHash?: string; attestationId?: string }) {

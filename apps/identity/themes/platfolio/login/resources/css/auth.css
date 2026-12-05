@@ -126,6 +126,25 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
+  align-items: center;
+  gap: .4rem .8rem;
+}
+
+.platfolio-auth-options a { font-weight: 650; }
+.platfolio-auth #kc-login { inline-size: 100%; }
+.platfolio-auth .ui-auth-card h1 { margin-block-end: .65rem; }
+.platfolio-auth .auth-description { margin-block-end: 1rem; font-size: 1rem; }
+.platfolio-auth #kc-registration-container,
+.platfolio-auth-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem .8rem;
+  padding-block-start: .85rem;
+  margin-block: .8rem 0;
+  border-block-start: 1px solid var(--ui-color-border);
+  font-size: var(--ui-font-label);
+  color: var(--ui-color-textMuted);
 }
 
 .platfolio-auth-notice {

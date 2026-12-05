@@ -57,7 +57,10 @@ export {
   type IdentityReport,
   type TokenOptions,
 } from './identity-conformance.ts';
-export type { HubSignInTrust, Person } from './persistence.ts';
+export type { HubSignInTrust, Person, TeamMember } from './persistence.ts';
+export { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
+export { initialTeamPresentation, lastOwnerRequired, staleMembership, staleTeamProfile,
+  type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 export {
   STORE_CONTRACT,
   STORE_CONTRACT_VERSION,
@@ -174,6 +177,7 @@ export { InstallationLaunchInputSchema, type InstallationProvider, type Installa
 export type { SourceReleaseHosting, SourceReleaseObserver } from './source-release-hosting.ts';
 
 export { MarketplaceReleaseSchema, MarketplaceReleaseSelectionSchema, MarketplaceReleasePublicationSchema, type MarketplaceReleaseSelection, type MarketplaceReleasePublication, type MarketplaceRelease } from './marketplace-release.ts';
+export type { MarketplaceCatalogPublication } from './marketplace-release.ts';
 export {
   MarketplacePlatformSchema, MarketplacePlatformReleaseSchema, MarketplacePlatformCreationSchema, MarketplacePublisherPlatformSchema,
   MarketplacePlatformPublicationSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformAcquisitionSchema,

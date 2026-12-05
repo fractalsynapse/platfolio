@@ -1,0 +1,87 @@
+---
+import '@platfolio/ui/styles/tokens.css';
+import '@platfolio/ui/styles/public.css';
+import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+import SignInControl from '../features/account/SignInControl.astro';
+import { installationRole } from '../server/installation.ts';
+import mark from '../../../identity/themes/platfolio/login/resources/img/platfolio-wordmark.png';
+import favicon from '../../../identity/themes/platfolio/login/resources/img/favicon.ico?url';
+
+interface Props {
+  title: string;
+  description?: string | undefined;
+  role?: 'hub' | 'spoke';
+  workspace?: boolean;
+}
+
+const { title, description, role = installationRole(), workspace } = Astro.props;
+const navigation = workspace ? [
+  { label: 'Your workspaces', href: '/dashboard' },
+  ...(role === 'hub' ? [{ label: 'Marketplace', href: '/marketplace' }] : []),
+] : role === 'hub' ? [
+  { label: 'Marketplace', href: '/marketplace' },
+  { label: 'How it works', href: '/#how-it-works' },
+  { label: 'Hosting & privacy', href: '/#hosting' },
+  { label: 'For publishers', href: '/#publishing' },
+] : [];
+const current = Astro.url.pathname;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{title === 'Platfolio' ? title : title + ' · Platfolio'}</title>
+    {description && <meta name="description" content={description} />}
+    <link rel="icon" href={favicon} sizes="any" />
+    <script is:inline>
+      try {
+        const theme = localStorage.getItem('platfolio.theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="wrap site-header-inner">
+        <details class="site-menu">
+          <summary aria-label="Menu" title="Menu"><span aria-hidden="true"></span></summary>
+          <nav aria-label="Menu destinations" class="menu-panel">
+            <a href={workspace ? '/dashboard' : '/'}>{workspace ? 'Dashboard' : 'Home'}</a>
+            {navigation.map(({ label, href }) => <a href={href} aria-current={current === href ? 'page' : undefined}>{label}</a>)}
+            {role === 'hub' && !workspace && <a href="/run-private">Run private Platfolio</a>}
+            <a href="/docs">Help and documentation</a>
+            {Astro.locals.identity.state === 'authenticated' && <a href="/dashboard/account">Account settings</a>}
+          </nav>
+        </details>
+        <a href="/" class="brand" aria-label="Platfolio home"><img src={mark.src} alt="" width={mark.width} height={mark.height} /></a>
+        {workspace && <slot name="workspace-navigation" />}
+        {!workspace && <nav aria-label="Primary navigation" class="header-links">
+          {navigation.map(({ label, href }) => <a href={href} aria-current={current === href ? 'page' : undefined}>{label}</a>)}
+          <a href="/docs" aria-current={current === '/docs' ? 'page' : undefined}>Docs</a>
+        </nav>}
+        <div class="header-end">
+          {workspace && <a class="button secondary compact account-shortcut" href="/dashboard/account">Account</a>}
+          <ThemeControl client:load />
+          <SignInControl />
+        </div>
+      </div>
+    </header>
+    <main id="main" class="public-content" tabindex="-1"><slot /></main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>Platfolio · Open source</span>
+        <nav aria-label="Footer">
+          <a href="/docs">Docs</a>
+          <a href="/docs/hosting-and-privacy">Privacy</a>
+          <a href="https://github.com/fractalsynapse/platfolio">Source code <span aria-hidden="true">↗</span></a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
+<style>
+  @container (width < 40rem) { .account-shortcut { display: none; } }
+</style>

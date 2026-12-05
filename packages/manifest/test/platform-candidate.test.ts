@@ -156,6 +156,11 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     const raft = JSON.parse(vault!.env.find(({ name }) => name === 'BAO_LOCAL_CONFIG')!.literal!);
     assert.equal(raft.api_addr, `http://${physicalServiceName('openbao', environment)}.railway.internal:8200`);
     const api = placement.services.find(({ name }) => name === 'api');
+    const site = placement.services.find(({ name }) => name === 'site');
+    for (const service of [api, site]) {
+      assert.equal(service?.env.find(({ name }) => name === 'PLATFOLIO_DB_SCHEMA')?.literal,
+        target === 'staging' ? 'platfolio_product' : 'platfolio');
+    }
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_IDENTITY_ISSUER')?.literal, `https://${hosts.identity}/realms/platfolio`);
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_RELEASE_TAG')?.literal, release ?? '');
     assert.equal(api?.env.find(({ name }) => name === 'PLATFOLIO_STRIPE_MODE')?.literal, stripe ? mode : 'off');
