@@ -1,3 +1,5 @@
+import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
+  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
@@ -996,6 +998,70 @@ export class MemoryStore implements Store {
     const link = this.marketplaceLinks.get(installationId);
     if (this.closed || !link || link.disconnected || link.registryDigest !== registryDigest) return false;
     return this.marketplaceAcquisitions.get(JSON.stringify([link.teamId, release.platformId, release.version]))?.descriptorDigest === release.descriptorDigest;
+  }
+
+  private readonly spokeAcquisitionRequests = new Map<string, SpokeAcquisitionRequest>();
+  private readonly spokeAcquisitions = new Map<string, { teamId: string; acquired: SpokeAcquiredRelease }>();
+
+  private spokeAcquisitionScope(input: SpokeAcquisitionRequest) {
+    const role = this.members.get(input.teamId + '\u0000' + input.personId)?.role;
+    const request = JSON.stringify([input.teamId, input.personId, input.requestDigest]);
+    const release = JSON.stringify([input.teamId, input.releaseId]);
+    return { role, request, release };
+  }
+
+  async reserveSpokeAcquisition(raw: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const { role, request, release } = this.spokeAcquisitionScope(input);
+    if (!role) return { status: 'hidden' };
+    if (role !== 'owner') return { status: 'forbidden' };
+    const earlier = this.spokeAcquisitionRequests.get(request);
+    if (earlier && !sameAcquisitionRequest(earlier, input)) return { status: 'conflict' };
+    this.spokeAcquisitionRequests.set(request, input);
+    const saved = this.spokeAcquisitions.get(release)?.acquired;
+    return saved && (!input.orderId || saved.receipt.orderId === input.orderId)
+      ? { status: 'saved', acquired: copy(saved) } : { status: 'pending' };
+  }
+
+  async saveSpokeAcquisition(raw: SpokeAcquisitionRequest, received: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const acquired = SpokeAcquiredReleaseSchema.parse(received);
+    const { role, request, release } = this.spokeAcquisitionScope(input);
+    if (!role) return { status: 'hidden' };
+    if (role !== 'owner') return { status: 'forbidden' };
+    const reservation = this.spokeAcquisitionRequests.get(request);
+    if (!reservation || !sameAcquisitionRequest(reservation, input) || acquired.receipt.releaseId !== input.releaseId ||
+      acquired.receipt.orderId !== input.orderId) return { status: 'conflict' };
+    const saved = this.spokeAcquisitions.get(release)?.acquired;
+    if (saved && (saved.receipt.id !== acquired.receipt.id || saved.receipt.pin.digest !== acquired.receipt.pin.digest)) {
+      return { status: 'conflict' };
+    }
+    if (!saved) {
+      if ([...this.spokeAcquisitions.values()].some((row) => row.teamId === input.teamId && row.acquired.receipt.id === acquired.receipt.id)) {
+        return { status: 'conflict' };
+      }
+      this.spokeAcquisitions.set(release, { teamId: input.teamId, acquired });
+    }
+    return { status: 'saved', acquired: copy(saved ?? acquired) };
+  }
+
+  async listSpokeAcquisitions(teamId: string) {
+    return [...this.spokeAcquisitions.values()].filter((row) => row.teamId === teamId).map(({ acquired }) => copy(acquired));
+  }
+
+  async readSpokeAcquisition(teamId: string, receiptId: string) {
+    const row = [...this.spokeAcquisitions.values()].find((item) => item.teamId === teamId && item.acquired.receipt.id === receiptId);
+    return row && copy(row.acquired);
+  }
+
+  async findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string) {
+    const link = this.marketplaceLinks.get(installationId);
+    if (this.closed || !link || link.disconnected || link.registryDigest !== registryDigest) return;
+    for (const [key, { id, teamId, acquiredAt, descriptorDigest }] of this.marketplaceAcquisitions) {
+      if (id !== receiptId || teamId !== link.teamId) continue;
+      const [, platformId, version] = JSON.parse(key) as [string, string, string];
+      return { receipt: { id, teamId, acquiredAt }, release: { platformId, version, descriptorDigest } };
+    }
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {

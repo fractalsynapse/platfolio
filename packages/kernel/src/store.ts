@@ -140,6 +140,13 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listMarketplacePublishedPlatformReleases() { return this.inner.listMarketplacePublishedPlatformReleases(); }
   readMarketplaceCatalogPublications() { return this.inner.readMarketplaceCatalogPublications(); }
   acquireMarketplacePlatformRelease(...args: Parameters<Store['acquireMarketplacePlatformRelease']>) { return this.inner.acquireMarketplacePlatformRelease(...args); }
+  reserveSpokeAcquisition(...args: Parameters<Store['reserveSpokeAcquisition']>) { return this.inner.reserveSpokeAcquisition(...args); }
+  saveSpokeAcquisition(...args: Parameters<Store['saveSpokeAcquisition']>) { return this.inner.saveSpokeAcquisition(...args); }
+  listSpokeAcquisitions(...args: Parameters<Store['listSpokeAcquisitions']>) { return this.inner.listSpokeAcquisitions(...args); }
+  readSpokeAcquisition(...args: Parameters<Store['readSpokeAcquisition']>) { return this.inner.readSpokeAcquisition(...args); }
+  findMarketplaceAcquisition(...args: Parameters<Store['findMarketplaceAcquisition']>) {
+    return this.inner.findMarketplaceAcquisition(...args);
+  }
   hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
   getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }
   saveMarketplaceOfferRevision(...args: Parameters<Store['saveMarketplaceOfferRevision']>) { return this.inner.saveMarketplaceOfferRevision(...args); }

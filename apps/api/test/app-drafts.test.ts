@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -15,14 +15,38 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const schema = 'app_drafts_' + randomUUID().replaceAll('-', '');
   process.env.PLATFOLIO_DB_SCHEMA = schema;
   process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  const teamId = 'draft-team-' + randomUUID();
+  const workerUrl = 'http://127.0.0.1:6001';
+  const workerKey = 'local-test-worker-key-at-least-thirty-two-characters';
   const env = { PLATFOLIO_INSTALLATION_ID: 'draft-spoke-fixture', PLATFOLIO_INSTALLATION_ROLE: 'private',
     PLATFOLIO_API_ORIGIN: 'https://spoke-api.fixture.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.fixture.test',
+    PLATFOLIO_ALLOWED_ORIGINS: 'https://spoke.fixture.test', PLATFOLIO_LAUNCH_TEAM: teamId,
+    PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0' };
   const config = configFromEnv(env);
-  const keys: typeof fetch = async (input) => {
-    assert.equal(String(input), env.PLATFOLIO_IDENTITY_JWKS_URI);
-    return Response.json({ keys: [identity.jwk] });
+  const releaseId = 'fixture-starter-0.1.0';
+  const descriptor = { platformId: 'fixture-starter', version: '0.1.0',
+    source: { repo: 'platfolio-fixtures/source-fixture', revision: 'a'.repeat(40) },
+    installer: 'compose-source@1' as const, images: [] };
+  const descriptorDigest = marketplacePlatformDescriptorDigest(descriptor);
+  const evidence = { id: 'fixture-acquisition', teamId: 'fixture-hub-team', acquiredAt: new Date().toISOString() };
+  const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
+    pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + 'b'.repeat(64),
+      sourceCommit: descriptor.source.revision } };
+  let marketplaceCalls = 0;
+  let marketplaceOnline = true;
+  const keys: typeof fetch = async (input, init) => {
+    if (String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
+    assert.equal(String(input), workerUrl + '/launch');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
+    const command = JSON.parse(String(init?.body));
+    assert.equal(command.action, 'marketplace-product-acquire');
+    assert.equal(command.body.releaseId, releaseId);
+    marketplaceCalls++;
+    if (!marketplaceOnline) return new Response(null, { status: 503 });
+    return Response.json({ receipt: productReceipt, acquisition: { ...evidence, variant: 'starter-template',
+      release: { ...descriptor, descriptorDigest } } });
   };
   const start = () => boot(config, keys, [productGateway(config, env, keys)]);
   let running: Awaited<ReturnType<typeof start>> | undefined = await start();
@@ -35,7 +59,6 @@ test('Compose drafts and independent hosting settings survive restart and share 
 
   const owner = await running.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'draft-owner' });
   assert.ok(owner.ok);
-  const teamId = 'draft-team-' + randomUUID();
   const team = await running.ctx.store.seedInstallationTeam({ id: teamId, personId: owner.value.person.id,
     name: 'draft-workspace', displayName: 'Draft workspace' });
   assert.ok(team.ok);
@@ -56,9 +79,30 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const appId = first.data.scope.appId;
   const path = { teamId, appId };
   const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  const receiptKey = randomUUID();
+  const acquire = (subject = 'draft-owner', selected = releaseId) => client().POST('/teams/{teamId}/receipts', {
+    headers: auth(subject), params: { path: { teamId }, header: { 'Idempotency-Key': receiptKey } },
+    body: { releaseId: selected },
+  });
+  assert.equal((await acquire('outside-team')).response.status, 404);
+  assert.equal(marketplaceCalls, 0);
+  const acquired = await acquire();
+  assert.equal(acquired.response.status, 201, JSON.stringify(acquired.error));
+  assert.deepEqual(acquired.data, { ...productReceipt, teamId });
+  assert.equal((await acquire('draft-owner', 'different-release')).response.status, 409);
+  assert.equal(marketplaceCalls, 1);
+  marketplaceOnline = false;
   await running.stop();
   running = undefined;
   running = await start();
+
+  assert.deepEqual((await acquire()).data, acquired.data);
+  const receiptPath = { teamId, receiptId: evidence.id };
+  const readReceipt = (subject = 'draft-owner') => client().GET('/teams/{teamId}/receipts/{receiptId}',
+    { headers: auth(subject), params: { path: receiptPath } });
+  assert.deepEqual((await readReceipt()).data, acquired.data);
+  assert.equal((await readReceipt('outside-team')).response.status, 404);
+  assert.equal(marketplaceCalls, 1);
 
   const operation = await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
     params: { path: { operationId: first.data.id } } });
@@ -138,7 +182,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -149,6 +193,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
     { ok: true, result: definition.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: environment })).structuredContent,
     { ok: true, result: success.data });
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
+    { ok: true, result: acquired.data });
+  assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
     input: { ...mapping, services: [] },

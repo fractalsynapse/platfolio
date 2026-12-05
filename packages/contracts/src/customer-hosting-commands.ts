@@ -82,6 +82,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-platforms', empty),
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command('marketplace-product-acquire', z.strictObject({
+    releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+    orderId: z.uuid().optional(), requestKey: z.string().min(16).max(160),
+  })),
   command('marketplace-verify-install', z.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command('marketplace-copy-status', MarketplaceAcquisitionReceiptSchema),
   command('marketplace-copy-start', MarketplaceAcquisitionReceiptSchema),

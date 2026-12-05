@@ -1,3 +1,5 @@
+import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
+  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
@@ -1223,6 +1225,76 @@ export class PostgresStore implements Store {
          AND receipt.platform_id = $3 AND receipt.version = $4 AND receipt.descriptor_digest = $5`,
       [installationId, registryDigest, release.platformId, release.version, release.descriptorDigest]);
     return result.rowCount === 1;
+  }
+
+  private async spokeAcquisitionByRelease(teamId: string, releaseId: string) {
+    const { rows: [row] } = await this.pool.query(
+      `SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1 AND release_id = $2`, [teamId, releaseId]);
+    return row && SpokeAcquiredReleaseSchema.parse(row.document);
+  }
+
+  private async spokeAcquisitionRequest({ teamId, personId, requestDigest }: SpokeAcquisitionRequest) {
+    const { rows: [row] } = await this.pool.query(
+      `SELECT document FROM ${this.q('spoke_acquisition_requests')} WHERE team_id = $1 AND person_id = $2 AND request_digest = $3`,
+      [teamId, personId, requestDigest]);
+    return row && SpokeAcquisitionRequestSchema.parse(row.document);
+  }
+
+  async reserveSpokeAcquisition(raw: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const { teamId, personId, requestDigest, releaseId } = input;
+    const member = await this.getTeamMember(teamId, personId);
+    if (!member.ok) return { status: 'hidden' };
+    if (member.value.role !== 'owner') return { status: 'forbidden' };
+    await this.pool.query(`INSERT INTO ${this.q('spoke_acquisition_requests')} (team_id, person_id, request_digest, document)
+       SELECT $1, $2, $3, $4 FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2 AND role = 'owner'
+       ON CONFLICT DO NOTHING`, [teamId, personId, requestDigest, input]);
+    const reservation = await this.spokeAcquisitionRequest(input);
+    if (!reservation || !sameAcquisitionRequest(reservation, input)) return { status: 'conflict' };
+    const saved = await this.spokeAcquisitionByRelease(teamId, releaseId);
+    return saved && (!input.orderId || saved.receipt.orderId === input.orderId)
+      ? { status: 'saved', acquired: saved } : { status: 'pending' };
+  }
+
+  async saveSpokeAcquisition(raw: SpokeAcquisitionRequest, received: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const acquired = SpokeAcquiredReleaseSchema.parse(received);
+    const { teamId, personId, releaseId } = input;
+    const member = await this.getTeamMember(teamId, personId);
+    if (!member.ok) return { status: 'hidden' };
+    if (member.value.role !== 'owner') return { status: 'forbidden' };
+    const reservation = await this.spokeAcquisitionRequest(input);
+    if (!reservation || !sameAcquisitionRequest(reservation, input) || acquired.receipt.releaseId !== releaseId ||
+      acquired.receipt.orderId !== input.orderId) return { status: 'conflict' };
+    await this.pool.query(`INSERT INTO ${this.q('spoke_acquisitions')} (team_id, release_id, receipt_id, document)
+       SELECT $1, $2, $3, $4 FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $5 AND role = 'owner'
+       ON CONFLICT DO NOTHING`, [teamId, releaseId, acquired.receipt.id, acquired, personId]);
+    const saved = await this.spokeAcquisitionByRelease(teamId, releaseId);
+    return saved && saved.receipt.id === acquired.receipt.id && saved.receipt.pin.digest === acquired.receipt.pin.digest
+      ? { status: 'saved', acquired: saved } : { status: 'conflict' };
+  }
+
+  async listSpokeAcquisitions(teamId: string) {
+    const { rows } = await this.pool.query(`SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1`, [teamId]);
+    return rows.map(({ document }) => SpokeAcquiredReleaseSchema.parse(document));
+  }
+
+  async readSpokeAcquisition(teamId: string, receiptId: string) {
+    const { rows: [row] } = await this.pool.query(
+      `SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1 AND receipt_id = $2`, [teamId, receiptId]);
+    return row && SpokeAcquiredReleaseSchema.parse(row.document);
+  }
+
+  async findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string) {
+    const { rows: [row] } = await this.pool.query<{ id: string; team_id: string; acquired_at: Date; platform_id: string;
+      version: string; descriptor_digest: string }>(
+      `SELECT receipt.id, receipt.team_id, receipt.acquired_at, receipt.platform_id, receipt.version, receipt.descriptor_digest
+         FROM ${this.q('marketplace_links')} AS link
+         JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
+         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected AND receipt.id = $3`,
+      [installationId, registryDigest, receiptId]);
+    return row && { receipt: { id: row.id, teamId: row.team_id, acquiredAt: iso(row.acquired_at) },
+      release: { platformId: row.platform_id, version: row.version, descriptorDigest: row.descriptor_digest } };
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {

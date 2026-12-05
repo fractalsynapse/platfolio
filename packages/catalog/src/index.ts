@@ -3,6 +3,7 @@ import { paginateById } from '@platfolio/api-contract';
 import { marketplacePlatformDescriptorDigest, type MarketplaceCatalogPublication } from '@platfolio/contracts';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 
+export { spokeAcquisitions } from './spoke-acquisitions.ts';
 export { integrationCatalog } from './integrations.ts';
 
 type Listing = components['schemas']['Listing'];
@@ -18,7 +19,7 @@ const kindByVariant = {
   'hosted-application': 'hosted_application',
 } as const;
 
-function toRelease(record: MarketplaceCatalogPublication): Release {
+export function projectRelease(record: MarketplaceCatalogPublication): Release {
   const { descriptor, releaseId, platform, publishedAt, delivery, changes } = record;
   const digest = 'sha256:' + marketplacePlatformDescriptorDigest(descriptor);
   let pin: Release['pin'];
@@ -42,7 +43,7 @@ function projectCatalog(records: readonly MarketplaceCatalogPublication[]): Map<
   const items = new Map<string, CatalogEntry>();
   const ordered = [...records].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.releaseId.localeCompare(b.releaseId));
   for (const record of ordered) {
-    const release = toRelease(record);
+    const release = projectRelease(record);
     const free = Boolean(record.descriptor.source) || record.descriptor.bundle?.offer === 'free';
     const existing = items.get(record.platform.id);
     if (existing) {

@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/664f7d5e2571c81b
+ * Input digest: sha256/943e4a1118bd8c56
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -477,6 +477,10 @@ export interface IssuedSpokeCiRegistryKey {
   repository: string;
   image: string;
   password: string;
+}
+
+export interface MarketplaceAcquisitionLookup {
+  id: string;
 }
 
 export interface MarketplaceArtifactAcquisition {
@@ -2554,6 +2558,10 @@ export interface ApiParameters {
   putTeamProposalBallot: {
     teamId: string;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: {
+    installationId: string;
+  };
   /** GET /api/v1/instances/{instanceId}/release-updates */
   readStagingMarketplaceRelease: {
     instanceId: string;
@@ -2977,6 +2985,8 @@ export interface ApiRequestBodies {
   };
   /** PUT /api/v1/teams/{teamId}/support/votes */
   putTeamProposalBallot: ProposalBallotInput;
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: MarketplaceAcquisitionLookup;
   /** PUT /api/v1/support/proposals/{proposalId}/delivery */
   receiveProposalDelivery: ProposalMilestone;
   /** PUT /api/v1/support/proposals/{proposalId}/status */
@@ -4450,6 +4460,13 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: {
+    '200': (MarketplacePlatformAcquisition | MarketplaceArtifactAcquisition);
+    '400': Error;
+    '404': Error;
+    '503': Error;
+  };
   /** GET /api/v1/instances/{instanceId}/release-updates */
   readStagingMarketplaceRelease: {
     '200': StagingMarketplaceRelease;
@@ -5362,6 +5379,8 @@ export const ENDPOINTS = {
   putSecret: { method: 'put', path: '/api/v1/instances/{instanceId}/secrets/{name}' },
   /** PUT /api/v1/teams/{teamId}/support/votes */
   putTeamProposalBallot: { method: 'put', path: '/api/v1/teams/{teamId}/support/votes' },
+  /** POST /api/v1/marketplace/installations/{installationId}/receipt-artifacts */
+  readMarketplaceReceiptArtifacts: { method: 'post', path: '/api/v1/marketplace/installations/{installationId}/receipt-artifacts' },
   /** GET /api/v1/instances/{instanceId}/release-updates */
   readStagingMarketplaceRelease: { method: 'get', path: '/api/v1/instances/{instanceId}/release-updates' },
   /** GET /api/v1/instances/{instanceId}/recovery-checkpoints/staging */

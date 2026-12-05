@@ -186,6 +186,7 @@ export {
   MarketplaceArtifactAcquisitionSchema, MarketplaceAcquisitionReceiptSchema,
   type MarketplaceArtifactGrant,
 } from './marketplace-release.ts';
+export { MarketplaceAcquisitionLookupSchema } from './marketplace-release.ts';
 export {
   MarketplaceInstallInputSchema, MarketplaceInstallSchema, VerifiedMarketplaceInstallSchema,
   matchesMarketplaceRelease, type MarketplaceInstallInput, type VerifiedMarketplaceInstall,

@@ -36,7 +36,7 @@ test('the shipped spec is internally true', () => {
   ], 'public catalog, proposals, and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
   const installationOperations = new Set([
     'redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog',
-    'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant', 'revokeEnrolledMarketplaceCredential',
+    'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'readMarketplaceReceiptArtifacts', 'issueMarketplacePullGrant', 'revokeEnrolledMarketplaceCredential',
   ]);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
   const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment', 'getFeedbackCredits', 'putFeedbackCredits']);

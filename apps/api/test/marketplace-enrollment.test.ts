@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import type { components } from '@platfolio/api-contract/product-types';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
-import { marketplaceEnrollmentPlacement, marketplaceEnrollmentPath, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
+import { marketplaceAcquisitionPath, marketplaceEnrollmentPlacement, marketplaceEnrollmentPath, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { customerMarketplaceConnection } from '../../../scripts/customer-marketplace-connection.ts';
 import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -76,6 +77,55 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   assert.equal((await restarted.managedStatus()).state, 'connected');
   assert.ok((await restarted.catalog()).length);
   assert.equal(version, 2);
+  const platform = await app.ctx.store.createMarketplacePlatform(hubTeamId, {
+    slug: 'fixture-starter', title: 'Fixture starter', variant: 'starter-template',
+  });
+  assert.ok(platform.ok);
+  const descriptor = { platformId: platform.value.id, version: '0.1.0',
+    source: { repo: 'platfolio-fixtures/source-fixture', revision: 'a'.repeat(40) },
+    installer: 'compose-source@1' as const, images: [] };
+  assert.equal(await app.ctx.store.publishMarketplacePlatformRelease(hubTeamId, descriptor), 'created');
+  const now = new Date().toISOString();
+  const releaseId = 'fixture-starter-0.1.0';
+  const composeDigest = 'sha256:' + 'b'.repeat(64);
+  t.mock.method(app.ctx.store, 'readMarketplaceCatalogPublications', async () => [{
+    platform: platform.value, descriptor, visibility: 'published', publisher: 'fixture-publisher', summary: 'Fixture source starter',
+    releaseId, firstPublishedAt: now, publishedAt: now, delivery: 'source', composeDigest, acquisitions: 0,
+  }]);
+  const requestKey = 'fixture-acquisition-key';
+  const selection = { releaseId, requestKey };
+  const issue = (token: string, input: { releaseId: string; orderId?: string } = { releaseId }) =>
+    fetch(new URL(marketplaceAcquisitionPath, local), {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json',
+        'Idempotency-Key': requestKey }, body: JSON.stringify(input),
+    });
+  assert.equal((await issue(proof.proof())).status, 401);
+  assert.equal((await issue(proof.acquisitionProof(selection), { releaseId: 'changed-release' })).status, 401);
+  assert.equal((await issue(wrongTeam.acquisitionProof(selection))).status, 404);
+  assert.equal((await issue(proof.acquisitionProof({ ...selection, orderId: 'foreign-order' }), { releaseId, orderId: 'foreign-order' })).status, 404);
+  const [receipt, replay] = await Promise.all([issue(proof.acquisitionProof(selection)), issue(proof.acquisitionProof(selection))]);
+  assert.equal(receipt.status, 200);
+  assert.equal(replay.status, 200);
+  const acquired = await receipt.json() as components['schemas']['Receipt'];
+  assert.deepEqual(await replay.json(), acquired);
+  assert.equal(acquired.teamId, hubTeamId);
+  assert.equal(acquired.releaseId, releaseId);
+  assert.deepEqual(acquired.pin, { kind: 'source', digest: 'sha256:' + marketplacePlatformDescriptorDigest(descriptor),
+    sourceCommit: descriptor.source.revision, composeDigest });
+  assert.doesNotMatch(JSON.stringify(acquired), /source-fixture/);
+  const acquiredByWorker = await restarted.acquireProduct({ releaseId }, requestKey);
+  assert.equal(acquiredByWorker.status, 200);
+  assert.ok('body' in acquiredByWorker);
+  assert.deepEqual(acquiredByWorker.body.receipt, acquired);
+  assert.equal(acquiredByWorker.body.acquisition.release.source?.repo, descriptor.source.repo);
+  const readArtifacts = (installationId: string, key: string, id: string) =>
+    fetch(local + '/api/v1/marketplace/installations/' + installationId + '/receipt-artifacts', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+  assert.equal((await readArtifacts(spokeId, proof.credential, 'some-other-acquisition')).status, 404);
+  assert.equal((await readArtifacts(randomUUID(), proof.credential, acquired.id)).status, 404);
+
   available = false;
   assert.equal((await restarted.managedStatus()).state, 'failed');
   available = true;
@@ -104,6 +154,10 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
     method: 'POST', headers: { authorization: 'Bearer ' + proof.credential },
   });
   assert.equal(oldGrant.status, 404);
+  assert.equal((await issue(proof.acquisitionProof(selection))).status, 404);
+  assert.equal((await readArtifacts(spokeId, proof.credential, acquired.id)).status, 404);
+  assert.equal((await restarted.acquireProduct({ releaseId }, requestKey)).status, 409);
+
   available = false;
   assert.equal((await recovered.managedStatus()).state, 'revoked');
   assert.deepEqual(await restarted.catalog(), []);
@@ -151,6 +205,9 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   assert.equal((await retried.managedStatus()).state, 'connected');
   assert.equal((await retried.connection()).release?.version, '0.1.0');
   assert.notEqual(grant?.credential, proof.credential);
+  const afterRotation = await issue(proof.acquisitionProof(selection, renewedId));
+  assert.equal(afterRotation.status, 200);
+  assert.deepEqual(await afterRotation.json(), acquired);
   assert.equal((await revoke(spokeId, proof.credential)).status, 404);
   assert.equal(await retried.disconnectManaged(target.revision, planId), 'stale');
   assert.equal(await retried.canLaunchStarter(), true);

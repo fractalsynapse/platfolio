@@ -1,3 +1,4 @@
+import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation } from './spoke-acquisition.ts';
 import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
 import type { AppDraft } from './app-draft.ts';
 import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
@@ -621,6 +622,12 @@ export interface Store {
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined>;
   acquireMarketplacePlatformRelease(installationId: string, registryDigest: string,
     release: MarketplacePlatformAcquisitionInput, requiresMaintenance?: boolean): Promise<MarketplacePlatformAcquisitionRecord | undefined>;
+  reserveSpokeAcquisition(input: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation>;
+  saveSpokeAcquisition(input: SpokeAcquisitionRequest, acquired: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation>;
+  listSpokeAcquisitions(teamId: string): Promise<SpokeAcquiredRelease[]>;
+  readSpokeAcquisition(teamId: string, receiptId: string): Promise<SpokeAcquiredRelease | undefined>;
+  findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string):
+    Promise<{ receipt: MarketplacePlatformAcquisitionRecord; release: MarketplacePlatformAcquisitionInput } | undefined>;
   hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;
   setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string): Promise<boolean>;
   listMarketplaceReleases(): Promise<MarketplaceReleasePublication[]>;

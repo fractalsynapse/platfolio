@@ -269,6 +269,12 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         if (!await registryKeys.revoke(command.body.receipt, command.body.keyId)) return reply(404, null);
         reply(200, true);
         return;
+      case 'marketplace-product-acquire': {
+        const { requestKey, releaseId, orderId } = command.body;
+        const result = await marketplace.acquireProduct({ releaseId, ...(orderId ? { orderId } : {}) }, requestKey);
+        reply(result.status, 'body' in result ? result.body : null);
+        return;
+      }
       case 'marketplace-verify-install': {
         const { target, release } = command.body;
         if (target.teamId !== team || target.provider !== 'railway') { reply(404, null); return; }

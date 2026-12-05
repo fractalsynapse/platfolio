@@ -6,7 +6,7 @@ import {
   MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitionInput,
 } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
-import { marketplaceEnrollmentPath, type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
+import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import type { components } from '../packages/api-contract/src/generated/product.d.ts';
 
 const { template, version, revision } = FREE_STARTER_RELEASE;
@@ -31,7 +31,7 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   managed?: ReturnType<typeof spokeMarketplaceEnrollment>) {
   let enrolling = false;
 
-  function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'pulls' | 'disconnect', bearer: string, body?: object) {
+  function call(grant: MarketplaceGrant, endpoint: 'claim' | 'enrollment' | 'catalog' | 'acquisitions' | 'bundle-acquisitions' | 'receipt-artifacts' | 'pulls' | 'disconnect', bearer: string, body?: object) {
     if (!hub || grant.hub !== hub) throw new Error('Marketplace origin changed');
     const url = new URL(`/api/v1/marketplace/installations/${encodeURIComponent(grant.installationId)}/${endpoint}`, hub);
     if (endpoint === 'catalog') url.searchParams.set('format', 'releases');
@@ -252,6 +252,33 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return acquired;
   }
 
+  async function acquireProduct(input: components['schemas']['Acquire'], requestKey: string) {
+    if (!hub || !managed || await bao.status() !== 'ready') return { status: 409 } as const;
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 409 } as const;
+    const proof = managed.acquisitionProof({ ...input, requestKey }, grant.reauthorizationId);
+    const response = await request(new URL(marketplaceAcquisitionPath, hub), {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8_000),
+      headers: { authorization: 'Bearer ' + proof, 'content-type': 'application/json', 'Idempotency-Key': requestKey },
+      body: JSON.stringify(input),
+    });
+    if (!response.ok) return { status: response.status === 404 ? 404 as const : response.status === 409 ? 409 as const : 503 as const };
+    const receipt = await response.json() as components['schemas']['Receipt'];
+    if (!receipt || receipt.teamId !== managed.hubTeamId || receipt.releaseId !== input.releaseId ||
+      receipt.orderId !== input.orderId || typeof receipt.id !== 'string') return { status: 503 } as const;
+    const resolved = await call(grant, 'receipt-artifacts', grant.credential, { id: receipt.id });
+    if (!resolved.ok) return { status: 503 } as const;
+    const acquired = MarketplaceAcquisitionReceiptSchema.safeParse(await resolved.json());
+    if (!acquired.success) return { status: 503 } as const;
+    const { id, teamId, acquiredAt, release } = acquired.data;
+    const { descriptorDigest, ...descriptor } = release;
+    if (id !== receipt.id || teamId !== receipt.teamId || acquiredAt !== receipt.acquiredAt ||
+        receipt.pin?.digest !== 'sha256:' + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
+      return { status: 503 } as const;
+    }
+    return { status: 200, body: { receipt, acquisition: acquired.data } } as const;
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
@@ -268,5 +295,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, pullGrant };
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, acquire, acquireProduct, pullGrant };
 }

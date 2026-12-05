@@ -8968,15 +8968,15 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id3, k) => `
-          let ${id3}_ab = false;
-          for (let i = 0; i < ${id3}.issues.length; i++) {
-            const iss = ${id3}.issues[i];
+    const prefixStr = (id4, k) => `
+          let ${id4}_ab = false;
+          for (let i = 0; i < ${id4}.issues.length; i++) {
+            const iss = ${id4}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
-            if (iss.continue !== true) ${id3}_ab = true;
+            if (iss.continue !== true) ${id4}_ab = true;
           }
-          if (${id3}_ab && ctx && ctx.abortEarly) {
+          if (${id4}_ab && ctx && ctx.abortEarly) {
             payload.value = newResult;
             return payload;
           }`;
@@ -8990,34 +8990,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key of normalized.allKeys) {
       if (key === "__proto__")
         continue;
-      const id3 = ids[key];
+      const id4 = ids[key];
       const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
       const isPresent = `${k} in input`;
       const schema = shape[key];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
-      doc.write(`const ${id3} = ${parseStr(k)};`);
+      doc.write(`const ${id4} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id3}_present` : `${id3}.value !== undefined || ${id3}_present`;
+        const assign = optin === "optional" ? `${id4}_present` : `${id4}.value !== undefined || ${id4}_present`;
         doc.write(`
-        const ${id3}_present = ${isPresent};
-        if (!${id3}.issues.length || ${id3}_present) {
-          if (${id3}.issues.length) {${prefixStr(id3, k)}
+        const ${id4}_present = ${isPresent};
+        if (!${id4}.issues.length || ${id4}_present) {
+          if (${id4}.issues.length) {${prefixStr(id4, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id3}.value;
+            newResult[${k}] = ${id4}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id3}_present = ${isPresent};
-        if (${id3}.issues.length) {${prefixStr(id3, k)}
+        const ${id4}_present = ${isPresent};
+        if (${id4}.issues.length) {${prefixStr(id4, k)}
         }
-        if (!${id3}_present && !${id3}.issues.length) {
+        if (!${id4}_present && !${id4}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -9030,22 +9030,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           }
         }
 
-        if (${id3}_present) {
-          newResult[${k}] = ${id3}.value;
+        if (${id4}_present) {
+          newResult[${k}] = ${id4}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id3}.issues.length) {${prefixStr(id3, k)}
+        if (${id4}.issues.length) {${prefixStr(id4, k)}
         }
       `);
         if (optin === "defaulted") {
-          doc.write(`newResult[${k}] = ${id3}.value;`);
+          doc.write(`newResult[${k}] = ${id4}.value;`);
         } else {
           doc.write(`
-        if (${id3}.value !== undefined || ${isPresent}) {
-          newResult[${k}] = ${id3}.value;
+        if (${id4}.value !== undefined || ${isPresent}) {
+          newResult[${k}] = ${id4}.value;
         }
       `);
         }
@@ -21073,26 +21073,26 @@ function extractDefs(ctx, schema) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id3 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id3) {
-      const existing = idToSchema.get(id3);
+    const id4 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id4) {
+      const existing = idToSchema.get(id4);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id3}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id4}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id3, entry[0]);
+      idToSchema.set(id4, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id4) => id4);
+      const uriGenerator = ctx.external.uri ?? ((id5) => id5);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id3 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id3;
-      return { defId: id3, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id3)}` };
+      const id4 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id4;
+      return { defId: id4, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id4)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -21140,8 +21140,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id3 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id3) {
+    const id4 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id4) {
       extractToDef(entry);
       continue;
     }
@@ -21374,10 +21374,10 @@ function finalize(ctx, schema) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id3 = ctx.external.registry.get(schema)?.id;
-    if (!id3)
+    const id4 = ctx.external.registry.get(schema)?.id;
+    if (!id4)
       throw new Error("Schema is missing an `id` property");
-    result.$id = ctx.external.uri(id3);
+    result.$id = ctx.external.uri(id4);
   }
   assignProps(result, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
@@ -21983,7 +21983,7 @@ function stringifyKeyNames(bySchema, json2, visited) {
   const values = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json2;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id3, ...rest } = json2;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id4, ...rest } = json2;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "11.11.0";
+var CONTRACT_VERSION = "11.12.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25838,8 +25838,8 @@ function attestationFromApply(input2) {
     finishedAt: input2.finishedAt
   });
 }
-function normalizeHash(digest3) {
-  return digest3.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
+function normalizeHash(digest4) {
+  return digest4.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
 }
 function redactCredentialShaped(text2) {
   return text2.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
@@ -25930,13 +25930,13 @@ var wipeReadbackDelays = [0, 1e3, 2e3, 3e3, 4e3, 5e3, 5e3, 5e3, 5e3];
 async function stopRailwayDeployments(input2) {
   const { transport, credential, read, sleep } = input2;
   const initial = await read();
-  const ids = new Set(initial.filter(({ status }) => !stopped.has(status) && status !== "REMOVING").map(({ id: id3 }) => id3));
-  for (const id3 of ids) {
+  const ids = new Set(initial.filter(({ status }) => !stopped.has(status) && status !== "REMOVING").map(({ id: id4 }) => id4));
+  for (const id4 of ids) {
     await transport.graphql({
       operation: "deploymentRemove",
       credential,
       query: "mutation ($id: String!) { deploymentRemove(id: $id) }",
-      variables: { id: id3 }
+      variables: { id: id4 }
     }).catch(() => void 0);
   }
   for (let attempt = 0; attempt < input2.attempts; attempt++) {
@@ -25992,6 +25992,7 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
 }
 
 // packages/contracts/src/marketplace-release.ts
+import { createHash } from "node:crypto";
 var MarketplaceReleaseSelectionSchema = external_exports.object({
   version: external_exports.string().max(64).regex(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/),
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/)
@@ -26067,6 +26068,12 @@ var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit(
   ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
   "Use one pinned source or one release bundle"
 );
+function marketplacePlatformDescriptorDigest(descriptor) {
+  const parsed = MarketplacePlatformDescriptorSchema.parse(descriptor);
+  const deployment = parsed.bundle?.deployment;
+  if (deployment) deployment.services = Object.fromEntries(Object.entries(deployment.services).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  return createHash("sha256").update(JSON.stringify(parsed)).digest("hex");
+}
 var MarketplacePlatformSchema = external_exports.object({
   id: MarketplacePlatformIdSchema,
   title: external_exports.string().min(1),
@@ -26097,6 +26104,9 @@ var MarketplaceArtifactAcquisitionSchema = acquisition.extend({
   release: acquiredRelease.omit({ source: true }).required({ bundle: true })
 });
 var MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
+var MarketplaceAcquisitionLookupSchema = MarketplaceAcquisitionReceiptSchema.pick({ id: true }).extend({
+  id: external_exports.string().min(1).max(160).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/)
+});
 
 // packages/contracts/src/persistence.ts
 var SecretNameSchema = external_exports.object({
@@ -26828,11 +26838,11 @@ var RailwayInfraProvider = class {
     const credential = await this.credentials.forEnvironment(project.id, environment2.name);
     const services = await this.listServices(project.id, workspace);
     const placed = await this.environmentInstances(project.id, environment2.id, credential);
-    const stages = new Map(services.flatMap(({ id: id3, name: name2 }) => {
-      const instance = placed.get(id3);
+    const stages = new Map(services.flatMap(({ id: id4, name: name2 }) => {
+      const instance = placed.get(id4);
       return instance ? [[name2, instance]] : [];
     }));
-    const databaseService = services.find(({ id: id3, name: name2 }) => name2 === physicalServiceName(database, environment2.name) && placed.get(id3)?.status === "live");
+    const databaseService = services.find(({ id: id4, name: name2 }) => name2 === physicalServiceName(database, environment2.name) && placed.get(id4)?.status === "live");
     if (!databaseService) throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
     const inventory = await this.transport.graphql({
       operation: "environment.recoveryVolumes",
@@ -26864,14 +26874,14 @@ var RailwayInfraProvider = class {
       query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }",
       variables: { volumeInstanceId }
     });
-    return data.volumeInstanceBackupList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ id: id3, createdAt, expiresAt }) => ({ id: id3, createdAt, ...expiresAt ? { expiresAt } : {} }));
+    return data.volumeInstanceBackupList.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 50).map(({ id: id4, createdAt, expiresAt }) => ({ id: id4, createdAt, ...expiresAt ? { expiresAt } : {} }));
   }
-  async readStagingRecoveryInventory(instanceId, pin, database, images) {
-    if (pin.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
-    const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin.projectId, database);
-    if (!pin.services.every(({ name: name2, digest: digest3, deploymentId }) => {
+  async readStagingRecoveryInventory(instanceId, pin2, database, images) {
+    if (pin2.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
+    const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin2.projectId, database);
+    if (!pin2.services.every(({ name: name2, digest: digest4, deploymentId }) => {
       const service = stages.get(physicalServiceName(name2, "staging"));
-      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest3 && service.observedDeployment.id === deploymentId;
+      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest4 && service.observedDeployment.id === deploymentId;
     })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
   }
@@ -26934,7 +26944,7 @@ var RailwayInfraProvider = class {
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, true);
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}) {
-    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest3 }) => staged.services.some((service) => service.name === name2 && service.digest === digest3))) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest4 }) => staged.services.some((service) => service.name === name2 && service.digest === digest4))) {
       throw new ReleaseSwitchBlocked("staging-changed");
     }
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
@@ -26968,12 +26978,12 @@ var RailwayInfraProvider = class {
     const placed = await this.environmentInstances(project.id, environment2.id, credential);
     const services = await this.listServices(project.id, workspace);
     const jobs = previous.services.map((old) => {
-      const id3 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment2.name))?.id;
+      const id4 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment2.name))?.id;
       const service = candidate.find(({ name: name2 }) => name2 === old.name);
       const image = service && service.image + "@" + service.digest;
-      const observed = id3 && placed.get(id3);
+      const observed = id4 && placed.get(id4);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id3 || !image || !service || !observed || !registryCredentials) throw changed();
+      if (!id4 || !image || !service || !observed || !registryCredentials) throw changed();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
       const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
@@ -26988,7 +26998,7 @@ var RailwayInfraProvider = class {
         ...(service.references ?? []).map(({ variable }) => variable),
         ...bound
       ];
-      return { id: id3, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
+      return { id: id4, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
@@ -27004,15 +27014,15 @@ var RailwayInfraProvider = class {
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
       const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
       const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
-      for (const { name: name2, digest: digest3, deploymentId } of staging.pin.services) {
-        const id3 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
-        const observed = id3 && observations.get(id3);
+      for (const { name: name2, digest: digest4, deploymentId } of staging.pin.services) {
+        const id4 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
+        const observed = id4 && observations.get(id4);
         const definition = staging.services.find((service) => service.name === name2);
-        if (!observed || !definition || observed.image !== definition.image + "@" + digest3 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest3 || !await this.releaseHealthy(observed, definition.healthPath)) {
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest4 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest4 || !await this.releaseHealthy(observed, definition.healthPath)) {
           throw new ReleaseSwitchBlocked("staging-changed");
         }
         if (Object.hasOwn(staging.bindingVariables, name2)) {
-          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id3, true);
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id4, true);
           if (staging.bindingVariables[name2].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
         }
       }
@@ -27060,10 +27070,10 @@ var RailwayInfraProvider = class {
     }
     const environments = await this.environments(project.id, credential);
     const volumes = await this.listVolumes(project.id, credential);
-    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id3 }) => id3 === project.id);
+    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id4 }) => id4 === project.id);
     if (data === "keep") {
       try {
-        const placements2 = () => Promise.all(environments.map(({ id: id3 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id3)));
+        const placements2 = () => Promise.all(environments.map(({ id: id4 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id4)));
         const keptPlacements = await placements2();
         for (const environment2 of environments) {
           const token = await this.credentials.forEnvironment(project.id, environment2.name);
@@ -27076,8 +27086,8 @@ var RailwayInfraProvider = class {
             intervalMs: this.pollIntervalMs
           });
         }
-        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id3 }) => id3));
-        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id3 }) => stillPresent.has(id3)) || JSON.stringify(await placements2()) !== JSON.stringify(keptPlacements)) {
+        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id4 }) => id4));
+        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id4 }) => stillPresent.has(id4)) || JSON.stringify(await placements2()) !== JSON.stringify(keptPlacements)) {
           throw new Error("Railway storage changed while stopping workloads");
         }
         await this.writeMarker(project.id, "none", credential);
@@ -27431,14 +27441,14 @@ var RailwayInfraProvider = class {
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
     return project;
   }
-  async findProjectById(id3) {
+  async findProjectById(id4) {
     const credential = await this.credentials.workspace();
     try {
       const data = await this.transport.graphql({
         operation: "project",
         credential,
         query: "query ($id: String!) { project(id: $id) { id name description } }",
-        variables: { id: id3 }
+        variables: { id: id4 }
       });
       return this.toProject(data.project ?? null);
     } catch {
@@ -27861,7 +27871,7 @@ var RailwayInfraProvider = class {
       const deployment = node2.latestDeployment;
       const active = node2.activeDeployments;
       const deployedDigest = deployment?.meta?.imageDigest;
-      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id3, status }) => id3 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
+      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id4, status }) => id4 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
       const source = node2.source;
       const domains = node2.domains;
       out.set(serviceId, {
@@ -28510,15 +28520,59 @@ var IdentityConfigSchema = external_exports.object({
   cacheTtlSeconds: external_exports.number().int().min(1).default(300)
 }).strict();
 
-// packages/contracts/src/app-environment.ts
+// packages/contracts/src/spoke-acquisition.ts
 var id = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
-var namedInput = external_exports.string().min(1).max(128);
+var slug = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 var digest = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var artifact = external_exports.strictObject({
+  service: slug,
+  digest,
+  repository: external_exports.string().min(1).max(256).optional(),
+  mediaType: external_exports.string().min(1).max(160).optional()
+});
+var pin = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({
+    kind: external_exports.literal("source"),
+    digest,
+    sourceCommit: external_exports.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
+    composeDigest: digest,
+    images: external_exports.array(artifact).max(100).optional()
+  }),
+  external_exports.strictObject({ kind: external_exports.literal("release"), digest, releaseId: id, recipeDigest: digest, images: external_exports.array(artifact).max(100).optional() })
+]);
+var SpokeAcquiredReleaseSchema = external_exports.strictObject({
+  receipt: external_exports.strictObject({
+    id,
+    teamId: id,
+    releaseId: id,
+    acquiredAt: external_exports.iso.datetime(),
+    pin,
+    orderId: id.optional(),
+    coverageUntil: external_exports.iso.datetime().optional()
+  }),
+  acquisition: MarketplaceAcquisitionReceiptSchema
+}).refine(({ receipt, acquisition: acquisition2 }) => {
+  const { descriptorDigest, ...descriptor } = acquisition2.release;
+  if (receipt.id !== acquisition2.id || receipt.teamId !== acquisition2.teamId || receipt.acquiredAt !== acquisition2.acquiredAt || receipt.pin.digest !== "sha256:" + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return false;
+  return receipt.pin.kind === "source" ? descriptor.source?.revision === receipt.pin.sourceCommit : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;
+}, { message: "Receipt and descriptor must identify the same verified release" });
+var SpokeAcquisitionRequestSchema = external_exports.strictObject({
+  teamId: id,
+  personId: id,
+  requestDigest: digest,
+  releaseId: id,
+  orderId: id.optional()
+});
+
+// packages/contracts/src/app-environment.ts
+var id2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var namedInput = external_exports.string().min(1).max(128);
+var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var serviceName = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
 var AppHostingMappingsSchema = external_exports.strictObject({
-  definitionDigest: digest,
-  connectionId: id.optional(),
+  definitionDigest: digest2,
+  connectionId: id2.optional(),
   services: external_exports.array(external_exports.strictObject({
     service: serviceName,
     runtime,
@@ -28535,12 +28589,12 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     ])).max(100),
     volumes: external_exports.array(external_exports.union([
       external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("new") }),
-      external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("existing"), resourceId: id })
+      external_exports.strictObject({ volume: serviceName, storage: external_exports.literal("existing"), resourceId: id2 })
     ])).max(100)
   })).max(100)
 });
 var AppEnvironmentDraftSchema = external_exports.strictObject({
-  teamId: id,
+  teamId: id2,
   appId: external_exports.uuid(),
   name: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: external_exports.string().min(1).max(180),
@@ -28601,7 +28655,7 @@ var GithubInstallationRepositoriesSchema = external_exports.object({
 var provider = new GithubAppProvider();
 
 // packages/contracts/src/app-draft.ts
-var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var digest3 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var identifier = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 var AppDraftSchema = external_exports.object({
   id: external_exports.uuid(),
@@ -28611,13 +28665,13 @@ var AppDraftSchema = external_exports.object({
   slug: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   displayName: external_exports.string().min(1).max(120),
   kind: external_exports.enum(["starter_template", "shared_service", "hosted_application"]),
-  requestDigest: digest2,
-  inputDigest: digest2,
+  requestDigest: digest3,
+  inputDigest: digest3,
   createdAt: external_exports.iso.datetime(),
   compose: external_exports.object({
     filename: external_exports.string().min(1).max(300),
     text: external_exports.string().min(1).max(1048576),
-    digest: digest2,
+    digest: digest3,
     repositorySource: GithubComposeSourceSchema.optional()
   }).strict()
 }).strict();
@@ -28630,10 +28684,10 @@ var httpsLink = external_exports.url().max(500).refine((value) => {
 });
 var revision = external_exports.number().int().min(0).max(2147483647);
 var sha = external_exports.string().regex(/^[a-f0-9]{40}$/);
-var artifact = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var artifact2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var evidence = external_exports.object({
   commit: sha,
-  digest: artifact,
+  digest: artifact2,
   checks: httpsLink,
   summary: external_exports.string().trim().min(1).max(1e3)
 }).strict();
@@ -28642,7 +28696,7 @@ var release = external_exports.object({
   version: external_exports.string().regex(/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/).max(100),
   notesUrl: httpsLink,
   commit: sha,
-  digest: artifact,
+  digest: artifact2,
   evidenceUrl: httpsLink
 }).strict();
 var ProposalDeliveryInputSchema = external_exports.object({
@@ -29093,7 +29147,7 @@ var InstallationJournalSchema = external_exports.object({
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
 // packages/contracts/src/customer-hosting-commands.ts
-var artifact2 = external_exports.object({
+var artifact3 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
   images: MarketplacePlatformReleaseSchema.shape.images,
   receiptId: MarketplaceAcquisitionReceiptSchema.shape.id.optional()
@@ -29103,7 +29157,7 @@ var HostingTargetSchema = external_exports.object({
   name: external_exports.string().min(1).max(40).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/),
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
-  artifact: artifact2.optional()
+  artifact: artifact3.optional()
 }).strict();
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
@@ -29166,6 +29220,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-platforms", empty),
   command("marketplace-platform-releases", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command("marketplace-purchase-options", MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command("marketplace-product-acquire", external_exports.strictObject({
+    releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+    orderId: external_exports.uuid().optional(),
+    requestKey: external_exports.string().min(16).max(160)
+  })),
   command("marketplace-verify-install", external_exports.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command("marketplace-copy-status", MarketplaceAcquisitionReceiptSchema),
   command("marketplace-copy-start", MarketplaceAcquisitionReceiptSchema),
@@ -29257,12 +29316,12 @@ var PrivateRegistryReleaseStatusSchema = external_exports.discriminatedUnion("st
 ]);
 
 // packages/contracts/src/shared-identity-execution.ts
-var id2 = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
+var id3 = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/);
 var IdentityEnvironmentSchema = external_exports.enum(["production", "staging"]);
 var IdentityClientTargetSchema = external_exports.object({
-  teamId: id2,
-  consumerInstanceId: id2,
-  providerInstanceId: id2,
+  teamId: id3,
+  consumerInstanceId: id3,
+  providerInstanceId: id3,
   environment: IdentityEnvironmentSchema,
   providerEnvironment: IdentityEnvironmentSchema,
   boundAt: external_exports.iso.datetime(),
@@ -29289,7 +29348,7 @@ var IdentityClientRequestSchema = external_exports.object({
 );
 var IdentityClientPlacementSchema = external_exports.object({
   state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
-  clientId: id2.optional()
+  clientId: id3.optional()
 }).strict();
 
 // packages/contracts/src/migrations.ts
@@ -29386,23 +29445,23 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
   const registered = /* @__PURE__ */ new Map();
   for (const implementation of providers) {
     const info = CapabilityInfoSchema.parse(implementation.describe());
-    const id3 = HostingProviderIdSchema.parse(info.provider);
-    if (registered.has(id3)) throw new Error(`${CONTRACT_NAME}: provider "${id3}" is registered twice`);
+    const id4 = HostingProviderIdSchema.parse(info.provider);
+    if (registered.has(id4)) throw new Error(`${CONTRACT_NAME}: provider "${id4}" is registered twice`);
     if (!satisfiesRange(info.contract, requiredRange)) {
-      throw new Error(`${CONTRACT_NAME}: provider "${id3}" at ${info.contract} does not satisfy required range "${requiredRange}"`);
+      throw new Error(`${CONTRACT_NAME}: provider "${id4}" at ${info.contract} does not satisfy required range "${requiredRange}"`);
     }
     for (const operation of info.operations) {
       if (typeof implementation[operation] !== "function") {
-        throw new Error(`${CONTRACT_NAME}: provider "${id3}" advertises "${operation}" without implementing it`);
+        throw new Error(`${CONTRACT_NAME}: provider "${id4}" advertises "${operation}" without implementing it`);
       }
     }
-    registered.set(id3, implementation);
+    registered.set(id4, implementation);
   }
   return {
-    get: (id3) => registered.get(id3),
-    require(id3) {
-      const provider2 = registered.get(id3);
-      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id3}" is not configured`);
+    get: (id4) => registered.get(id4),
+    require(id4) {
+      const provider2 = registered.get(id4);
+      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id4}" is not configured`);
       return provider2;
     }
   };
