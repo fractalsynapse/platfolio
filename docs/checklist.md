@@ -7,12 +7,12 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13`, locked interface version `0.1.0` |
-| Next task | P0.1, confirm the current baseline and retained ingress |
-| Active branch or PR | — |
-| Latest verified local candidate | — |
-| Latest verified staging candidate | — |
-| Blocked tasks or required approvals | — |
-| Current evidence or last failed check | — |
+| Next task | P1.1, establish the clean database baseline and assemble the three gateways |
+| Active branch or PR | `feat/288-rebuild-phase-zero` |
+| Latest verified local candidate | `17acb74` plus the local Keycloak startup grace change |
+| Latest verified staging candidate | `17acb74`, baseline hub read-back |
+| Blocked tasks or required approvals | Hosted spoke and protected app pin inventory pending confirmation. Local P1 can proceed. |
+| Current evidence or last failed check | [P0 baseline evidence](#p01-baseline-evidence) · [Local rehearsal](#p02-and-p03-local-evidence) · [Staging baseline](#p04-staging-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
 
@@ -30,16 +30,36 @@ At the end of each work session, update this table and the relevant checklist li
 
 [Phase plan](plan.md#p0-baseline-and-local-rehearsal)
 
-- [ ] **P0.1** Verify staging base and contract lock, supported Compose setup, existing check commands, and retained machine ingress callers. Record the known gaps between the design and runtime.
-- [ ] **P0.2** Boot from fresh and preserved Compose data. Verify readiness, local identity and mail, and persistence after restart. Record profiles, probes, and scoped reset procedure.
-- [ ] **P0.3** Prove isolated hub/spoke projects and scoped fixtures with deterministic provider replies and faults. Record how the rehearsal verifies actual workload state and denies cross-installation access.
-- [ ] **P0.4** Record current staging hub and approved targets, image and app pins, CI and endpoint evidence, provider access, and rollback reference.
+- [x] **P0.1** Verify staging base and contract lock, supported Compose setup, existing check commands, and retained machine ingress callers. Record the known gaps between the design and runtime. [Evidence](#p01-baseline-evidence)
+- [x] **P0.2** Boot from fresh and preserved Compose data. Verify readiness, local identity and mail, and persistence after restart. Record profiles, probes, and scoped reset procedure. [Evidence](#p02-and-p03-local-evidence)
+- [x] **P0.3** Prove isolated hub/spoke projects and scoped fixtures with deterministic provider replies and faults. Record how the rehearsal verifies actual workload state and denies cross-installation access. [Evidence](#p02-and-p03-local-evidence)
+- [x] **P0.4** Inventory staging and identify pending target and access facts before provisioning. [Evidence](#p04-staging-evidence)
+
+### P0.1 baseline evidence
+
+- Fetched `origin/staging` at `17acb74df23216321eae628bb912cacf50dbd94e`. The three contract files match the locked revision, which records approval of `b986011f586211c4645d05d66da5ffc4582216e3`. Parsed 75 browser routes, 232 HTTP operations, and 68 MCP tools. [Design index contract review](design-index.md#contract-review)
+- Docker Compose `v5.6.0`, Engine `29.9.1`, Node `v24.23.0`, and pnpm `12.4.2` were available. The current Compose configuration and development overlay passed `config --quiet`. The retained verification commands and loopback SMTP and identity probes are documented in the maintenance guide. [Local Compose](MAINTAINING.md#local-docker-compose)
+- The retained control plane mounts 27 machine ingress entries. The caller groups are readiness and build probes, CI plan retrieval and attestations, provider OAuth returns, scoped enrollment/catalog/acquisition/pull grants, publishing uploads, Stripe Checkout and Connect events, and support/credit/proposal relay. The OCI gateway and installation worker have their own protocol entry points. The product route adapters behind the test harness are the source for extracting existing behavior, while the deployed site serves a placeholder. The new product gateways, browser acceptance suite, and fresh schema are pending. [Retained ingress registry](../apps/control-plane/src/routes.ts) · [Current runtime](../compose.yaml)
+- Staging CI for `17acb74` reported successful [Integration](https://github.com/fractalsynapse/platfolio/actions/runs/47527017467) and [Image](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458) runs. Public endpoint and target inventory are tracked separately under P0.4.
+
+### P0.2 and P0.3 local evidence
+
+- Booted `platfolio-rebuild-p0` (`hub`) and `platfolio-rebuild-p0-spoke` (`private`) using `compose.yaml` plus `compose.dev.yaml`, explicit project names, `--env-file /dev/null`, and `PLATFOLIO_STRIPE_MODE=off`. The spoke used a temporary override with separate loopback ports, its own issuer and origin, and a dedicated Docker subnet after the engine's default address pools ran out. API, site, Keycloak, PostgreSQL, and Mailpit were healthy in both projects. Optional `artifacts`, `support`, and `vault` profiles stay for the phases that exercise those services.
+- The first empty-volume boot hit the Keycloak health deadline. The cold rerun passed after raising the development-only startup grace from 30 to 90 seconds. Hub API `/readyz` reported identity and database ready, and the placeholder site's `/status` reported `ok`. The live Mailpit smoke passed 9/9. After `stop` and `up --no-build --wait` on the same hub project, the database returned the disposable marker and all 44 historical ledger records, and the loopback identity PKCE smoke passed 6/6. The spoke had a separate database and no hub marker.
+- Seeded separate Keycloak realms at `http://localhost:8081/realms/platfolio` and `http://127.0.0.1:38081/realms/platfolio`. Each issuer's live token passed the current verifier for its own installation and was refused with 401 by the other verifier. API `/version` confirmed each role. The existing API, Railway status, idempotency, and redeploy integration suites passed 33/33 against scoped fixtures. These cover role routing, scope denial, retries, and the difference between an exited workload and an active one. No Railway project was provisioned for the rehearsal.
+- Scope local resets to a disposable named project. Use the same project name and Compose files with `stop` to retain data and `down --volumes` to remove its database. Other Docker projects and volumes are outside that boundary.
+
+### P0.4 staging evidence
+
+- The [staging deployment](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458) for `17acb74` succeeded for `platfolio-hub` / `staging` through the `staging-hub` CI environment. Web and API reported the exact commit independently. `/readyz` reported identity and database ready, and OIDC discovery reported `https://staging-auth.platfolio.dev/realms/platfolio` as the issuer. [Staging deployment setup](MAINTAINING.md#official-hub-and-private-spoke-release) · [Web build](https://preview.platfolio.dev/version.json) · [API build](https://staging-api.platfolio.dev/version)
+- The current [release candidate artifact](https://github.com/fractalsynapse/platfolio/actions/runs/47527017458/artifacts/15936265089) contains the immutable API, site, and identity image digests for that commit. The preceding successful staging deploy and rollback reference is `54d8c13` with its own image candidate. Record database compatibility separately before using either reference during a cutover. [Previous deploy](https://github.com/fractalsynapse/platfolio/actions/runs/47519567863)
+- CI proves the hub deployment grant. The spoke inventory, interactive provider consent, and protected app pins are pending maintainer confirmation and provider read-back. These facts are required before their hosted checks. No resources or DNS records changed during this inventory.
 
 ## P1 · First working slice and discovery
 
 [Phase plan](plan.md#p1-first-working-slice-and-discovery)
 
-- [ ] **P1.1** Assemble Astro/React, Hono, MCP, and Cordis through Compose. Verify clean boot and shutdown, common capability wiring, and retained machine ingress.
+- [ ] **P1.1** Assemble Astro/React, Hono, MCP, and Cordis through Compose. Verify fresh database migrations, clean boot and shutdown, common capability wiring, and native ingress for the retained services.
 - [ ] **P1.2** Check route, operation, tool, schema, and role consistency. Verify the typed SDK and that the gate fails an intentional mismatch.
 - [ ] **P1.3** Deliver shared shells and the public home, launch introduction, marketplace, listing/release/changelog, help, and 404. Verify the indexed wide and compact states in both themes.
 - [ ] **P1.4** Verify the same authorized listing and release through the public UI, REST, and scoped MCP. Exercise missing release and audience/scope denial.
@@ -122,7 +142,7 @@ At the end of each work session, update this table and the relevant checklist li
 
 [Phase plan](plan.md#p11-integrated-release-rehearsal)
 
-- [ ] **P11.1** Execute all nine [acceptance walkthroughs](design-index.md#acceptance-walkthroughs) in local Compose on clean and upgraded state. Reconcile route, mockup, identity, API and MCP coverage against the locked contracts.
+- [ ] **P11.1** Execute all nine [acceptance walkthroughs](design-index.md#acceptance-walkthroughs) in local Compose on fresh and restarted projects with the new database baseline. Reconcile route, mockup, identity, API and MCP coverage against the locked contracts.
 - [ ] **P11.2** Verify accessibility, responsive/theme behavior, scopes, retry and restart, old data and pins, and retained callers. Run the final product contract checks, Compose builds and `pnpm run verify` on the exact candidate.
 - [ ] **P11.3 · Staging** Reconcile Integration and Image checks, committed and deployed versions, migration/readiness, representative staging UI journeys, protected pins and rollback/recovery. Verify the staging commerce boundary remains sandbox-only.
 - [ ] **P11.4** Consolidate local and hosted evidence, residual limitations, rollback reference, and clean target inventory. Reconcile every phase and record the finished local and staging baseline and any separate production work.
