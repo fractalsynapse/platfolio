@@ -32,3 +32,24 @@ test('a workspace review binds the package and target and shows a single product
   assert.notEqual(replacement.digest, record.digest);
   assert.notEqual(createWorkspaceReview({ ...base, ownerAddressFingerprint: hex('e') }).digest, record.digest);
 });
+
+test('the update review binds both pins and the original production placement', () => {
+  const previous = { ...release.pin, releaseId: 'prior-release', digest: hex('e'), recipeDigest: hex('e'),
+    images: [{ service: 'site', digest: hex('d'), repository: 'ghcr.io/platfolio-fixtures/site' }] };
+  const update = {
+    id: base.id, actorId: base.actorId, teamId: base.teamId, installationId: base.installationId,
+    createdAt: base.createdAt, release, workspaceName: base.workspaceName, hostingConnectionId: 'saved-connection',
+    intent: { action: 'update', spokeId: 'saved-spoke', expectedReleaseId: 'prior-release', packageReleaseId: release.id },
+    target: { id: 'saved-spoke', projectId: 'saved-project', workspaceId: 'saved-workspace', name: 'studio', requested: ['production'] },
+    expected: previous,
+  } as const;
+  const reviewed = createWorkspaceReview(update);
+  const plan = presentWorkspaceReview(reviewed, 'https://preview.example.test');
+  assert.equal(plan.action, 'update_private_workspace');
+  assert.equal(plan.scope.spokeId, 'saved-spoke');
+  assert.deepEqual(plan.expected, previous);
+  assert.deepEqual(plan.proposed, release.pin);
+  assert.equal(plan.services?.[0]?.change, 'update');
+  assert.notEqual(reviewed.digest, createWorkspaceReview({ ...update, target: { ...update.target, projectId: 'other-project' } }).digest);
+  assert.throws(() => createWorkspaceReview({ ...update, intent: { ...update.intent, expectedReleaseId: 'other-release' } }));
+});

@@ -539,6 +539,8 @@ export class MemoryStore implements Store {
       return false;
     }
     this.installationJournals.set(next.id, result.data);
+    const review = next.packageReleaseId && this.workspaceReviews.get(next.updateOperationId ?? next.id);
+    if (review && review.teamId === next.teamId && review.approvalId) review.operation = copy(result.data);
     return true;
   }
 

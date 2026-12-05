@@ -5,6 +5,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
+import { createWorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { customerInstallationNames, installationWorkerReadiness } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../src/product.ts';
@@ -12,6 +13,7 @@ import { productGateway } from '../src/product.ts';
 for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
   test(`live product installer catalog accepts only a verified hub package: ${scenario}`, async (t) => {
     const identity = createIdentityFixture();
+    const subject = 'fixture-workspace-owner';
     const revision = 'a'.repeat(40);
     const digest = 'sha256:' + 'b'.repeat(64);
     const privateRole = scenario === 'private';
@@ -40,6 +42,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     } };
     let exchanges = 0;
     let deployments = 0;
+    let updates = 0;
     if (scenario === 'verified') config.hubBootstrapKey = 'h'.repeat(43);
     if (scenario === 'verified') config.installationProvider = { returnTo: env.PLATFOLIO_SITE_ORIGIN, provider: {
       id: 'railway', revision, authorize: () => ({ state: 'provider-fixture-state',
@@ -62,6 +65,17 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
               await observer.environment('production', 'https://private-site.up.railway.app');
               await observer.step('Verified production', 'READY');
             },
+            async maintain(target, action, observer, beforeWrite) {
+              assert.deepEqual(target, { id: priorId, projectId: 'historical-project', workspaceId: 'approved-workspace',
+                name: 'existing-spoke', requested: ['production'] });
+              assert.equal(action.action, 'update');
+              assert.equal(action.action === 'update' && action.environment, 'production');
+              await beforeWrite();
+              updates++;
+              if (updates === 1) throw new Error('Fixture interruption after provider accepted the update');
+              await observer.environment('production', 'https://existing-private.up.railway.app');
+              await observer.step('Verified production update', 'READY');
+            },
           };
         } }),
     } };
@@ -79,7 +93,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     });
     const origin = `http://127.0.0.1:${String(app.address.port)}`;
     const rest = createProductClient({ baseUrl: origin + '/api/v2' });
-    const headers = { Authorization: 'Bearer ' + signToken(identity, { scope: 'platfolio.user' }) };
+    const headers = { Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user' }) };
     const list = () => rest.GET('/spoke-packages', { headers });
     if (scenario !== 'verified') {
       assert.equal((await list()).response.status, privateRole ? 404 : 503);
@@ -106,6 +120,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       params: { header: { 'Idempotency-Key': 'fixture-spoke-team' } } });
     assert.ok(team.data?.id);
     const path = { teamId: team.data.id };
+    const priorId = randomUUID();
     const empty = await rest.GET('/teams/{teamId}/spokes', { params: { path }, headers });
     assert.equal(empty.response.status, 200, JSON.stringify(empty.error));
     assert.deepEqual(empty.data, { items: [] });
@@ -115,7 +130,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       params: { path: { ...path, spokeId: randomUUID() } }, headers,
     })).response.status, 404);
 
-    const interactive = { Authorization: 'Bearer ' + signToken(identity, { scope: 'platfolio.user', email: 'workspace-owner@example.test',
+    const interactive = { Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', email: 'workspace-owner@example.test',
       emailVerified: true, extra: { azp: 'platfolio-web' } }) };
     const begin = (authorization: typeof headers) => rest.POST('/teams/{teamId}/connections', { headers: authorization,
       params: { path, header: { 'Idempotency-Key': 'fixture-workspace-connection' } },
@@ -181,7 +196,7 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       versionNegotiation: { mode: { pin: '2026-07-28' } },
     });
     t.after(() => mcp.close());
-    const token = signToken(identity, { audience: apiOrigin + '/mcp', scope: 'platfolio.user spokes:read plan:read' });
+    const token = signToken(identity, { subject, audience: apiOrigin + '/mcp', scope: 'platfolio.user spokes:read plan:read' });
     await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', origin), {
       requestInit: { headers: { Authorization: 'Bearer ' + token } },
     }));
@@ -193,5 +208,68 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.deepEqual(spokes.structuredContent, { ok: true, result: installed.data });
     const observed = await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId } });
     assert.deepEqual(observed.structuredContent, { ok: true, result: final!.data });
+
+    // Start with a durable, verified launch of an older package in the same Railway workspace.
+    const actor = await app.ctx.store.getPersonByIdentity(identity.issuer, subject);
+    assert.ok(actor.ok);
+    const priorCommit = 'c'.repeat(40);
+    const priorPin = 'd'.repeat(64);
+    const priorReleaseId = `spoke-${priorCommit}-${priorPin}`;
+    const priorCreatedAt = new Date().toISOString();
+    const priorRelease = { id: priorReleaseId, version: 'Earlier fixture', pin: { kind: 'release' as const, digest: 'sha256:' + priorPin,
+      recipeDigest: 'sha256:' + priorPin, sourceCommit: priorCommit, releaseId: priorReleaseId } };
+    const earlier = createWorkspaceReview({ id: priorId, installationId: env.PLATFOLIO_INSTALLATION_ID, teamId: path.teamId, actorId: actor.value.id,
+      intent: { action: 'launch', name: 'existing-spoke', packageReleaseId: priorReleaseId, providerWorkspace: 'approved-workspace',
+        hostingConnectionId: connection.id }, workspaceName: 'Approved workspace', release: priorRelease,
+      ownerAddressFingerprint: 'sha256:' + 'e'.repeat(64), createdAt: priorCreatedAt });
+    assert.ok(await app.ctx.store.reserveWorkspaceReview({ id: priorId, teamId: path.teamId, actorId: actor.value.id,
+      requestKey: 'prior-launch', intentDigest: earlier.digest, digest: earlier.digest, expiresAt: earlier.expiresAt, document: earlier }));
+    assert.ok(await app.ctx.store.approveWorkspaceReview(priorId, actor.value.id, earlier.digest, randomUUID(), priorCreatedAt));
+    assert.ok(await app.ctx.store.saveInstallationJournal({ id: priorId, teamId: path.teamId, personId: actor.value.id,
+      provider: 'railway', workspaceId: 'approved-workspace', projectId: 'historical-project', name: 'existing-spoke', version: 0,
+      state: 'ready', revision: priorCommit, packageReleaseId: priorReleaseId, requested: ['production'], submitted: ['production'],
+      leaseUntil: earlier.expiresAt, environments: [{ name: 'production', origin: 'https://existing-private.up.railway.app', revision: priorCommit }],
+      events: [{ at: priorCreatedAt, step: 'Verified original production launch', state: 'READY' }] }));
+    const reviewUpdate = (key: string, expectedReleaseId = priorReleaseId) => rest.POST('/teams/{teamId}/spoke-plans', {
+      headers: interactive, params: { path, header: { 'Idempotency-Key': key } },
+      body: { action: 'update', spokeId: priorId, expectedReleaseId, packageReleaseId: release.id },
+    });
+    assert.equal((await reviewUpdate('fixture-stale-update', release.id)).response.status, 409);
+    const update = await reviewUpdate('fixture-update-review');
+    assert.ok(update.data, JSON.stringify(update.error));
+    assert.deepEqual(update.data.expected, priorRelease.pin);
+    assert.deepEqual(update.data.proposed, release.pin);
+    assert.equal(update.data.scope.spokeId, priorId);
+    const updatePath = { planId: update.data.id };
+    const accepted = await rest.POST('/plans/{planId}/approvals', { headers: interactive,
+      params: { path: updatePath, header: { 'Idempotency-Key': 'fixture-update-approval' } }, body: { digest: update.data.digest } });
+    assert.ok(accepted.data?.id);
+    const applyUpdate = () => rest.POST('/plans/{planId}/applications', { headers: interactive,
+      params: { path: updatePath, header: { 'Idempotency-Key': 'fixture-update-application' } },
+      body: { digest: update.data!.digest, approvalId: accepted.data!.id } });
+    assert.deepEqual((await Promise.all([applyUpdate(), applyUpdate()])).map(({ data }) => data?.id), [update.data.id, update.data.id]);
+    const getOperation = (id: string) => rest.GET('/operations/{operationId}', { headers, params: { path: { operationId: id } } });
+    const waitFor = async (id: string, state: 'failed' | 'succeeded') => {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const operation = (await getOperation(id)).data;
+        if (operation?.state === state) return operation;
+      }
+      assert.fail(`Operation did not reach ${state}`);
+    };
+    await waitFor(update.data.id, 'failed');
+    const activeSpoke = () => rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: { ...path, spokeId: priorId } } });
+    assert.equal((await activeSpoke()).data?.packageReleaseId, priorReleaseId);
+    const retried = await rest.POST('/operations/{operationId}/retries', { headers: interactive, params: { path: { operationId: update.data.id },
+      header: { 'Idempotency-Key': 'fixture-continue-update' } } });
+    assert.equal(retried.data?.id, update.data.id);
+    const completedUpdate = await waitFor(update.data.id, 'succeeded');
+    assert.deepEqual(completedUpdate.observed, release.pin);
+    assert.equal(updates, 2);
+    assert.equal((await activeSpoke()).data?.packageReleaseId, release.id);
+    assert.equal((await getOperation(priorId)).data?.observed?.releaseId, priorReleaseId);
+    assert.equal((await reviewUpdate('stale-after-update')).response.status, 409);
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: update.data.id } })).structuredContent,
+      { ok: true, result: completedUpdate });
+    await mcp.close();
   });
 }

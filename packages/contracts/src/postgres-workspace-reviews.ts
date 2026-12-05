@@ -1,14 +1,16 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
+import { InstallationJournalSchema } from './installation-journal.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
-  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId"`;
-type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId'> & { expiresAt: Date; approvalId: string | null };
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", operation`;
+type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation'> & { expiresAt: Date; approvalId: string | null; operation: unknown };
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, ...fields } = row;
-  return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}) };
+  const { expiresAt, approvalId, operation, ...fields } = row;
+  return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
+    ...(operation ? { operation: InstallationJournalSchema.parse(operation) } : {}) };
 };
 
 export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; membership: string }): WorkspaceReviews {

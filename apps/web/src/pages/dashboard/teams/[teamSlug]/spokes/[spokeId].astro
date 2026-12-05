@@ -1,8 +1,10 @@
 ---
+import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../server/installation.ts';
-import { sessionUnavailable } from '../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
+import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
 if (installationRole() !== 'hub') return Astro.rewrite('/404');
 const scope = await readTeamPage(Astro);
@@ -16,16 +18,54 @@ const result = await client.GET('/teams/{teamId}/spokes/{spokeId}', { params: {
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const spoke = result.data;
+const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
+const owner = team.role === 'owner';
+const available = owner && spoke.state === 'succeeded'
+  ? (await client.GET('/spoke-packages').catch(() => null))?.data?.items[0] : undefined;
+const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
+let error: string | undefined;
+let reconnect = false;
+if (owner && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
+  if (form?.get('action') === 'reconnect') {
+    const result = await client.POST('/teams/{teamId}/connections', { params,
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-' + spoke.id } }).catch(() => null);
+    const handoff = openProviderFlow(result?.data?.href);
+    if (handoff) return handoff;
+    error = result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+  } else {
+    const review = await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
+      spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: String(form?.get('proposed') ?? '') } }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.title ?? 'Platfolio couldn’t prepare the update.';
+    reconnect = review?.response.status === 422;
+  }
+}
 ---
 <Workspace title={spoke.name} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private Platfolio</p></header>
   <section class="workspace-block">
     <h2>Production</h2>
-    <p>{spoke.state === 'succeeded' ? 'Deployment verified' : 'See the launch record for progress and next steps.'}</p>
+    <p>{spoke.state === 'succeeded' ? 'Deployment verified' : 'Open the operation for progress and next steps.'}</p>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    <p class="workspace-wrap-code">Installed package <code>{spoke.packageReleaseId}</code></p>
+    {update && <p>Platfolio {update.version} is available for this workspace.</p>}
     <div class="workspace-actions">
       {spoke.site && <a class="button primary" href={spoke.site}>Open private workspace</a>}
+      {update && <form method="post">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <input type="hidden" name="expected" value={spoke.packageReleaseId} />
+        <input type="hidden" name="proposed" value={update.id} />
+        <button type="submit" class="button secondary">Review update</button>
+      </form>}
+      {reconnect && <form method="post">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <button type="submit" name="action" value="reconnect" class="button secondary">Reconnect Railway</button>
+      </form>}
       {spoke.launchOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Launch progress</a>}
+      {progress && <a href={progress.href}>Update progress</a>}
     </div>
   </section>
 </Workspace>

@@ -25,10 +25,10 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
 
   const reply = (review: WorkspaceReview, row: InstallationJournal) => {
     const status = presentSpoke(row);
-    const href = new URL('/dashboard/operations/' + encodeURIComponent(row.id), siteOrigin).href;
+    const href = new URL('/dashboard/operations/' + encodeURIComponent(review.id), siteOrigin).href;
     const body: Operation = {
-      id: row.id, scope: { installationId: review.installationId, teamId: row.teamId, spokeId: row.id, environment: 'production' },
-      action: 'launch_private_workspace', state: status.state, createdAt: review.createdAt, planId: review.id,
+      id: review.id, scope: { installationId: review.installationId, teamId: row.teamId, spokeId: row.id, environment: 'production' },
+      action: 'target' in review ? 'update_private_workspace' : 'launch_private_workspace', state: status.state, createdAt: review.createdAt, planId: review.id,
       evidence: status.evidence ?? [], blockers: [], link: { rel: 'operation', href },
       retryable: status.state === 'failed' || status.state === 'uncertain',
       ...(status.state === 'succeeded' ? { observed: review.release.pin } : {}),
@@ -41,17 +41,46 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     if (!saved) return;
     const review = saved.document as WorkspaceReview;
     const owner = { teamId: saved.teamId, personId: actorId };
-    const existing = await store.getInstallationJournal(owner.teamId, owner.personId, saved.id);
+    const existing = saved.operation;
     return { review, owner, existing, saved };
   };
 
+  async function update(review: Extract<WorkspaceReview, { target: object }>, owner: { teamId: string; personId: string }) {
+    const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === review.target.id);
+    const target = review.target;
+    if (!row) return { status: 404 } as const;
+    const ready = row.state === 'ready' || (row.updateOperationId === review.id && presentSpoke(row).state !== 'applying');
+    if (target.projectId !== row.projectId || target.workspaceId !== row.workspaceId || target.name !== row.name || !ready ||
+        review.intent.expectedReleaseId !== row.packageReleaseId ||
+        !row.environments.some(({ name, revision }) => name === 'production' && revision === review.expected.sourceCommit)) {
+      return { status: 412, reason: 'The workspace or its installed release changed. Request a fresh review.' } as const;
+    }
+    const grant = connections?.grant(owner, review.hostingConnectionId, target.workspaceId);
+    if (!grant?.maintain) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
+    const maintenance = { action: 'update', environment: 'production', revision: review.release.pin.sourceCommit!, packageReleaseId: review.release.id } as const;
+    const next: InstallationJournal = { ...row, state: 'running', leaseUntil: leaseDeadline(), version: row.version + 1,
+      updateOperationId: review.id, maintenance, events: row.updateOperationId === review.id ? row.events : [] };
+    if (!await store.saveInstallationJournal(next)) {
+      const winner = (await store.readWorkspaceReview(review.id, owner.personId))?.operation;
+      return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
+    }
+    const run = grant.maintain.bind(grant);
+    runInstallation(store, next, active, (observer, beforeWrite) => run(target, maintenance, observer, beforeWrite));
+    return reply(review, next);
+  }
+
   async function provision({ review, owner, existing }: NonNullable<Awaited<ReturnType<typeof resolve>>>, operator: Operator) {
-    const email = operator.claims.emailVerified ? operator.claims.email : undefined;
     if (operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
-    if (!secret || !bootstrap || !release) return { status: 503 } as const;
+    if (!release) return { status: 503 } as const;
     if (review.release.id !== release.id || review.release.pin.recipeDigest !== release.pin.recipeDigest) {
       return { status: 412, reason: 'The offered package changed. Review the current release.' } as const;
     }
+    const member = await store.getTeamMember(owner.teamId, owner.personId);
+    if (!member.ok) return { status: 404 } as const;
+    if (member.value.role !== 'owner') return { status: 403 } as const;
+    if ('target' in review) return update(review, owner);
+    if (!secret || !bootstrap) return { status: 503 } as const;
+    const email = operator.claims.emailVerified ? operator.claims.email : undefined;
     if (!email || addressFingerprint(secret, owner.personId, email) !== review.ownerAddressFingerprint) {
       return { status: 412, reason: 'The verified owner address changed. Review the launch again.' } as const;
     }
@@ -68,9 +97,6 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const launch = InstallationLaunchInputSchema.safeParse({ name, workspaceId: providerWorkspace, ownerEmail: email,
       environments: row.requested, ...await bootstrap.verifier(row, 'production') });
     if (!launch.success) return { status: 422, reason: 'Review the workspace name and verified owner address' } as const;
-    const member = await store.getTeamMember(owner.teamId, owner.personId);
-    if (!member.ok) return { status: 404 } as const;
-    if (member.value.role !== 'owner') return { status: 403 } as const;
     if (!await store.saveInstallationJournal(row)) {
       const winner = await store.getInstallationJournal(owner.teamId, owner.personId, row.id);
       return winner ? reply(review, winner) : { status: 409, reason: 'A workspace with this name already exists in the Railway target' } as const;
@@ -94,7 +120,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     const input = body as Apply;
     if (input.digest !== record.saved.digest || input.approvalId !== record.saved.approvalId) return { status: 412 };
     if (record.existing) return reply(record.review, record.existing);
-    if (Date.parse(record.saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the launch again' };
+    if (Date.parse(record.saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the workspace change again' };
     return provision(record, operator);
   });
 

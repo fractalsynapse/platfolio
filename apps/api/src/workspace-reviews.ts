@@ -3,7 +3,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { spokePackage } from '@platfolio/workspaces';
+import { recordedSpokePin, spokePackage } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -22,20 +22,38 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!member.ok) return { status: 404 };
     if (member.value.role !== 'owner') return { status: 403 };
     const intent = body as components['schemas']['SpokePlanInput'];
-    if (intent.action !== 'launch') return { status: 422, reason: 'Choose a new private workspace to review a launch' };
-    const email = operator.claims.emailVerified ? operator.claims.email : undefined;
-    if (!email) return { status: 422, reason: 'Verify the owner email address before reviewing the launch' };
-    if (!release || !secret) return { status: 503, reason: 'This hub has no verified private workspace installer' };
+    if (intent.action === 'remove') return { status: 422, reason: 'Private workspace removal requires a separate review' };
+    if (!release) return { status: 503, reason: 'This hub has no verified private workspace installer' };
     if (release.id !== intent.packageReleaseId) return { status: 409, reason: 'The offered package changed. Review the current release.' };
-    const connection = connections?.list(owner).find(({ id, status, allowedResources }) => id === intent.hostingConnectionId &&
-      status === 'verified' && allowedResources?.includes(intent.providerWorkspace));
-    if (!connection?.label) return { status: 422, reason: 'Authorize the Railway workspace before reviewing the launch' };
-    if (!/^[a-z][a-z0-9-]{1,62}$/.test(intent.name)) return { status: 422, reason: 'Use a project name starting with a letter' };
-    const ownerAddressFingerprint = addressFingerprint(secret, owner.personId, email);
-    const record = createWorkspaceReview({ id: randomUUID(), actorId: owner.personId, teamId: owner.teamId, installationId, intent,
-      release, workspaceName: connection.label, ownerAddressFingerprint, createdAt: new Date().toISOString() });
+    const base = { id: randomUUID(), actorId: owner.personId, teamId: owner.teamId, installationId, release, createdAt: new Date().toISOString() };
+    let record: WorkspaceReview;
+    if (intent.action === 'launch') {
+      const email = operator.claims.emailVerified ? operator.claims.email : undefined;
+      if (!email) return { status: 422, reason: 'Verify the owner email address before reviewing the launch' };
+      if (!secret) return { status: 503, reason: 'This hub cannot prepare the first owner sign-in' };
+      const connection = connections?.list(owner).find(({ id, status, allowedResources }) => id === intent.hostingConnectionId &&
+        status === 'verified' && allowedResources?.includes(intent.providerWorkspace));
+      if (!connection?.label) return { status: 422, reason: 'Authorize the Railway workspace before reviewing the launch' };
+      if (!/^[a-z][a-z0-9-]{1,62}$/.test(intent.name)) return { status: 422, reason: 'Use a project name starting with a letter' };
+      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label,
+        ownerAddressFingerprint: addressFingerprint(secret, owner.personId, email) });
+    } else {
+      const row = (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === intent.spokeId);
+      if (!row) return { status: 404 };
+      const expected = recordedSpokePin(row.packageReleaseId);
+      if (!row.projectId || row.state !== 'ready' || !expected || expected.releaseId !== intent.expectedReleaseId ||
+          expected.releaseId === release.id || !row.environments.some(({ name, revision }) => name === 'production' && revision === expected.sourceCommit)) {
+        return { status: 409, reason: 'Reload the workspace and check the installed release before reviewing an update' };
+      }
+      const connection = connections?.list(owner).find(({ status, allowedResources }) => status === 'verified' && allowedResources?.includes(row.workspaceId));
+      if (!connection?.label) return { status: 422, reason: 'Reconnect the original Railway workspace before reviewing its update' };
+      const { id, projectId, workspaceId, name, requested } = row;
+      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label, hostingConnectionId: connection.id,
+        target: { id, projectId, workspaceId, name, requested }, expected });
+    }
     const requestKey = hash(headers.get('Idempotency-Key'));
-    const intentDigest = hash([installationId, ownerAddressFingerprint, record.intent, release.pin.digest]);
+    const intentDigest = hash([installationId, record.intent, release.pin.digest,
+      'target' in record ? [record.target, record.hostingConnectionId] : record.ownerAddressFingerprint]);
     const stored = await store.reserveWorkspaceReview({ id: record.id, actorId: owner.personId, teamId: owner.teamId, requestKey,
       intentDigest, digest: record.digest, expiresAt: record.expiresAt, document: record });
     if (!stored) return { status: 409, reason: 'This request key already refers to different launch details' };

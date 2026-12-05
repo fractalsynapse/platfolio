@@ -6,7 +6,7 @@ import { customerInstallationNames, installationWorkerReadiness } from '../../..
 import { railwayTemplateDigest } from '../../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../../src/product.ts';
 
-const [certificate, key] = process.argv.slice(2);
+const [certificate, key, candidate] = process.argv.slice(2);
 const database = process.env.PLATFOLIO_DB_URL && new URL(process.env.PLATFOLIO_DB_URL);
 if (!certificate || !key || !database || database.hostname !== '127.0.0.1' ||
     !/^platfolio_p3_[a-z0-9_]+$/.test(process.env.PLATFOLIO_DB_SCHEMA ?? '')) {
@@ -24,9 +24,9 @@ const environment = {
   HOST: '127.0.0.1', PORT: '37882',
 };
 const config = configFromEnv(environment);
-const revision = 'a'.repeat(40);
+const revision = (candidate === 'next' ? 'b' : 'a').repeat(40);
 const installer = { services: Object.fromEntries(Object.entries(customerInstallationNames('staging')).map(([role, name]) => [name, {
-  name, source: { image: 'example.test/' + role + '@sha256:' + 'c'.repeat(64) },
+  name, source: { image: 'example.test/' + role + '@sha256:' + (candidate === 'next' && !['database', 'vault'].includes(role) ? 'd' : 'c').repeat(64) },
   ...(['api', 'site', 'identity'].includes(role) ? { networking: { serviceDomains: {} } } : {}),
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
@@ -56,6 +56,13 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         }
         await observe.step('Verify the accepted launch', 'READY');
         recovery.observeApiOrigin?.('production', 'https://staged-fixture-api.up.railway.app');
+        await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+      },
+      async maintain(target, action, observe, beforeWrite) {
+        if (candidate !== 'next' || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
+            target.workspaceId !== 'local-workspace' || target.requested.join(',') !== 'production') throw new Error('Wrong update placement');
+        await beforeWrite();
+        await observe.step('Verify the pinned update', 'READY');
         await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
       },
     };

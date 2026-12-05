@@ -41,10 +41,18 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/new`;
     } else if (input.continuation.startsWith('resume-')) {
       const id = input.continuation.slice('resume-'.length);
-      const row = await context.store.getInstallationJournal(owner.teamId, owner.personId, id);
-      if (!row?.packageReleaseId || row.removedAt) return { status: 404 };
+      const saved = await context.store.readWorkspaceReview(id, owner.personId);
+      const row = saved?.operation;
+      if (!row?.packageReleaseId || row.removedAt || saved?.teamId !== owner.teamId) return { status: 404 };
       resource = row.workspaceId;
-      destination = '/dashboard/operations/' + encodeURIComponent(row.id);
+      destination = '/dashboard/operations/' + encodeURIComponent(id);
+    } else if (input.continuation.startsWith('workspace-')) {
+      const id = input.continuation.slice('workspace-'.length);
+      const row = (await context.store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find((item) => item.id === id);
+      const team = await context.store.getTeam(owner.teamId);
+      if (!row?.projectId || !team.ok) return { status: 404 };
+      resource = row.workspaceId;
+      destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}`;
     } else return { status: 422, reason: 'Start Railway authorization from a saved launch action' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: input.label,
       path: destination, ...(resource ? { resource } : {}) });

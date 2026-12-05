@@ -1,3 +1,5 @@
+import type { InstallationJournal } from './installation-journal.ts';
+
 export interface WorkspaceReviewRef {
   id: string;
   teamId: string;
@@ -10,7 +12,7 @@ export interface WorkspaceReviewRef {
   document: object;
 }
 
-export type StoredWorkspaceReview = WorkspaceReviewRef & { approvalId?: string };
+export type StoredWorkspaceReview = WorkspaceReviewRef & { approvalId?: string; operation?: InstallationJournal };
 
 export interface WorkspaceReviews {
   reserveWorkspaceReview(input: WorkspaceReviewRef): Promise<StoredWorkspaceReview | undefined>;

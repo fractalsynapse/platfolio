@@ -653,13 +653,19 @@ export class PostgresStore implements Store {
     const next = parsed.data;
     const table = this.q('installation_journals');
     const fields = [next.id, next.teamId, next.personId, next.workspaceId, next.provider, next.name, next.version, next];
-    const result = next.version === 0
-      ? await this.pool.query(
+    const write = next.version === 0
+      ?
         `INSERT INTO ${table} (id, team_id, person_id, workspace_id, provider, name, version, document)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`, fields)
-      : await this.pool.query(
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`
+      :
         `UPDATE ${table} SET version = $7, document = $8 WHERE id = $1 AND team_id = $2 AND person_id = $3
-         AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`, fields);
+         AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`;
+    // The current journal and the specific approved operation advance in the same statement.
+    const result = next.packageReleaseId ? await this.pool.query(`WITH saved AS (${write} RETURNING id, team_id, document),
+      recorded AS (UPDATE ${this.q('workspace_reviews')} r SET operation = saved.document FROM saved
+        WHERE r.id = COALESCE(saved.document->>'updateOperationId', saved.id::text)::uuid
+          AND r.team_id = saved.team_id AND r.approval_id IS NOT NULL RETURNING r.id)
+      SELECT id FROM saved`, fields) : await this.pool.query(write, fields);
     return result.rowCount === 1;
   }
 

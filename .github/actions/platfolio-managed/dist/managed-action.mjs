@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "10.3.0";
+var CONTRACT_VERSION = "10.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28862,6 +28862,7 @@ var InstallationJournalSchema = external_exports.object({
   provider: external_exports.string().min(1).max(64),
   revision: external_exports.string().regex(/^[a-f0-9]{40}$/),
   packageReleaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
+  updateOperationId: external_exports.uuid().optional(),
   requested: external_exports.array(installationEnvironment2).min(1).max(2),
   projectId: safeId.optional(),
   submitted: external_exports.array(installationEnvironment2).max(2),
@@ -28874,7 +28875,12 @@ var InstallationJournalSchema = external_exports.object({
   }).strict()).max(100),
   maintenance: external_exports.discriminatedUnion("action", [
     external_exports.object({ action: external_exports.literal("wipe") }).strict(),
-    external_exports.object({ action: external_exports.literal("update"), environment: installationEnvironment2, revision: external_exports.string().regex(/^[a-f0-9]{40}$/) }).strict()
+    external_exports.object({
+      action: external_exports.literal("update"),
+      environment: installationEnvironment2,
+      revision: external_exports.string().regex(/^[a-f0-9]{40}$/),
+      packageReleaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional()
+    }).strict()
   ]).optional(),
   state: external_exports.enum(["running", "failed", "ready"]),
   removedAt: external_exports.iso.datetime().optional(),

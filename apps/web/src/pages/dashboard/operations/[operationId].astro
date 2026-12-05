@@ -36,15 +36,18 @@ if (Astro.request.method === 'POST') {
 const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
+const update = operation.action === 'update_private_workspace';
+const title = update ? 'Private workspace update' : 'Private workspace launch';
+const progress = update ? 'Update progress' : 'Launch progress';
 ---
-<Workspace title="Private workspace launch" team={team} teams={teams ?? [team]}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Launch progress</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{ready ? 'Private workspace ready' : 'Private workspace launch'}</h1>
-    <p>{ready ? 'Platfolio verified the production deployment on Railway.' : working ? 'Platfolio is checking the new production deployment.' : 'The launch needs attention before it can continue.'}</p>
+<Workspace title={title} team={team} teams={teams ?? [team]}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{progress}</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{ready ? (update ? 'Private workspace updated' : 'Private workspace ready') : title}</h1>
+    <p>{ready ? 'Platfolio verified the production deployment on Railway.' : working ? 'Platfolio is checking the production deployment.' : 'The operation needs attention before it can continue.'}</p>
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    {operation.evidence.length > 0 && <ul class="panel workspace-list" aria-label="Launch progress">
+    {operation.evidence.length > 0 && <ul class="panel workspace-list" aria-label={progress}>
       {operation.evidence.map((entry) => <li><div><strong>{entry.reference ?? 'Provider check'}</strong>
         <span>{entry.result === 'verified' ? 'Verified' : entry.result === 'failed' ? 'Failed' : 'In progress'}</span></div></li>)}
     </ul>}
@@ -53,7 +56,7 @@ const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operatio
       {working && <a class="button secondary" href={Astro.url.pathname}>Refresh progress</a>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" class="button primary">Resume launch</button>
+        <button type="submit" class="button primary">{update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />

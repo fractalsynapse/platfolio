@@ -72,6 +72,7 @@ export function runInstallation(store: Pick<Store, 'saveInstallationJournal'>, i
         }
         await checkpoint((row) => ({
           state: 'ready', maintenance: undefined,
+          ...(update?.action === 'update' && update.packageReleaseId ? { packageReleaseId: update.packageReleaseId } : {}),
           ...(update?.action === 'update' ? { environments: row.environments.map((item) =>
             item.name === update.environment ? { ...item, revision: update.revision } : item) } : {}),
         }));

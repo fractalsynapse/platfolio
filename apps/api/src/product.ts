@@ -62,7 +62,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, workspace.connections);
       const reviews = workspace && bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace.connections);
-      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config),
+      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
         ...[workspace?.reader, launch?.reader, reviews?.reader].filter((reader) => reader !== undefined)]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));

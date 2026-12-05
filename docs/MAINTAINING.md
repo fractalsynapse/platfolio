@@ -90,6 +90,16 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=1 pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'returns from Railway and resumes'
 ```
 
+To rehearse an update, keep the first run's fixture database. Restart its
+gateway with `next` after the TLS key argument, and keep the web gateway
+running with the same schema. Run the update test across the same four
+viewport and theme combinations.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=update pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'update reviews both pins'
+```
+
 The site and API use the same migration schema within an installation.
 The site encrypts its browser session records with its own key. Railway
 generates that key for each new hub and spoke. Keep the existing value

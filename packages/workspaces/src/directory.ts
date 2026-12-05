@@ -17,7 +17,7 @@ export function presentSpoke(row: InstallationJournal): Spoke {
   };
 }
 
-export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals'>) {
+export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals' | 'readWorkspaceReview'>, siteOrigin: string) {
   return {
     async list(personId: string, teamId: string, query: Record<string, unknown>) {
       const records = await store.readTeamSpokeJournals(teamId, personId);
@@ -28,7 +28,13 @@ export function spokeDirectory(store: Pick<Store, 'readTeamSpokeJournals'>) {
     },
     async get(personId: string, teamId: string, id: string) {
       const row = (await store.readTeamSpokeJournals(teamId, personId))?.find((candidate) => candidate.id === id);
-      if (row) return presentSpoke(row);
+      if (!row) return;
+      const spoke = presentSpoke(row);
+      if (!row.updateOperationId || !(await store.readWorkspaceReview(row.updateOperationId, personId))?.operation) return spoke;
+      return { ...spoke, evidence: [...(spoke.evidence ?? []).slice(-99), {
+        source: 'platfolio' as const, freshness: 'current' as const, reference: 'Workspace update',
+        link: { rel: 'workspace-update', label: 'Update progress', href: new URL('/dashboard/operations/' + row.updateOperationId, siteOrigin).href },
+      }] };
     },
   };
 }
