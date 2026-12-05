@@ -9,7 +9,7 @@ export function codexAgentRuntime(options: { executable: string; home: string; c
       await app.initialize();
       return { app, close };
     } catch (error) {
-      close();
+      await close();
       throw error;
     }
   }
@@ -20,8 +20,7 @@ export function codexAgentRuntime(options: { executable: string; home: string; c
   async function accountService() {
     const current = await (account ??= launch());
     if (!current.app.closed) return current.app;
-    current.close();
-    account = launch();
+    account = current.close().then(launch);
     return (await account).app;
   }
 
@@ -41,7 +40,7 @@ export function codexAgentRuntime(options: { executable: string; home: string; c
         await session.app.turn(instructions, 'Work on the inputs assigned to this run. Record decisions through the available tools.', tools);
       } finally {
         signal.removeEventListener('abort', stop);
-        stop();
+        await stop();
       }
     },
   };

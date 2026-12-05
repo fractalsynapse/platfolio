@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,7 +13,14 @@ test('App Server retry notifications do not discard the support turn', async t =
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await writeFile(executable, `#!${process.execPath}
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const readline = require('node:readline');
+process.on('SIGTERM', () => {
+  setTimeout(() => {
+    fs.writeFileSync('shutdown-complete', 'closed');
+    process.exit(0);
+  }, 30);
+});
 const send = message => console.log(JSON.stringify(message));
 const turn = { id: 'fixture-turn', status: 'inProgress' };
 let results = 0;
@@ -62,6 +69,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     await app.turn('Review through the scoped tools.', 'Review synthetic feedback.', [tool]);
     assert.equal(calls, 1);
   } finally {
-    app.close();
+    await app.close();
   }
+  assert.equal(await readFile(join(cwd, 'shutdown-complete'), 'utf8'), 'closed');
 });

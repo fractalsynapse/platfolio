@@ -24,6 +24,7 @@ export class CodexAppServer {
   #id = 0;
   #closed = false;
   #child;
+  readonly #childClosed: Promise<void>;
   #activeTools: ActiveTools | undefined;
 
   constructor(options: { executable: string; home: string; cwd: string }) {
@@ -48,6 +49,7 @@ export class CodexAppServer {
     this.#child.on('error', closed);
     this.#child.on('exit', closed);
     this.#child.stdin.on('error', closed);
+    this.#childClosed = new Promise(resolve => this.#child.once('close', () => resolve()));
     createInterface({ input: this.#child.stdout }).on('line', line => {
       let message: Message;
       try { message = JSON.parse(line) as Message; }
@@ -162,7 +164,7 @@ export class CodexAppServer {
       if (result.id !== turn.id || result.status !== 'completed') throw new Error('Codex turn did not complete');
     } catch (error) {
       if (turnId) await this.request('turn/interrupt', { threadId: thread.id, turnId }, 1000).catch(() => undefined);
-      this.close();
+      await this.close();
       throw error;
     } finally {
       this.#activeTools = undefined;
@@ -173,6 +175,7 @@ export class CodexAppServer {
   }
 
   close() {
-    this.#child.kill();
+    if (!this.#child.killed) this.#child.kill();
+    return this.#childClosed;
   }
 }

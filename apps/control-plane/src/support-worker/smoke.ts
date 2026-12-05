@@ -16,6 +16,6 @@ try {
   assert.ok(opened.id, 'App Server must open a read-only thread with the supplied tools');
   console.log('Codex App Server handshake and ephemeral tool thread creation passed');
 } finally {
-  app.close();
+  await app.close();
   await rm(cwd, { recursive: true, force: true });
 }
