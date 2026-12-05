@@ -8,7 +8,7 @@ The maintainer approved the public mockup set on December 3, 2026. It includes t
 
 The maintainer approved the reviewed account, notification inbox, dashboard, and team workspace mockups on December 4, 2026. Rounds 6–9 are the design reference for these screens, including notification rules, critical dashboard alerts, team entry and access, and the agent grant and API key flows. Changes to this baseline go through maintainer review.
 
-The sitemap, OpenAPI, and MCP contracts remain drafts while the remaining workflows and contract gaps are reviewed. The earlier interactive preview remains available during the mockup rounds. [Product design guide](../../design.md) · [Draft sitemap](../../sitemap.yaml) · [Draft OpenAPI](../../openapi.yaml) · [Draft MCP](../../mcp.yaml)
+The sitemap, OpenAPI, and MCP contracts remain drafts while the remaining workflows and contract gaps are reviewed. [Product design guide](../../design.md) · [Draft sitemap](../../sitemap.yaml) · [Draft OpenAPI](../../openapi.yaml) · [Draft MCP](../../mcp.yaml)
 
 The [remaining mockup checklist](remaining.md) tracks the designs and contract review needed before architecture work.
 
@@ -1621,4 +1621,3 @@ Compact password recovery entry: [light](realms/platfolio/login-actions/reset-cr
 - The example starts on an exact marketplace release and shows **Starter Web 0.1.0** as the return destination. Show this context only after the intended destination has been validated. For a direct sign-in with no originating task, the destination is the user’s dashboard. The draft continuation contract still needs a way to carry the exact selection from an anonymous visit through sign-in. [Draft continuation operation](../../openapi.yaml)
 - The compact authentication views place the form and primary action first, then show the installation and return context without the decorative artwork.
 - The pictures cover the eight customer-facing Keycloak views in the sitemap, with variants for the hub, private spoke, and important outcomes. First-owner workspace setup and signed-in account management are later review rounds.
-- The authentication illustration reuses the artwork from the [existing interactive mockup](../../mockups/hub/preview.css). Keep that prototype available until the image mockup set is complete.
