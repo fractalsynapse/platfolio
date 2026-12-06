@@ -1,0 +1,14 @@
+---
+interface Props {
+  title: string;
+  description?: string;
+}
+const { title, description } = Astro.props;
+---
+<header class="workspace-heading workspace-heading-actions">
+  <div>
+    <h1 class="workspace-title">{title}</h1>
+    {description && <p>{description}</p>}
+  </div>
+  <slot />
+</header>

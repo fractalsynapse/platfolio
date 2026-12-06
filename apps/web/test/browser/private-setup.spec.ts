@@ -98,6 +98,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Retry marketplace connection' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('definition').filter({ hasText: /^Connected\s/ })).toBeVisible();
   await page.goto(site + '/dashboard/administration');
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
@@ -122,7 +123,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
   await openSection(page, 'Team', 'Connections');
-  await page.getByRole('link', { name: 'Railway', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Connected providers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Included services' })).toBeVisible();
+  await page.getByRole('link', { name: /Railway access/ }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
   let code = 'fixture-other-workspace';
@@ -170,7 +173,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
   const connections = connection.slice(0, -'/railway'.length);
   await page.goto(connections);
-  await page.getByRole('link', { name: 'GitHub', exact: true }).click();
+  await page.getByRole('link', { name: /GitHub access/ }).click();
   const github = page.url();
   const githubStatePath = process.env.PLATFOLIO_TEST_GITHUB_STATE!;
   let githubState = '';
@@ -226,7 +229,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   const importedDraft = page.url();
   await verifySourceDeploymentAndPromotion(page, importedDraft);
   await page.goto(connections);
-  await page.getByRole('link', { name: 'Container registry', exact: true }).click();
+  await page.getByRole('link', { name: 'Open registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
   await expect(page.getByText(external ? 'Connected registry' : 'Included private registry', { exact: true })).toBeVisible();
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
@@ -243,7 +246,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   }
   await verifyPrivateRegistryKeys(page, request);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Connections' }).click();
-  await page.getByRole('link', { name: 'Fixture team', exact: true }).click();
+  await page.getByRole('link', { name: 'Open marketplace connection', exact: true }).click();
   const marketplace = page.url();
   await page.getByRole('button', { name: 'Review disconnection' }).click();
   await expect(page.getByRole('heading', { name: 'Review Marketplace disconnection' })).toBeVisible();

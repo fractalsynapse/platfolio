@@ -1,0 +1,15 @@
+---
+interface Props {
+  tone?: 'success' | 'attention' | 'danger' | 'info' | 'neutral';
+}
+const { tone = 'neutral' } = Astro.props;
+---
+<span class="status-chip" data-tone={tone}><slot /></span>
+
+<style>
+  .status-chip { display: inline-block; inline-size: fit-content; padding: .15rem .45rem; border-radius: 1rem; color: var(--muted); background: var(--subtle); font-size: .75rem; line-height: 1.35; font-weight: 650; }
+  [data-tone='success'] { color: var(--success); background: var(--success-bg); }
+  [data-tone='attention'] { color: var(--attention); background: var(--attention-bg); }
+  [data-tone='danger'] { color: var(--danger); background: var(--danger-bg); }
+  [data-tone='info'] { color: var(--info); background: var(--info-bg); }
+</style>

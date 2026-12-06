@@ -22,6 +22,7 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
   const calls = { conversions: 0, tokens: 0, revoked: 0, removals: 0 };
   const builds = new Map<number, { title: string; commit: string }>();
   const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false, advanceSource: false };
+  const visibility = { anonymousStatus: 404 };
   const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount, removalDelayed: false, updatedAt: '2026-12-05T00:00:00Z' };
   const account = () => ({ login: scope.owner, type: 'Organization' });
   const fetcher: typeof fetch = async (input, init) => {
@@ -36,9 +37,13 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       return Response.json({ id: 27, slug: githubFixtureSlug, client_id: 'fixture-client',
         client_secret: 'fixture-unused-secret', pem });
     }
+    if (url.pathname === '/apps/' + githubFixtureSlug) {
+      assert.equal(authorization, null);
+      return new Response(null, { status: visibility.anonymousStatus });
+    }
     if (url.pathname.startsWith('/app')) assert.match(authorization ?? '', /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/);
     if (url.pathname === '/app') return Response.json({ id: 27, slug: githubFixtureSlug,
-      name: githubConnectionName(siteOrigin, getState()), owner: account(), external_url: siteOrigin, public: false });
+      name: githubConnectionName(siteOrigin, getState()), owner: account(), external_url: siteOrigin });
     if (url.pathname === '/app/installations') return Response.json(scope.installation === 'none' ? [] : [{
       id: 42, account: account(), app_id: 27, repository_selection: scope.installation === 'all' ? 'all' : 'selected',
       updated_at: scope.updatedAt, suspended_at: scope.installation === 'suspended' ? '2026-12-05T00:00:00Z' : null,
@@ -110,5 +115,5 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     calls.revoked++;
     return new Response(null, { status: 204 });
   };
-  return { fetcher, calls, scope, pem, builds, buildBehavior };
+  return { fetcher, calls, scope, pem, builds, buildBehavior, visibility };
 }

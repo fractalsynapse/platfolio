@@ -6,6 +6,7 @@ import WorkspaceServices from '../../features/setup/WorkspaceServices.astro';
 import { VaultRecovery } from '../../features/setup/VaultRecovery.tsx';
 import Workspace from '../../layouts/Workspace.astro';
 import WorkspaceFacts from '../../features/account/WorkspaceFacts.astro';
+import StatusChip from '../../features/account/StatusChip.astro';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
@@ -78,6 +79,14 @@ const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.spli
 const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
 const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
 const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
+const connected = connection?.state === 'connected';
+const checks = [
+  { label: 'Owner password', status: 'Changed', ready: true },
+  { label: 'SMTP relay', status: setup.mail === 'ready' ? 'Verified' : 'Needs attention', ready: setup.mail === 'ready' },
+  { label: 'Secret storage', status: vaultStates[setup.vault], ready: setup.vault === 'ready' },
+  { label: 'Marketplace', status: connected ? 'Connected' : connection?.state === 'revoked' ? 'Disconnected' : 'Connect later', ready: connected },
+  { label: 'Registry', status: setup.registry === 'ready' ? 'Ready' : 'Review in Connections', ready: setup.registry === 'ready' },
+];
 ---
 <Workspace title={title} teams={[]} setup>
   <div class="setup-page">
@@ -107,12 +116,13 @@ const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degrad
         </section>}
         {setup.currentStep === 'ready' && <section class="setup-vault">
           <h2>Setup checks</h2>
-          <WorkspaceFacts>
-            <div><dt>Owner password</dt><dd>Changed</dd></div>
-            <div><dt>SMTP relay</dt><dd>{setup.mail === 'ready' ? 'Verified' : 'Needs attention'}</dd></div>
-            <div><dt>Secret storage</dt><dd>{vaultStates[setup.vault]}</dd></div>
-            <div><dt>Registry</dt><dd>{setup.registry === 'ready' ? 'Ready' : 'Review in Connections'}</dd></div>
-          </WorkspaceFacts>
+          <WorkspaceFacts>{checks.map(({ label, status, ready }) => <div>
+            <dt>{label}</dt><dd><StatusChip tone={ready ? 'success' : 'attention'}>{status}</StatusChip>
+              {label === 'Marketplace' && connected && <span class="setup-marketplace-team">
+                Marketplace connected to {connection?.evidence?.reference ?? connection?.hubTeamId}.
+              </span>}
+            </dd>
+          </div>)}</WorkspaceFacts>
         </section>}
         {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
       </div>
@@ -129,12 +139,20 @@ const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degrad
   </div>
 </Workspace>
 <style>
-  .setup-page { max-inline-size: 64rem; margin-inline: auto; }
-  .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 16rem); gap: 1.35rem; align-items: start; }
-  .setup-grid h2 { margin-block-end: .5rem; }
+  .setup-page { max-inline-size: 64.5rem; margin-inline: auto; }
+  .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1.35rem; align-items: start; }
+  .setup-grid h2 { margin-block-end: .5rem; font-size: 1.125rem; }
+  .setup-grid aside h2 { margin-block-end: 0; }
   .setup-grid [data-complete='true'] { color: var(--success); }
   .setup-grid [aria-current='step'] { color: var(--link); background: var(--selected); font-weight: 650; }
-  .setup-vault { display: grid; gap: .7rem; }
+  .setup-grid ol { margin: 0; }
+  .setup-grid ol li { padding-block: .65rem; }
+  .setup-vault { display: grid; gap: .5rem; }
   .setup-vault h2 { margin: 0; }
-  @container (width < 42rem) { .setup-grid { grid-template-columns: minmax(0, 1fr); } }
+  .setup-marketplace-team { font-size: .85rem; color: var(--muted); margin-inline-start: .5rem; }
+  @container (width < 42rem) {
+    .setup-grid { grid-template-columns: minmax(0, 1fr); }
+    .setup-grid aside { grid-row: 1; }
+    .setup-marketplace-team { display: block; margin-inline-start: 0; margin-block-start: .3rem; }
+  }
 </style>

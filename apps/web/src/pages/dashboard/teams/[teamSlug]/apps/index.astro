@@ -1,5 +1,6 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import { installationRole } from '../../../../../server/installation.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
@@ -19,10 +20,9 @@ if (!result?.data) return sessionUnavailable();
 const { items, nextCursor } = result.data;
 ---
 <Workspace title="Apps" team={team} teams={teams}>
-  <header class="workspace-heading">
-    <h1 class="workspace-title">Apps</h1>
+  <WorkspaceHeading title="Apps" description="Open a running environment or add a platform to this team.">
     {owner && <a class="button primary" href={base + '/apps/new'}>Add app</a>}
-  </header>
+  </WorkspaceHeading>
   {items.length ? <ul class="panel workspace-list">
     {items.map(({ id, displayName, state }) => <li>
       <div>{owner ? <a href={base + '/apps/new?draft=' + encodeURIComponent(id)}>{displayName}</a> : <strong>{displayName}</strong>}
