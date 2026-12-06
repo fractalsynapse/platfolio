@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { HostedCustomDomain } from './infra.ts';
 
 const installationEnvironment = z.enum(['staging', 'production']);
 export type InstallationEnvironment = z.infer<typeof installationEnvironment>;
@@ -10,6 +11,7 @@ export interface InstallationAuthorization {
   recover?(input: InstallationLaunchInput, observe: InstallationCheckpointObserver, recovery: InstallationRecovery): Promise<void>;
   maintain?(target: InstallationTarget, action: InstallationMaintenance, observe: InstallationCheckpointObserver,
     beforeWrite: () => Promise<void>): Promise<void>;
+  domains?(target: InstallationDomainTarget, action: InstallationDomainCommand, beforeWrite: () => Promise<void>): Promise<InstallationDomain[]>;
 }
 export interface InstallationTarget {
   id: string;
@@ -22,6 +24,11 @@ export interface InstallationTarget {
 export type InstallationMaintenance =
   | { action: 'update'; environment: InstallationEnvironment }
   | { action: 'wipe' };
+export type InstallationDomainTarget = InstallationTarget & { siteOrigin: string };
+export type InstallationDomainCommand = { action: 'list' }
+  | { action: 'attach'; hostname: string }
+  | { action: 'detach'; hostname: string; domainId: string };
+export type InstallationDomain = HostedCustomDomain & { id: string };
 export const InstallationLaunchInputSchema = z.object({
   workspaceId: z.string().min(1).max(128),
   name: z.string().regex(/^[a-z][a-z0-9-]{1,62}$/),
@@ -48,6 +55,7 @@ export interface InstallationRecovery {
   submitted: readonly InstallationEnvironment[];
   firstSignIn?(environment: InstallationEnvironment): Promise<Required<Pick<InstallationLaunchInput, 'verifier' | 'salt'>>>;
   hubSignInRegistration?(environment: InstallationEnvironment): string;
+  marketplaceEnrollment?(projectId: string): string;
   observeApiOrigin?(environment: InstallationEnvironment, origin: string): void;
   beforeWrite(environment?: InstallationEnvironment): Promise<void>;
 }

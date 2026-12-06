@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:https';
+import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
+import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../../packages/contracts/src/customer-installation-services.ts';
+import { railwayTemplateDigest } from '../../../../packages/contracts/src/railway-template.ts';
+import { productGateway } from '../../src/product.ts';
+
+const [certificate, key, candidate] = process.argv.slice(2);
+const database = process.env.PLATFOLIO_DB_URL && new URL(process.env.PLATFOLIO_DB_URL);
+if (!certificate || !key || !database || database.hostname !== '127.0.0.1' ||
+    !/^platfolio_p3_[a-z0-9_]+$/.test(process.env.PLATFOLIO_DB_SCHEMA ?? '')) {
+  throw new Error('Supply a TLS certificate, key, and a disposable platfolio_p3_ schema on local PostgreSQL');
+}
+const site = 'http://localhost:5173';
+const api = 'http://127.0.0.1:37882';
+const provider = 'https://127.0.0.1:37883';
+const issuer = 'http://localhost:8081/realms/platfolio';
+const environment = {
+  PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_API_ORIGIN: api,
+  PLATFOLIO_INSTALLATION_ID: 'hub-local-workspace-fixture', PLATFOLIO_INSTALLATION_ROLE: 'hub',
+  PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api',
+  PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
+  HOST: '127.0.0.1', PORT: '37882',
+};
+const config = configFromEnv(environment);
+const revision = (candidate === 'next' ? 'b' : 'a').repeat(40);
+const installer = { services: Object.fromEntries(Object.entries(customerInstallationNames('staging')).map(([role, name]) => [name, {
+  name, source: { image: (role === 'registry' ? 'registry:3' : 'example.test/' + role) + '@sha256:' + (candidate === 'next' && !['database', 'vault', 'registry'].includes(role) ? 'd' : 'c').repeat(64) },
+  ...(['api', 'site', 'identity'].includes(role) ? { networking: { serviceDomains: {} } } : {}),
+      ...(role === 'worker' ? { networking: { serviceDomains: { '<hasDomain>': { port: spokeRegistryPort } } } } : {}),
+  ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
+}])) };
+const callback = api + installationAuthorizationCallback;
+const domains = new Map<string, { hostname: string; checked: boolean }>();
+config.installation = { returnTo: site, configuration: { installer, revision, templateDigest: railwayTemplateDigest(installer),
+  clientId: 'browser-fixture', templateCode: 'browser-fixture', callback } };
+config.hubBootstrapKey = 'h'.repeat(43);
+config.installationProvider = { returnTo: site, provider: { id: 'railway', revision, authorize() {
+  const state = randomUUID();
+  return { state, url: provider + '/authorize?state=' + state, async complete(input) {
+    if (input.state !== state || input.code !== 'local-fixture-approval' || input.issuer !== provider) {
+      throw new Error('Unrecognized local fixture response');
+    }
+    return { expires: Date.now() + 600_000, workspaces: [{ id: 'local-workspace', name: 'Local rehearsal' }],
+      async launch() { throw new Error('The fixture requires a journal checkpoint'); },
+      async recover(input, observe, recovery) {
+        if (input.environments.join(',') !== 'production' || !recovery.firstSignIn) throw new Error('Unreviewed fixture input');
+        await recovery.beforeWrite();
+        if (!recovery.projectId) {
+          await observe.project('fixture-' + recovery.id);
+          await recovery.beforeWrite('production');
+          await observe.step('Verify the accepted launch', 'WORKING');
+          throw new Error('The provider interrupted the first launch');
+        }
+        if (recovery.projectId !== 'fixture-' + recovery.id || !recovery.submitted.includes('production')) {
+          throw new Error('Wrong launch checkpoint');
+        }
+        await observe.step('Verify the accepted launch', 'READY');
+        recovery.observeApiOrigin?.('production', 'https://staged-fixture-api.up.railway.app');
+        await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+      },
+      async maintain(target, action, observe, beforeWrite) {
+        if (candidate !== 'next' || action.action !== 'update' || action.environment !== 'production' || target.projectId !== 'fixture-' + target.id ||
+            target.workspaceId !== 'local-workspace' || target.requested.join(',') !== 'production') throw new Error('Wrong update placement');
+        await beforeWrite();
+        await observe.step('Verify the pinned update', 'READY');
+        await observe.environment('production', 'https://staged-fixture-site.up.railway.app');
+      },
+      async domains(target, command, beforeWrite) {
+        if (target.projectId !== 'fixture-' + target.id || target.workspaceId !== 'local-workspace' ||
+          target.siteOrigin !== 'https://staged-fixture-site.up.railway.app') throw new Error('Wrong web service');
+        if (command.action !== 'list') await beforeWrite();
+        if (command.action === 'attach') domains.set(target.id, { hostname: command.hostname, checked: false });
+        if (command.action === 'detach') domains.delete(target.id);
+        const current = domains.get(target.id);
+        if (!current) return [];
+        if (command.action === 'list') current.checked = true;
+        return [{ id: 'fixture-domain', host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
+          certificateStatus: current.checked ? 'failed' : 'pending', records: [
+            { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
+              status: current.checked ? 'propagated' : 'requires-update', purpose: 'traffic' },
+          ] }];
+      },
+    };
+  } };
+} } };
+
+const consent = createServer({ key: readFileSync(key), cert: readFileSync(certificate) }, (request, response) => {
+  const address = new URL(request.url ?? '/', provider);
+  if (address.pathname !== '/authorize') { response.writeHead(404).end(); return; }
+  const target = new URL(callback);
+  target.search = new URLSearchParams({ state: address.searchParams.get('state') ?? '', code: 'local-fixture-approval', iss: provider }).toString();
+  response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' })
+    .end('<a href="' + target.href.replaceAll('&', '&amp;') + '">Authorize local workspace</a>');
+});
+
+const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
+  ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: false, temporaryPasswordActive: true }))
+  : fetch(url, options);
+const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest)]);
+consent.listen(37883, '127.0.0.1');
+async function stop() {
+  consent.close();
+  await running.stop();
+}
+process.once('SIGINT', () => void stop());
+process.once('SIGTERM', () => void stop());

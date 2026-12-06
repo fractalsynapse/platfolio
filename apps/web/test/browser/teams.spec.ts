@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173').origin;
 const mailpit = new URL(process.env.PLAYWRIGHT_MAILPIT_ORIGIN ?? 'http://localhost:8025').origin;
+test.use({ ignoreHTTPSErrors: Boolean(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE) });
 test.skip(!['localhost', '127.0.0.1'].includes(new URL(origin).hostname), 'Uses local Compose operator fixtures.');
 
 async function signIn(page: Page, username: string) {
@@ -13,8 +14,7 @@ async function signIn(page: Page, username: string) {
   await expect(page).toHaveURL(origin + '/dashboard');
 }
 
-async function createTeam(page: Page) {
-  const slug = 'workspace-' + randomUUID().slice(0, 12);
+async function createTeam(page: Page, slug = 'workspace-' + randomUUID().slice(0, 12)) {
   const displayName = 'Local studio ' + slug.slice(-8);
   await page.getByRole('link', { name: 'Create team', exact: true }).first().click();
   await page.getByLabel('Team name', { exact: true }).fill(displayName);
@@ -42,6 +42,194 @@ test('a team created from the dashboard is visible to its owner and hidden from 
     await expect(visitor.getByText(displayName, { exact: true })).toHaveCount(0);
   } finally {
     await outside.close();
+  }
+});
+
+test('the hub team offers private workspace launch and hides the form from an unrelated operator', async ({ page, browser }) => {
+  await signIn(page, 'adrian');
+  const { destination } = await createTeam(page);
+  const launch = page.getByRole('link', { name: 'Launch private workspace' });
+  await expect(launch).toBeVisible();
+  await launch.click();
+  await expect(page).toHaveURL(destination + '/spokes/new');
+  await expect(page.getByRole('heading', { name: 'Launch private workspace' })).toBeVisible();
+  await expect(page.getByText('Set up a private Platfolio workspace in one production environment.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve and launch' })).toHaveCount(0);
+  const outside = await browser.newContext();
+  try {
+    const visitor = await outside.newPage();
+    await signIn(visitor, 'hire');
+    expect((await visitor.goto(destination + '/spokes/new'))?.status()).toBe(404);
+  } finally {
+    await outside.close();
+  }
+});
+
+test('a private workspace launch returns from Railway and resumes the same reviewed operation', async ({ page }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== '1', 'Uses the first installer candidate on the local Railway acceptance adapter.');
+  await signIn(page, 'adrian');
+  const { destination } = await createTeam(page, 'p3-' + info.project.name);
+  await page.getByRole('link', { name: 'Launch private workspace' }).click();
+  await page.getByRole('button', { name: 'Connect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page.getByLabel('Railway workspace')).toBeVisible();
+  await expect(page).toHaveURL(destination + '/spokes/new');
+  const name = 'fixture-workspace-' + randomUUID().slice(0, 8);
+  await page.getByLabel('Workspace name').fill(name);
+  await page.getByRole('button', { name: 'Review launch' }).click();
+  await expect(page.getByRole('heading', { name: 'Review launch' })).toBeVisible();
+  await expect(page.getByText('Deploy one production environment.')).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and launch' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  const operation = page.url();
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('button', { name: 'Resume launch' }).count();
+  }).toBe(1);
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(operation);
+  await page.getByRole('button', { name: 'Resume launch' }).click();
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Private workspace ready' }).count();
+  }).toBe(1);
+  await expect(page).toHaveURL(operation);
+  await page.getByRole('link', { name: 'View private workspace' }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+  const workspaceUrl = page.url();
+  const packagePin = await page.locator('code').first().innerText();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Connections' }).click();
+  await page.getByRole('link', { name: 'Local rehearsal' }).click();
+  await expect(page.getByRole('heading', { name: 'Local rehearsal' })).toBeVisible();
+  await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View workspace' })).toBeVisible();
+  const connection = page.url();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await expect(page.getByRole('heading', { name: 'Review Railway disconnection' })).toBeVisible();
+  await expect(page.getByText('Private workspace: ' + name, { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText(/Verified connection for/)).toBeVisible();
+  await page.getByRole('button', { name: 'Review disconnection' }).click();
+  await page.getByRole('button', { name: 'Disconnect Railway' }).click();
+  await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
+  await expect(page.getByText('Hub connection removed', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Railway disconnected' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to connection', exact: true }).click();
+  await expect(page).toHaveURL(connection);
+  await expect(page.getByText(/Revoked connection for/)).toBeVisible();
+  await page.getByRole('link', { name: 'View workspace' }).click();
+  await expect(page).toHaveURL(workspaceUrl);
+  await expect(page.locator('code').first()).toHaveText(packagePin);
+});
+
+test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'update', 'Uses the next installer candidate and the saved fixture launch.');
+  await signIn(page, 'adrian');
+  await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  const workspace = page.url();
+  const previous = await page.locator('code').first().innerText();
+  await page.getByRole('button', { name: 'Review update' }).click();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(workspace);
+  await page.getByRole('button', { name: 'Review update' }).click();
+  await expect(page.getByRole('heading', { name: 'Review workspace update' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Installed package' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Proposed package' })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and update' }).click();
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Private workspace updated' }).count();
+  }).toBe(1);
+  const operation = page.url();
+  await page.getByRole('link', { name: 'View private workspace' }).click();
+  await expect(page).toHaveURL(workspace);
+  await expect(page.locator('code').first()).not.toHaveText(previous);
+  await expect(page.getByRole('link', { name: 'Update progress' })).toHaveAttribute('href', operation);
+  await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+});
+
+test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks separate', async ({ page }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'domains', 'Uses the saved workspace and the local Railway DNS fixture.');
+  await signIn(page, 'adrian');
+  await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  const workspace = page.url();
+  const installed = await page.locator('code').first().innerText();
+  await page.getByRole('link', { name: 'Manage domains' }).click();
+  await page.getByLabel('Hostname', { exact: true }).fill('workspace.example.com');
+  await page.getByRole('button', { name: 'Review domain', exact: true }).click();
+  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('link', { name: 'Authorize local workspace' }).click();
+  await expect(page).toHaveURL(workspace + '/domains');
+  await page.getByLabel('Hostname', { exact: true }).fill('workspace.example.com');
+  await page.getByRole('button', { name: 'Review domain', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Review domain change' })).toBeVisible();
+  await expect(page.getByText('Keep the workspace available at https://staged-fixture-site.up.railway.app.')).toBeVisible();
+  const complete = async () => {
+    await expect(page).toHaveURL(/\/dashboard\/operations\//);
+    await expect.poll(async () => {
+      await page.reload();
+      return page.getByRole('heading', { name: 'Domain check complete' }).count();
+    }).toBe(1);
+    await page.getByRole('link', { name: 'View domains' }).click();
+  };
+  await page.getByRole('button', { name: 'Approve domain change' }).click();
+  await complete();
+  const records = page.getByRole('list', { name: 'Required DNS records' });
+  await expect(records).toContainText('CNAME · workspace');
+  await expect(records).toContainText('target.up.railway.app');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy CNAME value for workspace' }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('target.up.railway.app');
+  await page.getByRole('button', { name: 'Verify DNS and HTTPS' }).click();
+  await complete();
+  const checks = page.getByRole('list', { name: 'Domain checks' });
+  await expect(checks.getByRole('listitem').filter({ hasText: 'DNS' })).toContainText('Verified');
+  await expect(checks.getByRole('listitem').filter({ hasText: 'HTTPS' })).toContainText('Check failed');
+  await expect(checks).toContainText('Use the Railway address to sign in');
+  await page.getByRole('button', { name: 'Review removal' }).click();
+  await page.getByRole('button', { name: 'Approve domain change' }).click();
+  await complete();
+  await expect(page.getByRole('heading', { name: 'Add a custom domain' })).toBeVisible();
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  await expect(page.locator('code').first()).toHaveText(installed);
+  await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+});
+
+test('first sign-in shows the temporary password only inside the owner’s setup session', async ({ page, browser }, info) => {
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'bootstrap', 'Uses a saved private workspace and the setup fixture.');
+  await signIn(page, 'adrian');
+  await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
+  await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
+  const workspace = page.url();
+  await expect(page.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show temporary password' }).click();
+  await expect(page.getByText('adrian@example.com', { exact: true })).toBeVisible();
+  const password = page.getByLabel('Temporary password', { exact: true });
+  await expect(password).toHaveAttribute('type', 'password');
+  expect((await password.inputValue()).length).toBeGreaterThan(30);
+  await expect(page.getByRole('link', { name: 'Sign in to private Platfolio' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app/sign-in');
+  const anotherSession = await browser.newContext();
+  try {
+    const second = await anotherSession.newPage();
+    await signIn(second, 'adrian');
+    await second.goto(workspace);
+    await second.getByRole('button', { name: 'Show temporary password' }).click();
+    await expect(second.getByRole('alert')).toContainText('already shown');
+    await expect(second.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+  } finally {
+    await anotherSession.close();
   }
 });
 

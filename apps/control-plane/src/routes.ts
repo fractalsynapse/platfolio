@@ -32,7 +32,9 @@ function bindBackendCapabilities(deps: CapabilityDeps, role: InstallationRole | 
     }
     if (!role || configured === role || configured === 'shared') {
       allowed.add(operationId);
-      if (operation['x-platfolio-ingress'] === true) ingress.add(operationId);
+      // The rebuilt gateway serves both the product callback and the registered Railway alias.
+      if (operation['x-platfolio-ingress'] === true &&
+          operationId !== 'completeHubInstallationAuthorization' && operationId !== 'completeStarterRailwayAuthorization') ingress.add(operationId);
     }
   }
   return capabilities.flatMap((capability) => {

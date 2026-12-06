@@ -5,6 +5,108 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Build a newer commit against the saved Compose definition (#288)
+
+Owners can select an exact commit from the app's existing GitHub repository.
+The spoke checks that the commit preserves the saved Compose file before
+dispatch. Build and deployment evidence record the selected source commit and
+the verified registry images. Owners can review a newer build against an
+existing staging deployment. The worker switches the staged images and
+preserves the old deployment evidence, production, and attached storage.
+
+### Fixed — Package the private installation worker's build modules (#288)
+
+The control-plane image ships the private worker scripts together. The GitHub
+workflow reader now runs inside the package that supplies its YAML parser.
+
+### Fixed — Keep same-path Railway volumes with their own services (#288)
+
+The Railway adapter checks each attachment in its project and environment.
+Services that mount the same container path keep separate disks. Retried
+applies confirm the mount and report ambiguous or unavailable storage before
+creating or moving a volume.
+
+### Added — Promote verified source builds to production (#288)
+
+Spoke owners can promote the exact images from a verified staging build of the
+saved Compose commit. The worker checks the staging deployment and production
+placement, reuses existing storage, and leaves unchanged containers running.
+Production can cold redeploy the promoted images from the spoke registry.
+
+### Added — Promote the verified staging release to production (#288)
+
+A spoke owner can review the exact acquired OCI images already verified in
+staging against the last verified production pin. The worker checks both
+placements and production readiness before switching images. A queued
+promotion can be cancelled. After an uncertain response, verification checks
+the running images and health without submitting another deployment.
+
+### Added — Review and stage an acquired release (#288)
+
+A spoke owner can stage a newer acquired OCI release from the current staging
+deployment. The review shows the old and proposed pins, requires a verified
+registry copy, and blocks changes that need a different hosting or recovery
+procedure. Railway switches only the reviewed staging images. The operation
+checks an uncertain response against the running deployment before it reports
+the new pin.
+
+### Added — Request and retry GitHub builds from a spoke (#288)
+
+Spoke owners can start a build from the saved Compose commit, follow the GitHub
+run, and retry from the same operation. The operation distinguishes a successful
+GitHub run from the image verification required before deployment.
+The spoke accepts a signed image report from that workflow and stores it with
+the matching build attempt. It checks each reported manifest and blob in the
+included registry. Owners can retry that check from the same operation and
+review the verified images before deploying them. The worker gives Railway
+pull access to those images from the spoke registry.
+
+### Added — Cold redeploy an applied pin (#288)
+
+The deployment evidence page opens a review of the running pin and the
+services the worker will redeploy. The worker checks image availability and
+placement before renewing pull access. The operation verifies newly observed
+deployments on the same images and keeps the prior record in history.
+
+### Added — Review first app deployments (#288)
+
+Spoke owners can save hosting settings and inspect the planned services,
+exposure, storage, and exact image pins from Configuration. The browser, API,
+and MCP tool share a saved review and show missing prerequisites before apply.
+Approving the review starts a durable spoke operation. The deployment record
+reports the applied pin only after a separate provider read-back.
+
+### Added — Browse integrations and inspect team connections (#288)
+
+Browse the categorized integration catalog, check Railway access requirements,
+and inspect the resources covered by a team connection. Reauthorizing Railway
+on the hub returns to the same connection and preserves its workspace scope.
+
+### Added — Guide the private owner through mail and vault setup (#288)
+
+The first owner saves and verifies one SMTP relay for account mail and app
+notifications. The setup flow resumes after a reload and lets the owner
+retrieve the encrypted OpenBao recovery file. New Railway spokes generate the
+auto-unseal key within their own OpenBao service.
+
+The private owner can skip marketplace enrollment and connect later from setup.
+Enrollment verifies the original hub team and workspace, and the spoke
+keeps its marketplace credential in OpenBao.
+
+### Added — Read private workspace releases and records (#288)
+
+Hub operators can read the pinned private Platfolio installer through the API
+and scoped MCP tools. Team members can read their team's workspace records.
+The installer checks the approved image pins and verifies the running site and
+API builds before reporting a private workspace ready.
+
+The hub team launch flow returns from Railway consent, records approval of the
+exact installer, and shows the saved operation. A retry continues from its last
+provider checkpoint on the original project.
+
+Workspace owners can review an exact-package update in place. The update compares
+both pins and retains the original launch record and workspace address.
+
 ### Added — Rebuild public discovery and workspace accounts (#288)
 
 The shared Compose environment now serves the new Astro site, Hono API and MCP

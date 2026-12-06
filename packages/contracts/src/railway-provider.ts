@@ -13,7 +13,7 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
-import { ReleaseSwitchBlocked, type MarketplaceReleasePin } from './marketplace-release-update.ts';
+import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
 
@@ -145,6 +145,14 @@ export interface RailwayProviderOptions {
 }
 
 interface ServiceNode { id: string; name: string }
+type VolumeAttachment = {
+  volumeId: string;
+  volume: { name: string } | null;
+  serviceId: string | null;
+  mountPath: string | null;
+  isPendingDeletion: boolean;
+};
+
 interface EnvironmentNode { id: string; name: string }
 interface ProjectNode { id: string; name: string; description?: string }
 interface InstanceInfo {
@@ -658,26 +666,36 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
-    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    bindingVariables: Readonly<Record<string, string[]>>, strictPrevious = false): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new Error('The verified staging project no longer matches.');
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { strictPrevious });
+  }
+
+  async switchStagingBuildImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
+    readOnly?: 'check' | 'verify'): Promise<StateSnapshot> {
+    if (previous.environment !== 'staging') throw new ReleaseSwitchBlocked('staging-changed');
+    return this.switchReleaseImages(instanceId, previous, candidate, {}, undefined, {
+      strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}),
+    });
   }
 
   async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, true);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { recovery: true });
   }
 
-  async switchProductionImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
-    staged: MarketplaceReleasePin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>,
-    stagedBindingVariables: Readonly<Record<string, string[]>> = {}): Promise<StateSnapshot> {
+  async switchProductionImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
+    staged: ImageSwitchPin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>,
+    stagedBindingVariables: Readonly<Record<string, string[]>> = {},
+    options: { strictPrevious?: boolean; readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean } = {}): Promise<StateSnapshot> {
     if (previous.environment !== 'production' || staged.environment !== 'staging' || staged.projectId !== previous.projectId ||
         staged.services.length !== candidate.length || stagingServices.length !== candidate.length ||
         !candidate.every(({ name, digest }) => staged.services.some((service) => service.name === name && service.digest === digest))) {
       throw new ReleaseSwitchBlocked('staging-changed');
     }
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables,
+      { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables }, options);
   }
 
   private async releaseHealthy(service: InstanceInfo, healthPath: string): Promise<boolean> {
@@ -694,17 +712,19 @@ export class RailwayInfraProvider implements InfraProvider {
     } catch { return false; }
   }
 
-  private async switchReleaseImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
+  private async switchReleaseImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
-    staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
-    recovery = false): Promise<StateSnapshot> {
+    staging?: { pin: ImageSwitchPin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
+    { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false }:
+      { recovery?: boolean; strictPrevious?: boolean; readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean } = {}): Promise<StateSnapshot> {
     const environmentName = previous.environment;
+    const unhealthy = () => new ReleaseSwitchBlocked(staging ? 'production-unhealthy' : 'staging-unhealthy');
     const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
-      : new Error('The staging deployment changed since the last verified pin.');
+      : strictPrevious ? new ReleaseSwitchBlocked('staging-changed') : new Error('The staging deployment changed since the last verified pin.');
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) ||
         previous.services.length !== candidate.length) {
-      throw staging ? changed() : new Error('The verified staging project no longer matches.');
+      throw staging || strictPrevious ? changed() : new Error('The verified staging project no longer matches.');
     }
     const workspace = await this.credentials.workspace();
     const environments = await this.environments(project.id, workspace);
@@ -719,9 +739,11 @@ export class RailwayInfraProvider implements InfraProvider {
       const image = service && service.image + '@' + service.digest;
       const observed = id && placed.get(id);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id || !image || !service || !observed || !registryCredentials) throw changed();
+      if (!id || !image || !service || !observed) throw changed();
       const expected = observed.status === 'live' && observed.observedDeployment?.id === old.deploymentId &&
         observed.observedDeployment.digest === old.digest && observed.image.endsWith('@' + old.digest);
+      const unchanged = reuseUnchanged && expected && service.digest === old.digest && observed.image === image;
+      if (!registryCredentials && !readOnly && !unchanged) throw changed();
       const deploying = observed.rawStatus !== undefined && STATUS_MAP[observed.rawStatus] === observed.status &&
         IN_FLIGHT.has(observed.status);
       const replay = observed.image === image && (deploying ||
@@ -730,11 +752,11 @@ export class RailwayInfraProvider implements InfraProvider {
       if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith('@' + old.digest) || observed.image === image))) {
         throw new MarketplaceRecoveryBlocked('recovery-writers-running');
       }
-      if (!recovery && !expected && observed.image !== image) throw changed();
+      if (!recovery && !expected && (strictPrevious && readOnly !== 'verify' || observed.image !== image)) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];
-      return { id, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required };
+      return { id, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
@@ -746,7 +768,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen: InstanceInfo | null | undefined, job: typeof jobs[number]) =>
       seen?.image === job.image && seen.status === 'live' && seen.observedDeployment?.digest === job.digest &&
-      seen.observedDeployment.id !== job.oldDeployment;
+      (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
     if (staging) {
       const stagedEnvironment = environments.find(({ name }) => name === 'staging');
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked('staging-changed');
@@ -767,16 +789,26 @@ export class RailwayInfraProvider implements InfraProvider {
         }
       }
     }
+    if (readOnly) {
+      if (readOnly === 'verify') {
+        for (const job of jobs) {
+          if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
+            throw unhealthy();
+          }
+        }
+      }
+      return this.readState(instanceId);
+    }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+        if ((staging || reuseUnchanged) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
       const placement = { environmentId: environment.id, serviceId: job.id };
       let observed = job.observed;
       if (job.observed.image !== job.image) {
         await configureRailwayService({ transport: this.transport, credential }, placement, {
-          source: { image: job.image }, registryCredentials: job.registryCredentials,
+          source: { image: job.image }, registryCredentials: job.registryCredentials!,
         });
         observed = await this.instanceStatus(project.id, environment.id, job.id, credential) ?? observed;
       }
@@ -788,7 +820,7 @@ export class RailwayInfraProvider implements InfraProvider {
       for (;;) {
         const seen = await this.instanceStatus(project.id, environment.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+          if ((staging || reuseUnchanged) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== 'live' && !IN_FLIGHT.has(seen.status)) {
@@ -1103,7 +1135,7 @@ export class RailwayInfraProvider implements InfraProvider {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string): Promise<RedeployResult> {
+  async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string, expectedDeploymentId?: string): Promise<RedeployResult> {
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!project) {
       return {
@@ -1169,10 +1201,11 @@ export class RailwayInfraProvider implements InfraProvider {
         budgetSkipped.push(label);
         continue;
       }
-      if (this.registryCredentials) {
+      if (expectedDeploymentId && before.get(serviceId) !== expectedDeploymentId) throw new Error('The deployed service changed after review');
+      if (this.registryCredentials || expectedImage) {
         const info = await this.instanceStatus(project.id, env.id, serviceId, token);
-        if (expectedImage && info?.image !== expectedImage) throw new Error('The web image changed during identity delivery');
-        const registryCredentials = info && this.registryCredentials(info.image);
+        if (expectedImage && info?.image !== expectedImage) throw new Error('The configured image changed after review');
+        const registryCredentials = info && this.registryCredentials?.(info.image);
         if (registryCredentials) {
           await configureRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId }, { registryCredentials })
             .catch(() => { throw new Error('Railway refused the renewed private registry grant. Check private registry access on this workspace.'); });
@@ -2185,61 +2218,65 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  /**
-   * Provision a volume. `VolumeCreateInput` is { projectId, environmentId, serviceId, mountPath, region }:
-   * a volume is created ATTACHED to a service, so the plan's `volumes[].service` selects the target and
-   * there is no name to request and no separate attach call.
-   *
-   * Verification is deliberately limited to what is observable: `Volume` exposes id/name/project only, and
-   * VolumeInstance (which carries mountPath and serviceId) has no list query on this grant -- a single
-   * `volumeInstance(id)` lookup needs an id we are never handed. So this confirms the volume exists in the
-   * project and notes that mount state is unreadable, rather than inventing a check that always passes.
-   */
-  private async provisionVolume(projectId: string, environmentId: string, volume: { name: string; service: string; mountPath: string; sizeMB?: number | undefined }, envName: string, serviceIds: Map<string, string>, credential: RailwayCredential, failures: ApplyResult['failures'], notes: NonNullable<ApplyResult['notes']>): Promise<void> {
+  private async provisionVolume(projectId: string, environmentId: string, volume: { name: string; service: string; mountPath: string }, envName: string, serviceIds: Map<string, string>, credential: RailwayCredential, failures: ApplyResult['failures'], notes: NonNullable<ApplyResult['notes']>): Promise<void> {
     const step = `volumes.${volume.name}`;
     const serviceId = serviceIds.get(`${envName}/${volume.service}`);
     if (!serviceId) {
-      failures.push({ step, code: 'unknown-service', message: `volume "${volume.name}" targets service "${volume.service}", which is not resolved in "${envName}"` });
+      failures.push({ step, code: 'unknown-service', message: `Volume "${volume.name}" has no placed service in "${envName}".` });
       return;
     }
-    // Reuse before create, matched on the MOUNT, not the declared name. Measured on the live API: Railway
-    // names volumes itself, as `<service>-volume` -- `state-cache` never appears anywhere -- so a plan's
-    // `name` is a label for the tenant and not an identity. Matching on it looked correct, passed review, and
-    // could never fire: the provider would have created a second disk beside the survivor in exactly the
-    // hibernate case this exists to support.
-    const instances = await this.volumeInstances(projectId, environmentId, credential);
-    const survivor = instances.find((i) => i.mountPath === volume.mountPath);
-    if (survivor) {
-      if (survivor.serviceId === serviceId) return;
-      try {
+    const instances = await this.volumeInstances(projectId, environmentId, credential).catch(() => undefined);
+    if (!instances) {
+      failures.push({ step, code: 'volume-inventory-unavailable', message: 'Railway did not return the complete volume inventory. Check the workspace connection and retry.' });
+      return;
+    }
+    const atMount = instances.filter(({ mountPath }) => mountPath === volume.mountPath);
+    const attached = atMount.filter((entry) => entry.serviceId === serviceId);
+    if (attached.length === 1 && !attached[0]!.isPendingDeletion) return;
+    if (attached.length) {
+      failures.push({ step, code: 'volume-attachment-conflict', message: 'The mount has multiple volumes or a pending deletion. Resolve it in Railway before applying.' });
+      return;
+    }
+    // The provider assigns the name from the physical service. A matching path on another live
+    // service is insufficient for adoption. This also keeps same-path sidecar disks independent.
+    const expectedName = physicalServiceName(volume.service, envName) + '-volume';
+    const survivors = atMount.filter((entry) => entry.volume?.name === expectedName);
+    try {
+      const survivor = survivors[0];
+      const knownOwners = new Set(atMount.length ? (await this.listServices(projectId, credential)).map(({ id }) => id) : []);
+      const unclaimed = atMount.filter(({ serviceId }) => !serviceId || !knownOwners.has(serviceId));
+      if (survivor ? survivors.length !== 1 || survivor.isPendingDeletion || !unclaimed.includes(survivor) : unclaimed.length > 0) {
+        failures.push({ step, code: 'volume-attachment-conflict', message: 'The retained disk has an active owner, a pending deletion, or an ambiguous identity. Review the volume in Railway.' });
+        return;
+      }
+      if (survivor) {
         await this.transport.graphql({
           operation: 'volumeInstanceUpdate',
           credential,
           query: 'mutation ($environmentId: String!, $volumeId: String!, $input: VolumeInstanceUpdateInput!) { volumeInstanceUpdate(environmentId: $environmentId, volumeId: $volumeId, input: $input) }',
           variables: { environmentId, volumeId: survivor.volumeId, input: { serviceId, mountPath: volume.mountPath } },
         });
-        notes.push({ step, code: 'volume-reused', message: `volume at ${volume.mountPath} already existed (${survivor.volumeName}); re-attached to "${volume.service}" instead of creating a second disk -- the state from its previous service is intact` });
-      } catch (error) {
-        failures.push({ step, code: 'volume-reattach-failed', message: `existing volume at ${volume.mountPath} could not be attached to "${volume.service}": ${(error as Error).message.slice(0, 160)}` });
-      }
-      return;
-    }
-
-    try {
-      await this.transport.graphql({
-        operation: 'volumeCreate',
-        credential,
-        query: 'mutation ($input: VolumeCreateInput!) { volumeCreate(input: $input) { id name } }',
-        variables: { input: { projectId, environmentId, serviceId, mountPath: volume.mountPath } },
-      });
-      const listed = await this.listVolumes(projectId, credential);
-      if (!listed.length) {
-        failures.push({ step, code: 'volume-not-listed', message: `volume create returned but the project lists no volumes in ${envName}` });
+        await this.confirmVolume(projectId, environmentId, survivor.volumeId, serviceId, volume.mountPath, credential);
+        notes.push({ step, code: 'volume-reused', message: `Verified the retained volume at ${volume.mountPath} is attached to "${volume.service}".` });
         return;
       }
-      notes.push({ step, code: 'volume-mount-unobservable', message: `volume created for "${volume.service}" at ${volume.mountPath}; Railway exposes no volume-instance list on this grant, so the mount itself is not verifiable here` });
-    } catch (error) {
-      failures.push({ step, code: 'volume-create-failed', message: (error as Error).message.slice(0, 240) });
+      const { volumeCreate } = await this.transport.graphql<{ volumeCreate: { id: string } }>({
+        operation: 'volumeCreate',
+        credential,
+        query: 'mutation ($input: VolumeCreateInput!) { volumeCreate(input: $input) { id } }',
+        variables: { input: { projectId, environmentId, serviceId, mountPath: volume.mountPath } },
+      });
+      await this.confirmVolume(projectId, environmentId, volumeCreate.id, serviceId, volume.mountPath, credential);
+    } catch {
+      failures.push({ step, code: 'volume-unverified', message: 'Railway did not confirm the exact disk attachment. Check the mount in Railway before retrying.' });
+    }
+  }
+
+  private async confirmVolume(projectId: string, environmentId: string, volumeId: string, serviceId: string, mountPath: string, credential: RailwayCredential) {
+    const inventory = await this.volumeInstances(projectId, environmentId, credential);
+    const matching = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
+    if (matching.length !== 1 || matching[0]!.volumeId !== volumeId || matching[0]!.isPendingDeletion) {
+      throw new Error('Railway did not verify the exact volume attachment');
     }
   }
 
@@ -2290,23 +2327,18 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  /**
-   * The per-environment attachments. `Volume` carries no service and no mount path -- that lives on
-   * `VolumeInstance`, per environment -- which is both why a volume can outlive its service and why the mount
-   * is the only stable identity a plan can match on. An unreadable answer is empty rather than an error: a
-   * volume is created in that case, and the duplicate it might have caused is reported by the read-back below.
-   */
-  private async volumeInstances(_projectId: string, environmentId: string, credential: RailwayCredential): Promise<{ volumeId: string; volumeName: string; serviceId: string; mountPath: string }[]> {
-    const data = await this.transport.graphql<{ environment: { volumeInstances?: { edges: { node: { serviceId?: string | null; mountPath?: string | null; volumeId?: string | null; volume?: { name?: string | null } | null } }[] } | null } | null }>({
+  private async volumeInstances(projectId: string, environmentId: string, credential: RailwayCredential): Promise<VolumeAttachment[]> {
+    const data = await this.transport.graphql<{ environment: { volumeInstances?: {
+      edges: { node: VolumeAttachment }[]; pageInfo: { hasNextPage: boolean };
+    } } | null }>({
       operation: 'environment.volumeInstances',
       credential,
-      query: 'query ($environmentId: String!) { environment(id: $environmentId) { volumeInstances(first: 50) { edges { node { serviceId mountPath volumeId volume { name } } } } } }',
-      variables: { environmentId },
-    }).catch(() => null);
-    return (data?.environment?.volumeInstances?.edges ?? [])
-      .map((e) => e.node)
-      .filter((n): n is { serviceId: string; mountPath: string; volumeId: string; volume?: { name?: string | null } | null } => Boolean(n.serviceId && n.mountPath && n.volumeId))
-      .map((n) => ({ volumeId: n.volumeId, volumeName: n.volume?.name ?? n.volumeId, serviceId: n.serviceId, mountPath: n.mountPath }));
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage } } } }',
+      variables: { projectId, environmentId },
+    });
+    const inventory = data.environment?.volumeInstances;
+    if (!inventory || inventory.pageInfo.hasNextPage !== false) throw new Error('Railway volume attachment inventory is incomplete');
+    return inventory.edges.map(({ node }) => node);
   }
 
   private async listVolumes(projectId: string, credential: RailwayCredential): Promise<{ id: string; name: string }[]> {
@@ -2356,7 +2388,7 @@ export class RailwayInfraProvider implements InfraProvider {
    */
   private async coverageOf(
     projectId: string,
-    environments: { name: string; services: { name: string }[]; databases?: { name: string }[]; domains?: { host: string; service: string }[] }[],
+    environments: InfraPlan['environments'],
     workspaceCredential: RailwayCredential,
   ): Promise<{ covered: boolean; missing: string[] }> {
     const missing: string[] = [];
@@ -2374,15 +2406,23 @@ export class RailwayInfraProvider implements InfraProvider {
       // name-only check would certify a plan whose staging was never built.
       const physical = physicalNames(
         environment.name,
-        [...environment.services.map((s) => s.name), ...(environment.databases ?? []).map((d) => d.name)],
+        [...environment.services.map((s) => s.name), ...environment.databases.map((d) => d.name)],
       );
       for (const kind of ['service', 'database'] as const) {
-        const declared = kind === 'service' ? environment.services : environment.databases ?? [];
+        const declared = kind === 'service' ? environment.services : environment.databases;
         for (const resource of declared) {
           const name = physical.get(resource.name) ?? resource.name;
           const known = projectServices.find((s) => s.name === name);
           if (!known) missing.push(`${kind} "${name}" (project level) for "${environment.name}"`);
           else if (!placed.has(known.id)) missing.push(`${kind} "${name}" is not placed in "${environment.name}"`);
+        }
+      }
+      if (environment.volumes?.length) {
+        const attachments = await this.volumeInstances(projectId, env.id, workspaceCredential).catch(() => []);
+        for (const volume of environment.volumes) {
+          const owner = projectServices.find(({ name }) => name === physical.get(volume.service));
+          const attached = owner && attachments.filter(({ serviceId, mountPath }) => serviceId === owner.id && mountPath === volume.mountPath);
+          if (attached?.length !== 1 || attached[0]!.isPendingDeletion) missing.push(`volume "${volume.name}" in "${environment.name}"`);
         }
       }
       for (const domain of environment.domains ?? []) {

@@ -1,0 +1,27 @@
+type RecoveryAction = 'initialize' | 'unlock' | 'migrate_seal';
+
+const rsa = { name: 'RSA-OAEP', hash: 'SHA-256' };
+const encode = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+const decode = (bytes: string) => Uint8Array.from(atob(bytes), (character) => character.charCodeAt(0));
+
+export async function makeVaultOwnerKey() {
+  const key = await crypto.subtle.generateKey({ ...rsa, modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['encrypt', 'decrypt']);
+  return { publicKey: encode(await crypto.subtle.exportKey('spki', key.publicKey)),
+    privateKey: encode(await crypto.subtle.exportKey('pkcs8', key.privateKey)) };
+}
+
+export async function decryptVaultRecovery(privateKey: string, encrypted: string) {
+  const key = await crypto.subtle.importKey('pkcs8', decode(privateKey), rsa, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt('RSA-OAEP', key, decode(encrypted)));
+}
+
+export async function encryptVaultHandoff(workerPublicKey: string, action: RecoveryAction, value: string) {
+  const worker = await crypto.subtle.importKey('spki', decode(workerPublicKey), rsa, false, ['wrapKey']);
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const [wrapped, payload] = await Promise.all([
+    crypto.subtle.wrapKey('raw', key, worker, 'RSA-OAEP'),
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('platfolio-vault:' + action) }, key, new TextEncoder().encode(value)),
+  ]);
+  return ['v1', encode(wrapped), encode(iv), encode(payload)].join('.');
+}

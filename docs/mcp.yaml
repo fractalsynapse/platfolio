@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.0
+version: 0.1.1
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -898,6 +898,112 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: deployment
+  platfolio_get_app_deployment_definition:
+    description: Inspect the selected source digest, detected services, and unresolved requirements
+    audience: product
+    operationId: getAppDeploymentDefinition
+    installation: spoke
+    policy: { scope: app, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, appId: path:appId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/AppDeploymentDefinition }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: app-new
+  platfolio_get_hosting_mappings:
+    description: Read an environment's hosting mappings, revision, and validation issues
+    audience: product
+    operationId: getHostingMappings
+    installation: spoke
+    policy: { scope: environment, actor: member, capability: apps:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+    argumentBindings: { teamId: path:teamId, appId: path:appId, environment: path:environment }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/EnvironmentHostingMappings }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: configuration
+  platfolio_set_hosting_mappings:
+    description: Save named resource and secret references in an app environment draft
+    audience: product
+    operationId: setHostingMappings
+    installation: spoke
+    policy:
+      scope: environment
+      actor: owner
+      capability: apps:write
+      effect: record
+      confirmation: Requires an explicit delegated write grant. A deployment still requires a separate approved plan.
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, appId, environment, requestKey, revision, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        appId: { $ref: openapi.yaml#/components/schemas/Id }
+        environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        revision: { $ref: openapi.yaml#/components/schemas/HostingMappingRevision }
+        input: { $ref: openapi.yaml#/components/schemas/HostingMappings }
+    argumentBindings:
+      teamId: path:teamId
+      appId: path:appId
+      environment: path:environment
+      requestKey: header:Idempotency-Key
+      revision: header:If-Match
+      input: body
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/EnvironmentHostingMappings }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: configuration
   platfolio_get_configuration_status:
     description: Read nonsensitive settings and secret presence
     audience: product

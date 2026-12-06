@@ -1,4 +1,4 @@
-import { createSign, randomUUID } from 'node:crypto';
+import { createHash, createSign, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { CONTRACT_VERSION } from './generated/contract-version.ts';
 
@@ -426,6 +426,8 @@ export interface RepositoryFileRequest {
   ref: string;
   /** Path within the repository, e.g. `compose.yaml`. No leading slash. */
   path: string;
+  /** Read from this selected repository only and verify the commit and blob before decoding. */
+  verifiedRepositoryId?: number;
   fetch?: typeof globalThis.fetch;
 }
 
@@ -473,6 +475,7 @@ export async function readRepositoryFile(request: RepositoryFileRequest): Promis
     installationId: request.installationId,
     // `contents: read` only. Minted per call and revoked in the finally below, which is the D24 discipline
     // applied to platfolio's own credentials rather than only to the tenant's.
+    ...(request.verifiedRepositoryId === undefined ? {} : { repositoryIds: [request.verifiedRepositoryId] }),
     permissions: { contents: 'read' },
     // Passed explicitly. Omitting it is what the conformance test caught: the *file* call honoured the
     // injected transport while the token mint did not, so a unit test signed a fabricated appId and sent it to
@@ -481,14 +484,16 @@ export async function readRepositoryFile(request: RepositoryFileRequest): Promis
     fetch: fetchImpl,
   });
   try {
-    const url = `https://api.github.com/repos/${request.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(request.ref)}`;
-    const response = await fetchImpl(url, {
-      headers: {
-        authorization: `Bearer ${token.token}`,
-        accept: 'application/vnd.github+json',
-        'user-agent': 'platfolio',
-      },
-    });
+    const base = 'https://api.github.com/repos/' + request.repo;
+    const headers = { authorization: 'Bearer ' + token.token, accept: 'application/vnd.github+json', 'user-agent': 'platfolio' };
+    if (request.verifiedRepositoryId !== undefined) {
+      const commit = await fetchImpl(base + '/git/commits/' + encodeURIComponent(request.ref), { headers });
+      if (!commit.ok || (await commit.json() as { sha?: unknown }).sha !== request.ref) {
+        throw new RepositoryReadError({ kind: 'ref-not-found', detail: 'GitHub did not confirm this exact commit' }, commit.status);
+      }
+    }
+    const url = base + '/contents/' + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(request.ref);
+    const response = await fetchImpl(url, { headers });
     if (response.status === 404) {
       // Best-effort, and labelled as such: GitHub's contents endpoint answers the identical 404 with
       // `{"message":"Not Found"}` for a missing path AND for a ref that does not resolve, so this match can
@@ -526,14 +531,25 @@ export async function readRepositoryFile(request: RepositoryFileRequest): Promis
       // beats silently deploying half a document.
       throw new RepositoryReadError({ kind: 'too-large', detail: `${path} is ${String(size)} bytes and GitHub returned no inline content (>1 MiB); fetch it as an archive instead` }, response.status);
     }
+    // GitHub wraps base64 with line feeds. Verify the original bytes before decoding.
+    const bytes = Buffer.from(body.content.replace(/\s+/g, ''), 'base64');
+    if (request.verifiedRepositoryId !== undefined) {
+      const kind = request.ref.length === 40 ? 'sha1' : 'sha256';
+      const blob = createHash(kind).update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
+      if (body.encoding !== 'base64' || body.path !== path || size < 1 || size > 1_048_576 ||
+        size !== bytes.length || blob !== body.sha) {
+        throw new RepositoryReadError({ kind: 'not-a-file', detail: 'GitHub did not confirm the exact file bytes' }, 422);
+      }
+    }
+    const content = request.verifiedRepositoryId === undefined ? bytes.toString('utf8')
+      : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     return {
       path,
       ref: request.ref,
       repo: request.repo,
       sha: String(body.sha ?? ''),
       size,
-      // GitHub's base64 arrives with embedded newlines, which Buffer tolerates and atob does not.
-      content: Buffer.from(body.content.replace(/\s+/g, ''), 'base64').toString('utf8'),
+      content,
     };
   } finally {
     // A failed revocation must not turn a successful read into an error -- the response is already paid for.

@@ -1,0 +1,66 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { Store } from '@platfolio/contracts';
+import { sameImageReleaseRecipe } from '@platfolio/manifest';
+import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
+import { acquiredDeployment } from './acquired-release.ts';
+import { compileAcquiredPlan } from './hosting-plan.ts';
+import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.ts';
+
+type Scope = Pick<DeploymentAddress, 'teamId' | 'personId'>;
+type Issue = components['schemas']['Issue'];
+type StoreReads = Pick<Store, 'readSpokeAcquisition' | 'listSpokeAcquisitions'>;
+type Applied = NonNullable<Awaited<ReturnType<Store['latestAppDeployment']>>>;
+export type CheckRetainedRelease = (scope: Scope, receiptId: string) => Promise<boolean>;
+
+function isNewer(candidate: string, installed: string): boolean {
+  const numbers = candidate.split('.').map(BigInt);
+  const baseline = installed.split('.').map(BigInt);
+  const first = numbers.findIndex((part, index) => part !== baseline[index]);
+  return first >= 0 && numbers[first]! > baseline[first]!;
+}
+
+export async function imageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
+  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string }) {
+  const { releaseId, receiptId } = selected;
+  const sourceReceipt = applied.artifactReceiptId ?? app.acquisition?.receiptId;
+  const original = sourceReceipt && await store.readSpokeAcquisition(address.teamId, sourceReceipt);
+  if (!original || applied.plan.proposed?.digest !== original.receipt.pin.digest) {
+    return { status: 422, reason: 'Open this app’s verified OCI deployment and confirm its acquisition.' } as const;
+  }
+  const candidate = receiptId ? await store.readSpokeAcquisition(address.teamId, receiptId)
+    : (await store.listSpokeAcquisitions(address.teamId)).find(({ receipt }) => receipt.releaseId === releaseId);
+  if (!candidate || candidate.receipt.releaseId !== releaseId || candidate.acquisition.release.platformId !== original.acquisition.release.platformId ||
+    candidate.acquisition.variant !== original.acquisition.variant) return { status: 404 } as const;
+  if (!isNewer(candidate.acquisition.release.version, original.acquisition.release.version)) {
+    return { status: 422, reason: 'Choose a newer acquired release. Use Lifecycle to review a rollback.' } as const;
+  }
+
+  const prior = acquiredDeployment(original);
+  const release = acquiredDeployment(candidate);
+  if (!prior || !release || !applied.providerPlan) return { status: 422, reason: 'Verify this app’s OCI recipes before staging.' } as const;
+  const acquisition = { receiptId: candidate.receipt.id, releaseId, recipeDigest: release.definition.definitionDigest };
+  const compiled = compileAcquiredPlan({ ...app, acquisition },
+    { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release);
+  const blockers: Issue[] = [...compiled.issues];
+  const originalPlan = applied.providerPlan.environments.find(({ name }) => name === address.environment);
+  if (compiled.plan && !sameImageReleaseRecipe(originalPlan, compiled.plan.environments[0])) {
+    blockers.push({ code: 'unsupported_capability', message: 'This release changes the hosting recipe. Review its services, configuration and storage before upgrading.' });
+  }
+  const before = prior.manifest.spec;
+  const after = release.manifest.spec;
+  const dependencies = (spec: typeof before) => Object.entries(spec.services).map(([name, service]) =>
+    [name, service.dependsOn, service.dependencyConditions]);
+  if (!isDeepStrictEqual([before.capabilities, before.provides, dependencies(before)],
+    [after.capabilities, after.provides, dependencies(after)]) || after.capabilities.some(({ required }) => required)) {
+    blockers.push({ code: 'unsupported_capability', message: 'Review shared service and dependency requirements before upgrading.' });
+  }
+  if (before.dataRecovery?.schema !== after.dataRecovery?.schema) {
+    blockers.push({ code: 'precondition_failed', message: 'This release changes the data schema. Review a recovery checkpoint before upgrading.' });
+  }
+  if (!current.projectId) {
+    blockers.push({ code: 'precondition_failed', message: 'Reverify the current deployment to record its Railway project before upgrading.' });
+  }
+  return { acquisition, release, blockers, ...(compiled.plan ? { providerPlan: compiled.plan } : {}) };
+}

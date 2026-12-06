@@ -51,6 +51,206 @@ both themes at wide and compact browser widths. The hub registration test
 opens the Mailpit verification message in a separate browser context.
 Keycloak verifies the address before prompting for the first password.
 
+### Rehearse private workspace launch
+
+Run the local hub with seeded Keycloak and stop only its `site` service to
+free port 5173. Use a separate `platfolio_p3_` database schema for this
+rehearsal. The adapter presents a local consent page and interrupts the
+first deployment after recording the project. It never calls Railway.
+
+In the first shell, run the fixture gateway and consent page.
+
+```sh
+platfolio_fixture_dir=$(mktemp -d)
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+  -addext subjectAltName=IP:127.0.0.1 \
+  -keyout "$platfolio_fixture_dir/key.pem" -out "$platfolio_fixture_dir/cert.pem"
+PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
+PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_DB_MIGRATE=true \
+  pnpm exec tsx apps/api/test/fixtures/workspace-launch.ts \
+    "$platfolio_fixture_dir/cert.pem" "$platfolio_fixture_dir/key.pem"
+```
+
+In the second shell, run the web gateway against the fixture API.
+
+```sh
+PLATFOLIO_INSTALLATION_ROLE=hub PLATFOLIO_SITE_ORIGIN=http://localhost:5173 \
+PLATFOLIO_URL=http://127.0.0.1:37882 PLATFOLIO_IDENTITY_ISSUER=http://localhost:8081/realms/platfolio \
+PLATFOLIO_DB_URL=postgresql://postgres:platfolio-dev-only@127.0.0.1:5432/platfolio \
+PLATFOLIO_DB_SCHEMA=platfolio_p3_browser_fixture PLATFOLIO_WEB_SESSION_KEY=$(openssl rand -hex 32) \
+PLATFOLIO_WEB_CACHE_DIR=$(mktemp -d) \
+  pnpm --filter @platfolio/web exec astro dev --host 127.0.0.1 --port 5173
+```
+
+Run the four Playwright theme and viewport cases. Afterward stop the two
+fixture processes and restart the Compose `site` service.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=1 pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'returns from Railway and resumes'
+```
+
+To rehearse an update, keep the first run's fixture database. Restart its
+gateway with `next` after the TLS key argument, and keep the web gateway
+running with the same schema. Run the update test across the same four
+viewport and theme combinations.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=update pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'update reviews both pins'
+```
+
+For domain setup, keep the saved workspaces and restart the fixture gateway
+to clear the temporary Railway grant. This checks the return to Domains,
+review, attachment, provider DNS records, verification, removal, and the
+unchanged workspace address and pin. The fixture reports DNS verification
+and a TLS failure separately.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=domains pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'workspace domains use the reviewed hostname'
+```
+
+To check the first-owner handoff on those same fixture workspaces, run the
+case below once per fresh fixture schema. It verifies the reveal in the
+original browser and refusal in a second browser. The fixture reports the
+temporary password as active and routes no requests to the private site.
+
+```sh
+PLAYWRIGHT_WORKSPACE_FIXTURE=bootstrap pnpm exec playwright test \
+  --config apps/web/test/playwright.config.ts --grep 'first sign-in shows the temporary password'
+```
+
+### Rehearse private owner setup
+
+Run the isolated spoke with Docker Compose, OpenSSL, and Playwright Chromium
+installed. The fixture starts local PostgreSQL, Keycloak, Mailpit with
+STARTTLS, a private OCI registry, and OpenBao with a freshly generated static seal key. It uses
+loopback ports and sends email to Mailpit. It cleans up its own services
+and volumes and prints the private local directory containing evidence.
+
+```sh
+pnpm exec tsx apps/api/test/fixtures/private-setup.ts
+```
+
+The browser verifies the password change, failed and successful mail
+configuration, account email delivery, and resuming vault recovery after
+reload. It skips marketplace enrollment, resumes it from the workspace and
+retries after an interrupted hub request. From the private team's Connections,
+it returns from Railway consent with a wrong workspace, then verifies the
+expected workspace on retry. It reviews disconnection, confirms the removal
+receipt, and reconnects the same workspace. The fresh vault keeps one Railway
+grant version, and the rehearsal checks that the prior version cannot be read.
+It also registers a private GitHub App, returns to the same team, selects a
+repository, and reviews disconnection. The worker verifies removal from GitHub
+and retires the App key. The rehearsal checks that OpenBao cannot return the
+original key version. Local fixtures supply the Railway and GitHub responses.
+The rehearsal checks the local registry endpoint, reviews marketplace disconnection,
+and verifies revocation on a separate local hub. A fresh hub authorization reconnects
+the same spoke and the browser verifies it from private setup. The rehearsal then
+disconnects that link for the offline check. With the hub shut down, it
+sends a notification email and restarts OpenBao. The worker reads the original
+secret using local credentials and still reports the revocation. The fixture
+then stops registry storage and verifies that the worker reports degraded health.
+
+### Dispatch a source build from a spoke
+
+Choose **Build from GitHub** on the app environment’s Configuration page.
+The form starts with the saved Compose commit. To build newer code, enter
+the full commit from the same repository. The spoke reads Compose at that
+commit and requires its bytes to match the saved file. A changed Compose
+definition needs a separate review before it can be used. The selected
+commit must be the default branch head when the spoke dispatches the build.
+The GitHub App needs Actions write on the selected repository. Approve the
+updated permission in GitHub if the installation predates build dispatch.
+
+Use this trigger and run name in the selected workflow, alongside its jobs.
+Each job that builds or publishes must check that `github.sha` equals
+`inputs.source_commit` before doing that work. The spoke independently checks
+the run’s commit, workflow and attempt before showing the result.
+
+```yaml
+run-name: Platfolio build ${{ inputs.build_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        required: true
+        type: string
+      source_commit:
+        required: true
+        type: string
+```
+
+Open the recorded GitHub run to inspect a failure. Retry checks for the same
+run when GitHub did not confirm the request. A confirmed failure permits a new
+run for the same commit. A successful run waits for verified image evidence.
+[GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows?apiVersion=2026-03-10#create-a-workflow-dispatch-event)
+
+The build can submit one image report to `POST /api/v2/worker/release-artifacts`
+using a GitHub OIDC token. Grant `id-token: write` to the reporting job and
+request the audience formed by the full spoke endpoint followed by `#` and
+the value of `inputs.build_id`. The report uses `connectionId` set to `included`
+and lists one digest per built Compose service. Use the path issued by the
+included registry for that team’s `projects/<app-slug>/<service>` repository.
+Replay the same request body and idempotency key if the response is lost.
+Platfolio verifies the GitHub repository, workflow, commit and run before
+recording the report. The worker then checks each manifest and blob by digest
+through the included registry. Use **Verify images again** after resolving a
+registry failure. The build evidence page lists the verified digests.
+From Configuration, review the deployment to select these images for the
+selected source commit. The worker verifies the approved images again before
+provisioning and supplies a pull credential limited to their repositories and
+digests. GitHub and the hub are outside this pull path.
+[GitHub Actions OIDC claims](https://docs.github.com/en/actions/reference/security/oidc)
+
+### Cold redeploy a verified environment
+
+Open the deployment evidence and select **Review cold redeploy**. Confirm the
+applied pin and services. A missing digest or changed provider deployment
+blocks review. The worker checks the same placement again before redeploying
+and keeps the existing environment configuration and volume attachments.
+When Railway's response is uncertain, **Check redeploy** reads deployment
+IDs and image digests for the same operation. It can verify the result
+without submitting another deploy.
+[Railway deployment actions](https://docs.railway.com/deployments/deployment-actions)
+
+### Stage a newer acquired release
+
+Acquire the candidate from the marketplace. Open the current staging deployment
+evidence and choose it under **Stage an acquired release**. If the review asks
+for a registry copy, open the acquisition, sync it to the spoke registry, and
+open a fresh review. A matching image-only recipe keeps the existing staging
+configuration and data. A changed hosting or data declaration needs its own
+review. After approval, check deployment evidence for the exact staging digests
+and new deployment IDs. **Check staging update** reads back an uncertain result
+using the same operation. Open the production evidence to compare its pin.
+
+For a source app that already runs in staging, build and verify the next
+commit, then choose **Save and review staging update**. The review compares
+the latest verified build and the observed staging pin. Apply keeps the
+existing hosting recipe and attached data. When the worker cannot confirm a
+submitted update, retry the saved operation to check the running deployment.
+
+### Promote a verified deployment to production
+
+Open the verified staging deployment and select **Review production promotion**.
+Compare its image digests with the current production pin and resolve any
+readiness blockers. Approval targets production separately. The worker checks
+the same app and Railway project again and keeps the production configuration
+and data attached. **Cancel promotion** is available while the operation is
+queued. If the response is uncertain, **Check production promotion** inspects
+the running deployment and health without issuing another deploy. The review
+links back to the staging evidence and the earlier production deployment.
+
+For a GitHub build, open its applied staging deployment after the spoke
+verifies the build images in its registry. The review uses that build's
+saved Compose commit and digests. It validates the existing production hosting
+settings before allowing an image-only change. The production deployment keeps
+the staging build as its source for a later cold redeploy.
+
+### Browser session storage
+
 The site and API use the same migration schema within an installation.
 The site encrypts its browser session records with its own key. Railway
 generates that key for each new hub and spoke. Keep the existing value

@@ -1,0 +1,88 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const owner = team.role === 'owner';
+const path = { teamId: team.id, receiptId: Astro.params.receiptId! };
+const result = await client.GET('/teams/{teamId}/receipts/{receiptId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const receipt = result.data;
+const imageRelease = receipt.pin.kind === 'release';
+let error: string | undefined;
+if (Astro.request.method === 'POST' && owner && imageRelease) {
+  const form = await Astro.request.formData().catch(() => null);
+  const saved = await client.POST('/teams/{teamId}/receipts/{receiptId}/retention', {
+    params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+    body: { registryMode: 'active_registry' },
+  }).catch(() => null);
+  if (saved?.data) return redirect('/dashboard/operations/' + encodeURIComponent(saved.data.id));
+  error = saved?.error?.detail ?? 'Platfolio couldn’t start the registry copy. Try again.';
+}
+const retained = imageRelease && (await client.GET('/teams/{teamId}/receipts/{receiptId}/retention',
+  { params: { path } }).catch(() => null))?.data;
+const availability = retained ? {
+  upstream_only: 'Pulls from upstream', copying: 'Copy in progress', failed: 'Copy needs attention', verified_offline: 'Available offline',
+}[retained.status] : 'Registry status unavailable';
+const retainedImages = retained ? retained.pin?.images?.filter(({ repository }) => repository) : undefined;
+---
+<Workspace title="Acquired release" team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={owner} />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/marketplace/acquisitions'}>Acquisitions</a> / <span aria-current="page">Acquired release</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">{receipt.releaseId}</h1>
+    {owner && <a class="button primary" href={teamPath + '/apps/new?receipt=' + encodeURIComponent(receipt.id)}>
+      {receipt.pin.kind === 'release' ? 'Prepare app' : 'Start from this release'}
+    </a>}
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {retained && retained.status === 'verified_offline' && <p class="workspace-notice" role="status">
+    The recipe and pinned images were verified in your spoke registry.
+  </p>}
+  <dl class="panel workspace-facts">
+    <div><dt>Status</dt><dd>Acquired</dd></div>
+    <div><dt>Type</dt><dd>{receipt.pin.kind === 'source' ? 'Source starter' : 'Image release'}</dd></div>
+    <div><dt>Acquired on</dt><dd><time datetime={receipt.acquiredAt}>{new Date(receipt.acquiredAt).toISOString().slice(0, 10)}</time></dd></div>
+    <div><dt>Release digest</dt><dd class="workspace-wrap-code"><code>{receipt.pin.digest}</code></dd></div>
+    {receipt.pin.sourceCommit && <div><dt>Source commit</dt><dd><code>{receipt.pin.sourceCommit}</code></dd></div>}
+    {receipt.pin.recipeDigest && <div><dt>Deployment recipe</dt><dd><details>
+      <summary>Show exact recipe digest</summary><code class="workspace-wrap-code">{receipt.pin.recipeDigest}</code>
+    </details></dd></div>}
+  </dl>
+  {receipt.pin.images && receipt.pin.images.length > 0 && <section class="workspace-block">
+    <h2>Images in this release</h2>
+    <ul class="panel workspace-list">{receipt.pin.images.map(({ service, digest }) => <li><div>
+      <strong>{service}</strong><span class="workspace-wrap-code"><code>{digest}</code></span>
+    </div></li>)}</ul>
+  </section>}
+  {imageRelease && <section class="workspace-block" aria-labelledby="delivery-heading">
+    <h2 id="delivery-heading">Delivery and recovery</h2>
+    <dl class="panel workspace-facts">
+      <div><dt>Upstream source</dt><dd>Access is resolved through this receipt.</dd></div>
+      <div><dt>Local copy</dt><dd>{availability}</dd></div>
+    </dl>
+    {!!retainedImages?.length && <ul class="panel workspace-list" aria-label="Retained image references">
+      {retainedImages.map(({ service, repository, digest }) => <li><div>
+        <strong>{service}</strong><code class="workspace-wrap-code">{repository + '@' + digest}</code>
+      </div>{owner && <a href={teamPath + '/connections/registry?repository=' + encodeURIComponent(repository!.slice(repository!.indexOf('/') + 1)) + '#create-key'}>Create pull key</a>}</li>)}
+    </ul>}
+    <div class="workspace-actions">
+      {owner && retained && (retained.status === 'upstream_only' || retained.status === 'failed') && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" class="button secondary">{retained.status === 'failed' ? 'Retry registry copy' : 'Sync to spoke registry'}</button>
+      </form>}
+      {retained && retained.status === 'copying' && <a class="button secondary" href={Astro.url.pathname}>Refresh progress</a>}
+      {owner && <a href={teamPath + '/connections/registry'}>Open container registry</a>}
+    </div>
+  </section>}
+</Workspace>

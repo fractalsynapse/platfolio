@@ -1,0 +1,41 @@
+---
+import Workspace from '../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
+import { connectionLabels, readConnections } from '../../../../../features/account/connections.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../server/session.ts';
+import { installationRole } from '../../../../../server/installation.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const hub = installationRole() === 'hub';
+const items = await readConnections(client, team.id);
+if (!items) Astro.response.status = 503;
+---
+<Workspace title="Connections" team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner />
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Connections</h1>
+    <p>Review the services {team.displayName} can use and the scope each one covers.</p>
+  </header>
+  <section class="workspace-block">
+    <div class="workspace-actions">
+      <h2>Connected services</h2>
+      <a class="button secondary" href="/integrations">Browse integrations</a>
+    </div>
+    {items?.length ? <ul class="panel workspace-list">
+      {items.map((item) => <li>
+        <div><a href={base + '/connections/' + encodeURIComponent(item.id)}>{item.label ?? item.integrationId}</a>
+          <span>{connectionLabels[item.status]}</span></div>
+      </li>)}
+    </ul> : items ? <p>No connections have been recorded for this team.</p> :
+      <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
+    {hub ? <a href={base + '/spokes/new'}>Launch private workspace</a> : <div class="workspace-actions">
+      <a href={base + '/connections/registry'}>Container registry</a>
+      <a href="/dashboard/setup">Marketplace setup</a>
+    </div>}
+  </section>
+</Workspace>

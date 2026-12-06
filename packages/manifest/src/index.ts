@@ -1,4 +1,4 @@
-export { parseCompose, parseComposeDeploymentConfiguration, renderProdOverlay, mergeVolumes, type ComposeIssue, type ParsedCompose } from './compose.ts';
+export { parseCompose, inspectComposeSource, parseComposeDeploymentConfiguration, renderProdOverlay, mergeVolumes, type ComposeIssue, type ParsedCompose } from './compose.ts';
 export { ManifestSchema, RENDERER_VERSION, SUPPORTED_API_VERSIONS, type Manifest, type ServiceSpec } from './schema.ts';
 export { validateManifest, requiredSecrets, type Issue } from './validate.ts';
 export { renderInstallPullRequest, WORKFLOW_PATH, ACTION_PATH, WORKFLOW_PERMISSIONS, type InstallFiles, type InstallOptions } from './render-install.ts';
@@ -12,3 +12,4 @@ export { validateStarterSource } from './starter-release.ts';
 export { validateWorkerSource } from './starter-worker-release.ts';
 export { validateIdentitySource } from './shared-identity-release.ts';
 export { marketplaceBundleManifest } from './marketplace-bundle.ts';
+export { sameImageReleaseRecipe } from './image-release.ts';

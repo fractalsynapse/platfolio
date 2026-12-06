@@ -1,0 +1,20 @@
+{
+  "name": "@platfolio/workspaces",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./runner": "./src/runner.ts",
+    "./connections": "./src/connections.ts",
+    "./plan-review": "./src/plan-review.ts",
+    "./domains": "./src/domains.ts",
+    "./bootstrap": "./src/bootstrap.ts",
+    "./recovery-crypto": "./src/recovery-crypto.ts",
+    "./github-connection": "./src/github-connection.ts",
+    "./marketplace-enrollment": "./src/marketplace-enrollment.ts"
+  },
+  "dependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/contracts": "workspace:*"
+  }
+}

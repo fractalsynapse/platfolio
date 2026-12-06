@@ -34,7 +34,10 @@ test('the shipped spec is internally true', () => {
     'getHubSignIn', 'getMarketplacePurchaseOptions', 'getPrivateSetup', 'getPublicMarketplaceCatalog', 'getReady', 'getStatus', 'getSupportProject', 'getVersion',
     'listDevelopmentContributors', 'listMarketplaceOffers', 'listMarketplacePlatformReleases', 'listMarketplacePlatforms', 'listProposalRanking', 'listSupportProposals',
   ], 'public catalog, proposals, and sign-in discovery, operational probes, build identity and state-bound OAuth callbacks are unauthenticated');
-  const installationOperations = new Set(['redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog', 'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'issueMarketplacePullGrant']);
+  const installationOperations = new Set([
+    'redeemMarketplaceEnrollment', 'claimEnrolledMarketplaceRelease', 'getEnrolledMarketplaceCatalog',
+    'acquireMarketplacePlatformRelease', 'acquireMarketplaceArtifactRelease', 'readMarketplaceReceiptArtifacts', 'issueMarketplacePullGrant', 'revokeEnrolledMarketplaceCredential',
+  ]);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
   const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment', 'getFeedbackCredits', 'putFeedbackCredits']);
   const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal', 'receiveProposalDelivery', 'relayProposalRecipients', 'settleFeedbackCredits']);

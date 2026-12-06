@@ -1,7 +1,11 @@
 import { z } from 'zod';
+import { ManagedRegistryKeyInputSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
+import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
+import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
+import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
-import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
+import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
@@ -16,7 +20,10 @@ export const HostingTargetSchema = z.object({
   name: z.string().min(1).max(40).regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/),
   teamId: z.string().min(1).max(128),
   provider: HostingProviderIdSchema,
+  workspaceId: z.string().min(1).max(128).optional(),
   artifact: artifact.optional(),
+  build: z.strictObject({ id: z.uuid(), environment: z.enum(['staging', 'production']),
+    images: SpokeVerifiedBuildSchema.shape.artifacts }).optional(),
 }).strict();
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;
 
@@ -32,6 +39,13 @@ const boundEnvironment = z.object({
   environment: z.string().min(1).max(64),
   service: z.string().min(1).max(64).optional(),
 }).strict();
+export const ReviewedRedeploySchema = boundEnvironment.extend({
+  previous: AppDeploymentServiceSchema.array().min(1).max(100),
+  checkOnly: z.literal(true).optional(),
+});
+export const ReviewedRedeployResultSchema = z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']);
+export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
+export type ReviewedRedeployResult = z.infer<typeof ReviewedRedeployResultSchema>;
 
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
@@ -54,7 +68,10 @@ export const IssuedSpokeCiRegistryKeySchema = SpokeCiRegistryKeySchema.extend({
 
 export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('report', empty),
-  command('setup', z.object({ identityPolicy: z.literal(true).optional() }).strict().optional()),
+  command('setup', z.object({ identityPolicy: z.literal(true).optional(), vaultOnly: z.literal(true).optional() }).strict().optional()),
+  command('vault-recovery', z.object({ action: z.enum(['initialize', 'unlock', 'migrate_seal']),
+    encryptedHandoff: z.string().min(40).max(131072).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/) }).strict()),
+  command('vault-recovery-file', empty),
   command('start', z.object(selectedRelease).strict().optional()),
   command('template-report', z.object({ template: PrivateLaunchTemplateSchema }).strict()),
   command('template-start', z.discriminatedUnion('template', [
@@ -78,6 +95,16 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-platforms', empty),
   command('marketplace-platform-releases', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
   command('marketplace-purchase-options', MarketplacePlatformReleaseSchema.pick({ platformId: true })),
+  command('marketplace-product-browse', z.strictObject({
+    path: z.string().regex(/^\/platforms(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}(?:\/releases(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159})?)?)?$/),
+    query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit']),
+      z.union([z.string().max(2048), z.number().int()])),
+  })),
+  command('marketplace-product-acquire', z.strictObject({
+    releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+    orderId: z.uuid().optional(), requestKey: z.string().min(16).max(160),
+  })),
+  command('marketplace-verify-receipt', z.strictObject({ target: HostingTargetSchema, receipt: MarketplaceAcquisitionReceiptSchema })),
   command('marketplace-verify-install', z.object({ target: HostingTargetSchema, release: MarketplacePlatformAcquisitionInputSchema }).strict()),
   command('marketplace-copy-status', MarketplaceAcquisitionReceiptSchema),
   command('marketplace-copy-start', MarketplaceAcquisitionReceiptSchema),
@@ -96,6 +123,31 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('registry-ci-key-create', SpokeCiRegistryKeyInputSchema),
   command('registry-ci-key-revoke', z.object({ keyId: SpokeCiRegistryKeySchema.shape.id }).strict()),
   command('marketplace-enroll', z.object({ handoff: z.string().regex(/^[0-9a-f-]{36}:[A-Za-z0-9_-]{43}$/) }).strict()),
+  command('marketplace-managed-status', empty),
+  command('marketplace-disconnect-target', empty),
+  command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
+  command('registry-status', empty),
+  command('registry-verify-build', SpokeBuildImagesSchema),
+  command('registry-managed-keys', empty),
+  command('registry-managed-key-issue', z.strictObject({
+    intent: ManagedRegistryKeyInputSchema,
+    requestDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    receipt: MarketplaceAcquisitionReceiptSchema.optional(),
+  })),
+  command('registry-managed-key-revoke', z.strictObject({ id: z.uuid() })),
+  command('github-connection-status', empty),
+  command('github-starter-inspect', GithubStarterSourceSchema),
+  command('github-starter-publish', GithubStarterPublishSchema),
+  command('github-build-dispatch', GithubBuildRequestSchema),
+  command('github-build-observe', GithubBuildObservationSchema),
+  command('github-compose-source', GithubComposeSourceSchema),
+  command('github-register', GithubRegistrationSchema),
+  command('github-disconnect-target', empty),
+  command('github-disconnect', GithubDisconnectSchema),
+  command('railway-disconnect-target', empty),
+  command('railway-disconnect', z.object({ revision: z.number().int().positive(), resource: z.string().min(1).max(256), planId: z.uuid() }).strict()),
+  command('marketplace-connect-managed', z.object({ hubTeamId: z.string().min(1).max(128),
+    enrollmentIntentId: z.uuid().optional(), requestKey: z.string().min(16).max(160) }).strict()),
   command('domains-list', target),
   command('domain-attach', domain),
   command('domain-detach', domain),
@@ -110,9 +162,19 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-promote-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     staged: MarketplaceReleasePinSchema,
+    reviewedStagingPlan: InfraPlanSchema.optional(),
+    readOnly: z.enum(['check', 'verify']).optional(),
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
-  }).strict()),
+  }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command('hosting-stage-build', z.strictObject({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
+    readOnly: z.enum(['check', 'verify']).optional(),
+  })),
+  command('hosting-promote-build', z.strictObject({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema, staged: ImageSwitchPinSchema,
+    reviewedStagingPlan: InfraPlanSchema, readOnly: z.enum(['check', 'verify']).optional(),
+  })),
   command('hosting-observe', HostingTargetSchema.extend({ settledOnly: z.literal(true).optional() })),
   command('hosting-recovery-inventory', z.object({
     target: HostingTargetSchema,
@@ -129,6 +191,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   }).strict()),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
+  command('hosting-redeploy-reviewed', ReviewedRedeploySchema),
 ]);
 
 export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [

@@ -1,0 +1,152 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../../../../features/account/TeamNavigation.astro';
+import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
+import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
+import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
+import { installationRole } from '../../../../../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const owner = team.role === 'owner';
+const { appSlug, environment } = Astro.params;
+const appsPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
+const app = await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+  params: { path: { teamId: team.id, appSlug: appSlug! } },
+}).catch(() => null);
+if (app?.response.status === 404) return Astro.rewrite('/404');
+if (!app?.data || !environment) return sessionUnavailable();
+const appPath = { teamId: team.id, appId: app.data.id };
+const path = { ...appPath, environment };
+const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+const [read, definitionResult, original, connections, loadedEnvironment] = await Promise.all([
+  client.GET(mappingsPath, { params: { path } }),
+  client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
+  owner ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
+  owner ? client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'railway' } } }) : undefined,
+  owner && environment === 'staging' ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }) : undefined,
+]).catch(() => []);
+if (read?.response.status === 404) return Astro.rewrite('/404');
+if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
+const definition = definitionResult.data;
+const sourceCommit = definition.compose?.commit;
+const previousSource = sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source' ? loadedEnvironment.data.applied : undefined;
+let buildCommit = sourceCommit ?? '';
+let workflowRef = 'build.yaml';
+const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
+const sourceHref = appsPath + '/new?draft=' + encodeURIComponent(app.data.id);
+const saved = Astro.url.searchParams.get('saved') === 'hosting';
+let error: string | undefined;
+let proposed = read.data.mappings;
+let requestKey = randomUUID().toString();
+
+if (Astro.request.method === 'POST') {
+  if (!owner) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  const build = form?.get('intent') === 'build';
+  if (build && sourceCommit) {
+    buildCommit = String(form.get('commit') ?? '').trim().toLowerCase();
+    workflowRef = String(form.get('workflow') ?? '').trim();
+    const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: { sourceCommit: buildCommit, ...(workflowRef ? { workflowRef } : {}) },
+    }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
+  } else if (build) error = 'Select a GitHub Compose source before requesting a build.';
+  const updated = !build && form && hostingForm(form, definition);
+  if (form && updated) {
+    requestKey = String(form.get('requestKey') ?? '');
+    const result = await client.PUT(mappingsPath, {
+      params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
+      body: updated,
+    }).catch(() => null);
+    if (result?.data && form.get('intent') === 'review') {
+      const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
+      const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+        params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } },
+        body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}) },
+      }).catch(() => null);
+      if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+      proposed = result.data.mappings;
+      error = review?.error?.detail ?? 'Hosting settings were saved. Platfolio couldn’t prepare the deployment review.';
+    } else if (result?.data) return redirect(Astro.url.pathname + '?saved=hosting');
+    else {
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
+      if (result?.response.status === 422) proposed = updated;
+      if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
+    }
+  } else if (!build) error = 'Check the hosting settings and try again.';
+}
+---
+<Workspace title="Deployment configuration" team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={owner} />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={appsPath}>Apps</a> / {app.data.displayName}
+    / {environment} / <span aria-current="page">Configuration</span></nav>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Deployment configuration</h1>
+    <p>Choose how to run the Compose services in {environment}. Platfolio saves these settings separately from the source file.</p>
+  </header>
+  {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {read.data.issues.length > 0 && <ul class="workspace-error" aria-label="Hosting issues">
+    {read.data.issues.map(({ message }) => <li>{message}</li>)}
+  </ul>}
+  {definition.issues.length > 0 && <ul class="workspace-error" aria-label="Source issues">
+    {definition.issues.map(({ message }) => <li>{message}</li>)}
+  </ul>}
+  {owner && sourceCommit && definition.services.some(({ source }) => source === 'build') &&
+    <form class="workspace-form" method="post">
+      <h2>Build from GitHub</h2>
+      <p>Build the selected commit for {environment}. A newer commit must have the same Compose file.</p>
+      <label>Source commit <input name="commit" value={buildCommit} minlength="40" maxlength="64" spellcheck="false" required /></label>
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Workflow file <input name="workflow" value={workflowRef} maxlength="120" required /></label>
+      <button class="button" type="submit" name="intent" value="build">Request build</button>
+    </form>}
+  <div class="workspace-launch-layout hosting-layout">
+    {definition.sourceKind === 'acquisition' ? <section class="panel">
+      <h2>Acquired release</h2><p>{definition.releaseId}</p>
+      <p class="workspace-wrap-code"><code>{app.data.source?.digest}</code></p>
+    </section> : <ComposeSource definition={definition} source={original?.data} expanded />}
+    {owner ? <form class="workspace-form hosting-editor" method="post">
+      <h2>Platfolio hosting settings</h2>
+      <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
+      <input type="hidden" name="revision" value={read.data.revision} />
+      <input type="hidden" name="requestKey" value={requestKey} />
+      {previousSource && <input type="hidden" name="expectedAppliedDigest" value={previousSource.digest} />}
+      <label>Hosting connection <select name="connectionId">
+        <option value="">Choose later</option>
+        {proposed.connectionId && !verifiedHosting.some(({ id }) => id === proposed.connectionId) &&
+          <option value={proposed.connectionId} selected>Reconnect Railway to use this connection</option>}
+        {verifiedHosting.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
+      </select></label>
+      {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
+      <ServiceHostingFields services={definition.services} mappings={proposed.services} />
+      <div class="workspace-actions">
+        <button type="submit" class="button primary" name="intent" value="review">{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
+        <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
+        <a href={sourceHref}>Back to source</a>
+      </div>
+    </form> : <section class="panel hosting-editor">
+      <h2>Platfolio hosting settings</h2>
+      {proposed.services.length ? <dl>{proposed.services.map((item) => <>
+        <dt>{item.service}</dt><dd>{item.runtime === 'container' ? 'Container' : item.runtime === 'managed_postgres' ? 'Managed PostgreSQL' : 'Managed Redis'}
+          {' · '}{item.exposure === 'https' ? 'Public HTTPS' : 'Private'}{item.containerPort && ' · Port ' + item.containerPort}</dd>
+      </>)}</dl> : <p>This environment has no saved hosting settings.</p>}
+    </section>}
+  </div>
+</Workspace>
+
+<style>
+.hosting-layout { align-items: start; }
+.hosting-editor { min-width: 0; max-width: none; }
+.hosting-editor h2 { margin-top: 0; }
+.hosting-editor select { width: 100%; }
+</style>

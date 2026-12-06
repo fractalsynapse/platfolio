@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { physicalServiceName, type CustomerHostingCommand, type StateSnapshot } from '@platfolio/contracts';
+import type { coldDeploymentFixture } from './cold-deployment-acceptance.ts';
+import { fixtureOciAcquisition } from './oci-acquisition.ts';
+
+export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>) {
+  const candidate = fixtureOciAcquisition({ staging: true, version: '0.1.1' });
+  const incompatible = fixtureOciAcquisition({ staging: true, version: '0.1.2', port: 8000 });
+  const foreign = fixtureOciAcquisition({ staging: true, version: '0.1.3', platformId: 'other-fixture-platform' });
+  let installed: StateSnapshot | undefined;
+  let stagingAccepted: StateSnapshot | undefined;
+  let retained = false;
+  let applies = 0;
+  let switches = 0;
+  let promotions = 0;
+  let promotionBlocked: string | undefined;
+  let visibleProduction = false;
+  const image = original.acquisition.release.images[0]!;
+  const candidateImage = candidate.acquisition.release.images[0]!;
+  return {
+    candidate, incompatible, foreign,
+    deploymentAttempts: () => applies,
+    stagingAttempts: () => switches,
+    promotionAttempts: () => promotions,
+    blockPromotion(reason?: string) { promotionBlocked = reason; },
+    revealProduction() { visibleProduction = true; },
+    setRetained(available = true) { retained = available; },
+    reveal() { installed = stagingAccepted; },
+    reply(command: CustomerHostingCommand, teamId: string) {
+      if (command.action === 'hosting-observe') return cold.observe(installed);
+      if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
+      if (command.action === 'hosting-apply') {
+        const { target, plan } = command.body;
+        applies++;
+        assert.equal(target.workspaceId, 'fixture-hosting-target');
+        assert.equal(target.artifact?.receiptId, original.receipt.id);
+        assert.equal(plan.instanceId, target.id);
+        assert.equal(plan.teamId, teamId);
+        const { name: environment, services: [service] } = plan.environments[0]!;
+        assert.equal(service!.image + '@' + service!.digest, image);
+        const observed = { name: physicalServiceName('web', environment), environment,
+          externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image,
+          deploymentId: environment === 'production' ? 'fixture-deployment' : 'fixture-staging' };
+        installed = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), domains: [], ceilings: [],
+          services: [...(installed?.services.filter((row) => row.environment !== environment) ?? []),
+            { ...observed, deployedDigest: applies === 1 ? 'sha256:' + 'dead'.repeat(16) : service!.digest }] };
+        return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });
+      }
+      if (command.action === 'hosting-staging-release') {
+        if (!retained) return Response.json({ code: 'recovery-image-unavailable' }, { status: 409 });
+        const { target, plan, previous } = command.body;
+        assert.equal(target.workspaceId, 'fixture-hosting-target');
+        assert.equal(target.artifact?.receiptId, candidate.receipt.id);
+        assert.equal(plan.instanceId, target.id);
+        assert.equal(plan.teamId, teamId);
+        assert.deepEqual(plan.environments.map(({ name }) => name), ['staging']);
+        assert.equal(previous.projectId, installed?.projectExternalId);
+        assert.equal(previous.receiptId, original.receipt.id);
+        assert.deepEqual(previous.services, [{ name: 'web', digest: image.split('@')[1], deploymentId: 'fixture-staging' }]);
+        const [reference, digest] = candidateImage.split('@');
+        assert.equal(plan.environments[0]?.services[0]?.image, reference);
+        assert.equal(plan.environments[0]?.services[0]?.digest, digest);
+        switches++;
+        stagingAccepted = { ...installed!, services: installed!.services.map((row) => row.environment === 'staging'
+          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-staging' } : row) };
+        return new Response(null, { status: 503 });
+      }
+      if (command.action === 'hosting-promote-release') {
+        const { target, plan, previous, staged, reviewedStagingPlan, readOnly } = command.body;
+        assert.equal(target.workspaceId, 'fixture-hosting-target');
+        assert.equal(target.artifact?.receiptId, candidate.receipt.id);
+        assert.deepEqual(plan.environments.map(({ name }) => name), ['production']);
+        assert.equal(plan.teamId, teamId);
+        assert.equal(plan.instanceId, target.id);
+        assert.equal(previous.receiptId, original.receipt.id);
+        assert.equal(previous.services[0]?.deploymentId, 'fixture-redeploy');
+        assert.equal(previous.projectId, staged.projectId);
+        assert.equal(previous.projectId, installed?.projectExternalId);
+        assert.equal(staged.planHash, reviewedStagingPlan?.planHash);
+        assert.deepEqual(reviewedStagingPlan?.environments.map(({ name }) => name), ['staging']);
+        const [reference, digest] = candidateImage.split('@');
+        assert.deepEqual(staged.services, [{ name: 'web', digest, deploymentId: 'fixture-new-staging' }]);
+        assert.equal(plan.environments[0]?.services[0]?.image, reference);
+        assert.equal(plan.environments[0]?.services[0]?.digest, digest);
+        if (promotionBlocked) return Response.json({ code: promotionBlocked }, { status: 409 });
+        if (readOnly === 'check') return cold.observe(installed);
+        if (readOnly === 'verify') {
+          if (!visibleProduction) return Response.json({ code: 'production-unhealthy' }, { status: 409 });
+          return Response.json(installed);
+        }
+        promotions++;
+        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
+          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-production' } : row) };
+        return new Response(null, { status: 503 });
+      }
+      if (command.action === 'marketplace-product-acquire') {
+        const receipt = [candidate, incompatible, foreign].find((release) => release.receipt.releaseId === command.body.releaseId);
+        if (receipt) return Response.json(receipt);
+      }
+      if (command.action === 'registry-release-status' && command.body.id === candidate.receipt.id) {
+        assert.deepEqual(command.body, candidate.acquisition);
+        return Response.json(retained ? { state: 'ready', registry: 'https://registry.fixture.test', verifiedAt: new Date().toISOString(),
+          images: [{ published: candidateImage, retained: candidateImage.replace('ghcr.io', 'registry.fixture.test') }] } : { state: 'available' });
+      }
+    },
+  };
+}

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.1
+  version: 0.1.3
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2184,6 +2184,36 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /setup/vault/recovery/{operationId}:
+    get:
+      operationId: downloadVaultRecovery
+      summary: Download the spoke worker's recovery file encrypted to the local owner's key
+      tags: [ Private setup ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: local_owner, scope: installation, capability: setup:read, effect: read }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Owner-encrypted recovery file from the original initialization
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VaultRecoveryFile" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/marketplace-connection:
     get:
       operationId: getMarketplaceConnection
@@ -3032,6 +3062,60 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/deployment-definition:
+    get:
+      operationId: getAppDeploymentDefinition
+      summary: Inspect the pinned source and detected services in the app draft
+      description: Report source provenance, service names, container ports, volume names and input names.
+        Use this operation before choosing a hosting target. Raw Compose and secret values are excluded.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: member, scope: app, capability: apps:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: App definition and inspection
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppDeploymentDefinition" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/deployment-definition/compose:
+    get:
+      operationId: getAppComposeSource
+      summary: Reopen the original Compose file inside the spoke workspace
+      description: An interactive team owner may read the unchanged UTF-8 Compose text saved for this app.
+        Only admitted definitions without inline credentials can be returned. This operation has no MCP binding.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: app, capability: apps:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Original Compose text and its pinned digest
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppComposeSource" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/apps/{appId}/environments:
     get:
       operationId: listEnvironments
@@ -3258,6 +3342,74 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Configuration" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      - { name: appId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      - { name: environment, in: path, required: true, schema: { $ref: "#/components/schemas/Slug" } }
+    get:
+      operationId: getHostingMappings
+      summary: Read the hosting mappings saved for one app environment
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: member, scope: environment, capability: apps:read, effect: read }
+      responses:
+        "200":
+          description: Mappings, revision, and validation issues
+          headers:
+            ETag:
+              description: Same revision supplied in the response body for MCP callers
+              required: true
+              schema: { $ref: "#/components/schemas/HostingMappingRevision" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentHostingMappings" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: setHostingMappings
+      summary: Save separate hosting mappings for one app environment
+      description: Save draft mappings against the exact Compose digest and revision. Resolve scoped connections
+        and validate each service and named input. This operation does not deploy, change Compose, or deliver credentials.
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: environment, capability: apps:write, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+        - { $ref: "#/components/parameters/Revision" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HostingMappings" }
+      responses:
+        "200":
+          description: Saved mappings and their new revision
+          headers:
+            ETag:
+              description: New revision of the environment mappings
+              required: true
+              schema: { $ref: "#/components/schemas/HostingMappingRevision" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EnvironmentHostingMappings" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -9090,7 +9242,22 @@ components:
           enum: [ uninitialized, sealed, ready, degraded ]
         autoUnseal: { type: boolean }
         evidence: { $ref: "#/components/schemas/Observation" }
+        workerPublicKey:
+          description: Base64-encoded SPKI RSA public key of the local installation worker for encrypting the setup handoff.
+          type: string
+          minLength: 500
+          maxLength: 1024
         recovery: { $ref: "#/components/schemas/Link" }
+    VaultRecoveryFile:
+      type: object
+      additionalProperties: false
+      required: [ encryptedRecovery ]
+      properties:
+        encryptedRecovery:
+          description: Base64 recovery ciphertext encrypted by the spoke with the owner's public key.
+          type: string
+          minLength: 1
+          maxLength: 4096
     VaultRecovery:
       type: object
       additionalProperties: false
@@ -9316,6 +9483,144 @@ components:
         - { $ref: "#/components/schemas/ComposeDocument" }
         - { $ref: "#/components/schemas/StarterInput" }
         - { $ref: "#/components/schemas/AcquiredInput" }
+    ComposeServiceName:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[a-zA-Z0-9_.-]+$'
+    ComposeSourceReference:
+      type: object
+      additionalProperties: false
+      required: [ filename, digest ]
+      properties:
+        filename: { type: string, minLength: 1, maxLength: 300 }
+        digest: { $ref: "#/components/schemas/Digest" }
+        repository: { type: string, minLength: 1, maxLength: 256 }
+        commit: { type: string, minLength: 40, maxLength: 64, pattern: '^[a-f0-9]{40}([a-f0-9]{24})?$' }
+    AppComposeSource:
+      type: object
+      additionalProperties: false
+      required: [ source, text ]
+      properties:
+        source: { $ref: "#/components/schemas/ComposeSourceReference" }
+        text: { type: string, minLength: 1, maxLength: 1048576 }
+    DetectedComposeService:
+      type: object
+      additionalProperties: false
+      required: [ name, source, containerPorts, volumes, inputs ]
+      properties:
+        name: { $ref: "#/components/schemas/ComposeServiceName" }
+        source: { type: string, enum: [ image, build, release, unresolved ] }
+        image: { type: string, minLength: 1, maxLength: 512 }
+        containerPorts:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: integer, minimum: 1, maximum: 65535 }
+        volumes:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ComposeServiceName" }
+        inputs:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 128 }
+    AppDeploymentDefinition:
+      type: object
+      additionalProperties: false
+      required: [ sourceKind, definitionDigest, services, issues ]
+      properties:
+        definitionDigest: { $ref: "#/components/schemas/Digest" }
+        sourceKind: { type: string, enum: [ compose, compose_document, starter, acquisition ] }
+        compose: { $ref: "#/components/schemas/ComposeSourceReference" }
+        releaseId: { $ref: "#/components/schemas/Id" }
+        services:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/DetectedComposeService" }
+        issues:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Issue" }
+    HostingMappingRevision:
+      type: string
+      minLength: 1
+      maxLength: 180
+    HostingInputMapping:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ input, source, name ]
+          properties:
+            input: { type: string, minLength: 1, maxLength: 128 }
+            source: { type: string, enum: [ secret, variable ] }
+            name: { type: string, minLength: 1, maxLength: 128 }
+        - type: object
+          additionalProperties: false
+          required: [ input, source, service, output ]
+          properties:
+            input: { type: string, minLength: 1, maxLength: 128 }
+            source: { const: resource }
+            service: { $ref: "#/components/schemas/ComposeServiceName" }
+            output: { type: string, enum: [ connection_url, host, port ] }
+    HostingVolumeMapping:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ volume, storage ]
+          properties:
+            volume: { $ref: "#/components/schemas/ComposeServiceName" }
+            storage: { const: new }
+        - type: object
+          additionalProperties: false
+          required: [ volume, storage, resourceId ]
+          properties:
+            volume: { $ref: "#/components/schemas/ComposeServiceName" }
+            storage: { const: existing }
+            resourceId: { $ref: "#/components/schemas/Id" }
+    ServiceHostingMapping:
+      type: object
+      additionalProperties: false
+      required: [ service, runtime, exposure, inputs, volumes ]
+      properties:
+        service: { $ref: "#/components/schemas/ComposeServiceName" }
+        runtime: { type: string, enum: [ container, managed_postgres, managed_redis ] }
+        exposure: { type: string, enum: [ private, https ] }
+        containerPort: { type: integer, minimum: 1, maximum: 65535 }
+        inputs:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/HostingInputMapping" }
+        volumes:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/HostingVolumeMapping" }
+    HostingMappings:
+      type: object
+      additionalProperties: false
+      required: [ definitionDigest, services ]
+      properties:
+        definitionDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Digest of the inspected Compose text or pinned deployment recipe
+        connectionId: { $ref: "#/components/schemas/Id" }
+        services:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ServiceHostingMapping" }
+    EnvironmentHostingMappings:
+      type: object
+      additionalProperties: false
+      required: [ revision, mappings, issues ]
+      properties:
+        revision: { $ref: "#/components/schemas/HostingMappingRevision" }
+        mappings: { $ref: "#/components/schemas/HostingMappings" }
+        issues:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Issue" }
     AppCreate:
       type: object
       additionalProperties: false

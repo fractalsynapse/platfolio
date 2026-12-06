@@ -1,3 +1,7 @@
+import type { SpokeAcquiredRelease, SpokeAcquisitionRequest, SpokeAcquisitionReservation, SpokeRetentionOperation } from './spoke-acquisition.ts';
+import type { AppEnvironmentCreate, AppEnvironmentDraft, AppEnvironmentWrite, AppEnvironmentWriteResult } from './app-environment.ts';
+import type { AppDraft } from './app-draft.ts';
+import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
   MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
@@ -5,6 +9,10 @@ import type {
 } from './marketplace-release.ts';
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
+import type { WorkspaceReviews } from './workspace-review.ts';
+import type { AppDeployments } from './app-deployment.ts';
+import type { AppBuilds } from './app-build.ts';
+import type { SetupOperations } from './setup-operation.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
@@ -546,9 +554,35 @@ export interface NotificationEmailDelivery {
 
 export interface Store {
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
+  /** Product workspace reads share a team scope. Undefined hides an absent membership. */
+  readTeamSpokeJournals(teamId: string, personId: string): Promise<InstallationJournal[] | undefined>;
   getInstallationJournal(teamId: string, personId: string, id: string): Promise<InstallationJournal | undefined>;
   saveInstallationJournal(next: InstallationJournal): Promise<boolean>;
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
+  reserveAppDeployment: AppDeployments['reserveAppDeployment'];
+  readAppDeployment: AppDeployments['readAppDeployment'];
+  latestAppDeployment: AppDeployments['latestAppDeployment'];
+  readAppDeploymentEvidence: AppDeployments['readAppDeploymentEvidence'];
+  pendingAppDeployments: AppDeployments['pendingAppDeployments'];
+  writeAppDeployment: AppDeployments['writeAppDeployment'];
+  withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];
+  reserveAppBuild: AppBuilds['reserveAppBuild'];
+  readAppBuild: AppBuilds['readAppBuild'];
+  findVerifiedAppBuild: AppBuilds['findVerifiedAppBuild'];
+  pendingAppBuilds: AppBuilds['pendingAppBuilds'];
+  writeAppBuild: AppBuilds['writeAppBuild'];
+  reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];
+  findWorkspaceReviewByRequest: WorkspaceReviews['findWorkspaceReviewByRequest'];
+  workspaceReviewCompleted: WorkspaceReviews['workspaceReviewCompleted'];
+  readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
+  approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
+  completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
+  reserveSetupOperation: SetupOperations['reserveSetupOperation'];
+  readSetupOperation: SetupOperations['readSetupOperation'];
+  latestSetupOperation: SetupOperations['latestSetupOperation'];
+  finishSetupOperation: SetupOperations['finishSetupOperation'];
+  saveSetupPreference: SetupOperations['saveSetupPreference'];
+  readSetupPreference: SetupOperations['readSetupPreference'];
 
   readonly driver: string;
   describe(): { driver: string; contract: string; schemaReady: boolean };
@@ -559,8 +593,11 @@ export interface Store {
   listMarketplaceInstallations(teamId: string): Promise<MarketplaceInstallation[]>;
   marketplaceInstallationConnected(teamId: string, installationId: string): Promise<boolean>;
   disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean>;
+  revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean>;
   issueMarketplaceEnrollment(teamId: string, installationId: string, enrollmentDigest: string, expiresAt: string): Promise<boolean>;
   redeemMarketplaceEnrollment(installationId: string, enrollmentDigest: string, registryDigest: string, now: string): Promise<boolean>;
+  reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest): Promise<MarketplaceReauthorization | undefined>;
+  redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean>;
   listMarketplacePlatformAliases(): Promise<MarketplacePlatformAlias[]>;
   createMarketplacePlatform(teamId: string, input: MarketplacePlatformCreation): Promise<StoreResult<MarketplacePublisherPlatform>>;
   getMarketplacePublisherPlatformBySlug(teamId: string, slug: string): Promise<MarketplacePublisherPlatform | undefined>;
@@ -601,6 +638,14 @@ export interface Store {
   withMarketplacePaymentExecution<T>(orderId: string, execute: () => Promise<T>): Promise<T | undefined>;
   acquireMarketplacePlatformRelease(installationId: string, registryDigest: string,
     release: MarketplacePlatformAcquisitionInput, requiresMaintenance?: boolean): Promise<MarketplacePlatformAcquisitionRecord | undefined>;
+  reserveSpokeAcquisition(input: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation>;
+  saveSpokeAcquisition(input: SpokeAcquisitionRequest, acquired: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation>;
+  listSpokeAcquisitions(teamId: string): Promise<SpokeAcquiredRelease[]>;
+  reserveSpokeRetention(operation: SpokeRetentionOperation): Promise<SpokeRetentionOperation | undefined>;
+  readSpokeRetention(id: string, personId: string): Promise<SpokeRetentionOperation | undefined>;
+  readSpokeAcquisition(teamId: string, receiptId: string): Promise<SpokeAcquiredRelease | undefined>;
+  findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string):
+    Promise<{ receipt: MarketplacePlatformAcquisitionRecord; release: MarketplacePlatformAcquisitionInput } | undefined>;
   hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;
   setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string): Promise<boolean>;
   listMarketplaceReleases(): Promise<MarketplaceReleasePublication[]>;
@@ -646,6 +691,15 @@ export interface Store {
   /** Oldest first, so a tenant's platforms keep the order they were created in. */
   listInstances(teamId?: string): Promise<Instance[]>;
   updateInstanceState(id: string, state: InstanceState, patch?: { desiredPlanHash?: string; lastAppliedPlanHash?: string }): Promise<StoreResult<Instance>>;
+
+  listAppEnvironments(teamId: string, appId: string): Promise<AppEnvironmentDraft[]>;
+  createAppEnvironment(input: AppEnvironmentCreate): Promise<AppEnvironmentWriteResult>;
+  writeAppEnvironment(input: AppEnvironmentWrite): Promise<AppEnvironmentWriteResult>;
+  reserveAppDraft(input: AppDraft): Promise<AppDraft | undefined>;
+  findAppDraft(teamId: string, address: { id: string } | { slug: string }): Promise<AppDraft | undefined>;
+  findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string): Promise<AppDraft | undefined>;
+  findAppDraftByOperation(operationId: string): Promise<AppDraft | undefined>;
+  listAppDrafts(teamId: string): Promise<AppDraft[]>;
 
   /** Idempotent by instance: reconnecting a repository replaces the record, it does not accumulate history. */
   putRepoConnection(conn: RepoConnection): Promise<StoreResult<RepoConnection>>;

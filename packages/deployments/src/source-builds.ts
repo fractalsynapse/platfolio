@@ -1,0 +1,231 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { Store } from '@platfolio/contracts';
+import { activeBuild, type AppBuild } from '../../contracts/src/app-build.ts';
+import type { AppDeploymentAddress } from '../../contracts/src/app-deployment.ts';
+import { GithubBuildRequestSchema, type GithubBuildObservation, type GithubBuildRequest, type GithubBuildResult } from '../../contracts/src/github-build.ts';
+import type { SpokeBuildImages, SpokeVerifiedBuild } from '../../contracts/src/spoke-registry-key.ts';
+import { appSourcePin, type AppDraftScope, type ReadCompose } from './app-drafts.ts';
+import { buildArtifactReport, sameBuildArtifactReport } from './build-artifact-report.ts';
+import { operationQueue } from './operation-queue.ts';
+import { buildSourcePin, verifiedBuildPin } from './verified-build.ts';
+
+type Inputs = components['schemas']['BuildDispatch'];
+type Operation = components['schemas']['Operation'];
+type Address = AppDraftScope & { appId: string; environment: string };
+type BuildStore = Pick<Store, 'reserveAppBuild' | 'readAppBuild' | 'pendingAppBuilds' | 'writeAppBuild' |
+  'withAppDeploymentExecution' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted'>;
+type ReportAssignment = { buildId: string; attempt: number };
+export type SourceBuildWorker = {
+  readCompose?: ReadCompose | undefined;
+  dispatch(input: GithubBuildRequest): Promise<GithubBuildResult | undefined>;
+  observe(input: GithubBuildObservation): Promise<GithubBuildResult | undefined>;
+  verify(input: SpokeBuildImages): Promise<SpokeVerifiedBuild | undefined>;
+};
+
+const message = {
+  connection: 'Check the GitHub connection and grant Actions write to the selected repository before retrying.',
+  source: 'Check the full default-branch commit and its Compose file. A build must match the saved deployment definition.',
+  workflow: 'Configure the selected workflow for Platfolio dispatch at the approved commit.',
+  run_failed: 'GitHub reported a failed run. Open the run for details or retry this commit.',
+  unconfirmed: 'GitHub has not confirmed this dispatch. Retry to look up the same run.',
+  registry: 'Check that every reported digest is available in the spoke registry, then retry image verification.',
+};
+
+function publicRun({ source, runId }: AppBuild) {
+  return runId ? 'https://github.com/' + source.repository + '/actions/runs/' + runId : undefined;
+}
+function operationState({ state }: AppBuild): Operation['state'] {
+  if (state === 'dispatching' || state === 'running') return 'applying';
+  return state === 'awaiting_artifacts' ? 'verifying' : state;
+}
+
+export function sourceBuilds(store: BuildStore, siteOrigin: string, installationId: string, teamId: string, worker: SourceBuildWorker) {
+  const now = () => new Date().toISOString();
+  const scope = (build: AppBuild) => ({ installationId, teamId, appId: build.appId, environment: build.environment });
+  function operation(build: AppBuild) {
+    const { id, reason, createdAt, updatedAt, state, source } = build;
+    const href = new URL('/dashboard/operations/' + id, siteOrigin).href;
+    const github = publicRun(build);
+    const observed = verifiedBuildPin(build);
+    const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
+      : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
+    const body: Operation = { id, scope: scope(build), action: 'build_source', state: operationState(build), createdAt, updatedAt,
+      link: { rel: 'operation', href }, before: buildSourcePin(build), retryable: (state === 'failed' || state === 'uncertain') && reason !== 'source',
+      ...(observed ? { observed } : {}),
+      evidence: [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
+        ...(github ? { link: { rel: 'github-run', href: github } } : {}) }, ...(build.artifactReport ? [{ source: 'registry' as const,
+        freshness: 'current' as const, result: observed ? 'verified' as const : reason === 'registry' ? 'failed' as const : 'pending' as const,
+        observedAt: build.verifiedArtifacts?.verifiedAt ?? updatedAt, ...(observed ? { reference: observed.digest } : {}) }] : [])],
+      blockers: reason ? [{ code: reason === 'connection' ? 'provider_authorization_required'
+        : reason === 'source' ? 'precondition_failed' : 'provider_unavailable', message: message[reason] }] : [],
+    };
+    return { status: 202, body, location: href } as const;
+  }
+
+  async function authorizedApp(build: AppBuild) {
+    const { actorId, appId, environment, source, composeDigest, definitionCommit } = build;
+    const member = await store.getTeamMember(teamId, actorId);
+    if (!member.ok || member.value.role !== 'owner') return false;
+    const app = await store.findAppDraft(teamId, { id: appId });
+    const definition = app?.compose?.repositorySource;
+    if (app?.compose?.digest === composeDigest && definition?.repository === source.repository &&
+      definition.commit === definitionCommit && appSourcePin(app.compose)?.digest === build.pinDigest &&
+      (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) {
+      return { ...app, compose: app.compose, definition };
+    }
+  }
+
+  function write(record: AppBuild, patch: Partial<AppBuild>, delay = 0) {
+    return store.writeAppBuild({ ...record, ...patch, revision: record.revision + 1,
+      updatedAt: now(), nextCheck: new Date(Date.now() + delay).toISOString() });
+  }
+
+  async function execute(id: string) {
+    const current = await store.readAppBuild(id);
+    if (!current || current.teamId !== teamId || (!activeBuild(current.state) && current.state !== 'awaiting_artifacts') ||
+      current.state === 'uncertain' || current.nextCheck > now()) return;
+    const app = await authorizedApp(current);
+    if (!app) {
+      await write(current, { state: 'failed', reason: 'source' });
+      return;
+    }
+    if (current.state === 'awaiting_artifacts') {
+      const report = current.artifactReport;
+      if (!report) return;
+      const verified = await worker.verify({ app: app.slug, artifacts: report.artifacts });
+      if (!verified || verified.artifacts.length !== report.artifacts.length ||
+        verified.artifacts.some((artifact, index) => {
+          const selected = report.artifacts[index]!;
+          return artifact.service !== selected.service || artifact.digest !== selected.digest ||
+            !artifact.repository.endsWith('/' + selected.repository) || selected.mediaType && artifact.mediaType !== selected.mediaType;
+        })) await write(current, { state: 'failed', reason: 'registry' });
+      else await write(current, { state: 'succeeded', reason: undefined, verifiedArtifacts: verified });
+      return;
+    }
+    const first = current.state === 'queued';
+    if (first && current.source.commit !== current.definitionCommit) {
+      const source = { ...app.definition, commit: current.source.commit };
+      const file = await worker.readCompose?.({ teamId, personId: current.actorId }, source);
+      if (file?.text !== app.compose.text) {
+        await write(current, { state: 'failed', reason: 'source' });
+        return;
+      }
+    }
+    const row = first ? await write(current, { state: 'dispatching' }) : current;
+    if (!row) return;
+    const input = { ...row.source, buildId: row.id, attempt: row.attempt };
+    const result = first ? await worker.dispatch(input) : await worker.observe({ ...input, ...(row.runId ? { runId: row.runId } : {}) });
+    if (!result || result.state === 'unconfirmed') {
+      // A known run can still be starting or temporarily unavailable. A dispatch with no run ID requires
+      // reconciliation on retry, which searches by its unique workflow title instead of issuing another POST.
+      if (!first && row.runId) await write(row, { state: 'running', reason: 'unconfirmed' }, 5000);
+      else await write(row, { state: 'uncertain', reason: 'unconfirmed' });
+      return;
+    }
+    if (result.state === 'blocked') {
+      await write(row, { state: first || result.reason === 'source' ? 'failed' : 'uncertain', reason: result.reason });
+      return;
+    }
+    if (row.repositoryId && result.repositoryId !== row.repositoryId) {
+      await write(row, { state: 'failed', reason: 'source' });
+      return;
+    }
+    const state = result.state === 'built' ? 'awaiting_artifacts' : result.state;
+    await write(row, { state, runId: result.runId, repositoryId: result.repositoryId,
+      reason: state === 'failed' ? 'run_failed' : undefined }, 5000);
+  }
+
+  const queue = operationQueue({
+    pending: () => store.pendingAppBuilds(teamId, now()),
+    run: ({ appId, id }) => store.withAppDeploymentExecution(appId, () => execute(id)),
+    reportFailure: () => console.warn('The spoke could not reconcile a GitHub build.'),
+  });
+  return {
+    async recordArtifacts(assignment: ReportAssignment, accept: (record: AppBuild) => boolean,
+      input: components['schemas']['RegistryPushEvidence'], key: string): Promise<200 | 404 | 409 | 422 | 503> {
+      const record = await store.readAppBuild(assignment.buildId);
+      if (record?.teamId !== teamId || record.attempt !== assignment.attempt) return 404;
+      return await store.withAppDeploymentExecution(record.appId, async () => {
+        const current = await store.readAppBuild(record.id);
+        if (current?.teamId !== teamId || current.attempt !== assignment.attempt) return 404;
+        if (!current.runId || !current.repositoryId) return 503;
+        if (!accept(current)) return 404;
+        const app = await authorizedApp(current);
+        if (!app) return 404;
+        const report = buildArtifactReport(input, { slug: app.slug, teamId, compose: app.compose.text }, key,
+          current.createdAt, Date.now());
+        if (!report) return 422;
+        if (current.artifactReport) return sameBuildArtifactReport(current.artifactReport, report) ? 200 : 409;
+        if (current.state === 'failed') return 409;
+        const saved = await write(current, { artifactReport: report });
+        if (saved) queue.kick();
+        return saved ? 200 : 503;
+      }) ?? 503;
+    },
+    async request(address: Address, input: Inputs, key: string) {
+      if (address.teamId !== teamId) return { status: 404 } as const;
+      const { personId: actorId, appId, environment } = address;
+      const member = await store.getTeamMember(teamId, actorId);
+      if (!member.ok) return { status: 404 } as const;
+      if (member.value.role !== 'owner') return { status: 403 } as const;
+      const app = await store.findAppDraft(teamId, { id: appId });
+      if (!app || !(await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return { status: 404 } as const;
+      const source = app.compose?.repositorySource;
+      const pinned = appSourcePin(app.compose);
+      if (!pinned || !source) return { status: 422, reason: 'Choose a saved GitHub Compose source before requesting a build.' } as const;
+      if (app.starterReviewId && !await store.workspaceReviewCompleted(teamId, app.starterReviewId)) {
+        return { status: 422, reason: 'Finish creating the starter repository before requesting a build.' } as const;
+      }
+      const id = randomUUID();
+      const selected = GithubBuildRequestSchema.safeParse({ repository: source.repository, commit: input.sourceCommit,
+        workflow: input.workflowRef?.replace(/^\.github\/workflows\//, '') ?? 'build.yaml', buildId: id, attempt: 1 });
+      if (!selected.success) return { status: 422, reason: 'Enter a full commit SHA and a workflow YAML file from the selected repository.' } as const;
+      const { repository, commit, workflow } = selected.data;
+      const queued = await store.reserveAppBuild({ id, teamId, actorId, appId, environment, createdAt: now(),
+        requestKey: createHash('sha256').update(key).digest('hex'), source: { repository, commit, workflow },
+        composeDigest: app.compose!.digest, definitionCommit: source.commit, pinDigest: pinned.digest });
+      if (!queued) return { status: 409, reason: 'Check the current build or start a fresh request for this environment.' } as const;
+      queue.kick();
+      return operation(queued);
+    },
+    async read(personId: string, id: string) {
+      const record = await store.readAppBuild(id);
+      if (record?.teamId === teamId && record.actorId === personId && (await store.getTeamMember(teamId, personId)).ok) return operation(record);
+    },
+    async deployment(address: AppDeploymentAddress): Promise<components['schemas']['Deployment'] | undefined> {
+      if (address.teamId !== teamId || !(await store.getTeamMember(teamId, address.personId)).ok) return;
+      const record = await store.readAppBuild(address.id);
+      if (!record || record.teamId !== teamId || record.appId !== address.appId || record.environment !== address.environment) return;
+      const github = publicRun(record);
+      return { id: record.id, scope: scope(record), desired: verifiedBuildPin(record) ?? buildSourcePin(record), state: operationState(record),
+        evidence: operation(record).body.evidence, ...(github ? { buildRun: github } : {}),
+        ...(record.actorId === address.personId ? { operationId: record.id } : {}) };
+    },
+    async retry(personId: string, id: string, key: string) {
+      const record = await store.readAppBuild(id);
+      if (!record || record.teamId !== teamId || record.actorId !== personId ||
+        !(await store.getTeamMember(teamId, personId)).ok) return;
+      if (!await authorizedApp(record)) return { status: 409, reason: 'Review the current source and request a fresh build.' } as const;
+      const retryKey = createHash('sha256').update(key).digest('hex');
+      const retryKeys = record.retryKeys ?? [];
+      if (retryKeys.includes(retryKey)) return operation(record);
+      if (record.reason === 'source' || record.attempt >= 1000 || retryKeys.length >= 1000) {
+        return { status: 409, reason: 'Review the current source and request a fresh build.' } as const;
+      }
+      if (record.state !== 'failed' && record.state !== 'uncertain') return { status: 409, reason: 'This build has no failure to retry.' } as const;
+      const next = record.state === 'uncertain' ? { state: record.runId ? 'running' as const : 'dispatching' as const }
+        : record.reason === 'registry' ? { state: 'awaiting_artifacts' as const }
+        : { state: 'queued' as const, attempt: record.attempt + 1, runId: undefined, artifactReport: undefined };
+      const saved = await write(record, { ...next, reason: undefined, retryKeys: [...retryKeys, retryKey] });
+      if (!saved) {
+        const updated = await store.readAppBuild(id);
+        if (updated?.retryKeys?.includes(retryKey)) return operation(updated);
+        return { status: 409, reason: 'Reload the build to confirm its current state.' } as const;
+      }
+      queue.kick();
+      return operation(saved);
+    },
+    close: queue.close,
+  };
+}

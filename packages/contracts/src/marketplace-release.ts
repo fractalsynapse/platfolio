@@ -157,4 +157,7 @@ export const MarketplaceArtifactAcquisitionSchema = acquisition.extend({
 });
 // The private worker accepts both response shapes while each published HTTP operation retains its own contract.
 export const MarketplaceAcquisitionReceiptSchema = acquisition.extend({ release: acquiredRelease });
+export const MarketplaceAcquisitionLookupSchema = MarketplaceAcquisitionReceiptSchema.pick({ id: true }).extend({
+  id: z.string().min(1).max(160).regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+});
 export type MarketplacePlatformAcquisition = z.infer<typeof MarketplaceAcquisitionReceiptSchema>;

@@ -1,0 +1,79 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { openProviderFlow } from '../../../../../server/provider-flow.ts';
+
+if (installationRole() !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const path = { teamId: team.id };
+const [packages, connected] = await Promise.all([
+  client.GET('/spoke-packages').catch(() => null),
+  client.GET('/teams/{teamId}/connections', { params: { path, query: { integrationId: 'railway', limit: 100 } } }).catch(() => null),
+]);
+const installer = packages?.data?.items[0];
+const eligible = connected?.data?.items.filter(({ status, allowedResources }) => status === 'verified' && allowedResources?.length === 1) ?? [];
+let error: string | undefined;
+let name = '';
+if (Astro.request.method === 'POST' && installer && connected?.data) {
+  const values = await Astro.request.formData().catch(() => null);
+  const key = String(values?.get('requestKey') ?? '');
+  if (values?.get('action') === 'connect') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path, header: { 'Idempotency-Key': key } },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'new-spoke' } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.title ?? 'Platfolio couldn’t open Railway authorization.';
+  } else {
+    name = String(values?.get('name') ?? '').trim();
+    const target = eligible.find(({ id }) => id === values?.get('connection'));
+    if (target?.allowedResources?.[0]) {
+      const plan = await client.POST('/teams/{teamId}/spoke-plans', { params: { path, header: { 'Idempotency-Key': key } },
+        body: { action: 'launch', name, packageReleaseId: installer.id, hostingConnectionId: target.id,
+          providerWorkspace: target.allowedResources[0] } }).catch(() => null);
+      if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
+      error = plan?.error?.title ?? 'Platfolio couldn’t prepare the launch review.';
+    } else error = 'Choose a verified Railway workspace.';
+  }
+}
+---
+<Workspace title="Launch private workspace" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Launch private workspace</span></nav>
+  <TeamNavigation slug={team.slug} owner />
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Launch private workspace</h1>
+    <p>Set up a private Platfolio workspace in one production environment.</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!installer || !connected?.data ? <p class="workspace-error" role="status">
+    {!installer ? 'The hub has no verified installer available. Try again once a release is ready.' : 'Platfolio couldn’t load your Railway connections. Refresh to try again.'}
+  </p> : <section class="workspace-launch-layout" aria-label="Private workspace configuration">
+    <div>
+      <p class="workspace-kicker">Configure <span aria-hidden="true">›</span> Review <span aria-hidden="true">›</span> Launch</p>
+      {eligible.length ? <form class="workspace-form" method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <label>Workspace name <input name="name" placeholder="studio-sandbox" required minlength="2" maxlength="63" pattern="[a-z][a-z0-9\-]{1,62}" value={name} />
+          <small>This name is also used for your Railway project.</small></label>
+        <label>Railway workspace <select name="connection" required>
+          {eligible.map(({ id, label }) => <option value={id}>{label}</option>)}
+        </select></label>
+        <div class="workspace-actions"><button type="submit" class="button primary">Review launch</button><a href={base}>Cancel</a></div>
+      </form> : <form class="workspace-form" method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <p>Connect Railway to choose the workspace that will host this installation.</p>
+        <div class="workspace-actions"><button type="submit" name="action" value="connect" class="button primary">Connect Railway</button><a href={base}>Cancel</a></div>
+      </form>}
+    </div>
+    <aside class="panel workspace-highlight">
+      <h2>Installer</h2><strong>Platfolio {installer.version}</strong>
+      <p>Includes the site, API, Keycloak, OpenBao, and storage. Railway bills the connected account for its resources.</p>
+    </aside>
+  </section>}
+</Workspace>

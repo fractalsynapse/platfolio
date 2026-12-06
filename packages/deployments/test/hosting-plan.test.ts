@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import type { AppDraft } from '../../contracts/src/app-draft.ts';
+import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
+import { compileHostingPlan } from '../src/hosting-plan.ts';
+
+const imageDigest = 'sha256:' + 'abcd'.repeat(16);
+const source = [
+  'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
+  '    ports: ["8080:8080", "9090:9090"]', '    environment:', '      - DATABASE_URL=${DATABASE_URL}',
+  '      - SITE_NAME=Fixture', '    depends_on: [db]', '    volumes: [assets:/srv/assets]',
+  '  db:', '    image: postgres:17', '    volumes: [data:/var/lib/postgresql/data]',
+  'volumes:', '  assets:', '  data:', '',
+].join('\r\n');
+const definitionDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
+
+function fixture() {
+  const app: AppDraft = {
+    id: randomUUID(), operationId: randomUUID(), teamId: 'fixture-team', authorId: 'fixture-owner',
+    slug: 'fixture-web', displayName: 'Fixture web', kind: 'hosted_application',
+    requestDigest: definitionDigest, inputDigest: definitionDigest, createdAt: new Date().toISOString(),
+    compose: { filename: 'compose.yaml', text: source, digest: definitionDigest },
+  };
+  const environment: AppEnvironmentDraft = {
+    appId: app.id, teamId: app.teamId, name: 'production', revision: '"fixture-revision"',
+    mappings: { definitionDigest, connectionId: 'railway', services: [
+      { service: 'web', runtime: 'container', exposure: 'https', containerPort: 9090,
+        volumes: [{ volume: 'assets', storage: 'new' }],
+        inputs: [{ input: 'DATABASE_URL', source: 'resource', service: 'db', output: 'connection_url' }] },
+      { service: 'db', runtime: 'managed_postgres', exposure: 'private', inputs: [],
+        volumes: [{ volume: 'data', storage: 'new' }] },
+    ] },
+  };
+  return { app, environment };
+}
+
+test('the provider plan uses the selected Compose port, exact image and scoped storage wiring', () => {
+  const { app, environment } = fixture();
+  const result = compileHostingPlan(app, environment, () => assert.fail('CI build output cannot replace a declared image'));
+  assert.deepEqual(result.issues, []);
+  assert.ok(result.plan);
+  assert.equal(result.plan.teamId, app.teamId);
+  assert.equal(result.plan.instanceId, app.id);
+  assert.equal(result.plan.environments.length, 1);
+  const [target] = result.plan.environments;
+  assert.equal(target?.name, 'production');
+  assert.deepEqual(target?.databases, [{ name: 'db', kind: 'postgres' }]);
+  assert.deepEqual(target?.volumes, [{ name: 'assets', service: 'web', mountPath: '/srv/assets' }]);
+  assert.equal(target?.services[0]?.digest, imageDigest);
+  assert.equal(target?.domains[0]?.port, 9090);
+  assert.deepEqual(target?.services[0]?.references, [{ variable: 'DATABASE_URL', database: 'db', output: 'DATABASE_URL' }]);
+  assert.deepEqual(target?.services[0]?.env, [{ name: 'SITE_NAME', literal: 'Fixture' }]);
+  assert.equal(app.compose?.text, source);
+});
+
+test('the planner refuses stale scope, missing inputs, and a volume whose ownership has not been verified', () => {
+  const { app, environment } = fixture();
+  for (const target of [
+    { ...environment, teamId: 'other-team' },
+    { ...environment, mappings: { ...environment.mappings, definitionDigest: imageDigest } },
+    { ...environment, mappings: { ...environment.mappings, services: [
+      { ...environment.mappings.services[0]!, inputs: [] }, environment.mappings.services[1]!,
+    ] } },
+    { ...environment, mappings: { ...environment.mappings, services: [
+      { ...environment.mappings.services[0]!, volumes: [{ volume: 'assets', storage: 'existing' as const, resourceId: 'foreign-volume' }] },
+      environment.mappings.services[1]!,
+    ] } },
+  ]) {
+    const result = compileHostingPlan(app, target);
+    assert.equal(result.plan, undefined);
+    assert.ok(result.issues.length);
+  }
+});

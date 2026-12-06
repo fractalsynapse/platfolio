@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import type { Client } from '@modelcontextprotocol/client';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { createProductClient } from '@platfolio/ui/sdk';
+import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deployment-acceptance.ts';
+import type { stagedReleaseWorker } from './staged-release-worker.ts';
+import { verifyStageRelease } from './stage-release-acceptance.ts';
+import { verifyPromotion } from './promote-release-acceptance.ts';
+
+export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery, withWorkerHeld }: {
+  plan: components['schemas']['Plan'];
+  pin: components['schemas']['Pin'];
+  client: () => ReturnType<typeof createProductClient>;
+  auth: (subject: string, clientId?: string) => { Authorization: string };
+  mcp: Client;
+  setWorkspace: (workspace: string) => void;
+  deploymentAttempts: () => number;
+  cold: ReturnType<typeof coldDeploymentFixture>;
+  delivery: ReturnType<typeof stagedReleaseWorker>;
+  withWorkerHeld(appId: string, run: () => Promise<void>): Promise<boolean | undefined>;
+}) {
+  const approval = await client().POST('/plans/{planId}/approvals', {
+    headers: auth('draft-owner'), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
+  });
+  assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+  const apply = (actor = 'draft-owner', app = 'platfolio-web') => client().POST('/plans/{planId}/applications', {
+    headers: auth(actor, app), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } },
+    body: { digest: plan.digest, approvalId: approval.data!.id },
+  });
+  assert.equal((await apply('outside-team')).response.status, 404);
+  assert.equal((await apply('draft-owner', 'automation-client')).response.status, 403);
+  setWorkspace('different-workspace');
+  assert.equal((await apply()).response.status, 412);
+  assert.equal(deploymentAttempts(), 0);
+  setWorkspace('fixture-hosting-target');
+  const applies = await Promise.all([apply(), apply()]);
+  assert.ok(applies.every(({ response, data }) => response.status === 202 && data?.id === plan.id));
+  const opParams = { path: { operationId: plan.id } };
+  const read = (actor = 'draft-owner') => client().GET('/operations/{operationId}', { headers: auth(actor), params: opParams });
+  async function waitForDeployment(state: components['schemas']['OperationState']) {
+    const deadline = Date.now() + 5000;
+    do {
+      const result = await read();
+      if (result.data?.state === state) return result.data;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } while (Date.now() < deadline);
+    assert.fail(JSON.stringify((await read()).data));
+  }
+  const failed = await waitForDeployment('failed');
+  assert.equal(failed.retryable, true);
+  assert.equal(failed.observed, undefined);
+  assert.equal(deploymentAttempts(), 1);
+  assert.equal((await read('outside-team')).response.status, 404);
+  assert.equal((await client().POST('/operations/{operationId}/retries', {
+    headers: auth('draft-owner'), params: { ...opParams, header: { 'Idempotency-Key': randomUUID() } },
+  })).response.status, 202);
+  const completed = await waitForDeployment('succeeded');
+  assert.deepEqual(completed.observed, pin);
+  assert.equal(deploymentAttempts(), 2);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: opParams.path })).structuredContent,
+    { ok: true, result: completed });
+  const deploymentPath = { teamId: plan.scope.teamId!, appId: plan.scope.appId!, environment: plan.scope.environment!,
+    deploymentId: completed.id };
+  const readDeployment = (actor: string, environment = deploymentPath.environment) =>
+    client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+      headers: auth(actor), params: { path: { ...deploymentPath, environment } },
+    });
+  const verified = await readDeployment('draft-owner');
+  assert.deepEqual(verified.data?.desired, pin);
+  assert.deepEqual(verified.data?.applied, pin);
+  assert.equal((await readDeployment('outside-team')).response.status, 404);
+  assert.equal((await readDeployment('draft-owner', 'staging')).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
+    { ok: true, result: verified.data });
+  await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
+  const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
+  const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
+  await verifyPromotion({ current: staged, production: plan, client, auth, mcp, delivery,
+    withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
+  return completed;
+}
+
+/** Staging uses an independent environment for the original acquired pin. */
+async function verifyInitialStaging({ plan, pin, client, auth, mcp }: Pick<Parameters<typeof verifyFirstDeployment>[0], 'plan' | 'pin' | 'client' | 'auth' | 'mcp'>) {
+  const headers = auth('draft-owner');
+  const app = { teamId: plan.scope.teamId!, appId: plan.scope.appId! };
+  const scope = { ...app, environment: 'staging' };
+  const newKey = () => ({ 'Idempotency-Key': randomUUID() });
+  const settings = await client().POST('/teams/{teamId}/apps/{appId}/environments', {
+    headers, params: { path: app, header: newKey() }, body: { name: scope.environment },
+  });
+  assert.equal(settings.response.status, 201, JSON.stringify(settings.error));
+  const input = { action: 'deploy' as const, hostingConnectionId: 'railway' };
+  const header = newKey();
+  const staging = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    headers, params: { path: scope, header }, body: input,
+  });
+  assert.equal(staging.response.status, 201, JSON.stringify(staging.error));
+  assert.deepEqual(staging.data?.blockers, []);
+  assert.deepEqual(staging.data?.proposed, pin);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: {
+    ...scope, requestKey: header['Idempotency-Key'], input,
+  } })).structuredContent, { ok: true, result: staging.data });
+  const path = { planId: staging.data!.id };
+  const digest = staging.data!.digest;
+  const accepted = await client().POST('/plans/{planId}/approvals', {
+    headers, params: { path, header: newKey() }, body: { digest },
+  });
+  assert.equal(accepted.response.status, 200, JSON.stringify(accepted.error));
+  const apply = await client().POST('/plans/{planId}/applications', {
+    headers, params: { path, header: newKey() }, body: { digest, approvalId: accepted.data!.id },
+  });
+  assert.equal(apply.response.status, 202, JSON.stringify(apply.error));
+  const deadline = Date.now() + 5_000;
+  do {
+    const result = (await mcp.callTool({ name: 'platfolio_get_deployment', arguments: { ...scope, deploymentId: path.planId } }))
+      .structuredContent as { result?: components['schemas']['Deployment'] } | undefined;
+    if (result?.result?.state === 'succeeded') {
+      assert.deepEqual(result.result.applied, pin);
+      const production = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+        headers, params: { path: { ...app, environment: 'production', deploymentId: plan.id } },
+      });
+      assert.deepEqual(production.data?.applied, pin);
+      return staging.data!;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  assert.fail('The approved staging deployment never reached the verified pin.');
+}

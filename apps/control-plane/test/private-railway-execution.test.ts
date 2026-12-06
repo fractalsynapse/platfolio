@@ -1,9 +1,92 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type MarketplaceReleasePin,
   type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
+
+test('a reviewed workspace must match the grant at execution time', async () => {
+  const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
+  const plan = samplePlan({ provider: 'railway' });
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'verified-workspace' }),
+    { retained: async () => undefined, published: async () => assert.fail('No artifacts requested') }, mock);
+  const instance = execution.bindInstance?.({ id: plan.instanceId, name: 'fixture-app', teamId: plan.teamId,
+    provider: 'railway', workspaceId: 'changed-workspace' });
+  assert.ok(instance);
+  await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(mock.operations, []);
+});
+
+test('source deployment sends scoped credentials only for the exact verified images', async () => {
+  const driver = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+  const plan = samplePlan({ provider: 'railway' });
+  const production = plan.environments.find(({ name }) => name === 'production')!;
+  plan.environments = [production];
+  production.buckets = [];
+  production.databases = [];
+  const service = production.services[0]!;
+  production.volumes = [{ name: 'app-data', service: service.name, mountPath: '/data' }];
+  service.secrets = [];
+  const repository = 'registry.fixture.test/platfolio/team-fixture/projects/app-fixture/' + service.name;
+  service.image = buildImageName({ repository, digest: service.digest });
+  const privatePin = service.image + '@' + service.digest;
+  let available = false;
+  const credentials: { image?: string; username: string }[] = [];
+  const execute = driver.graphql.bind(driver);
+  driver.graphql = async (input) => {
+    const body = input.variables?.input as { registryCredentials?: { username: string }; source?: { image?: string } } | undefined;
+    if (body?.registryCredentials) credentials.push({ username: body.registryCredentials.username,
+      ...(body.source?.image ? { image: body.source.image } : {}) });
+    return execute(input);
+  };
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture', workspaceId: 'ws-1' }), {
+    verifyBuild: async () => { if (!available) throw new Error('Pinned content is unavailable'); },
+    built: async () => {
+      if (!available) throw new Error('Pinned content is unavailable');
+      return { username: 'build-pull-fixture', password: 'fixture-password' };
+    },
+    retained: async () => assert.fail('a source build uses the spoke registry'),
+    published: async () => assert.fail('a source build needs no hub credential'),
+  }, driver);
+  const target: HostingTarget = { id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'app-fixture',
+    build: { id: randomUUID(), environment: 'production', images: [{ repository, digest: service.digest, service: service.name,
+      mediaType: 'application/vnd.oci.image.manifest.v1+json' }] } };
+  const instance = execution.bindInstance!(target)!;
+  await assert.rejects(instance.applyPlan({ ...plan, environments: [{ ...production, services: [{ ...service, image: 'other.fixture.test/web' }] }] }),
+    /verified build images/);
+  await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(driver.operations, []);
+  available = true;
+  assert.equal((await instance.applyPlan(plan)).verified, true);
+  assert.ok(credentials.some(({ image, username }) => image === privatePin && username === 'build-pull-fixture'));
+  const before = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
+  const storage = structuredClone(driver.volumes);
+  assert.equal(storage.length, 1);
+  assert.equal(before?.deployedDigest, service.digest);
+  const checked = { target, environment: 'production', previous: [{ service: service.name, digest: service.digest, deploymentId: before!.deploymentId! }] };
+  const deploymentCount = () => driver.operations.filter((entry) => entry.startsWith('serviceInstanceDeploy:')).length;
+  const calls = deploymentCount();
+  const operationStart = driver.operations.length;
+  assert.equal(await execution.redeployReviewed({ ...checked, previous: [{ ...checked.previous[0]!, deploymentId: 'stale' }] }), 'stale');
+  available = false;
+  assert.equal(await execution.redeployReviewed({ ...checked, checkOnly: true }), 'registry');
+  assert.equal(await execution.redeployReviewed(checked), 'registry');
+  assert.equal(deploymentCount(), calls);
+  available = true;
+  assert.equal(await execution.redeployReviewed({ ...checked, checkOnly: true }), 'ready');
+  assert.equal(deploymentCount(), calls);
+  assert.equal(await execution.redeployReviewed(checked), 'submitted');
+  const after = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
+  assert.equal(after?.deployedDigest, service.digest);
+  assert.notEqual(after?.deploymentId, before?.deploymentId);
+  assert.equal(await execution.redeployReviewed(checked), 'stale');
+  assert.equal(deploymentCount(), calls + 1);
+  assert.deepEqual(driver.volumes, storage);
+  assert.ok(driver.operations.slice(operationStart).every((entry) =>
+    !/^(?:projectCreate|environmentCreate|serviceCreate|volumeCreate|volumeInstanceUpdate|variableUpsert):/.test(entry)));
+});
 
 test('retained pulls use the exact copy on first apply and redeploy while existing hub pulls keep their source', async () => {
   const mock = new RailwayMock({ settleAfter: 0, allowWorkspaceServiceActions: true });
@@ -279,14 +362,24 @@ test('production promotion rechecks live staging and production, and reconciles 
   const previousProduction = pin(stable, 'production', 'a');
   const candidate = { ...plan.environments[0]!.services[0]!, image: 'spoke.example.test/releases/portal:1.5.0',
     digest: 'sha256:' + 'b'.repeat(64) };
-  const updated = await driver.switchStagingImages(plan.instanceId, pin(stable, 'staging', 'a'), [candidate]);
+  const previousStaging = pin(stable, 'staging', 'a');
+  const beforeStagingWrites = mock.deploys;
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId,
+    { ...previousStaging, projectId: 'wrong-project' }, [candidate], {}, true), { code: 'staging-changed' });
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId,
+    { ...previousStaging, services: [{ ...previousStaging.services[0]!, deploymentId: 'outdated' }] },
+    [candidate], {}, true), { code: 'staging-changed' });
+  assert.equal(mock.deploys, beforeStagingWrites);
+  const updated = await driver.switchBoundStagingImages(plan.instanceId, previousStaging, [candidate], {}, true);
+  assert.deepEqual(pin(updated, 'production', 'a').services, previousProduction.services);
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId, previousStaging, [candidate], {}, true), { code: 'staging-changed' });
   const staged = pin(updated, 'staging', 'b');
   const prod = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === previousProduction.services[0]!.deploymentId)!;
   const stage = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === staged.services[0]!.deploymentId)!;
   stage.domains.push('staging-test.up.railway.app');
   prod.domains.push('production-test.up.railway.app');
-  const promote = () => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
-    { api: ['BINDING_ENDPOINT'] });
+  const promote = (readOnly?: 'check' | 'verify') => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
+    { api: ['BINDING_ENDPOINT'] }, {}, { strictPrevious: true, ...(readOnly ? { readOnly } : {}) });
   const blocker = (code: ReleaseSwitchBlocked['code']) => (error: unknown) => error instanceof ReleaseSwitchBlocked && error.code === code;
   const deploys = mock.deploys;
   await assert.rejects(promote, blocker('production-configuration'));
@@ -301,6 +394,7 @@ test('production promotion rechecks live staging and production, and reconciles 
   stagedHealthy = false;
   await assert.rejects(promote, blocker('staging-changed'));
   stagedHealthy = true;
+  await promote('check');
   assert.equal(mock.deploys, deploys);
   assert.equal(prod.image, stable.services.find(({ environment }) => environment === 'production')?.image);
 
@@ -314,12 +408,12 @@ test('production promotion rechecks live staging and production, and reconciles 
     }
     return result as never;
   };
-  await assert.rejects(promote, /lost the accepted deploy response/);
+  await assert.rejects(promote(), /lost the accepted deploy response/);
   assert.equal(mock.deploys, deploys + 1);
   productionHealthy = false;
-  await assert.rejects(promote, blocker('production-unhealthy'));
+  await assert.rejects(promote('verify'), blocker('production-unhealthy'));
   productionHealthy = true;
-  const promoted = await promote();
+  const promoted = await promote('verify');
   assert.equal(mock.deploys, deploys + 1);
   assert.equal(pin(promoted, 'production', 'b').services[0]?.digest, staged.services[0]?.digest);
   assert.equal(pin(promoted, 'staging', 'b').services[0]?.deploymentId, staged.services[0]?.deploymentId);

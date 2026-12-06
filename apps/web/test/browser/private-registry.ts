@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+
+const digest = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+
+async function readCredential(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Save your registry key' })).toBeVisible();
+  const username = (await page.locator('#oci-key-username').textContent())!;
+  const token = (await page.locator('#oci-key-token').textContent())!;
+  const reference = new URL('http://' + (await page.locator('#oci-key-repository').textContent())!);
+  return { headers: { authorization: 'Basic ' + Buffer.from(username + ':' + token).toString('base64') }, reference };
+}
+
+export async function verifyPrivateRegistryKeys(page: Page, request: APIRequestContext) {
+  const registryPage = page.url();
+  async function createKey(access: 'pull' | 'push_pull') {
+    await page.getByRole('link', { name: 'Create access key' }).click();
+    await page.getByRole('textbox', { name: 'Image repository' }).fill('starter-web/ci');
+    await page.getByRole('combobox', { name: 'Access', exact: true }).selectOption(access);
+    await page.getByRole('button', { name: 'Create key', exact: true }).click();
+    const credential = await readCredential(page);
+    await page.getByRole('link', { name: 'Done', exact: true }).click();
+    await expect(page).toHaveURL(registryPage);
+    await expect(page.locator('#oci-key-token')).toHaveCount(0);
+    return credential;
+  }
+  const ci = await createKey('push_pull');
+  const endpoint = ci.reference.origin + '/v2' + ci.reference.pathname;
+  const configType = 'application/vnd.oci.image.config.v1+json';
+  const imageType = 'application/vnd.oci.image.manifest.v1+json';
+  const blob = Buffer.from(JSON.stringify({
+    os: 'linux', architecture: 'amd64', config: { Labels: { fixture: 'private-ci' } }, rootfs: { type: 'layers', diff_ids: [] },
+  }));
+  const started = await request.post(endpoint + '/blobs/uploads/', { headers: ci.headers });
+  expect(started.status()).toBe(202);
+  const upload = new URL(started.headers().location!, ci.reference.origin);
+  upload.searchParams.set('digest', digest(blob));
+  expect((await request.put(upload.href, { headers: { ...ci.headers, 'content-type': 'application/octet-stream' }, data: blob })).status()).toBe(201);
+  const manifest = Buffer.from(JSON.stringify({ schemaVersion: 2, mediaType: imageType,
+    config: { digest: digest(blob), mediaType: configType, size: blob.length }, layers: [] }));
+  const pushed = await request.put(endpoint + '/manifests/ci', { headers: { ...ci.headers, 'content-type': imageType }, data: manifest });
+  expect(pushed.status()).toBe(201);
+  expect(pushed.headers()['docker-content-digest']).toBe(digest(manifest));
+  expect((await request.get(endpoint.replace(/\/ci$/, '/other') + '/manifests/ci', { headers: ci.headers })).status()).toBe(404);
+
+  const pull = await createKey('pull');
+  const image = endpoint + '/manifests/' + digest(manifest);
+  const pulled = await request.get(image, { headers: { ...pull.headers, accept: imageType } });
+  expect(pulled.status()).toBe(200);
+  expect(await pulled.body()).toEqual(manifest);
+  expect((await request.post(endpoint + '/blobs/uploads/', { headers: pull.headers })).status()).toBe(404);
+  const row = page.getByRole('listitem').filter({ hasText: 'Push and pull' });
+  await row.getByRole('link', { name: 'Review rotation' }).click();
+  await expect(page.getByRole('heading', { name: 'Review access key rotation' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create replacement key' }).click();
+  const replacement = await readCredential(page);
+  expect(replacement.reference.href).toBe(ci.reference.href);
+  expect((await request.head(image, { headers: { ...ci.headers, accept: imageType } })).status()).toBe(200);
+  expect((await request.head(image, { headers: { ...replacement.headers, accept: imageType } })).status()).toBe(200);
+  await page.getByRole('link', { name: 'Review revoking the previous key' }).click();
+  await expect(page.getByRole('heading', { name: 'Review access key revocation' })).toBeVisible();
+  await page.getByRole('button', { name: 'Revoke key', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Registry key revoked.');
+  expect((await request.head(image, { headers: { ...ci.headers, accept: imageType } })).status()).toBe(401);
+  expect((await request.head(image, { headers: { ...replacement.headers, accept: imageType } })).status()).toBe(200);
+  expect((await request.head(image, { headers: { ...pull.headers, accept: imageType } })).status()).toBe(200);
+}
+
+export async function saveDisposableRetainedPullKey(page: Page) {
+  const reference = await page.getByRole('list', { name: 'Retained image references' }).locator('code').textContent();
+  expect(reference).toMatch(/@sha256:[a-f0-9]{64}$/);
+  await page.getByRole('link', { name: 'Create pull key' }).click();
+  await expect(page.getByRole('combobox', { name: 'Access', exact: true })).toHaveValue('pull');
+  await page.getByRole('button', { name: 'Create key', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Save your registry key' })).toBeVisible();
+  const username = await page.locator('#oci-key-username').textContent();
+  const token = await page.locator('#oci-key-token').textContent();
+  expect(username).toBeTruthy();
+  expect(token).toBeTruthy();
+  await writeFile(process.env.PLAYWRIGHT_RETAINED_PULL_KEY!, JSON.stringify({ username, token, reference }), { mode: 0o600 });
+}

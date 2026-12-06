@@ -22,17 +22,23 @@ async function readAddresses(response: Response): Promise<ProviderAddress[] | un
     && typeof entry.primary === 'boolean' && typeof entry.verified === 'boolean')) return body.addresses;
 }
 
-export function keycloakEmails({ issuer, backchannel, fetcher = fetch }: { issuer: string; backchannel?: string; fetcher?: typeof fetch }) {
+export type KeycloakEmailSource = { issuer: string; backchannel?: string; fetcher?: typeof fetch };
+
+export function keycloakEmailRequest({ issuer, backchannel, fetcher = fetch }: KeycloakEmailSource) {
   const configured = new URL(issuer);
-  const send = (credential: string, endpoint: string, payload?: object) => {
+  return (credential: string, endpoint: string, payload?: object, timeoutMs = 7500) => {
     const url = new URL(configured.pathname.replace(/\/$/, '') + '/platfolio-account-email' + endpoint, backchannel ?? configured);
     return fetcher(url, {
-      method: payload ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(7500),
+      method: payload ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
       headers: { authorization: 'Bearer ' + credential, accept: 'application/json',
         ...(payload ? { 'content-type': 'application/json' } : {}) },
       ...(payload ? { body: JSON.stringify(payload) } : {}),
     });
   };
+}
+
+export function keycloakEmails(source: KeycloakEmailSource) {
+  const send = keycloakEmailRequest(source);
   function unavailable(response: Response): Failure {
     switch (response.status) {
       case 400: return { status: 400, reason: 'Use a valid address or a fresh verification link' };

@@ -23,6 +23,11 @@ if (!list) Astro.response.status = 503;
     <h1 class="workspace-title">Your workspaces</h1>
     {list && <p>{teams.length ? 'Open a team to pick up where you left off.' : 'Join a team or create one to get started.'}</p>}
   </header>
+  {Astro.locals.privateSetup && Astro.locals.privateSetup.currentStep !== 'ready' && <section class="workspace-block panel workspace-highlight">
+    <h2>Private workspace setup</h2><a href="/dashboard/setup" class="button primary">Continue setup</a>
+  </section>}
+  {Astro.locals.privateSetup?.currentStep === 'ready' && Astro.locals.privateSetup.marketplace !== 'connected' &&
+    <p><a href="/dashboard/setup">Marketplace setup</a></p>}
   {!list ? (
     <p class="workspace-error" role="status">Platfolio couldn’t load your teams. <a href="/dashboard">Refresh workspace</a></p>
   ) : teams.length ? (

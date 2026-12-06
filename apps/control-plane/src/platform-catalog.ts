@@ -2,7 +2,7 @@ import type { SuccessOf } from '@platfolio/api-contract/generated/types';
 import {
   MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformCreationSchema, MarketplacePlatformPublicationSchema,
   MarketplaceArtifactVersionSchema, MarketplaceBundlePublicationSchema, MarketplaceMaintenanceInputSchema,
-  MarketplaceOfferInputSchema, MarketplaceOfferRevisionSchema,
+  MarketplaceOfferInputSchema, MarketplaceOfferRevisionSchema, MarketplaceAcquisitionLookupSchema,
   marketplacePlatformDescriptorDigest, reasonOf, type MarketplacePlatformDescriptor, type Store,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, Response_, RouteDefinition } from '@platfolio/kernel';
@@ -312,6 +312,21 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
           target: platformId!, detail: { teamId } });
         return { status: 204, body: undefined };
       }), acquire('acquireMarketplacePlatformRelease'), acquire('acquireMarketplaceArtifactRelease'),
+      registryRoute('/receipt-artifacts', 'readMarketplaceReceiptArtifacts', async ({ store }, request, installationId, registryDigest) => {
+        const input = MarketplaceAcquisitionLookupSchema.safeParse(request.body);
+        if (request.bodyError || !input.success) return badRequest('Supply the acquisition receipt ID.');
+        try {
+          const acquired = await store.findMarketplaceAcquisition(installationId, registryDigest, input.data.id);
+          if (!acquired) return notFound('marketplace receipt', '');
+          const entry = (await readPlatforms(store)).find(({ platform }) => platform.id === acquired.release.platformId);
+          const descriptor = entry?.descriptors.find(({ version }) => version === acquired.release.version);
+          if (!entry || !descriptor || marketplacePlatformDescriptorDigest(descriptor) !== acquired.release.descriptorDigest) {
+            return notFound('marketplace receipt', '');
+          }
+          return { ...send('readMarketplaceReceiptArtifacts', 200, { ...acquired.receipt,
+            variant: entry.platform.variant, release: summarize(descriptor, true) }), headers: { 'cache-control': 'no-store' } };
+        } catch { return unavailable(); }
+      }),
       registryRoute('/pulls', 'issueMarketplacePullGrant', async ({ store }, request, installationId, registryDigest) => {
       const input = MarketplacePlatformAcquisitionInputSchema.safeParse(request.body);
       if (request.bodyError || !input.success) return badRequest('Supply the acquired release pin.');

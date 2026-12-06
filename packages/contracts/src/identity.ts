@@ -52,6 +52,8 @@ export const VerifiedClaimsSchema = z.object({
   handleHint: z.string().min(1).max(255).optional(),
   scope: z.array(z.string()),
   expiresAt: z.string().min(1),
+  /** The issuer's original authentication time. A refreshed token does not prove a new sign-in. */
+  authenticatedAt: z.iso.datetime().optional(),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
   environment: z.string().optional(),
   /**
@@ -186,6 +188,9 @@ function judge(payload: Record<string, unknown>, config: IdentityConfig, require
   const environment = typeof payload.environment === 'string' ? payload.environment : undefined;
   const email = typeof payload.email === 'string' && payload.email.length > 0 ? payload.email : undefined;
   const emailVerified = typeof payload.email_verified === 'boolean' ? payload.email_verified : undefined;
+  const authTime = payload.auth_time;
+  const authenticatedAt = typeof authTime === 'number' && Number.isSafeInteger(authTime) && authTime > 0 &&
+    authTime * 1000 <= now.getTime() + skewMs && authTime <= exp ? new Date(authTime * 1000).toISOString() : undefined;
   const parsed = VerifiedClaimsSchema.safeParse({
     subject: payload.sub,
     issuer: String(payload.iss),
@@ -195,6 +200,7 @@ function judge(payload: Record<string, unknown>, config: IdentityConfig, require
     ...(handleHint ? { handleHint } : {}),
     scope,
     expiresAt: new Date(exp * 1000).toISOString(),
+    ...(authenticatedAt ? { authenticatedAt } : {}),
     ...(environment === undefined ? {} : { environment }),
     ...(email === undefined ? {} : { email }),
     ...(emailVerified === undefined ? {} : { emailVerified }),

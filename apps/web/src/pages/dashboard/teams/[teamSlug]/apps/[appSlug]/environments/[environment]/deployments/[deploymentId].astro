@@ -1,0 +1,134 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../../../../../features/account/TeamNavigation.astro';
+import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
+import { installationRole } from '../../../../../../../../../server/installation.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const { appSlug, environment, deploymentId } = Astro.params;
+if (!appSlug || !environment || !deploymentId) return Astro.rewrite('/404');
+const app = await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+  params: { path: { teamId: team.id, appSlug } },
+}).catch(() => null);
+if (app?.response.status === 404) return Astro.rewrite('/404');
+if (!app?.data) return sessionUnavailable();
+const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+  params: { path: { teamId: team.id, appId: app.data.id, environment, deploymentId } },
+}).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const { desired, applied, evidence, operationId, state, buildRun } = result.data;
+const build = evidence.some(({ source }) => source === 'ci');
+const apps = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
+const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
+const imageCheckFailed = build && evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
+const status = build ? state === 'succeeded' ? 'The spoke registry verified the exact build images.'
+  : imageCheckFailed ? 'Image verification needs attention.' : state === 'failed' || state === 'uncertain' ? 'The GitHub run needs attention.'
+  : state === 'verifying' ? 'Waiting for verified registry images.' : 'Checking the GitHub run.'
+  : state === 'succeeded' ? 'The provider reported the reviewed images running.'
+  : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
+  : 'The provider is still checking the selected environment.';
+const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
+const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + encodeURIComponent(environment) + '/configuration';
+const canRedeploy = team.role === 'owner' && state === 'succeeded' && applied;
+const verifiedStaging = environment === 'staging' && canRedeploy;
+const canStage = verifiedStaging && applied?.kind === 'release';
+const mayPromote = verifiedStaging && (canStage || Boolean(applied?.images?.length));
+const production = mayPromote && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.data.id, environment: 'production' } },
+}).catch(() => null);
+const productionPin = production && production.data?.applied;
+const canPromote = mayPromote && productionPin && productionPin.digest !== applied?.digest;
+const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
+const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
+  params: { path: { teamId: team.id }, query: { limit: 100 } },
+}).catch(() => null);
+const candidates = (acquisitions && acquisitions.data?.items || []).filter(({ pin }) => pin.kind === 'release' && pin.digest !== applied?.digest);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (!canRedeploy) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  const staging = form?.get('action') === 'stage_release';
+  const promote = form?.get('action') === 'promote_release';
+  if (staging && !canStage || promote && !mayPromote) return Astro.rewrite('/404');
+  const candidateReleaseId = String(form?.get('releaseId') ?? '');
+  const body = promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
+    expectedAppliedDigest: String(form?.get('productionDigest') ?? '') }
+    : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId } : { action: 'redeploy' as const }) };
+  const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    body,
+    params: { path: { teamId: team.id, appId: app.data.id, environment: promote ? 'production' : environment },
+      header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+  }).catch(() => null);
+  if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+  error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the deployment review.';
+}
+---
+<Workspace title={title} team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / {app.data.displayName} /
+    {environment} / <span aria-current="page">Deployment</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.data.displayName} · {environment}</p></header>
+  <p class:list={[state === 'failed' || state === 'uncertain' ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <div class="workspace-launch-layout">
+    <section>
+      <h2>{build ? 'Build checks' : 'Service checks'}</h2>
+      {evidence.length ? <VerificationList observations={evidence} label={build ? 'Build checks' : 'Service checks'} showTime /> : <p>Waiting for verified service evidence.</p>}
+    </section>
+    <section class="panel">
+      <h2>{build ? 'Image evidence' : 'Deployment evidence'}</h2>
+      <dl class="workspace-wrap-code">
+        <dt>Environment</dt><dd>{environment}</dd>
+        <dt>Requested pin</dt><dd>{pinLabel(desired)}</dd>
+        {!build && <><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></>}
+      </dl>
+      {(desired || applied) && <details class="workspace-wrap-code">
+        <summary>Show exact pins</summary>
+        {desired && <p>Requested <code>{desired.digest}</code></p>}
+        {build && desired?.images?.length ? <ul>{desired.images.map(({ service, repository, digest }) =>
+          <li>{service} <code>{repository}@{digest}</code></li>)}</ul> : null}
+        {applied && <p>Applied <code>{applied.digest}</code></p>}
+      </details>}
+    </section>
+  </div>
+  {canPromote && <section class="workspace-block">
+    <h2>Promote to production</h2>
+    <p>Review the release verified in staging against the current production pin.</p>
+    <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="productionDigest" value={productionPin.digest} />
+      <button type="submit" name="action" value="promote_release" class="button primary">Review production promotion</button>
+    </form>
+  </section>}
+  {canStage && <section class="workspace-block">
+    <h2>Stage an acquired release</h2>
+    {candidates.length ? <form class="workspace-form" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Candidate release
+        <select name="releaseId" required><option value="">Select an acquired release</option>
+          {candidates.map(({ releaseId }) => <option value={releaseId}>{releaseId}</option>)}
+        </select>
+      </label>
+      <button name="action" value="stage_release" type="submit" class="button primary">Review staging update</button>
+    </form> : <p>Acquire a newer release to prepare a staging update.</p>}
+    <a href={acquisitionPath}>Open acquisitions</a>
+  </section>}
+  <div class="workspace-actions">
+    {canRedeploy && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button primary">Review cold redeploy</button>
+    </form>}
+    {operationId && <a class="button primary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>}
+    {buildRun && <a href={buildRun}>Open GitHub run</a>}
+    {team.role === 'owner' && <a href={settings}>Open configuration</a>}
+    <a href={apps}>Back to apps</a>
+  </div>
+</Workspace>

@@ -208,6 +208,9 @@ importers:
       '@platfolio/control-plane':
         specifier: workspace:*
         version: link:../control-plane
+      '@platfolio/deployments':
+        specifier: workspace:*
+        version: link:../../packages/deployments
       '@platfolio/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -217,6 +220,9 @@ importers:
       '@platfolio/teams':
         specifier: workspace:*
         version: link:../../packages/teams
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
       hono:
         specifier: 4.13.23
         version: 4.13.23
@@ -242,6 +248,9 @@ importers:
       '@platfolio/manifest':
         specifier: workspace:*
         version: link:../../packages/manifest
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
       jose:
         specifier: 6.2.16
         version: 6.2.16
@@ -279,6 +288,9 @@ importers:
       '@platfolio/web-session':
         specifier: workspace:*
         version: link:../../packages/web-session
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../../packages/workspaces
       astro:
         specifier: 6.4.8
         version: 6.4.8(@types/node@22.20.5)(lightningcss@1.33.0)(rollup@4.70.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
@@ -292,6 +304,9 @@ importers:
       '@astrojs/check':
         specifier: 0.9.12
         version: 0.9.12(prettier@3.10.2)(typescript@5.9.3)
+      '@types/react':
+        specifier: 19.2.17
+        version: 19.2.17
 
   packages/accounts:
     dependencies:
@@ -341,6 +356,18 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+
+  packages/deployments:
+    dependencies:
+      '@platfolio/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@platfolio/manifest':
+        specifier: workspace:*
+        version: link:../manifest
 
   packages/kernel:
     dependencies:
@@ -408,6 +435,15 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+
+  packages/workspaces:
+    dependencies:
+      '@platfolio/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
+      '@platfolio/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
 packages:
 

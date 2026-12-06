@@ -1,0 +1,21 @@
+name: Spoke acquisitions
+version: 0.1.0
+owner: Acquisition ledger on the private installation
+interfaces:
+  acquire: ../../../docs/openapi.yaml#/components/schemas/Acquire
+  receipt: ../../../docs/openapi.yaml#/components/schemas/Receipt
+hub:
+  authorization: Current enrollment placement and request-bound proof verified against the active team grant
+  resolution: Exact published release ID, validated order when supplied, and original platform receipt
+  artifactTransport: The enrolled worker reads the descriptor for the verified team's receipt over machine ingress.
+spoke:
+  reservation: Local team, actor, request key, release and optional order
+  persistence: Original receipt and immutable descriptor in the spoke database
+  visibility: Team members read the product receipt. Only the private worker receives the full artifact descriptor from the hub.
+  retry: Reuse the saved local acquisition when its original request matches. A changed request under the same key conflicts.
+  authority: Acquisition grants use of a release. Provisioning requires a separate reviewed plan.
+retention:
+  scope: The receipt, image graph, and recipe stay bound to the buyer's private team and exact release.
+  idempotency: A team owner's request key names one receipt sync operation. The private worker reuses verified blobs when a transfer restarts.
+  readBack: Check the spoke worker for copy state. Offline availability requires a verified local image graph and the original saved recipe.
+  authorization: A team owner starts a sync from the UI or through a granted MCP action. Team members may read copy evidence.

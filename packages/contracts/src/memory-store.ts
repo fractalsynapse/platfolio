@@ -1,3 +1,12 @@
+import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
+  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
+  type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
+import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
+import { appDeploymentInProgress, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
+  type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope } from './app-deployment.ts';
+import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
+import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
@@ -22,6 +31,8 @@ import {
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
+import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
+import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -64,12 +75,135 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  private readonly appDeployments = new Map<string, AppDeploymentRecord>();
+  private readonly appBuilds = new Map<string, AppBuild>();
+
+  async reserveAppBuild(intent: AppBuildIntent) {
+    const { teamId, actorId, appId, environment, requestKey, source, composeDigest, definitionCommit } = intent;
+    const [app, environments] = await Promise.all([this.findAppDraft(teamId, { id: appId }), this.listAppEnvironments(teamId, appId)]);
+    if (this.members.get(`${teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const previous = [...this.appBuilds.values()].find((entry) => entry.teamId === teamId && entry.actorId === actorId && entry.requestKey === requestKey);
+    if (previous) return sameBuild(previous, intent) ? copy(previous) : undefined;
+    if (!environments.some(({ name }) => name === environment) || app?.compose?.digest !== composeDigest ||
+      app.compose.repositorySource?.repository !== source.repository || app.compose.repositorySource.commit !== definitionCommit ||
+      this.activeAppBuild(intent)) return;
+    const record = queuedBuild(intent);
+    this.appBuilds.set(record.id, record);
+    return copy(record);
+  }
+
+  private activeAppBuild({ id, appId, environment }: Pick<AppBuild, 'id' | 'appId' | 'environment'>) {
+    return [...this.appBuilds.values()].some((entry) => entry.id !== id && entry.appId === appId &&
+      entry.environment === environment && activeBuild(entry.state));
+  }
+
+  async readAppBuild(id: string) {
+    const row = this.appBuilds.get(id);
+    return row && copy(row);
+  }
+
+  async findVerifiedAppBuild(scope: Parameters<Store['findVerifiedAppBuild']>[0]) {
+    const { teamId, appId, environment, pinDigest } = scope;
+    const found = [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.appId === appId &&
+      entry.environment === environment && entry.pinDigest === pinDigest && entry.state === 'succeeded')
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))[0];
+    return found && copy(found);
+  }
+
+  async pendingAppBuilds(teamId: string, at: string) {
+    return [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.state !== 'uncertain' &&
+      (activeBuild(entry.state) || entry.state === 'awaiting_artifacts' && entry.artifactReport) && entry.nextCheck <= at)
+      .sort((a, b) => a.nextCheck.localeCompare(b.nextCheck) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
+  }
+
+  async writeAppBuild(next: AppBuild) {
+    const record = AppBuildSchema.parse(next);
+    const current = this.appBuilds.get(record.id);
+    if (!current || current.revision + 1 !== record.revision || activeBuild(record.state) && this.activeAppBuild(record)) return;
+    this.appBuilds.set(record.id, record);
+    return copy(record);
+  }
+
+  async reserveAppDeployment(intent: AppDeploymentIntent) {
+    const { id, teamId, actorId, appId, environment, approvalId, mappingRevision, action, previous } = intent;
+    const approval = await this.readWorkspaceReview(id, actorId);
+    if (!approval || approval.teamId !== teamId || approval.approvalId !== approvalId) return;
+    const saved = this.appDeployments.get(id);
+    if (saved) return copy(saved);
+    const current = (await this.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment);
+    const review = approval.document as { kind?: string; mappingRevision?: string; previousDeploymentId?: string;
+      plan?: { action: string; scope: { appId?: string; environment?: string } } };
+    if (Date.parse(approval.expiresAt) <= Date.parse(this.clock()) || current?.revision !== mappingRevision ||
+      review.kind !== 'deployment' || review.mappingRevision !== mappingRevision || review.plan?.action !== action ||
+      review.previousDeploymentId !== previous || this.members.get(teamId + '\u0000' + actorId)?.role !== 'owner' ||
+      review.plan?.scope.appId !== appId || review.plan.scope.environment !== environment) return;
+    const existing = this.appDeployments.get(id);
+    if (existing) return copy(existing);
+    if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
+    if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment &&
+      (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous && entry.state !== 'cancelled'))) return;
+    const record = queuedAppDeployment(intent);
+    this.appDeployments.set(id, record);
+    return copy(record);
+  }
+
+  async readAppDeployment(id: string) {
+    const record = this.appDeployments.get(id);
+    return record && copy(record);
+  }
+
+  private currentAppDeployment({ teamId, appId, environment }: AppDeploymentScope) {
+    return [...this.appDeployments.values()].filter((entry) => entry.teamId === teamId && entry.appId === appId &&
+      entry.environment === environment && entry.state === 'succeeded')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
+  }
+
+  async latestAppDeployment(scope: AppDeploymentScope) {
+    const current = this.currentAppDeployment(scope);
+    return current && copy(current);
+  }
+
+  async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }: AppDeploymentAddress) {
+    const record = this.appDeployments.get(id);
+    const review = this.workspaceReviews.get(id);
+    if (!record || !review || record.teamId !== teamId || record.appId !== appId || record.environment !== environment ||
+      !this.members.has(`${teamId}\u0000${personId}`)) return;
+    return { record: copy(record), review: copy(review.document) };
+  }
+
+  async pendingAppDeployments(teamId: string) {
+    return [...this.appDeployments.values()].filter((entry) =>
+      entry.teamId === teamId && (entry.state === 'queued' || entry.state === 'applying'))
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)).slice(0, 20).map(copy);
+  }
+
+  async writeAppDeployment(next: AppDeploymentRecord) {
+    const record = AppDeploymentRecordSchema.parse(next);
+    const current = this.appDeployments.get(record.id);
+    if (!current || current.teamId !== record.teamId || current.appId !== record.appId || current.action !== record.action ||
+      current.environment !== record.environment || record.revision !== current.revision + 1) return;
+    if (appDeploymentInProgress(record) && [...this.appDeployments.values()].some((entry) => entry.id !== record.id &&
+      entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
+    this.appDeployments.set(record.id, record);
+    return copy(record);
+  }
+
+  withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withMarketplaceReleaseExecution('app-deployment/' + appId, execute);
+  }
   readonly driver = 'memory';
+  private readonly appDrafts = new Map<string, AppDraft>();
+  private readonly appEnvironments = new Map<string, AppEnvironmentDraft>();
+  private readonly appEnvironmentEdits = new Map<string, AppEnvironmentCreate>();
   private readonly installationJournals = new Map<string, InstallationJournal>();
+  private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
+  private readonly setupOperations = new Map<string, SetupOperation>();
+  private readonly setupPreferences = new Map<string, Map<string, SetupPreference>>();
   private readonly marketplaceLinks = new Map<string, {
     teamId: string;
     disconnected: boolean;
     enrollment?: { digest: string; expiresAt: string };
+    reauthorization?: MarketplaceReauthorizationRequest;
     registryDigest?: string;
   }>();
   private readonly teams = new Map<string, Team>();
@@ -485,9 +619,108 @@ export class MemoryStore implements Store {
     return [...this.installationJournals.values()].filter((row) => row.teamId === teamId && row.personId === personId).map(copy);
   }
 
+  async readTeamSpokeJournals(teamId: string, personId: string) {
+    if (!this.members.has(`${teamId}\u0000${personId}`)) return;
+    return [...this.installationJournals.values()]
+      .filter((row) => row.teamId === teamId && row.packageReleaseId && !row.removedAt).map(copy);
+  }
+
+  async reserveWorkspaceReview(input: WorkspaceReviewRef) {
+    if (this.members.get(`${input.teamId}\u0000${input.actorId}`)?.role !== 'owner') return;
+    const previous = [...this.workspaceReviews.values()].find((row) => row.teamId === input.teamId &&
+      row.actorId === input.actorId && row.requestKey === input.requestKey);
+    if (previous) return previous.intentDigest === input.intentDigest ? copy(previous) : undefined;
+    if (this.workspaceReviews.has(input.id)) return;
+    this.workspaceReviews.set(input.id, copy(input));
+    return copy(input);
+  }
+
+  async findWorkspaceReviewByRequest(teamId: string, actorId: string, requestKey: string) {
+    if (this.members.get(`${teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const found = [...this.workspaceReviews.values()].find((row) =>
+      row.teamId === teamId && row.actorId === actorId && row.requestKey === requestKey);
+    return found && copy(found);
+  }
+
+  async workspaceReviewCompleted(teamId: string, id: string) {
+    const row = this.workspaceReviews.get(id);
+    return row?.teamId === teamId && Boolean(row.completedAt);
+  }
+
+  async readWorkspaceReview(id: string, actorId: string) {
+    const row = this.workspaceReviews.get(id);
+    if (row?.actorId === actorId && this.members.get(`${row.teamId}\u0000${actorId}`)?.role === 'owner') return copy(row);
+  }
+
+  async approveWorkspaceReview(id: string, actorId: string, digest: string, approvalId: string, now: string) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.digest !== digest || Date.parse(row.expiresAt) <= Date.parse(now) ||
+        this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.approvalId ??= approvalId;
+    return copy(row);
+  }
+
+  async completeWorkspaceReview(id: string, actorId: string, approvalId: string, now: string) {
+    const row = this.workspaceReviews.get(id);
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || row.operation ||
+        this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.completedAt ??= now;
+    return copy(row);
+  }
+
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     const row = this.installationJournals.get(id);
     return row?.teamId === teamId && row.personId === personId ? copy(row) : undefined;
+  }
+
+  async reserveSetupOperation(input: SetupOperationInput) {
+    if (this.closed || !this.persons.has(input.actorId)) return;
+    const operations = [...this.setupOperations.values()].filter(({ action }) => setupExecutionScope(action) === setupExecutionScope(input.action));
+    for (const row of operations) {
+      if (row.state === 'applying' && Date.parse(row.expiresAt) <= Date.parse(input.createdAt)) {
+        Object.assign(row, { state: 'uncertain', finishedAt: input.createdAt });
+      }
+    }
+    const previous = operations.find(({ action, actorId, requestKey }) => action === input.action && actorId === input.actorId && requestKey === input.requestKey);
+    if (previous) return previous.inputDigest === input.inputDigest ? { created: false, operation: copy(previous) } : undefined;
+    if (operations.some(({ state }) => state === 'applying') || this.setupOperations.has(input.id)) return;
+    const operation = { ...input, state: 'applying' } as const;
+    this.setupOperations.set(input.id, operation);
+    return { created: true, operation: copy(operation) };
+  }
+
+  async readSetupOperation(id: string, actorId: string) {
+    const row = this.setupOperations.get(id);
+    if (row?.actorId === actorId) return copy(row);
+  }
+
+  async latestSetupOperation(actorId: string, action: SetupAction, includeIncomplete = false) {
+    const latest = [...this.setupOperations.values()].filter((row) => row.actorId === actorId && row.action === action &&
+      (includeIncomplete || row.state === 'succeeded'))
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))[0];
+    return latest && copy(latest);
+  }
+
+  async finishSetupOperation(id: string, state: 'succeeded' | 'failed' | 'uncertain', now: string) {
+    const row = this.setupOperations.get(id);
+    if (!row || row.state !== 'applying' || Date.parse(row.expiresAt) <= Date.parse(now)) return false;
+    Object.assign(row, { state, finishedAt: now });
+    return true;
+  }
+
+  async saveSetupPreference(actorId: string, requestKey: string, preference: SetupPreference) {
+    if (this.closed || !this.persons.has(actorId)) return false;
+    const choices = this.setupPreferences.get(actorId) ?? new Map<string, SetupPreference>();
+    const existing = choices.get(requestKey);
+    if (existing) return isDeepStrictEqual(existing, preference);
+    choices.set(requestKey, copy(preference));
+    this.setupPreferences.set(actorId, choices);
+    return true;
+  }
+
+  async readSetupPreference(actorId: string) {
+    const latest = Array.from(this.setupPreferences.get(actorId)?.values() ?? []).at(-1);
+    return latest && copy(latest);
   }
 
   async forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean> {
@@ -508,6 +741,11 @@ export class MemoryStore implements Store {
       return false;
     }
     this.installationJournals.set(next.id, result.data);
+    const review = next.packageReleaseId && this.workspaceReviews.get(next.updateOperationId ?? next.id);
+    if (review && review.teamId === next.teamId) {
+      const document = review.document as { kind?: string; command?: { action?: string } };
+      if (review.approvalId || (document.kind === 'domain' && document.command?.action === 'probe')) review.operation = copy(result.data);
+    }
     return true;
   }
 
@@ -555,7 +793,13 @@ export class MemoryStore implements Store {
     if (this.closed || found?.teamId !== teamId) return false;
     found.disconnected = true;
     delete found.enrollment;
-    delete found.registryDigest;
+    return true;
+  }
+
+  async revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
+    const found = this.marketplaceLinks.get(installationId);
+    if (this.closed || !found || found.registryDigest !== registryDigest) return false;
+    found.disconnected = true;
     return true;
   }
 
@@ -573,6 +817,34 @@ export class MemoryStore implements Store {
         Date.parse(found.enrollment.expiresAt) <= Date.parse(now)) return false;
     delete found.enrollment;
     found.registryDigest = registryDigest;
+    return true;
+  }
+
+  async reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest) {
+    const owner = await this.getTeamMember(input.teamId, input.actorId);
+    const link = this.marketplaceLinks.get(input.installationId);
+    if (this.closed || !link?.disconnected || link.teamId !== input.teamId || !owner.ok || owner.value.role !== 'owner') return;
+    const pending = link.reauthorization;
+    if (pending && Date.parse(pending.expiresAt) > Date.parse(input.now)) {
+      if (pending.requestKey !== input.requestKey || pending.actorId !== input.actorId) return;
+      return { id: pending.id, expiresAt: pending.expiresAt };
+    }
+    link.reauthorization = { ...input };
+    return { id: input.id, expiresAt: input.expiresAt };
+  }
+
+  async redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean> {
+    const link = this.marketplaceLinks.get(input.installationId);
+    const pending = link?.reauthorization;
+    if (this.closed || !link?.disconnected || link.teamId !== input.teamId || !pending || pending.id !== input.id ||
+        Date.parse(pending.expiresAt) <= Date.parse(input.now)) return false;
+    const owner = await this.getTeamMember(input.teamId, pending.actorId);
+    // Concurrent requests can only consume the same reservation once.
+    if (!owner.ok || owner.value.role !== 'owner' || link.reauthorization !== pending || !link.disconnected ||
+        link.registryDigest === input.registryDigest) return false;
+    link.disconnected = false;
+    link.registryDigest = input.registryDigest;
+    delete link.reauthorization;
     return true;
   }
 
@@ -857,6 +1129,90 @@ export class MemoryStore implements Store {
     const link = this.marketplaceLinks.get(installationId);
     if (this.closed || !link || link.disconnected || link.registryDigest !== registryDigest) return false;
     return this.marketplaceAcquisitions.get(JSON.stringify([link.teamId, release.platformId, release.version]))?.descriptorDigest === release.descriptorDigest;
+  }
+
+  private readonly spokeAcquisitionRequests = new Map<string, SpokeAcquisitionRequest>();
+  private readonly spokeAcquisitions = new Map<string, { teamId: string; acquired: SpokeAcquiredRelease }>();
+
+  private spokeAcquisitionScope(input: SpokeAcquisitionRequest) {
+    const role = this.members.get(input.teamId + '\u0000' + input.personId)?.role;
+    const request = JSON.stringify([input.teamId, input.personId, input.requestDigest]);
+    const release = JSON.stringify([input.teamId, input.releaseId]);
+    return { role, request, release };
+  }
+
+  async reserveSpokeAcquisition(raw: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const { role, request, release } = this.spokeAcquisitionScope(input);
+    if (!role) return { status: 'hidden' };
+    if (role !== 'owner') return { status: 'forbidden' };
+    const earlier = this.spokeAcquisitionRequests.get(request);
+    if (earlier && !sameAcquisitionRequest(earlier, input)) return { status: 'conflict' };
+    this.spokeAcquisitionRequests.set(request, input);
+    const saved = this.spokeAcquisitions.get(release)?.acquired;
+    return saved && (!input.orderId || saved.receipt.orderId === input.orderId)
+      ? { status: 'saved', acquired: copy(saved) } : { status: 'pending' };
+  }
+
+  async saveSpokeAcquisition(raw: SpokeAcquisitionRequest, received: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const acquired = SpokeAcquiredReleaseSchema.parse(received);
+    const { role, request, release } = this.spokeAcquisitionScope(input);
+    if (!role) return { status: 'hidden' };
+    if (role !== 'owner') return { status: 'forbidden' };
+    const reservation = this.spokeAcquisitionRequests.get(request);
+    if (!reservation || !sameAcquisitionRequest(reservation, input) || acquired.receipt.releaseId !== input.releaseId ||
+      acquired.receipt.orderId !== input.orderId) return { status: 'conflict' };
+    const saved = this.spokeAcquisitions.get(release)?.acquired;
+    if (saved && (saved.receipt.id !== acquired.receipt.id || saved.receipt.pin.digest !== acquired.receipt.pin.digest)) {
+      return { status: 'conflict' };
+    }
+    if (!saved) {
+      if ([...this.spokeAcquisitions.values()].some((row) => row.teamId === input.teamId && row.acquired.receipt.id === acquired.receipt.id)) {
+        return { status: 'conflict' };
+      }
+      this.spokeAcquisitions.set(release, { teamId: input.teamId, acquired });
+    }
+    return { status: 'saved', acquired: copy(saved ?? acquired) };
+  }
+
+  async listSpokeAcquisitions(teamId: string) {
+    return [...this.spokeAcquisitions.values()].filter((row) => row.teamId === teamId).map(({ acquired }) => copy(acquired));
+  }
+
+  private readonly spokeRetention = new Map<string, SpokeRetentionOperation>();
+  private readonly spokeRetentionRequests = new Map<string, SpokeRetentionOperation>();
+
+  async reserveSpokeRetention(operation: SpokeRetentionOperation) {
+    const { teamId, personId, requestDigest, receiptId } = operation;
+    const membership = this.members.get(teamId + '\u0000' + personId);
+    if (membership?.role !== 'owner') return;
+    const request = JSON.stringify([teamId, personId, requestDigest]);
+    const existing = this.spokeRetentionRequests.get(request);
+    if (existing) return existing.receiptId === receiptId ? copy(existing) : undefined;
+    this.spokeRetention.set(operation.id, copy(operation));
+    this.spokeRetentionRequests.set(request, copy(operation));
+    return copy(operation);
+  }
+
+  async readSpokeRetention(id: string, personId: string) {
+    const row = this.spokeRetention.get(id);
+    return row && this.members.has(row.teamId + '\u0000' + personId) ? copy(row) : undefined;
+  }
+
+  async readSpokeAcquisition(teamId: string, receiptId: string) {
+    const row = [...this.spokeAcquisitions.values()].find((item) => item.teamId === teamId && item.acquired.receipt.id === receiptId);
+    return row && copy(row.acquired);
+  }
+
+  async findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string) {
+    const link = this.marketplaceLinks.get(installationId);
+    if (this.closed || !link || link.disconnected || link.registryDigest !== registryDigest) return;
+    for (const [key, { id, teamId, acquiredAt, descriptorDigest }] of this.marketplaceAcquisitions) {
+      if (id !== receiptId || teamId !== link.teamId) continue;
+      const [, platformId, version] = JSON.parse(key) as [string, string, string];
+      return { receipt: { id, teamId, acquiredAt }, release: { platformId, version, descriptorDigest } };
+    }
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
@@ -1362,6 +1718,77 @@ export class MemoryStore implements Store {
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     this.instances.set(id, admitted.value);
     return ok(admitted.value);
+  }
+
+  async listAppEnvironments(teamId: string, appId: string) {
+    if (this.appDrafts.get(appId)?.teamId !== teamId) return [];
+    return [...this.appEnvironments.values()].filter((row) => row.appId === appId)
+      .sort((a, b) => a.name.localeCompare(b.name)).map(copy);
+  }
+
+  private saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): AppEnvironmentWriteResult {
+    const draft = AppEnvironmentDraftSchema.parse(input.draft);
+    const app = this.appDrafts.get(draft.appId);
+    const member = this.members.get(draft.teamId + '\u0000' + input.actorId);
+    if (!member || app?.teamId !== draft.teamId) return { status: 'missing' };
+    if (member.role !== 'owner') return { status: 'forbidden' };
+    const updating = 'previousRevision' in input;
+    const request = JSON.stringify([draft.appId, input.actorId, updating, input.key]);
+    const replay = this.appEnvironmentEdits.get(request);
+    const name = JSON.stringify([draft.appId, draft.name]);
+    const existing = this.appEnvironments.get(name);
+
+    if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
+    if (appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if (updating && !existing) return { status: 'missing' };
+    if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
+    if (!updating) {
+      if (existing) return { status: 'conflict' };
+      if ([...this.appEnvironments.values()].filter((row) => row.appId === draft.appId).length >= 100) return { status: 'limit' };
+    }
+    this.appEnvironments.set(name, draft);
+    this.appEnvironmentEdits.set(request, { ...input, draft });
+    return { status: 'saved', draft: copy(draft) };
+  }
+
+  async createAppEnvironment(input: AppEnvironmentCreate) { return this.saveAppEnvironment(input); }
+  async writeAppEnvironment(input: AppEnvironmentWrite) { return this.saveAppEnvironment(input); }
+
+  async reserveAppDraft(input: AppDraft) {
+    const draft = AppDraftSchema.parse(input);
+    const records = [...this.appDrafts.values()];
+    const team = records.filter((entry) => entry.teamId === draft.teamId);
+    if (this.closed || !this.teams.has(draft.teamId) || !this.persons.has(draft.authorId)) return;
+    const replay = team.find((entry) => entry.authorId === draft.authorId && entry.requestDigest === draft.requestDigest);
+    if (replay) return replay.inputDigest === draft.inputDigest ? AppDraftSchema.parse(replay) : undefined;
+    if (team.some((entry) => entry.slug === draft.slug) || this.appDrafts.has(draft.id) ||
+        records.some((entry) => entry.operationId === draft.operationId)) return;
+    this.appDrafts.set(draft.id, draft);
+    return AppDraftSchema.parse(draft);
+  }
+
+  async listAppDrafts(teamId: string) {
+    if (this.closed) return [];
+    return [...this.appDrafts.values()].filter((entry) => entry.teamId === teamId).map((entry) => AppDraftSchema.parse(entry));
+  }
+
+  async findAppDraft(teamId: string, address: { id: string } | { slug: string }) {
+    if (this.closed) return;
+    const found = 'id' in address ? this.appDrafts.get(address.id)
+      : [...this.appDrafts.values()].find((entry) => entry.teamId === teamId && entry.slug === address.slug);
+    return found?.teamId === teamId ? AppDraftSchema.parse(found) : undefined;
+  }
+
+  async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
+    const found = [...this.appDrafts.values()].find((draft) =>
+      draft.teamId === teamId && draft.authorId === authorId && draft.requestDigest === requestDigest);
+    return found && AppDraftSchema.parse(found);
+  }
+
+  async findAppDraftByOperation(operationId: string) {
+    if (this.closed) return;
+    const found = [...this.appDrafts.values()].find((entry) => entry.operationId === operationId);
+    return found && AppDraftSchema.parse(found);
   }
 
   async putRepoConnection(conn: RepoConnection) {

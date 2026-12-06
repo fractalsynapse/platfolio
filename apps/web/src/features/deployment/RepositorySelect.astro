@@ -1,0 +1,8 @@
+---
+interface Props { repositories: string[]; selected?: string; label?: string }
+const { repositories, selected, label = 'Repository' } = Astro.props;
+---
+<label>{label} <select name="repository" required>
+  <option value="">Select a repository</option>
+  {repositories.map((repository) => <option value={repository} selected={repository === selected}>{repository}</option>)}
+</select></label>

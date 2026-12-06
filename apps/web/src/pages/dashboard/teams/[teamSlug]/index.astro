@@ -3,11 +3,15 @@ import Workspace from '../../../../layouts/Workspace.astro';
 import TeamNavigation from '../../../../features/account/TeamNavigation.astro';
 import { sessionUnavailable } from '../../../../server/session.ts';
 import { readTeamPage } from '../../../../server/team.ts';
+import { installationRole } from '../../../../server/installation.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
-const { team, teams } = scope;
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const atHub = installationRole() === 'hub';
+const spokes = atHub ? await client.GET('/teams/{teamId}/spokes', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
 ---
 <Workspace title={team.displayName} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">{team.displayName}</span></nav>
@@ -16,4 +20,15 @@ const { team, teams } = scope;
     <p>{team.role === 'owner' ? 'Team owner' : 'Team member'}</p>
   </header>
   <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
+  {atHub && <section class="workspace-block">
+    <div class="workspace-actions"><h2>Private workspaces</h2>
+      {team.role === 'owner' && <a class="button primary compact" href={base + '/spokes/new'}>Launch private workspace</a>}
+    </div>
+    {!spokes?.data ? <p class="workspace-error" role="status">Platfolio couldn’t load the private workspaces.</p>
+      : spokes.data.items.length === 0 ? <p>This team has no private workspaces yet.</p>
+        : <ul class="panel workspace-list">{spokes.data.items.map((spoke) => <li>
+          <div><a href={base + '/spokes/' + encodeURIComponent(spoke.id)}>{spoke.name}</a>
+            <span>{spoke.state === 'succeeded' ? 'Production ready' : 'Launch history'}</span></div>
+        </li>)}</ul>}
+  </section>}
 </Workspace>

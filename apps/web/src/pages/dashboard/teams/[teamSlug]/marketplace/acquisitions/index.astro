@@ -1,0 +1,33 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../../features/account/TeamNavigation.astro';
+import { installationRole } from '../../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace';
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const result = await client.GET('/teams/{teamId}/receipts', { params: {
+  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
+} }).catch(() => null);
+if (!result?.data) return sessionUnavailable();
+const { items, nextCursor } = result.data;
+---
+<Workspace title="Acquisitions" team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> / <span aria-current="page">Acquisitions</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">Acquisitions</h1></header>
+  {items.length ? <ul class="panel workspace-list">
+    {items.map((receipt) => <li><div>
+      <a href={base + '/acquisitions/' + encodeURIComponent(receipt.id)}>{receipt.releaseId}</a>
+      <span>{receipt.pin.kind === 'source' ? 'Source starter' : 'Image release'}</span>
+      <time datetime={receipt.acquiredAt}>{new Date(receipt.acquiredAt).toISOString().slice(0, 10)}</time>
+    </div></li>)}
+  </ul> : <p>This team has no acquired releases yet.</p>}
+  {nextCursor && <a href={base + '/acquisitions?cursor=' + encodeURIComponent(nextCursor)}>Next page</a>}
+</Workspace>

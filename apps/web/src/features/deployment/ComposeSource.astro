@@ -1,0 +1,27 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  definition: components['schemas']['AppDeploymentDefinition'];
+  source?: components['schemas']['AppComposeSource'] | undefined;
+  expanded?: boolean;
+}
+const { definition, source, expanded = false } = Astro.props;
+---
+<section class="panel compose-source" aria-labelledby="compose-heading">
+  <h2 id="compose-heading">Docker Compose</h2>
+  {definition.compose && <p><strong>{definition.compose.filename}</strong></p>}
+  {definition.compose?.repository && definition.compose.commit &&
+    <p>{definition.compose.repository} <code>{definition.compose.commit.slice(0, 12)}</code></p>}
+  <p class="workspace-wrap-code"><code>{definition.definitionDigest}</code></p>
+  {source && (expanded ? <pre aria-label="Original Compose source">{source.text}</pre>
+    : <details><summary>View supplied Compose</summary><pre>{source.text}</pre></details>)}
+</section>
+
+<style>
+.compose-source { padding: var(--space-4, 1rem); min-width: 0; }
+.compose-source summary { cursor: pointer; }
+.compose-source h2 { margin-block: 0 .45rem; }
+.compose-source pre { background: var(--surface-subtle, var(--surface)); border: 1px solid var(--border); border-radius: .4rem;
+  padding: .8rem; max-block-size: 32rem; overflow: auto; font-size: .85rem; }
+</style>

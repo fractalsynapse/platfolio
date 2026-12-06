@@ -1,12 +1,14 @@
-import { constants, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
+import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { GithubGrantRecord } from './customer-github-connection.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
+export type RailwayGrantRecord = RailwayGrant | { disconnectedBy: string };
 export interface RailwayOAuthClient { id: string; callback: string; managementUrl: string; managementToken: string }
-export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean }
+export interface MarketplaceGrant { hub: string; installationId: string; credential: string; claimed: boolean; revokedBy?: string; reauthorizationId?: string }
 type BaoState = 'unreachable' | 'uninitialized' | 'sealed' | 'setup-required' | 'ready';
 interface SealStatus { type: string; sealed: boolean; migration: boolean }
 const policy = 'platfolio-launcher';
@@ -18,8 +20,9 @@ const recoveryPolicy = `path "${recoveryAttempt}" { capabilities = ["create", "r
 const path = 'customer-launch/data/railway';
 const marketplacePath = 'customer-launch/data/marketplace';
 const clientPath = 'customer-launch/data/railway-client';
+const githubPath = 'customer-launch/data/github';
 const identityPath = 'customer-launch/data/identity/';
-const workerPolicy = [path, marketplacePath, clientPath].map((entry) =>
+const workerPolicy = [path, marketplacePath, clientPath, githubPath].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
   `path "${identityPath}consumers/*" { capabilities = ["read"] }`,
@@ -57,6 +60,24 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   const openEnvelope = (value: string) => privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(value, 'base64')).toString();
   const receipt = join(directory, 'encrypted-recovery.json');
   let changing = false;
+
+  function readRecoveryFile() {
+    if (!existsSync(receipt)) return;
+    return JSON.parse(readFileSync(receipt, 'utf8')) as { ownerKey: string; recovery: string };
+  }
+
+  function decryptHandoff(action: 'initialize' | 'unlock' | 'migrate_seal', envelope: string) {
+    const [version, wrapped, nonce, ciphertext, extra] = envelope.split('.');
+    if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid recovery handoff');
+    const key = privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(wrapped, 'base64'));
+    const iv = Buffer.from(nonce, 'base64');
+    const payload = Buffer.from(ciphertext, 'base64');
+    if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid recovery handoff');
+    const decrypt = createDecipheriv('aes-256-gcm', key, iv);
+    decrypt.setAAD(Buffer.from('platfolio-vault:' + action));
+    decrypt.setAuthTag(payload.subarray(-16));
+    return Buffer.concat([decrypt.update(payload.subarray(0, -16)), decrypt.final()]).toString('utf8');
+  }
 
   async function health() {
     return (await request<{ initialized: boolean; sealed: boolean }>('sys/health')).data;
@@ -106,8 +127,8 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   async function initialize(ownerKey: string) {
     const owner = createPublicKey({ key: Buffer.from(ownerKey, 'base64'), format: 'der', type: 'spki' });
     if (owner.asymmetricKeyType !== 'rsa' || owner.asymmetricKeyDetails?.modulusLength !== 3072 || changing) throw new Error('Invalid recovery key');
-    if (existsSync(receipt)) {
-      const document = JSON.parse(readFileSync(receipt, 'utf8')) as { ownerKey: string; recovery: string };
+    const document = readRecoveryFile();
+    if (document) {
       if (document.ownerKey !== ownerKey) throw new Error('Use the original recovery key file');
       return document.recovery;
     }
@@ -136,6 +157,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       if (!(await request(path, body, root)).ok) throw new Error('OpenBao rejected the worker policy');
     };
     if (!mounts.data?.['customer-launch/']) await put('sys/mounts/customer-launch', { type: 'kv', options: { version: '2' } });
+    for (const provider of ['railway', 'github']) await put('customer-launch/metadata/' + provider, { max_versions: 1 });
     if (!auth.data?.['approle/']) await put('sys/auth/approle', { type: 'approle' });
     // Configure owner recovery before enabling the worker or revoking the initial administrator.
     await put('sys/policies/acl/' + recoveryRole, { policy: recoveryPolicy });
@@ -153,11 +175,10 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     await put('auth/approle/role/' + policy + '/custom-secret-id', { secret_id: secretId });
   }
 
-  async function unlock(envelope: string, migrate = false) {
+  async function unlockRecovery(data: Recovery, migrate = false) {
     if (changing) throw new Error('The worker is completing setup');
     changing = true;
     try {
-      const data = JSON.parse(openEnvelope(envelope)) as Recovery;
       if (!Array.isArray(data.shares) || data.shares.length !== 3 || data.shares.some((key) => typeof key !== 'string' || !/^[a-zA-Z0-9+/=]{40,64}$/.test(key)) ||
           typeof data.bootstrap !== 'string' || data.bootstrap.length > 100) throw new Error('Invalid recovery envelope');
       const seal = await sealStatus();
@@ -184,6 +205,16 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     } finally { changing = false; }
   }
 
+  function unlock(envelope: string, migrate = false) {
+    return unlockRecovery(JSON.parse(openEnvelope(envelope)) as Recovery, migrate);
+  }
+
+  async function recover(action: 'initialize' | 'unlock' | 'migrate_seal', envelope: string) {
+    const value = decryptHandoff(action, envelope);
+    if (action === 'initialize') await initialize(value);
+    else await unlockRecovery(JSON.parse(value) as Recovery, action === 'migrate_seal');
+  }
+
   async function read<T>(key: string) {
     const token = await serviceToken();
     if (!token) throw new Error('Unlock OpenBao before connecting providers');
@@ -208,15 +239,18 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, autoUnseal, initialize, unlock, openEnvelope,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover,
+    recoveryFile: () => readRecoveryFile()?.recovery,
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();
       return token !== undefined && !await identityPolicyReady(token);
     },
-    readGrant: () => read<RailwayGrant>(path),
-    writeGrant: (grant: RailwayGrant, version: number) => write(path, grant, version),
+    readGrant: () => read<RailwayGrantRecord>(path),
+    writeGrant: (grant: RailwayGrantRecord, version: number) => write(path, grant, version),
     readRailwayClient: () => read<RailwayOAuthClient>(clientPath),
     writeRailwayClient: (client: RailwayOAuthClient, version: number) => write(clientPath, client, version),
+    readGithubGrant: () => read<GithubGrantRecord>(githubPath),
+    writeGithubGrant: (grant: GithubGrantRecord, version: number) => write(githubPath, grant, version),
     readMarketplaceGrant: () => read<MarketplaceGrant>(marketplacePath),
     writeMarketplaceGrant: (grant: MarketplaceGrant, version: number) => write(marketplacePath, grant, version),
     identity: {

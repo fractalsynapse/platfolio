@@ -1,3 +1,13 @@
+import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
+  type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
+import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate,
+  type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
+import { AppDraftSchema, type AppDraft } from './app-draft.ts';
+import { postgresAppDeployments } from './postgres-app-deployments.ts';
+import type { AppDeployments } from './app-deployment.ts';
+import type { AppBuilds } from './app-build.ts';
+import { postgresAppBuilds } from './postgres-app-builds.ts';
+import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
 import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
@@ -23,6 +33,10 @@ import {
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
+import { postgresWorkspaceReviews } from './postgres-workspace-reviews.ts';
+import type { WorkspaceReviews } from './workspace-review.ts';
+import type { SetupOperations } from './setup-operation.ts';
+import { postgresSetupOperations } from './postgres-setup-operations.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
@@ -97,6 +111,10 @@ export class PostgresStore implements Store {
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
   private readonly schema: string;
+  private readonly workspaceReviews: WorkspaceReviews;
+  private readonly setupOperations: SetupOperations;
+  private readonly appDeployments: Omit<AppDeployments, 'withAppDeploymentExecution'>;
+  private readonly appBuilds: AppBuilds;
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -108,6 +126,12 @@ export class PostgresStore implements Store {
       idleTimeoutMillis: user.idleTimeoutMs ?? 30_000,
       ...(options.connectionString ? { connectionString: options.connectionString } : {}),
     });
+    this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') });
+    this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
+    this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
+      environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') });
+    this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
+      environments: this.q('app_environments'), membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -613,6 +637,33 @@ export class PostgresStore implements Store {
     return result.rows.map(({ document }) => InstallationJournalSchema.parse(document));
   }
 
+  async readTeamSpokeJournals(teamId: string, personId: string) {
+    const { rows } = await this.pool.query<{ document: unknown }>(
+      `SELECT j.document FROM ${this.q('team_members')} m
+        LEFT JOIN ${this.q('installation_journals')} j ON j.team_id = m.team_id
+          AND j.document->>'packageReleaseId' IS NOT NULL AND j.document->>'removedAt' IS NULL
+        WHERE m.team_id = $1 AND m.person_id = $2`, [teamId, personId]);
+    if (rows.length === 0) return;
+    return rows.filter(({ document }) => document !== null).map(({ document }) => InstallationJournalSchema.parse(document));
+  }
+
+  reserveWorkspaceReview(...args: Parameters<WorkspaceReviews['reserveWorkspaceReview']>) { return this.workspaceReviews.reserveWorkspaceReview(...args); }
+  findWorkspaceReviewByRequest(...args: Parameters<WorkspaceReviews['findWorkspaceReviewByRequest']>) {
+    return this.workspaceReviews.findWorkspaceReviewByRequest(...args);
+  }
+  workspaceReviewCompleted(...args: Parameters<WorkspaceReviews['workspaceReviewCompleted']>) {
+    return this.workspaceReviews.workspaceReviewCompleted(...args);
+  }
+  readWorkspaceReview(...args: Parameters<WorkspaceReviews['readWorkspaceReview']>) { return this.workspaceReviews.readWorkspaceReview(...args); }
+  approveWorkspaceReview(...args: Parameters<WorkspaceReviews['approveWorkspaceReview']>) { return this.workspaceReviews.approveWorkspaceReview(...args); }
+  completeWorkspaceReview(...args: Parameters<WorkspaceReviews['completeWorkspaceReview']>) { return this.workspaceReviews.completeWorkspaceReview(...args); }
+  reserveSetupOperation(...args: Parameters<SetupOperations['reserveSetupOperation']>) { return this.setupOperations.reserveSetupOperation(...args); }
+  readSetupOperation(...args: Parameters<SetupOperations['readSetupOperation']>) { return this.setupOperations.readSetupOperation(...args); }
+  latestSetupOperation(...args: Parameters<SetupOperations['latestSetupOperation']>) { return this.setupOperations.latestSetupOperation(...args); }
+  finishSetupOperation(...args: Parameters<SetupOperations['finishSetupOperation']>) { return this.setupOperations.finishSetupOperation(...args); }
+  saveSetupPreference(...args: Parameters<SetupOperations['saveSetupPreference']>) { return this.setupOperations.saveSetupPreference(...args); }
+  readSetupPreference(...args: Parameters<SetupOperations['readSetupPreference']>) { return this.setupOperations.readSetupPreference(...args); }
+
   async getInstallationJournal(teamId: string, personId: string, id: string) {
     if (!z.uuid().safeParse(id).success) return;
     const result = await this.pool.query(
@@ -635,13 +686,20 @@ export class PostgresStore implements Store {
     const next = parsed.data;
     const table = this.q('installation_journals');
     const fields = [next.id, next.teamId, next.personId, next.workspaceId, next.provider, next.name, next.version, next];
-    const result = next.version === 0
-      ? await this.pool.query(
+    const write = next.version === 0
+      ?
         `INSERT INTO ${table} (id, team_id, person_id, workspace_id, provider, name, version, document)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`, fields)
-      : await this.pool.query(
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`
+      :
         `UPDATE ${table} SET version = $7, document = $8 WHERE id = $1 AND team_id = $2 AND person_id = $3
-         AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`, fields);
+         AND workspace_id = $4 AND provider = $5 AND name = $6 AND version = $7::integer - 1`;
+    // The current journal and the specific approved operation advance in the same statement.
+    const result = next.packageReleaseId ? await this.pool.query(`WITH saved AS (${write} RETURNING id, team_id, document),
+      recorded AS (UPDATE ${this.q('workspace_reviews')} r SET operation = saved.document FROM saved
+        WHERE r.id = COALESCE(saved.document->>'updateOperationId', saved.id::text)::uuid
+          AND r.team_id = saved.team_id AND (r.approval_id IS NOT NULL OR
+            (r.document->>'kind' = 'domain' AND r.document->'command'->>'action' = 'probe')) RETURNING r.id)
+      SELECT id FROM saved`, fields) : await this.pool.query(write, fields);
     return result.rowCount === 1;
   }
 
@@ -711,8 +769,16 @@ export class PostgresStore implements Store {
   async disconnectMarketplaceInstallation(teamId: string, installationId: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE ${this.q('marketplace_links')}
-       SET disconnected = TRUE, enrollment_digest = NULL, enrollment_expires_at = NULL, registry_digest = NULL
+       SET disconnected = TRUE, enrollment_digest = NULL, enrollment_expires_at = NULL
        WHERE installation_id = $1 AND team_id = $2`, [installationId, teamId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async revokeMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE ${this.q('marketplace_links')} SET disconnected = TRUE
+       WHERE installation_id = $1 AND registry_digest = $2`, [installationId, registryDigest],
     );
     return result.rowCount === 1;
   }
@@ -735,6 +801,39 @@ export class PostgresStore implements Store {
        SET enrollment_digest = NULL, enrollment_expires_at = NULL, registry_digest = $3
        WHERE installation_id = $1 AND enrollment_digest = $2 AND enrollment_expires_at > $4 AND NOT disconnected`,
       [installationId, enrollmentDigest, registryDigest, now],
+    );
+    return result.rowCount === 1;
+  }
+
+  async reserveMarketplaceReauthorization(input: MarketplaceReauthorizationRequest) {
+    const { rows } = await this.pool.query<{ id: string; expiresAt: Date }>(
+      `UPDATE ${this.q('marketplace_links')} AS link
+       SET reauthorization_id = CASE WHEN reauthorization_expires_at > $7::timestamptz THEN reauthorization_id ELSE $3 END,
+           reauthorization_owner = $4, reauthorization_key = $5,
+           reauthorization_expires_at = CASE WHEN reauthorization_expires_at > $7::timestamptz
+             THEN reauthorization_expires_at ELSE $6 END
+       WHERE link.installation_id = $1 AND link.team_id = $2 AND link.disconnected
+         AND (reauthorization_id IS NULL OR reauthorization_expires_at <= $7 OR
+           (reauthorization_owner = $4 AND reauthorization_key = $5))
+         AND EXISTS (SELECT 1 FROM ${this.q('team_members')} member
+           WHERE member.team_id = $2 AND member.person_id = $4 AND member.role = 'owner')
+       RETURNING reauthorization_id AS id, reauthorization_expires_at AS "expiresAt"`,
+      [input.installationId, input.teamId, input.id, input.actorId, input.requestKey, input.expiresAt, input.now],
+    );
+    const row = rows[0];
+    return row && { id: row.id, expiresAt: row.expiresAt.toISOString() };
+  }
+
+  async redeemMarketplaceReauthorization(input: MarketplaceReauthorizationRedemption): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE ${this.q('marketplace_links')} AS link
+       SET disconnected = FALSE, registry_digest = $4, reauthorization_id = NULL, reauthorization_owner = NULL,
+           reauthorization_key = NULL, reauthorization_expires_at = NULL, enrollment_digest = NULL, enrollment_expires_at = NULL
+       WHERE link.installation_id = $1 AND link.team_id = $2 AND link.disconnected
+         AND reauthorization_id = $3 AND reauthorization_expires_at > $5 AND registry_digest IS DISTINCT FROM $4
+         AND EXISTS (SELECT 1 FROM ${this.q('team_members')} member
+           WHERE member.team_id = $2 AND member.person_id = link.reauthorization_owner AND member.role = 'owner')`,
+      [input.installationId, input.teamId, input.id, input.registryDigest, input.now],
     );
     return result.rowCount === 1;
   }
@@ -1142,6 +1241,98 @@ export class PostgresStore implements Store {
          AND receipt.platform_id = $3 AND receipt.version = $4 AND receipt.descriptor_digest = $5`,
       [installationId, registryDigest, release.platformId, release.version, release.descriptorDigest]);
     return result.rowCount === 1;
+  }
+
+  private async spokeAcquisitionByRelease(teamId: string, releaseId: string) {
+    const { rows: [row] } = await this.pool.query(
+      `SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1 AND release_id = $2`, [teamId, releaseId]);
+    return row && SpokeAcquiredReleaseSchema.parse(row.document);
+  }
+
+  private async spokeAcquisitionRequest({ teamId, personId, requestDigest }: SpokeAcquisitionRequest) {
+    const { rows: [row] } = await this.pool.query(
+      `SELECT document FROM ${this.q('spoke_acquisition_requests')} WHERE team_id = $1 AND person_id = $2 AND request_digest = $3`,
+      [teamId, personId, requestDigest]);
+    return row && SpokeAcquisitionRequestSchema.parse(row.document);
+  }
+
+  async reserveSpokeAcquisition(raw: SpokeAcquisitionRequest): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const { teamId, personId, requestDigest, releaseId } = input;
+    const member = await this.getTeamMember(teamId, personId);
+    if (!member.ok) return { status: 'hidden' };
+    if (member.value.role !== 'owner') return { status: 'forbidden' };
+    await this.pool.query(`INSERT INTO ${this.q('spoke_acquisition_requests')} (team_id, person_id, request_digest, document)
+       SELECT $1, $2, $3, $4 FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $2 AND role = 'owner'
+       ON CONFLICT DO NOTHING`, [teamId, personId, requestDigest, input]);
+    const reservation = await this.spokeAcquisitionRequest(input);
+    if (!reservation || !sameAcquisitionRequest(reservation, input)) return { status: 'conflict' };
+    const saved = await this.spokeAcquisitionByRelease(teamId, releaseId);
+    return saved && (!input.orderId || saved.receipt.orderId === input.orderId)
+      ? { status: 'saved', acquired: saved } : { status: 'pending' };
+  }
+
+  async saveSpokeAcquisition(raw: SpokeAcquisitionRequest, received: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation> {
+    const input = SpokeAcquisitionRequestSchema.parse(raw);
+    const acquired = SpokeAcquiredReleaseSchema.parse(received);
+    const { teamId, personId, releaseId } = input;
+    const member = await this.getTeamMember(teamId, personId);
+    if (!member.ok) return { status: 'hidden' };
+    if (member.value.role !== 'owner') return { status: 'forbidden' };
+    const reservation = await this.spokeAcquisitionRequest(input);
+    if (!reservation || !sameAcquisitionRequest(reservation, input) || acquired.receipt.releaseId !== releaseId ||
+      acquired.receipt.orderId !== input.orderId) return { status: 'conflict' };
+    await this.pool.query(`INSERT INTO ${this.q('spoke_acquisitions')} (team_id, release_id, receipt_id, document)
+       SELECT $1, $2, $3, $4 FROM ${this.q('team_members')} WHERE team_id = $1 AND person_id = $5 AND role = 'owner'
+       ON CONFLICT DO NOTHING`, [teamId, releaseId, acquired.receipt.id, acquired, personId]);
+    const saved = await this.spokeAcquisitionByRelease(teamId, releaseId);
+    return saved && saved.receipt.id === acquired.receipt.id && saved.receipt.pin.digest === acquired.receipt.pin.digest
+      ? { status: 'saved', acquired: saved } : { status: 'conflict' };
+  }
+
+  async listSpokeAcquisitions(teamId: string) {
+    const { rows } = await this.pool.query(`SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1`, [teamId]);
+    return rows.map(({ document }) => SpokeAcquiredReleaseSchema.parse(document));
+  }
+
+  async reserveSpokeRetention(operation: SpokeRetentionOperation) {
+    const { id, teamId, receiptId, personId, requestDigest, createdAt } = operation;
+    const table = this.q('spoke_release_retention');
+    const { rows: [row] } = await this.pool.query(`INSERT INTO ${table} AS prior
+      (id, team_id, receipt_id, person_id, request_digest, created_at)
+      SELECT $1, $2, $3, $4, $5, $6 FROM ${this.q('team_members')}
+      WHERE team_id = $2 AND person_id = $4 AND role = 'owner'
+      ON CONFLICT (team_id, person_id, request_digest) DO UPDATE SET request_digest = prior.request_digest
+      WHERE prior.receipt_id = EXCLUDED.receipt_id
+      RETURNING id, created_at`, [id, teamId, receiptId, personId, requestDigest, createdAt]);
+    return row ? { ...operation, id: String(row.id), createdAt: iso(row.created_at) } : undefined;
+  }
+
+  async readSpokeRetention(id: string, personId: string) {
+    if (!z.uuid().safeParse(id).success) return;
+    const { rows: [row] } = await this.pool.query(`SELECT r.id, r.team_id AS "teamId", r.receipt_id AS "receiptId",
+      r.person_id AS "personId", r.request_digest AS "requestDigest", r.created_at AS "createdAt"
+      FROM ${this.q('spoke_release_retention')} r JOIN ${this.q('team_members')} m ON m.team_id = r.team_id
+      WHERE r.id = $1 AND m.person_id = $2`, [id, personId]);
+    return row ? { ...row, createdAt: iso(row.createdAt) } as SpokeRetentionOperation : undefined;
+  }
+
+  async readSpokeAcquisition(teamId: string, receiptId: string) {
+    const { rows: [row] } = await this.pool.query(
+      `SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1 AND receipt_id = $2`, [teamId, receiptId]);
+    return row && SpokeAcquiredReleaseSchema.parse(row.document);
+  }
+
+  async findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string) {
+    const { rows: [row] } = await this.pool.query<{ id: string; team_id: string; acquired_at: Date; platform_id: string;
+      version: string; descriptor_digest: string }>(
+      `SELECT receipt.id, receipt.team_id, receipt.acquired_at, receipt.platform_id, receipt.version, receipt.descriptor_digest
+         FROM ${this.q('marketplace_links')} AS link
+         JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
+         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected AND receipt.id = $3`,
+      [installationId, registryDigest, receiptId]);
+    return row && { receipt: { id: row.id, teamId: row.team_id, acquiredAt: iso(row.acquired_at) },
+      release: { platformId: row.platform_id, version: row.version, descriptorDigest: row.descriptor_digest } };
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
@@ -1934,6 +2125,128 @@ export class PostgresStore implements Store {
       [id, state, patch.desiredPlanHash ?? null, patch.lastAppliedPlanHash ?? null])).rows as Row[];
     const row = rows[0];
     return row ? this.asInstance(row) : err({ code: 'not-found', what: 'instance', id });
+  }
+
+  async listAppEnvironments(teamId: string, appId: string) {
+    if (!z.uuid().safeParse(appId).success) return [];
+    const { rows } = await this.pool.query(
+      `SELECT e.document FROM ${this.q('app_environments')} e JOIN ${this.q('app_drafts')} a ON a.id = e.app_id
+         WHERE a.team_id = $1 AND a.id = $2 ORDER BY e.name`, [teamId, appId]);
+    return rows.map(({ document }) => AppEnvironmentDraftSchema.parse(document));
+  }
+
+  reserveAppDeployment(...args: Parameters<AppDeployments['reserveAppDeployment']>) { return this.appDeployments.reserveAppDeployment(...args); }
+  readAppDeployment(id: string) { return this.appDeployments.readAppDeployment(id); }
+  latestAppDeployment(...args: Parameters<AppDeployments['latestAppDeployment']>) { return this.appDeployments.latestAppDeployment(...args); }
+  reserveAppBuild(...args: Parameters<AppBuilds['reserveAppBuild']>) { return this.appBuilds.reserveAppBuild(...args); }
+  readAppBuild(id: string) { return this.appBuilds.readAppBuild(id); }
+  findVerifiedAppBuild(...args: Parameters<AppBuilds['findVerifiedAppBuild']>) { return this.appBuilds.findVerifiedAppBuild(...args); }
+  pendingAppBuilds(...args: Parameters<AppBuilds['pendingAppBuilds']>) { return this.appBuilds.pendingAppBuilds(...args); }
+  writeAppBuild(...args: Parameters<AppBuilds['writeAppBuild']>) { return this.appBuilds.writeAppBuild(...args); }
+  readAppDeploymentEvidence(...args: Parameters<AppDeployments['readAppDeploymentEvidence']>) {
+    return this.appDeployments.readAppDeploymentEvidence(...args);
+  }
+  pendingAppDeployments(teamId: string) { return this.appDeployments.pendingAppDeployments(teamId); }
+  writeAppDeployment(...args: Parameters<AppDeployments['writeAppDeployment']>) { return this.appDeployments.writeAppDeployment(...args); }
+  withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined> {
+    return this.withExecution('app-deployment/' + appId, execute);
+  }
+
+  private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {
+    const draft = AppEnvironmentDraftSchema.parse(input.draft);
+    const { teamId, appId, name, revision, mappings } = draft;
+    const updating = 'previousRevision' in input;
+    const edit = updating ? 'map' : 'create';
+    const client = await this.pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      const { rows: [scope] } = await client.query<{ role: string; digest: string }>(
+        `SELECT m.role, COALESCE(a.document -> 'compose' ->> 'digest',
+             a.document -> 'acquisition' ->> 'recipeDigest') AS digest FROM ${this.q('app_drafts')} a
+           JOIN ${this.q('team_members')} m ON m.team_id = a.team_id
+           WHERE a.id = $1 AND a.team_id = $2 AND m.person_id = $3 FOR UPDATE OF a, m`,
+        [appId, teamId, input.actorId]);
+      if (!scope) return { status: 'missing' };
+      if (scope.role !== 'owner') return { status: 'forbidden' };
+
+      const { rows: [previous] } = await client.query(
+        `SELECT request_hash, document FROM ${this.q('app_environment_edits')}
+           WHERE app_id = $1 AND actor_id = $2 AND edit = $3 AND request_key = $4`, [appId, input.actorId, edit, input.key]);
+      if (previous) return appEnvironmentReplay({ requestHash: previous.request_hash,
+        draft: AppEnvironmentDraftSchema.parse(previous.document) }, input.requestHash);
+      if (scope.digest !== mappings.definitionDigest) return { status: 'stale' };
+
+      if (updating) {
+        const { rows: [current] } = await client.query<{ revision: string }>(
+          `SELECT revision FROM ${this.q('app_environments')} WHERE app_id = $1 AND name = $2`, [appId, name]);
+        if (!current) return { status: 'missing' };
+        if (current.revision !== input.previousRevision) return { status: 'stale' };
+        await client.query(`UPDATE ${this.q('app_environments')}
+           SET revision = $3, document = $4 WHERE app_id = $1 AND name = $2`, [appId, name, revision, draft]);
+      } else {
+        const { rows: [capacity] } = await client.query<{ count: number; existing: boolean }>(
+          `SELECT COUNT(*)::int AS count, COALESCE(BOOL_OR(name = $2), false) AS existing
+             FROM ${this.q('app_environments')} WHERE app_id = $1`, [appId, name]);
+        if (capacity!.existing) return { status: 'conflict' };
+        if (capacity!.count >= 100) return { status: 'limit' };
+        const inserted = await client.query(`INSERT INTO ${this.q('app_environments')} (app_id, name, revision, document)
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, [appId, name, revision, draft]);
+        if (!inserted.rowCount) return { status: 'conflict' };
+      }
+      await client.query(
+        `INSERT INTO ${this.q('app_environment_edits')} (app_id, name, actor_id, edit, request_key, request_hash, document)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`, [appId, name, input.actorId, edit, input.key, input.requestHash, draft]);
+      await client.query('COMMIT');
+      committed = true;
+      return { status: 'saved', draft };
+    } finally {
+      try { if (!committed) await client.query('ROLLBACK'); }
+      finally { client.release(); }
+    }
+  }
+
+  async createAppEnvironment(input: AppEnvironmentCreate) { return this.saveAppEnvironment(input); }
+  async writeAppEnvironment(input: AppEnvironmentWrite) { return this.saveAppEnvironment(input); }
+
+  async reserveAppDraft(input: AppDraft) {
+    const draft = AppDraftSchema.parse(input);
+    const { rows } = await this.pool.query(
+      `INSERT INTO ${this.q('app_drafts')} (id, operation_id, team_id, author_id, slug, request_digest, document)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING document`,
+      [draft.id, draft.operationId, draft.teamId, draft.authorId, draft.slug, draft.requestDigest, draft],
+    );
+    if (rows[0]) return AppDraftSchema.parse(rows[0].document);
+    const prior = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
+    return prior?.inputDigest === draft.inputDigest ? prior : undefined;
+  }
+
+  async listAppDrafts(teamId: string) {
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 ORDER BY slug`, [teamId]);
+    return rows.map(({ document }) => AppDraftSchema.parse(document));
+  }
+
+  async findAppDraft(teamId: string, address: { id: string } | { slug: string }) {
+    if ('id' in address && !z.uuid().safeParse(address.id).success) return;
+    const { rows } = await ('id' in address
+      ? this.pool.query(`SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND id = $2`, [teamId, address.id])
+      : this.pool.query(`SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND slug = $2`, [teamId, address.slug]));
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
+  }
+
+  async findAppDraftByRequest(teamId: string, authorId: string, requestDigest: string) {
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE team_id = $1 AND author_id = $2 AND request_digest = $3`,
+      [teamId, authorId, requestDigest]);
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
+  }
+
+  async findAppDraftByOperation(operationId: string) {
+    if (!z.uuid().safeParse(operationId).success) return;
+    const { rows } = await this.pool.query(
+      `SELECT document FROM ${this.q('app_drafts')} WHERE operation_id = $1`, [operationId]);
+    return rows[0] && AppDraftSchema.parse(rows[0].document);
   }
 
   async putRepoConnection(conn: RepoConnection) {

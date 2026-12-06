@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { artifactImages, artifactNamespace, loadArtifactGraph, registryAuthorization, requestArtifactBlob, type ArtifactImage } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplaceArtifactGrant, type MarketplacePlatformAcquisition } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
+import { registryTeamNamespace } from '../packages/contracts/src/spoke-registry-key.ts';
 import { PrivateRegistryReleaseStatusSchema, type HostingTarget, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { marketplaceLayoutReader, marketplaceRetainedReleaseId } from './customer-marketplace-copy.ts';
 
@@ -17,7 +18,7 @@ export function customerRegistryOrigin(raw: string, privateBackend = false) {
   return url;
 }
 
-type Registry = { origin: string; authorization?: string };
+export type Registry = { origin: string; authorization?: string };
 
 function registryRequest(registry: Registry, path: string, init: RequestInit & { duplex?: 'half' } = {}) {
   const headers = new Headers(init.headers);
@@ -30,12 +31,12 @@ function readGraph(registry: Registry, image: ArtifactImage) {
   return loadArtifactGraph(registry.origin, image, fetch, headers);
 }
 
-export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage) {
+export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage, timeout?: AbortSignal) {
   const graph = await readGraph(registry, image);
   for (const [digest, size] of graph.blobs) {
     const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
     const response = await requestArtifactBlob(registry.origin, image, digest, {
-      ...(headers ? { headers } : {}), signal: AbortSignal.timeout(120_000),
+      ...(headers ? { headers } : {}), signal: timeout ?? AbortSignal.timeout(120_000),
     });
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel();
@@ -55,6 +56,7 @@ export async function verifyCustomerCopy(registry: Registry, image: ArtifactImag
     } finally { await reader.cancel(); }
     if (bytes !== size || `sha256:${hash.digest('hex')}` !== digest) throw new Error('A retained image blob does not match its descriptor');
   }
+  return graph.manifests.get(image.digest)!.type;
 }
 
 export async function copyImage(source: Registry, destination: Registry, from: ArtifactImage, to: ArtifactImage, request = fetch) {
@@ -115,7 +117,7 @@ export async function copyImage(source: Registry, destination: Registry, from: A
 export function customerMarketplaceRetention(directory: string, ownerTeam: string, registry: Registry,
   savedLayout?: (receipt: MarketplacePlatformAcquisition) => Promise<string | undefined>) {
   const destination = customerRegistryOrigin(registry.origin, true);
-  const prefix = `platfolio/${createHash('sha256').update(ownerTeam).digest('hex')}`;
+  const prefix = registryTeamNamespace(ownerTeam);
   const active = new Map<string, Promise<void>>();
   const failed = new Set<string>();
   const retained = join(directory, 'retained-marketplace-releases');
@@ -138,6 +140,10 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     const id = marketplaceRetainedReleaseId(receipt);
     if (active.has(id)) return { state: 'syncing' };
     if (failed.has(id)) return { state: 'failed' };
+    return savedStatus(receipt, id);
+  }
+
+  async function savedStatus(receipt: MarketplacePlatformAcquisition, id: string): Promise<PrivateRegistryReleaseStatus> {
     try {
       const { registry: origin, verifiedAt, images } = JSON.parse(await readFile(record(id), 'utf8'));
       if (origin !== registry.origin) return { state: 'available' };
@@ -170,6 +176,14 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     const { descriptorDigest, ...descriptor } = receipt.release;
     if (!descriptor.bundle || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
       throw new Error('Use an acquired OCI release with its original descriptor digest');
+    }
+    if ((await savedStatus(receipt, id)).state === 'ready') {
+      try {
+        for (const { copy } of copies(receipt, releaseOrigin(receipt))) await verifyCustomerCopy(registry, copy);
+        return;
+      } catch {
+        // Recheck the upstream when storage no longer contains the verified copy.
+      }
     }
     const layout = await savedLayout?.(receipt);
     const grant = layout ? undefined : await pull();

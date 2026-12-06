@@ -1,0 +1,110 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import MailSettings from '../../features/setup/MailSettings.astro';
+import WorkspaceServices from '../../features/setup/WorkspaceServices.astro';
+import { VaultRecovery } from '../../features/setup/VaultRecovery.tsx';
+import Workspace from '../../layouts/Workspace.astro';
+import { installationRole } from '../../server/installation.ts';
+import { productClient } from '../../server/product.ts';
+import { redirect, sessionUnavailable } from '../../server/session.ts';
+import { submitRelay } from '../../server/setup-mail.ts';
+import { marketplaceAuthorization, setupMarketplaceTeam, submitSetupServices } from '../../server/setup-services.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+const setup = Astro.locals.privateSetup;
+if (!setup) return Astro.rewrite('/404');
+const steps = [
+  ['change_password', 'Change temporary password'], ['verify_mail', 'Set up email'],
+  ['prepare_vault', 'Prepare secret storage'], ['connect_services', 'Connect services'],
+] as const;
+const current = steps.findIndex(([step]) => step === setup.currentStep);
+const requestedDownload = Astro.url.searchParams.get('downloadRecovery');
+if (requestedDownload) {
+  const artifact = await client.GET('/setup/vault/recovery/{operationId}', { params: { path: { operationId: requestedDownload } } }).catch(() => null);
+  if (artifact?.response.status === 403 || artifact?.response.status === 404) return Astro.rewrite('/404');
+  if (!artifact?.data) return sessionUnavailable();
+  return Response.json(artifact.data, { headers: { 'Cache-Control': 'no-store',
+    'Content-Disposition': 'attachment; filename="platfolio-openbao-recovery.json"', 'X-Content-Type-Options': 'nosniff' } });
+}
+const intent = Astro.url.searchParams.get('enrollmentIntentId');
+const authorization = marketplaceAuthorization(Astro.url);
+if (intent) Astro.response.headers.set('Referrer-Policy', 'same-origin');
+let error: string | undefined = intent && !authorization ? 'Open a fresh marketplace authorization on the hub.' : undefined;
+let relay: components['schemas']['MailStatus'] | undefined;
+let vault: components['schemas']['VaultStatus'] | undefined;
+const marketplaceTeam = setupMarketplaceTeam(setup);
+const connection = marketplaceTeam
+  ? (await client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null))?.data : undefined;
+if (marketplaceTeam && Astro.request.method === 'POST') {
+  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, connection, authorization);
+  if (result.response) return result.response;
+  error = result.error;
+}
+if (setup.currentStep === 'verify_mail') {
+  if (Astro.request.method === 'POST') {
+    const result = await submitRelay(Astro.request, client, 'setup');
+    if (result.response) return result.response;
+    error = result.error;
+  }
+  const result = await client.GET('/setup/mail').catch(() => null);
+  if (result?.response.status === 403 || result?.response.status === 404) return Astro.rewrite('/404');
+  relay = result?.data;
+  if (!relay) Astro.response.status = 503;
+}
+if (setup.currentStep === 'prepare_vault') {
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData().catch(() => null);
+    const action = form?.get('setupAction');
+    if (action === 'initialize' || action === 'unlock' || action === 'migrate_seal') {
+      const result = await client.POST('/setup/vault/recovery', { params: { header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+        body: { action, encryptedHandoff: String(form?.get('encryptedHandoff') ?? '') } }).catch(() => null);
+      if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?from=setup');
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t start the OpenBao operation.';
+    }
+  }
+  vault = (await client.GET('/setup/vault').catch(() => null))?.data;
+  if (!vault) Astro.response.status = 503;
+}
+const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.split('/').at(-1);
+const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
+const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
+---
+<Workspace title={title} teams={[]}>
+  <header class="workspace-heading">
+    <span class="workspace-kicker">Private owner setup</span>
+    <h1 class="workspace-title">{title}</h1>
+    {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
+  </header>
+  <div class="workspace-launch-layout">
+    <div>
+      {setup.currentStep === 'change_password' && <p>Complete the password change in your private sign-in session.</p>}
+      {relay && <MailSettings relay={relay} error={error} setup />}
+      {setup.currentStep === 'verify_mail' && !relay && <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/setup">Try again</a></p>}
+      {setup.currentStep === 'prepare_vault' && <section class="workspace-block">
+        {error && <p class="workspace-error" role="alert">{error}</p>}
+        <h2>OpenBao</h2>
+        {vault && <ul class="panel workspace-list">
+          <li><div><strong>Vault state</strong><span>{download && vault.state === 'degraded' ? 'Awaiting worker access' : vault.state}</span></div></li>
+          <li><div><strong>Auto-unseal</strong><span>{vault.autoUnseal ? 'Configured for this workspace' : 'Manual unlock or migration required'}</span></div></li>
+        </ul>}
+        {vault?.workerPublicKey ? <VaultRecovery client:load installationId={identity.session.installationId} workerPublicKey={vault.workerPublicKey}
+          {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
+        : <p class="workspace-error" role="alert">Platfolio couldn’t read the OpenBao worker key. <a href="/dashboard/setup">Try again</a></p>}
+      </section>}
+      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} {error} {authorization} />}
+    </div>
+    <aside>
+      <h2>Setup progress</h2>
+      <ol class="panel workspace-list" aria-label="Setup progress">
+        {steps.map(([step, label], index) => <li aria-current={setup.currentStep === step ? 'step' : undefined}>
+          <span aria-hidden="true">{current === -1 || index < current ? '✓' : index === current ? '●' : '○'}</span>
+          <span>{label}<span class="visually-hidden">{current === -1 || index < current ? ' complete' : ''}</span></span>
+        </li>)}
+      </ol>
+    </aside>
+  </div>
+</Workspace>

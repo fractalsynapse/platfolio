@@ -1,0 +1,116 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { GithubAppProvider } from './scm-github.ts';
+
+export const GITHUB_CONNECTION_CALLBACK = '/api/v2/callbacks/integrations/github';
+
+const accountName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
+const statePattern = /^[A-Za-z0-9_-]{43}$/;
+const owner = z.object({ account: z.string().regex(accountName), kind: z.enum(['personal', 'organization']) }).strict();
+export type GithubConnectionOwner = z.infer<typeof owner>;
+export const GithubRegistrationSchema = owner.extend({
+  code: z.string().regex(/^[0-9a-f]{20,256}$/i),
+  state: z.string().regex(statePattern),
+  siteOrigin: z.url(),
+}).strict();
+export const GithubConnectionStatusSchema = z.object({
+  status: z.enum(['pending', 'verified', 'expired', 'failed', 'revoked']),
+  slug: z.string().regex(accountName).optional(),
+  repositories: z.array(z.string().min(1).max(256)).max(100).optional(),
+}).strict();
+
+const repositoryName = z.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
+export const GithubComposeSourceSchema = z.strictObject({
+  repository: repositoryName,
+  commit: z.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/),
+  composePath: z.string().min(1).max(300).refine((path) =>
+    !/[\u0000-\u001f\u007f\\]/.test(path) && path.split('/').every((part) => part && part !== '.' && part !== '..')),
+});
+export const GithubComposeFileSchema = GithubComposeSourceSchema.extend({ text: z.string().min(1).max(1048576) });
+export type GithubComposeSource = z.infer<typeof GithubComposeSourceSchema>;
+export type GithubComposeFile = z.infer<typeof GithubComposeFileSchema>;
+export const GithubStarterSourceSchema = z.strictObject({
+  sourceRepository: repositoryName,
+  commit: z.string().regex(/^[a-f0-9]{40}$/),
+  composeDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  repository: repositoryName,
+  reviewedAt: z.iso.datetime(),
+});
+export const GithubStarterDestinationSchema = z.strictObject({
+  repository: repositoryName,
+  repositoryId: z.number().int().positive(),
+  branch: z.string().min(1).max(160),
+});
+export const GithubStarterPreviewSchema = z.strictObject({
+  destination: GithubStarterDestinationSchema,
+  commit: z.string().regex(/^[a-f0-9]{40}$/),
+  tree: z.string().regex(/^[a-f0-9]{40}$/),
+  compose: z.string().min(1).max(1048576),
+  workflows: z.array(z.string().min(1).max(180)).min(1).max(50),
+});
+export const GithubStarterPublishSchema = z.strictObject({
+  source: GithubStarterSourceSchema,
+  expected: GithubStarterPreviewSchema.omit({ compose: true, workflows: true }),
+});
+export type GithubStarterSource = z.infer<typeof GithubStarterSourceSchema>;
+export type GithubStarterDestination = z.infer<typeof GithubStarterDestinationSchema>;
+export type GithubStarterPreview = z.infer<typeof GithubStarterPreviewSchema>;
+export type GithubStarterPublish = z.infer<typeof GithubStarterPublishSchema>;
+export const GithubDisconnectTargetSchema = z.object({
+  resource: z.string().min(1).max(256),
+  revision: z.number().int().positive(),
+  installationId: z.number().int().positive().nullable(),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  repositories: z.array(repositoryName).max(100),
+}).strict();
+export const GithubDisconnectSchema = GithubDisconnectTargetSchema.omit({ repositories: true }).extend({ planId: z.uuid() });
+
+export type GithubRegistration = z.infer<typeof GithubRegistrationSchema>;
+export type GithubConnectionStatus = z.infer<typeof GithubConnectionStatusSchema>;
+export type GithubDisconnectTarget = z.infer<typeof GithubDisconnectTargetSchema>;
+export type GithubDisconnect = z.infer<typeof GithubDisconnectSchema>;
+
+export const GithubAccountSchema = z.object({ login: z.string(), type: z.enum(['User', 'Organization']) });
+export const GithubAppIdentitySchema = z.object({ id: z.number().int().positive(), slug: z.string(), name: z.string(),
+  owner: GithubAccountSchema, external_url: z.string().url(), public: z.literal(false) });
+export const GithubAppInstallationSchema = z.object({ id: z.number().int().positive(), account: GithubAccountSchema,
+  app_id: z.number().int().positive(), repository_selection: z.enum(['all', 'selected']),
+  suspended_at: z.string().nullable(), updated_at: z.string() });
+export const GithubAppInstallationsSchema = z.array(GithubAppInstallationSchema);
+export const GithubInstallationRepositoriesSchema = z.object({ total_count: z.number().int().nonnegative(),
+  repositories: z.array(z.object({ id: z.number().int().positive(), full_name: repositoryName })).max(100) });
+export type GithubAccount = z.infer<typeof GithubAccountSchema>;
+export type GithubAppInstallation = z.infer<typeof GithubAppInstallationSchema>;
+
+const provider = new GithubAppProvider();
+
+export function githubConnectionOwner(resource: string | undefined): GithubConnectionOwner | undefined {
+  const [kind, account, extra] = resource?.split(':') ?? [];
+  const result = owner.safeParse({ kind, account: account?.toLowerCase() });
+  return extra === undefined && result.success ? result.data : undefined;
+}
+
+export function githubConnectionConfig(owner: GithubConnectionOwner, state: string, siteOrigin: string, callbackUrl: string, setupUrl: string) {
+  return {
+    name: githubConnectionName(siteOrigin, state), url: siteOrigin, callbackUrl, setupUrl,
+    ...(owner.kind === 'organization' ? { org: owner.account } : {}),
+    description: 'Connect approved source repositories to your private Platfolio workspace',
+    permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'write' },
+  };
+}
+
+export function githubConnectionName(siteOrigin: string, state: string): string {
+  return 'Platfolio ' + createHash('sha256').update(siteOrigin + '\n' + state).digest('hex').slice(0, 16);
+}
+
+export function githubRegistrationTarget(config: ReturnType<typeof githubConnectionConfig>, state: string): string {
+  return provider.registrationUrl(config, state);
+}
+
+export function githubRegistrationManifest(config: ReturnType<typeof githubConnectionConfig>) {
+  return provider.appManifest(config);
+}
+
+export function githubInstallationTarget(slug: string): string {
+  return provider.installUrl(slug);
+}

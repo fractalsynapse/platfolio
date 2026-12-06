@@ -4,8 +4,8 @@ import { validateResponse } from '@platfolio/api-contract';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider } from '@platfolio/contracts';
-import type { BootConfig } from '@platfolio/control-plane';
+import { ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, StateSnapshotSchema } from '@platfolio/contracts';
+import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
 import { Hono } from 'hono';
@@ -14,11 +14,43 @@ import { accountEmailRoutes } from './account-emails.ts';
 import { accountProfileRoutes } from './account-profiles.ts';
 import { readAvatarAsset } from './avatar-assets.ts';
 import { invitationRoutes } from './invitations.ts';
-import { identifyOperator } from './operator.ts';
 import { describeProblem, productProblem } from './product-problem.ts';
+import { bindOperatorReader } from './operator-reader.ts';
 import { bindPublicReader, publicReaders, toolArguments } from './public-operations.ts';
 import { bindTeamOperations } from './team-operations.ts';
 import { memberRoutes } from './team-members.ts';
+import { bindWorkspaceReaders } from './workspaces.ts';
+import { bindWorkspaceConnections } from './workspace-connection.ts';
+import { bindWorkspaceReviews } from './workspace-reviews.ts';
+import { bindWorkspaceLaunch } from './workspace-launch.ts';
+import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
+import { bindPrivateSetup } from './private-setup.ts';
+import { bindSetupMail } from './setup-mail.ts';
+import { setupOperations } from './setup-operations.ts';
+import { bindMarketplaceEnrollment } from './marketplace-enrollment.ts';
+import { bindConnectionDirectory } from './connection-directory.ts';
+import { bindHubRailwayReviews } from './hub-railway-reviews.ts';
+import { bindMarketplaceConnectionReviews } from './marketplace-connection-reviews.ts';
+import { bindReviewApplications } from './review-applications.ts';
+import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
+import { starterReviews } from '@platfolio/deployments/starter-review';
+import { deploymentExecution } from '@platfolio/deployments/execution';
+import { sourceBuilds } from '@platfolio/deployments/builds';
+import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
+import { ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { SpokeVerifiedBuildSchema } from '../../../packages/contracts/src/spoke-registry-key.ts';
+import type { ReadConnection } from '@platfolio/deployments/reviews';
+import { bindAppDrafts } from './app-drafts.ts';
+import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
+import { bindSpokeAcquisitions } from './spoke-acquisitions.ts';
+import { bindSpokeRegistry } from './spoke-registry.ts';
+import { bindSpokeRailwayConnection } from './spoke-railway-connection.ts';
+import { bindProtectedOperation } from './protected-operation.ts';
+import { bindSpokeGithubReviews } from './spoke-github-reviews.ts';
+import { connectionReviewRoutes } from './connection-reviews.ts';
+import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
+import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
+import { bindBuildArtifacts } from './build-artifacts.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -39,10 +71,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
   const role = config.role === 'hub' ? 'hub' : 'spoke';
+  const customDomainsEnabled = role === 'hub' && Boolean(config.installation) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
   const installation: components['schemas']['Installation'] = {
     id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
     build: config.build.commit,
-    capabilities: config.marketplaceEnabled ? ['marketplace'] : [],
+    capabilities: [...(config.marketplaceEnabled ? ['marketplace' as const] : []), ...(customDomainsEnabled ? ['custom_domains' as const] : [])],
     commerceMode: config.stripeCheckout?.mode ?? 'off',
   };
   if (!validateResponse(contract.api, 'getInstallation', 200, installation).ok) {
@@ -56,23 +89,171 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     requires: ['store', 'identity', 'email'],
     onBoot(context) {
       const teamBindings = bindTeamOperations(contract, context);
-      const teamReaders = new Map(teamBindings.routes.map((reader) => [reader.name, reader]));
-      const readers = new Map(Object.entries(publicReaders(context, installation))
+      const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
+      const spokeRailway = bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys);
+      const spokeGithub = bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys);
+      const providerFlow = workspace ?? (spokeRailway && spokeGithub && {
+        begin: bindProtectedOperation(contract, context, 'beginConnection', (input) =>
+          (input.body as components['schemas']['ConnectionCreate']).integrationId === 'github'
+            ? spokeGithub.authorize(input, false) : spokeRailway.authorize(input, false)),
+        reauthorize: bindProtectedOperation(contract, context, 'reauthorizeConnection', (input) =>
+          input.path.connectionId === 'github' ? spokeGithub.authorize(input, true) : spokeRailway.authorize(input, true)),
+        callbackPath: spokeRailway.callbackPath,
+        callbackAlias: spokeRailway.callbackAlias,
+        callback: (request: Request, provider: string) =>
+          provider === 'github' ? spokeGithub.callback(request, provider) : spokeRailway.callback(request, provider),
+        close() { spokeRailway.close(); spokeGithub.close(); },
+      });
+      const connectionReviews = [
+        workspace?.connections && bindHubRailwayReviews(contract, context, siteOrigin, id, workspace.connections),
+        spokeGithub && bindSpokeGithubReviews(contract, context, siteOrigin, id, spokeGithub),
+        spokeRailway && bindSpokeRailwayReviews(contract, context, siteOrigin, id, spokeRailway),
+        bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys),
+      ].filter((binding) => binding !== undefined);
+      const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
+        customDomainsEnabled);
+      const readHosting: ReadConnection = async (scope) =>
+        config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
+      const customer = role === 'spoke' && config.customerLaunch;
+      const worker = customer && customerLaunch(customer, fetchKeys);
+      const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, {
+        readCompose: spokeGithub?.readCompose,
+        async dispatch(input) {
+          const response = await worker.call('github-build-dispatch', input);
+          if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
+        },
+        async observe(input) {
+          const response = await worker.call('github-build-observe', input);
+          if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
+        },
+        async verify(input) {
+          const response = await worker.call('registry-verify-build', input);
+          if (response.ok) return SpokeVerifiedBuildSchema.safeParse(response.body).data;
+        },
+      });
+      const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
+        builds.request({ personId: operator.person.id, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
+          body as components['schemas']['BuildDispatch'], headers.get('Idempotency-Key')!));
+      const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
+      const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
+        async apply(target, plan) {
+          const response = await worker.call('hosting-apply', { target, plan });
+          if (response.ok) return ApplyResultSchema.safeParse(response.body).data;
+        },
+        async redeploy(input) {
+          const response = await worker.call('hosting-redeploy-reviewed', input);
+          if (response.ok) return ReviewedRedeployResultSchema.safeParse(response.body).data;
+        },
+        async stage(target, plan, previous) {
+          const response = await worker.call('hosting-staging-release', { target, plan, previous });
+          if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
+          const code = (response.detail as { code?: unknown } | undefined)?.code;
+          if (response.status === 409 && code === 'staging-changed') return 'stale';
+          if (response.status === 409 && code === 'recovery-image-unavailable') return 'registry';
+        },
+        async stageBuild(target, plan, previous, readOnly) {
+          const response = await worker.call('hosting-stage-build', { target, plan, previous, ...(readOnly ? { readOnly } : {}) });
+          if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
+          if (response.status !== 409) return;
+          switch ((response.detail as { code?: unknown } | undefined)?.code) {
+            case 'staging-changed': return 'staging_changed';
+            case 'staging-unhealthy': return 'staging_unhealthy';
+            case 'recovery-image-unavailable': return 'registry';
+          }
+        },
+        async promote(target, plan, promotion, readOnly) {
+          const mode = readOnly ? { readOnly } : {};
+          const response = promotion.origin === 'build'
+            ? await worker.call('hosting-promote-build', { target, plan, previous: promotion.previous, staged: promotion.staged,
+              reviewedStagingPlan: promotion.reviewedStagingPlan, ...mode })
+            : await worker.call('hosting-promote-release', { target, plan, previous: promotion.previous, staged: promotion.staged,
+              reviewedStagingPlan: promotion.reviewedStagingPlan, bindingVariables: {}, stagedBindingVariables: {}, ...mode });
+          if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
+          if (response.status !== 409) return;
+          switch ((response.detail as { code?: unknown } | undefined)?.code) {
+            case 'staging-changed': return 'staging_changed';
+            case 'production-changed': return 'pin_changed';
+            case 'production-configuration': return 'production_configuration';
+            case 'production-unhealthy': return 'production_unhealthy';
+            case 'recovery-image-unavailable': return 'registry';
+          }
+        },
+        async observe(target) {
+          const response = await worker.call('hosting-observe', target);
+          if (!response.ok) return false;
+          if (response.body === undefined) return;
+          return StateSnapshotSchema.safeParse(response.body).data ?? false;
+        },
+      });
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor));
+      const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
+      const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
+        builds || undefined);
+      const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
+      const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
+        ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
+          bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
+      const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
+      const registry = bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal);
+      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
+      const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
+        readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
+      }, starters) : undefined;
+      const appEnvironments = drafts && bindAppEnvironments(contract, context, drafts.inspect,
+        async (scope, connectionId) => {
+          if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
+          return (await spokeRailway?.status())?.status === 'verified';
+        });
+      const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
+        deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
+          const retained = await acquisitions?.readRetention(scope, receiptId);
+          return retained?.status === 200 && retained.body.status === 'verified_offline';
+        }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined);
+      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
+        retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
+      const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
+      const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
+      const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
+      const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
+        const operationId = String(path.operationId);
+        return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
+          await applications.readOperation(personId, operationId) ??
+          await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
+      });
+      const deploymentReader = deploymentExecutor && bindOperatorReader(contract, context, 'getDeployment', async (personId, { path }) => {
+        const address = { personId, id: String(path.deploymentId), teamId: String(path.teamId),
+          appId: String(path.appId), environment: String(path.environment) };
+        const body = (builds ? await builds.deployment(address) : undefined) ?? await deploymentExecutor.deployment(address);
+        return body ? { status: 200, body } : { status: 404 };
+      });
+      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
+        ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
+        operationReader, ...(deploymentReader ? [deploymentReader] : []), ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
+        ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
+        .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
+        .map((reader) => [reader.name, reader]));
+      const readers = new Map(Object.entries(publicReaders(context, installation, acquisitions?.browse))
         .map(([operation, handler]) => [operation, bindPublicReader(contract, operation, handler)] as const)
         .filter(([, binding]) => binding.operation.installation === 'both' || binding.operation.installation === role));
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {
         const reader = readers.get(tool.operationId);
-        const teamReader = teamReaders.get(tool.operationId);
-        if (tool.audience !== 'product' || (!reader && !teamReader) ||
+        const operatorReader = operatorReaders.get(tool.operationId);
+        const previews = connectionReviews.filter(({ operationId }) => operationId === tool.operationId);
+        const record = records[tool.operationId as keyof typeof records];
+        if (tool.audience !== 'product' || (!reader && !operatorReader && !previews.length && !record) ||
           (tool.installation !== role && tool.installation !== 'both')) return [];
         const operation = contract.operations.get(tool.operationId)!;
-        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(teamReader),
+        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader || previews.length || record),
           invoke: async (args: Record<string, unknown>, operatorId?: string) => {
+            const preview = previews.find((binding) => binding.matches(args.input))?.tool;
+            if ((previews.length || record || operatorReader && operatorReader.name !== operationReader.name) && setup && !await setup.admitted().catch(() => false)) {
+              return { result: { ok: false, problem: describeProblem(503, 'The private workspace owner must verify its mail relay first') }, isError: true };
+            }
             const input = toolArguments(tool.argumentBindings, args);
-            const reply = reader ? await reader.call(input) : operatorId && teamReader
-              ? await teamReader.read(operatorId, input)
+            const reply = preview ? await preview(args, operatorId) : record ? await record(args, operatorId) : reader ? await reader.call(input) : operatorId && operatorReader
+              ? await operatorReader.call(operatorId, input)
               : { status: 403, body: describeProblem(403) };
-            return reply.status === 200
+            return reply.status >= 200 && reply.status < 300
               ? { result: { ok: true, result: reply.body }, isError: false }
               : { result: { ok: false, problem: reply.body }, isError: true };
           },
@@ -87,7 +268,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const result = await verifier.verifyAccessToken(credential);
           if (!result.ok || result.claims.audience.length !== 1) return;
           const { claims } = result;
-          const known = claims.scope.includes('platfolio.user') && claims.scope.includes('teams:read')
+          const known = claims.scope.includes('platfolio.user')
             ? await context.store.getPersonByIdentity(claims.issuer, claims.subject) : undefined;
           return { clientId: result.claims.clientId, scopes: result.claims.scope,
             ...(known?.ok && known.value.kind === 'human' ? { extra: { operatorId: known.value.id } } : {}),
@@ -95,28 +276,36 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         },
       });
       const app = new Hono();
+      const session = sessionReader(contract, context, id);
+      const setupRoutes = [...mail, ...setup?.routes ?? []];
+      if (setup) {
+        const initialPaths = new Set([session.path, ...setupRoutes.map(({ path }) => path), ...Array.from(readers.values(), ({ path }) => path)]);
+        app.use(contract.base + '/*', async ({ req }, next) => {
+          const available = initialPaths.has(req.path) || req.path.startsWith(contract.base + '/operations/') ||
+            await setup.admitted().catch(() => false);
+          if (!available) return productProblem(503, 'The private workspace owner must verify its mail relay first');
+          return next();
+        });
+      }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
-        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config)]) {
+        ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
+        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
+        ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(deployment ? [deployment.route] : []),
+        ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
+        ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
+      if (providerFlow) {
+        app.get(providerFlow.callbackPath, ({ req }) => providerFlow.callback(req.raw, req.param('integrationId') ?? ''));
+        app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
+      }
       app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
-      const session = sessionReader(contract, context, id);
       app.get(session.path, (request) => session.read(request.req.raw));
       app.post(teamBindings.create.path, ({ req }) => teamBindings.create.handle(req.raw));
-      for (const binding of teamBindings.routes) {
-        app.get(binding.path, async ({ req }) => {
-          try {
-            const identity = await identifyOperator(context, req.raw);
-            if (identity.status !== 200) return productProblem(identity.status);
-            const reply = await binding.read(identity.operator.person.id, { path: req.param(), query: req.query() });
-            return Response.json(reply.body, { status: reply.status, headers: {
-              'Cache-Control': 'no-store', 'Content-Type': reply.status === 200 ? 'application/json' : 'application/problem+json',
-              ...('etag' in reply && reply.etag ? { ETag: reply.etag } : {}),
-            } });
-          } catch {
-            return productProblem(503);
-          }
-        });
+      for (const binding of operatorReaders.values()) {
+        app.get(binding.path, ({ req }) => binding.request(req.raw, { path: req.param(), query: req.query() }));
       }
       for (const reader of readers.values()) {
         app.get(reader.path, async ({ req }) => {
@@ -130,9 +319,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH].map((prefix) => context.server.mountGateway(prefix, listener));
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+        .map((prefix) => context.server.mountGateway(prefix, listener));
+      const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
+      pruneConnections?.unref();
       return async () => {
+        clearInterval(pruneConnections);
+        launch?.close();
+        providerFlow?.close();
         for (const unmount of dispose) unmount();
+        if (deploymentExecutor) await deploymentExecutor.close();
+        if (builds) await builds.close();
         await mcp.close();
       };
     },
