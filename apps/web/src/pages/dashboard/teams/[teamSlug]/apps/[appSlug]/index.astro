@@ -1,0 +1,58 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../../../../../features/account/WorkspaceFacts.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '../../../../../../features/account/StatusChip.astro';
+import { appKinds, appRoutes, deploymentPin, environmentLabels, environmentName } from '../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../server/app.ts';
+import { sessionUnavailable } from '../../../../../../server/session.ts';
+
+const scope = await readAppPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const response = await client.GET('/teams/{teamId}/apps/{appId}/environments', {
+  params: { path: { teamId: team.id, appId: app.id }, query: { limit: 100 } },
+}).catch(() => null);
+if (response?.response.status === 404) return Astro.rewrite('/404');
+if (!response?.data) return sessionUnavailable();
+const environments = response.data.items;
+const production = environments.find(({ name }) => name === 'production');
+const canPrepare = team.role === 'owner' && !environments.length;
+---
+<Workspace title={app.displayName} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <span aria-current="page">{app.displayName}</span></nav>
+  <WorkspaceHeading title={app.displayName} description={appKinds[app.kind]}>
+    {production ? <a class="button primary" href={routes.environment(production.name)}>Review production</a>
+      : canPrepare ? <a class="button primary" href={routes.apps + '/new?draft=' + encodeURIComponent(app.id)}>Continue setup</a> : null}
+  </WorkspaceHeading>
+  <div class="workspace-launch-layout">
+    <section aria-labelledby="environments">
+      <h2 id="environments">Environments</h2>
+      {environments.length ? <ul class="panel workspace-list">
+        {environments.map((environment) => <li>
+          <div>
+            <a href={routes.environment(environment.name)}>{environmentName(environment.name)}</a>
+            {environment.applied && <span>Applied {deploymentPin(environment.applied)}</span>}
+            {environment.desired && environment.desired.digest !== environment.applied?.digest &&
+              <span>Requested {deploymentPin(environment.desired)}</span>}
+          </div>
+          <StatusChip tone={environmentLabels[environment.state].tone}>{environmentLabels[environment.state].label}</StatusChip>
+        </li>)}
+      </ul> : <p>No environments have been configured.</p>}
+    </section>
+    <section aria-labelledby="app-details">
+      <h2 id="app-details">App details</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Type</dt><dd>{appKinds[app.kind]}</dd></div>
+        {app.source && <div><dt>Source</dt><dd>{deploymentPin(app.source)}</dd></div>}
+        {app.latestOperationId && <div><dt>Preparation</dt><dd><a href={'/dashboard/operations/' + encodeURIComponent(app.latestOperationId)}>View operation</a></dd></div>}
+      </WorkspaceFacts>
+    </section>
+  </div>
+</Workspace>
+
+<style>
+  h2 { margin-block: 0 .6rem; }
+</style>

@@ -1,5 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
+import ObservationTime from './ObservationTime.astro';
 
 interface Props {
   observations: components['schemas']['Observation'][];
@@ -13,7 +14,7 @@ const labels = { verified: 'Verified', failed: 'Failed', unknown: 'Unconfirmed',
   {observations.map(({ reference, result, observedAt }) => <li>
     <div><strong class="workspace-wrap-code">{reference ?? 'Provider check'}</strong>
       <span>{labels[result ?? 'pending']}
-        {showTime && observedAt && <> · <time datetime={observedAt}>{new Date(observedAt).toLocaleString('en', { timeZone: 'UTC', timeZoneName: 'short' })}</time></>}
+        {showTime && observedAt && <> · <ObservationTime value={observedAt} /></>}
       </span>
     </div>
   </li>)}

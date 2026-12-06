@@ -1,0 +1,73 @@
+---
+import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
+import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
+import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import { appKinds, appRoutes, deploymentPin, environmentLabels, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../../../server/app.ts';
+import { sessionUnavailable } from '../../../../../../../../server/session.ts';
+
+const scope = await readAppPage(Astro);
+const name = Astro.params.environment;
+if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const path = routes.environment(name);
+const response = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.id, environment: name } },
+}).catch(() => null);
+if (response?.response.status === 404) return Astro.rewrite('/404');
+if (!response?.data) return sessionUnavailable();
+const environment = response.data;
+const label = environmentName(environment.name);
+const title = app.displayName + ' · ' + label;
+const status = environmentLabels[environment.state];
+const observed = lastProviderDeployment(environment);
+const deployment = observed?.reference && path + '/deployments/' + encodeURIComponent(observed.reference);
+const recordedAt = observed?.observedAt;
+const applied = environment.applied;
+const desired = environment.desired?.digest !== applied?.digest ? environment.desired : undefined;
+---
+<Workspace title={title} team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> / <span aria-current="page">{label}</span></nav>
+  <WorkspaceHeading {title} description={appKinds[app.kind]}>
+    <StatusChip tone={status.tone}>{status.label}</StatusChip>
+  </WorkspaceHeading>
+  <EnvironmentNavigation {path} />
+  {environment.state === 'unknown' && <section class="health-notice" aria-labelledby="unconfirmed-health">
+    <h2 id="unconfirmed-health">Current health unconfirmed</h2>
+    <p>Past deployments show which image was applied. Current service availability needs a fresh check.</p>
+  </section>}
+  <div class="workspace-launch-layout">
+    <section aria-labelledby="recent-deployment">
+      <div class="workspace-heading-actions"><h2 id="recent-deployment">Last verified deployment</h2>
+        <a href={path + '/deployments'}>Deployment history</a></div>
+      {deployment ? <WorkspaceFacts>
+        <div><dt>Result</dt><dd><StatusChip tone="success">Verified</StatusChip>
+          {recordedAt && <> · <ObservationTime value={recordedAt} /></>}</dd></div>
+        <div><dt>Record</dt><dd><a href={deployment}>View deployment</a></dd></div>
+      </WorkspaceFacts> : <p>No deployment has been verified in this environment.</p>}
+    </section>
+    <section aria-labelledby="hosting-evidence">
+      <h2 id="hosting-evidence">Hosting and evidence</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Applied pin</dt><dd>{applied ? <details class="workspace-wrap-code">
+          <summary>{deploymentPin(applied)}</summary><code>{applied.digest}</code>
+        </details> : 'Awaiting verification'}</dd></div>
+        {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}
+        {environment.hostingConnectionId === 'railway' && <div><dt>Hosting</dt><dd>Railway</dd></div>}
+        {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl}>{new URL(environment.webUrl).host}</a></dd></div>}
+      </WorkspaceFacts>
+    </section>
+  </div>
+</Workspace>
+
+<style>
+  h2 { margin-block: 0 .6rem; }
+  .health-notice { color: var(--attention); background: var(--attention-bg); padding: .7rem .85rem; margin-block-end: 1rem; border-radius: var(--radius); }
+  .health-notice h2 { font-size: 1rem; margin-block-end: .25rem; }
+  .health-notice p { margin: 0; }
+</style>

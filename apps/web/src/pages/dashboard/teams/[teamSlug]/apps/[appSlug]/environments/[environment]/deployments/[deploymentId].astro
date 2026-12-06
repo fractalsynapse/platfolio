@@ -2,30 +2,29 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
-import { installationRole } from '../../../../../../../../../server/installation.ts';
-import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
-import { readTeamPage } from '../../../../../../../../../server/team.ts';
+import { appRoutes, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../../../../server/app.ts';
+import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
-const scope = await readTeamPage(Astro);
+const scope = await readAppPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
-const { team, teams, client } = scope;
-const { appSlug, environment, deploymentId } = Astro.params;
-if (!appSlug || !environment || !deploymentId) return Astro.rewrite('/404');
-const app = await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
-  params: { path: { teamId: team.id, appSlug } },
-}).catch(() => null);
-if (app?.response.status === 404) return Astro.rewrite('/404');
-if (!app?.data) return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const { environment, deploymentId } = Astro.params;
+if (!environment || !deploymentId) return Astro.rewrite('/404');
 const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
-  params: { path: { teamId: team.id, appId: app.data.id, environment, deploymentId } },
+  params: { path: { teamId: team.id, appId: app.id, environment, deploymentId } },
 }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const { desired, applied, evidence, operationId, state, buildRun } = result.data;
 const build = evidence.some(({ source }) => source === 'ci');
-const apps = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
+const routes = appRoutes(team.slug, app.slug);
+const collection = routes.environment(environment) + '/deployments';
+const cursor = Astro.url.searchParams.get('cursor');
+const teamHistory = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/deployments';
+const from = safeDestination(Astro.url.searchParams.get('from'));
+const history = from.split('?')[0] === teamHistory ? from : collection + (cursor ? '?' + new URLSearchParams({ cursor }) : '');
 const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
 const imageCheckFailed = build && evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const status = build ? state === 'succeeded' ? 'The spoke registry verified the exact build images.'
@@ -35,13 +34,13 @@ const status = build ? state === 'succeeded' ? 'The spoke registry verified the 
   : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
   : 'The provider is still checking the selected environment.';
 const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
-const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + encodeURIComponent(environment) + '/configuration';
+const settings = routes.environment(environment) + '/configuration';
 const canRedeploy = team.role === 'owner' && state === 'succeeded' && applied;
 const verifiedStaging = environment === 'staging' && canRedeploy;
 const canStage = verifiedStaging && applied?.kind === 'release';
 const mayPromote = verifiedStaging && (canStage || Boolean(applied?.images?.length));
 const production = mayPromote && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
-  params: { path: { teamId: team.id, appId: app.data.id, environment: 'production' } },
+  params: { path: { teamId: team.id, appId: app.id, environment: 'production' } },
 }).catch(() => null);
 const productionPin = production && production.data?.applied;
 const canPromote = mayPromote && productionPin && productionPin.digest !== applied?.digest;
@@ -63,7 +62,7 @@ if (Astro.request.method === 'POST') {
     : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId } : { action: 'redeploy' as const }) };
   const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
     body,
-    params: { path: { teamId: team.id, appId: app.data.id, environment: promote ? 'production' : environment },
+    params: { path: { teamId: team.id, appId: app.id, environment: promote ? 'production' : environment },
       header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
   }).catch(() => null);
   if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
@@ -71,9 +70,10 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title={title} team={team} teams={teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / {app.data.displayName} /
-    {environment} / <span aria-current="page">Deployment</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.data.displayName} · {environment}</p></header>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={routes.environment(environment)}>{environmentName(environment)}</a> / <a href={history}>Deployments</a> /
+    <span aria-current="page">Deployment</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.displayName} · {environment}</p></header>
   <p class:list={[state === 'failed' || state === 'uncertain' ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <div class="workspace-launch-layout">
@@ -127,7 +127,7 @@ if (Astro.request.method === 'POST') {
     {operationId && <a class="button primary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}
-    <a href={apps}>Back to apps</a>
+    <a href={routes.apps}>Back to apps</a>
   </div>
 </Workspace>
 

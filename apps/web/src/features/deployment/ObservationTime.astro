@@ -1,0 +1,5 @@
+---
+interface Props { value: string }
+const { value } = Astro.props;
+---
+<time datetime={value}>{new Date(value).toLocaleString('en', { timeZone: 'UTC', timeZoneName: 'short' })}</time>

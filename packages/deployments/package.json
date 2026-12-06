@@ -7,6 +7,7 @@
     "./builds": "./src/source-builds.ts",
     "./execution": "./src/deployment-execution.ts",
     "./environments": "./src/app-environments.ts",
+    "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",
     "./starter-review": "./src/starter-review.ts"
   },

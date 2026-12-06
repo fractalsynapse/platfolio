@@ -1,0 +1,16 @@
+---
+interface Props { path: string }
+const { path } = Astro.props;
+const sections = [ { label: 'Overview', href: path }, { label: 'Deployments', href: path + '/deployments' },
+  { label: 'Configuration', href: path + '/configuration' } ];
+---
+<nav class="environment-navigation" aria-label="Environment navigation">
+  {sections.map(({ label, href }) => <a href={href} aria-current={href === Astro.url.pathname ? 'page' : undefined}>{label}</a>)}
+</nav>
+
+<style>
+  .environment-navigation { display: flex; flex-wrap: wrap; column-gap: 1.1rem; border-block-end: 1px solid var(--line); margin-block: -.65rem 1rem; }
+  a { color: var(--muted); text-decoration: none; border-block-end: 2px solid transparent; padding-block: .6rem; font-weight: 650; }
+  a:hover, a[aria-current='page'] { color: var(--link); }
+  a[aria-current='page'] { border-color: var(--primary); }
+</style>

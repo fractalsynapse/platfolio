@@ -30,6 +30,13 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+deploymentHistory:
+  http: listDeployments, listEnvironmentDeployments
+  mcp: platfolio_list_deployments
+  scope: A current member reads only the named team. An environment history requires an environment owned by the selected app and team.
+  order: Creation time and operation identity define a stable newest-first page across build and deployment journals.
+  evidence: Build verification preserves the desired pin. Only a deployment with verified provider read-back reports its applied pin.
+  custody: History returns the same public projection as a scoped deployment detail. It never exposes the stored provider plan or worker credentials.
 coldRedeploy:
   authority: A spoke owner reviews the latest applied pin. HTTP and MCP share the same review. The interactive owner applies it.
   placement: The journal binds the previous verified deployment and the provider workspace to the submitted review.

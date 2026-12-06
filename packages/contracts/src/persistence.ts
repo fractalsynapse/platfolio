@@ -10,7 +10,7 @@ import type {
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
-import type { AppDeployments } from './app-deployment.ts';
+import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import { z } from 'zod';
@@ -563,6 +563,7 @@ export interface Store {
   readAppDeployment: AppDeployments['readAppDeployment'];
   latestAppDeployment: AppDeployments['latestAppDeployment'];
   readAppDeploymentEvidence: AppDeployments['readAppDeploymentEvidence'];
+  listAppWork(window: AppWorkWindow): Promise<AppWorkEntry[]>;
   pendingAppDeployments: AppDeployments['pendingAppDeployments'];
   writeAppDeployment: AppDeployments['writeAppDeployment'];
   withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];

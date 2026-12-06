@@ -32,6 +32,12 @@ export type AppDeploymentIntent = AppDeploymentScope & Pick<AppDeploymentRecord,
 };
 export type AppDeploymentAddress = Pick<AppDeploymentRecord, 'id' | 'teamId' | 'appId' | 'environment'> & { personId: string };
 
+export type AppWorkEntry = Pick<AppDeploymentRecord, 'id' | 'appId' | 'environment' | 'createdAt'> & {
+  kind: 'build' | 'deployment';
+};
+export type AppWorkWindow = { teamId: string; personId: string; appId?: string; environment?: string;
+  before?: Pick<AppWorkEntry, 'createdAt' | 'id'>; limit: number };
+
 export function queuedAppDeployment({ id, teamId, actorId, appId, environment, action, createdAt, previous }: AppDeploymentIntent): AppDeploymentRecord {
   return { id, teamId, actorId, appId, environment, action, state: 'queued', revision: 0, attempts: 0, createdAt, updatedAt: createdAt,
     ...(previous ? { previous } : {}) };

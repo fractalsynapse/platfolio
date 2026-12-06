@@ -51,6 +51,7 @@ import { connectionReviewRoutes } from './connection-reviews.ts';
 import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 import { bindBuildArtifacts } from './build-artifacts.ts';
+import { bindDeploymentReads } from './deployment-reads.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -236,15 +237,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           await applications.readOperation(personId, operationId) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
-      const deploymentReader = deploymentExecutor && bindOperatorReader(contract, context, 'getDeployment', async (personId, { path }) => {
-        const address = { personId, id: String(path.deploymentId), teamId: String(path.teamId),
-          appId: String(path.appId), environment: String(path.environment) };
-        const body = (builds ? await builds.deployment(address) : undefined) ?? await deploymentExecutor.deployment(address);
-        return body ? { status: 200, body } : { status: 404 };
-      });
+      const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
+        deploymentExecutor || undefined, builds || undefined) : [];
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, ...(deploymentReader ? [deploymentReader] : []), ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
+        operationReader, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
         ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));

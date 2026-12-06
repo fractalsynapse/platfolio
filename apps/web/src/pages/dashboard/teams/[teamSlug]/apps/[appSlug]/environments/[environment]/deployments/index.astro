@@ -1,0 +1,70 @@
+---
+import Workspace from '../../../../../../../../../layouts/Workspace.astro';
+import StatusChip from '../../../../../../../../../features/account/StatusChip.astro';
+import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
+import EnvironmentNavigation from '../../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
+import { appRoutes, deploymentLabels, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { readAppPage } from '../../../../../../../../../server/app.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
+
+const scope = await readAppPage(Astro);
+const environment = Astro.params.environment;
+if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams, app } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const path = routes.environment(environment);
+const collection = path + '/deployments';
+const cursor = Astro.url.searchParams.get('cursor');
+const address = { teamId: team.id, appId: app.id, environment };
+const [response, snapshot] = await Promise.all([
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
+    params: { path: address, query: { limit: 30, ...(cursor ? { cursor } : {}) } },
+  }),
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path: address } }),
+]).catch(() => []);
+if (response?.response.status === 404 || snapshot?.response.status === 404) return Astro.rewrite('/404');
+if (cursor && response?.response.status === 400) return redirect(collection);
+if (!response?.data || !snapshot?.data) return sessionUnavailable();
+const { items, nextCursor } = response.data;
+const active = lastProviderDeployment(snapshot.data)?.reference;
+const description = app.displayName + ' · ' + environmentName(environment);
+---
+<Workspace title="Deployments" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={path}>{environmentName(environment)}</a> / <span aria-current="page">Deployments</span></nav>
+  <WorkspaceHeading title="Deployments" {description} />
+  <EnvironmentNavigation {path} />
+  <section aria-labelledby="recent-deployments">
+    <h2 id="recent-deployments">Recent deployments</h2>
+    {items.length ? <ul class="panel workspace-list deployment-history">
+      {items.map(({ id, state, desired, applied, evidence }) => {
+        const build = evidence.some(({ source }) => source === 'ci');
+        const revision = applied ?? desired;
+        const at = evidence.find(({ observedAt }) => observedAt)?.observedAt;
+        const status = deploymentLabels[state];
+        return <li>
+          <div><strong>{revision ? deploymentPin(revision) : build ? 'Source build' : 'Deployment'}</strong>
+            <span>{id === active ? 'Applied deployment' : build ? 'Source build' : 'Deployment'}</span></div>
+          <div><StatusChip tone={status.tone}>{status.label}</StatusChip>
+            {at && <span><ObservationTime value={at} /></span>}</div>
+          <a href={collection + '/' + encodeURIComponent(id) + (cursor ? '?' + new URLSearchParams({ cursor }) : '')}>
+            {build ? 'View build' : 'View deployment'}</a>
+        </li>;
+      })}
+    </ul> : <p>No builds or deployments have been recorded for this environment.</p>}
+  </section>
+  {(cursor || nextCursor) && <nav class="workspace-actions" aria-label="Deployment pages">
+    {cursor && <a href={collection}>First page</a>}
+    {nextCursor && <a href={collection + '?' + new URLSearchParams({ cursor: nextCursor })}>Next page</a>}
+  </nav>}
+</Workspace>
+
+<style>
+  h2 { margin-block: 0 .5rem; }
+  .deployment-history li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .deployment-history span { color: var(--muted); font-size: .875rem; }
+  .workspace-actions { margin-block-start: .8rem; }
+  @container (width < 30rem) { .deployment-history li { grid-template-columns: minmax(0, 1fr) auto; } }
+</style>

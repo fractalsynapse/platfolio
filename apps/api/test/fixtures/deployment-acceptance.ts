@@ -73,11 +73,57 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.equal((await readDeployment('draft-owner', 'staging')).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
     { ok: true, result: verified.data });
+  const { teamId, appId, environment } = deploymentPath;
+  const target = { teamId, appId, environment };
+  const environmentView = (actor: string) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    headers: auth(actor), params: { path: target },
+  });
+  const overview = await environmentView('draft-owner');
+  assert.equal(overview.response.status, 200);
+  assert.deepEqual(overview.data?.applied, pin);
+  assert.equal(overview.data?.state, 'unknown');
+  assert.deepEqual(overview.data?.evidence.map(({ source, freshness, reference }) => ({ source, freshness, reference })),
+    [{ source: 'provider', freshness: 'stale', reference: completed.id }]);
+  assert.equal((await environmentView('outside-team')).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_environment', arguments: target })).structuredContent,
+    { ok: true, result: overview.data });
+  const history = (actor: string, current = target.environment) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
+    headers: auth(actor), params: { path: { ...target, environment: current }, query: { limit: 1 } },
+  });
+  const listed = await history('draft-owner');
+  assert.equal(listed.response.status, 200);
+  assert.deepEqual(listed.data?.items, [verified.data]);
+  assert.equal((await history('outside-team')).response.status, 404);
+  assert.equal((await history('draft-owner', 'missing-environment')).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_deployments', arguments: { ...target, limit: 1 } })).structuredContent,
+    { ok: true, result: listed.data });
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
   const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
   const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
   await verifyPromotion({ current: staged, production: plan, client, auth, mcp, delivery,
     withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
+  const first = await history('draft-owner');
+  const cursor = first.data?.nextCursor;
+  assert.ok(cursor);
+  const after = (value: string, current = environment) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
+    headers: auth('draft-owner'), params: { path: { ...target, environment: current }, query: { limit: 1, cursor: value } },
+  });
+  const second = await after(cursor);
+  assert.equal(second.response.status, 200);
+  assert.equal(second.data?.items.length, 1);
+  assert.notEqual(first.data?.items[0]?.id, second.data?.items[0]?.id);
+  assert.equal((await after(cursor, 'staging')).response.status, 400);
+  const teamHistory = await client().GET('/teams/{teamId}/deployments', {
+    headers: auth('draft-owner'), params: { path: { teamId }, query: { appId, environment: 'staging' } },
+  });
+  assert.equal(teamHistory.response.status, 200);
+  assert.ok(teamHistory.data?.items.some(({ id }) => id === current.id));
+  assert.ok(teamHistory.data?.items.every(({ scope }) => scope.appId === appId && scope.environment === 'staging'));
+  const noMatches = await client().GET('/teams/{teamId}/deployments', {
+    headers: auth('draft-owner'), params: { path: { teamId }, query: { appId, environment: 'missing-environment' } },
+  });
+  assert.equal(noMatches.response.status, 200);
+  assert.deepEqual(noMatches.data?.items, []);
   return completed;
 }
 

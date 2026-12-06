@@ -1,5 +1,5 @@
 import type { APIContext } from 'astro';
-import type { components } from '@platfolio/api-contract/product-types';
+import { readProductCollection } from './collection.ts';
 import { productClient } from './product.ts';
 import { safeDestination } from './session.ts';
 
@@ -12,15 +12,10 @@ export function resumeTeamTask(candidate: string | null, slug: string): string {
 }
 
 export async function readWorkspaceTeams(client: ReturnType<typeof productClient>) {
-  const teams = new Map<string, components['schemas']['Team']>();
-  let cursor: string | undefined;
-  do {
-    const reply = await client.GET('/teams', { params: { query: { limit: 100, ...(cursor ? { cursor } : {}) } } }).catch(() => null);
-    if (!reply?.data || reply.data.nextCursor && reply.data.nextCursor === cursor) return;
-    for (const team of reply.data.items) teams.set(team.id, team);
-    cursor = reply.data.nextCursor;
-  } while (cursor);
-  return [...teams.values()].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.slug.localeCompare(b.slug));
+  const teams = await readProductCollection((cursor) => client.GET('/teams', {
+    params: { query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+  }));
+  return teams?.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.slug.localeCompare(b.slug));
 }
 
 export async function readTeamPage({ locals, request, params }: Pick<APIContext, 'locals' | 'request' | 'params'>) {

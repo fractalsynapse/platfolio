@@ -9,6 +9,7 @@ import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './ma
 import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
 import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder } from './marketplace-order.ts';
 import { proveRetentionRetry } from './store-retention-conformance.ts';
+import { proveAppWorkHistory } from './store-app-work-conformance.ts';
 
 /**
  * The Store conformance suite -- the same cases for the memory double and Postgres (docs/design/10 OD8).
@@ -1424,7 +1425,8 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     const input = { id: randomUUID(), operationId: randomUUID(), teamId: team.id, authorId: author.person.id,
       slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application' as const,
       requestDigest: 'sha256:' + 'a'.repeat(64), inputDigest: 'sha256:' + 'b'.repeat(64), createdAt: new Date().toISOString(),
-      compose: { filename: 'compose.yaml', digest: 'sha256:' + 'c'.repeat(64), text: 'services:\r\n  web:\r\n    build: .\r\n' } };
+      compose: { filename: 'compose.yaml', digest: 'sha256:' + 'c'.repeat(64), text: 'services:\r\n  web:\r\n    build: .\r\n',
+        repositorySource: { repository: 'platfolio-fixtures/source-fixture', commit: 'a'.repeat(40), composePath: 'compose.yaml' } } };
     const [one, two] = await Promise.all([store.reserveAppDraft(input),
       store.reserveAppDraft({ ...input, id: randomUUID(), operationId: randomUUID() })]);
     if (!one || one.id !== two?.id || one.operationId !== two.operationId) throw new Error('The same request created more than one draft');
@@ -1447,6 +1449,7 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     if ([updateA!.status, updateB!.status].sort().join() !== 'saved,stale') {
       throw new Error('Concurrent environment edits bypassed the revision check');
     }
+    await proveAppWorkHistory(store, one, peer.id);
     return { status: 'pass', detail: 'one exact source and revisioned settings scoped to the owning team' };
   });
 

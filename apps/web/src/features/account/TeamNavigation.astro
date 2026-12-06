@@ -10,6 +10,7 @@ const team = [{ name: 'Members', href: base + '/members', group: 'Team' },
   ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team' },
     { name: 'Settings', href: base + '/settings', group: 'Team' }] : [])];
 const spoke = [{ name: 'Apps', href: base + '/apps', group: 'Workspace' },
+  { name: 'Deployments', href: base + '/deployments', group: 'Workspace' },
   { name: 'Marketplace', href: base + '/marketplace', group: 'Workspace' }];
 const destinations = [...workspace, ...(installationRole() === 'spoke' ? spoke : []), ...team].map((item) => ({
   ...item, match: pathname === item.href || (item.href === base ? pathname.startsWith(base + '/spokes/') : pathname.startsWith(item.href + '/')),

@@ -1,6 +1,7 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import { appRoutes } from '../../../../../features/deployment/app-overview.ts';
 import { installationRole } from '../../../../../server/installation.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
@@ -24,9 +25,10 @@ const { items, nextCursor } = result.data;
     {owner && <a class="button primary" href={base + '/apps/new'}>Add app</a>}
   </WorkspaceHeading>
   {items.length ? <ul class="panel workspace-list">
-    {items.map(({ id, displayName, state }) => <li>
-      <div>{owner ? <a href={base + '/apps/new?draft=' + encodeURIComponent(id)}>{displayName}</a> : <strong>{displayName}</strong>}
-        <span>{state === 'ready' ? 'Ready to configure' : state === 'preparing' ? 'Preparation needs review' : state}</span></div>
+    {items.map(({ slug, displayName, state, environments }) => <li>
+      <div><a href={appRoutes(team.slug, slug).app}>{displayName}</a>
+        <span>{environments.length ? environments.length + (environments.length === 1 ? ' environment' : ' environments')
+          : state === 'ready' ? 'Ready to configure' : state === 'preparing' ? 'Preparation needs review' : state}</span></div>
     </li>)}
   </ul> : <p>This team has no apps yet.</p>}
   {nextCursor && <a href={base + '/apps?cursor=' + encodeURIComponent(nextCursor)}>Next page</a>}

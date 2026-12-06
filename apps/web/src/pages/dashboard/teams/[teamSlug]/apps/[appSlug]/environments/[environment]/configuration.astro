@@ -2,26 +2,22 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
+import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
+import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
-import { installationRole } from '../../../../../../../../server/installation.ts';
+import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
-import { readTeamPage } from '../../../../../../../../server/team.ts';
 
-if (installationRole() !== 'spoke') return Astro.rewrite('/404');
-const scope = await readTeamPage(Astro);
-if (scope.state === 'hidden') return Astro.rewrite('/404');
+const scope = await readAppPage(Astro);
+const environment = Astro.params.environment;
+if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
-const { team, teams, client } = scope;
+const { app, team, teams, client } = scope;
 const owner = team.role === 'owner';
-const { appSlug, environment } = Astro.params;
-const appsPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
-const app = await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
-  params: { path: { teamId: team.id, appSlug: appSlug! } },
-}).catch(() => null);
-if (app?.response.status === 404) return Astro.rewrite('/404');
-if (!app?.data || !environment) return sessionUnavailable();
-const appPath = { teamId: team.id, appId: app.data.id };
+const routes = appRoutes(team.slug, app.slug);
+const environmentPath = routes.environment(environment);
+const appPath = { teamId: team.id, appId: app.id };
 const path = { ...appPath, environment };
 const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
 const [read, definitionResult, original, connections, loadedEnvironment] = await Promise.all([
@@ -39,7 +35,7 @@ const previousSource = sourceCommit && loadedEnvironment?.data?.applied?.kind ==
 let buildCommit = sourceCommit ?? '';
 let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
-const sourceHref = appsPath + '/new?draft=' + encodeURIComponent(app.data.id);
+const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
 const saved = Astro.url.searchParams.get('saved') === 'hosting';
 let error: string | undefined;
 let proposed = read.data.mappings;
@@ -86,12 +82,13 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title="Deployment configuration" team={team} teams={teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={appsPath}>Apps</a> / {app.data.displayName}
-    / {environment} / <span aria-current="page">Configuration</span></nav>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
+    / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">Configuration</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">Deployment configuration</h1>
     <p>Choose how to run the Compose services in {environment}. Platfolio saves these settings separately from the source file.</p>
   </header>
+  <EnvironmentNavigation path={environmentPath} />
   {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {read.data.issues.length > 0 && <ul class="workspace-error" aria-label="Hosting issues">
@@ -112,7 +109,7 @@ if (Astro.request.method === 'POST') {
   <div class="workspace-launch-layout hosting-layout">
     {definition.sourceKind === 'acquisition' ? <section class="panel panel-body">
       <h2>Acquired release</h2><p>{definition.releaseId}</p>
-      <p class="workspace-wrap-code"><code>{app.data.source?.digest}</code></p>
+      <p class="workspace-wrap-code"><code>{app.source?.digest}</code></p>
     </section> : <ComposeSource definition={definition} source={original?.data} expanded />}
     {owner ? <form class="workspace-form hosting-editor" method="post">
       <h2>Platfolio hosting settings</h2>

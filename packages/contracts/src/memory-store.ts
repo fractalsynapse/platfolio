@@ -4,7 +4,7 @@ import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCre
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import { appDeploymentInProgress, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
-  type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope } from './app-deployment.ts';
+  type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope, type AppWorkEntry, type AppWorkWindow } from './app-deployment.ts';
 import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -161,6 +161,17 @@ export class MemoryStore implements Store {
   async latestAppDeployment(scope: AppDeploymentScope) {
     const current = this.currentAppDeployment(scope);
     return current && copy(current);
+  }
+
+  async listAppWork({ teamId, personId, appId, environment, before, limit }: AppWorkWindow): Promise<AppWorkEntry[]> {
+    if (!this.members.has(teamId + '\u0000' + personId)) return [];
+    const selected = (entries: Iterable<AppBuild | AppDeploymentRecord>, kind: AppWorkEntry['kind']) =>
+      [...entries].filter((entry) => entry.teamId === teamId && (!appId || entry.appId === appId) &&
+        (!environment || entry.environment === environment) && (!before || entry.createdAt < before.createdAt ||
+          (entry.createdAt === before.createdAt && entry.id < before.id)))
+        .map(({ id, appId, environment, createdAt }) => ({ id, appId, environment, createdAt, kind }));
+    return [...selected(this.appBuilds.values(), 'build'), ...selected(this.appDeployments.values(), 'deployment')]
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id)).slice(0, limit);
   }
 
   async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }: AppDeploymentAddress) {

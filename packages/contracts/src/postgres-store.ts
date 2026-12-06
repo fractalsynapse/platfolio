@@ -7,6 +7,7 @@ import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import { postgresAppBuilds } from './postgres-app-builds.ts';
+import { postgresAppWork } from './postgres-app-work.ts';
 import { recoverMarketplaceCatalogRelease } from './postgres-catalog-recovery.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
@@ -116,6 +117,7 @@ export class PostgresStore implements Store {
   private readonly setupOperations: SetupOperations;
   private readonly appDeployments: Omit<AppDeployments, 'withAppDeploymentExecution'>;
   private readonly appBuilds: AppBuilds;
+  readonly listAppWork: Store['listAppWork'];
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -133,6 +135,8 @@ export class PostgresStore implements Store {
       environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') });
     this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
       environments: this.q('app_environments'), membership: this.q('team_members') });
+    this.listAppWork = postgresAppWork(this.pool, { deployments: this.q('app_deployments'), builds: this.q('app_builds'),
+      membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,

@@ -113,6 +113,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   pendingAppBuilds(...args: Parameters<Store['pendingAppBuilds']>) { return this.inner.pendingAppBuilds(...args); }
   writeAppBuild(...args: Parameters<Store['writeAppBuild']>) { return this.inner.writeAppBuild(...args); }
   readAppDeploymentEvidence(...args: Parameters<Store['readAppDeploymentEvidence']>) { return this.inner.readAppDeploymentEvidence(...args); }
+  listAppWork(...args: Parameters<Store['listAppWork']>) { return this.inner.listAppWork(...args); }
   pendingAppDeployments(teamId: string) { return this.inner.pendingAppDeployments(teamId); }
   writeAppDeployment(...args: Parameters<Store['writeAppDeployment']>) { return this.inner.writeAppDeployment(...args); }
   withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>) { return this.inner.withAppDeploymentExecution(appId, execute); }

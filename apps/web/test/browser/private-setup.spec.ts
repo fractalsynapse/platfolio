@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
+import { verifyAppOverviewAndHistory } from './app-overview-history.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
@@ -12,7 +13,6 @@ import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
-
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(150_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
@@ -358,6 +358,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
+  await verifyAppOverviewAndHistory(page, info);
   await verifyColdRedeployFromEvidence(page);
   await verifyAcquiredStaging(page);
   await page.setViewportSize({ width: 360, height: 800 });
