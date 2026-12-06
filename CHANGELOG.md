@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Improved — Choose a marketplace or Compose source when adding an app (#288)
+
+Open Add app to choose a marketplace release or an existing Compose project.
+The import page keeps repository and file options together and explains what
+Platfolio checks before it asks for hosting settings.
+
 ### Fixed — Verify private GitHub Apps and clarify spoke readiness (#288)
 
 Verify a newly registered App against GitHub's authenticated identity and its

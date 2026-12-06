@@ -95,7 +95,7 @@ const checks = [
       <h1 class="workspace-title">{title}</h1>
       {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
       {setup.currentStep === 'prepare_vault' && <p>{download ? 'Keep both recovery files before verifying secret storage.' : 'Set up the private vault for your apps and connections.'}</p>}
-      {setup.currentStep === 'ready' && <p>Owner setup is complete. You can manage services from your workspace.</p>}
+      {setup.currentStep === 'ready' && <p>Owner setup is complete for this private workspace.</p>}
     </header>
     <div class="setup-grid">
       <div>
@@ -140,13 +140,16 @@ const checks = [
 </Workspace>
 <style>
   .setup-page { max-inline-size: 64.5rem; margin-inline: auto; }
+  .setup-page .workspace-heading { padding-block: 0 .9rem; margin-block-end: 1rem; }
+  .setup-page .workspace-kicker { display: block; font-size: .875rem; line-height: 1.4; }
+  .setup-page .workspace-heading p { font-size: .875rem; line-height: 1.5; }
   .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 1.35rem; align-items: start; }
   .setup-grid h2 { margin-block-end: .5rem; font-size: 1.125rem; }
   .setup-grid aside h2 { margin-block-end: 0; }
   .setup-grid [data-complete='true'] { color: var(--success); }
   .setup-grid [aria-current='step'] { color: var(--link); background: var(--selected); font-weight: 650; }
   .setup-grid ol { margin: 0; }
-  .setup-grid ol li { padding-block: .65rem; }
+  .setup-grid ol li { padding: .65rem .7rem; gap: .5rem; font-size: .875rem; line-height: 1.4; }
   .setup-vault { display: grid; gap: .5rem; }
   .setup-vault h2 { margin: 0; }
   .setup-marketplace-team { font-size: .85rem; color: var(--muted); margin-inline-start: .5rem; }
