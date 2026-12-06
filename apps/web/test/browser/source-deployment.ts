@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureNextCommit, githubFixtureRepo, githubFixtureUpdateCommit } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyProductionPromotion } from './acquired-staging.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
+import { verifySavedDisk } from './saved-disk.ts';
 
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string) {
   const production = await buildAndDeploy(page, draft, 'production');
@@ -22,6 +23,7 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(initialStage);
   await page.goto(oldEvidence);
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(production);
+  await verifySavedDisk(page);
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update') {
@@ -66,6 +68,7 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
+  await page.getByLabel('Storage for assets').selectOption('new');
   const review = run === 'update' ? 'Save and review staging update' : 'Save and review deployment';
   await page.getByRole('button', { name: review }).click();
   await expect(page.getByRole('heading', { name: 'Review ' + environment + ' deployment' })).toBeVisible();

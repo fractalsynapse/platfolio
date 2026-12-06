@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep the saved disk when editing hosting settings (#288)
+
+Configuration keeps an existing volume selected while the owner changes other
+hosting settings. The server reads the saved selection and verifies the same
+disk attachment before saving.
+
 ### Fixed — Preserve named mounts written in long-form Compose syntax (#288)
 
 Compose inspection and deployment use the same mount parser. It preserves the

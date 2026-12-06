@@ -8,7 +8,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
 | Next task | P4.2 external registry attachment after contract review. Verify the owner’s existing-volume picker when approved. Continue P4.4 on the existing staging hub and the intended spoke. |
-| Active branch or PR | [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) merged into staging at `f9ddfb2`. Existing-volume validation, portless workers, and long-form named mount support are on the local follow-up. |
+| Active branch or PR | [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) merged into staging at `f9ddfb2`. [PR #421](https://github.com/fractalsynapse/platfolio/pull/421) covers existing-volume validation and display, portless workers, and long-form named mounts. |
 | Latest verified local candidate | `700fa43` passed the full local gate with 751 tests and one optional GitHub probe skipped. `2f0eb2e` passed focused planning, live HTTP and MCP, Compose browser acceptance, and the built private worker smoke test. |
 | Latest verified staging candidate | `f9ddfb2` serves the staging site and API. Identity and the database report ready. The owner browser still needs to sign in for hosted acceptance. |
 | Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. The existing-volume picker awaits approval for scoped choices in the locked hosting mappings response. Hosted launch needs owner sign-in, then provider consent. Marketplace acquisition needs a published release in staging. |
@@ -206,6 +206,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Hand off the reviewed starter and its CI workflow to a selected repository. Local MCP prepared the exact review, only the first-party owner could approve and apply it, and Playwright confirmed the copied source and Actions link. Running the workflow with registry access continues in P4.2 and P4.3.
   - [x] Compile the saved environment mappings into a provider plan beside the unchanged Compose source. [Review evidence](#p43-deployment-review-evidence)
   - [x] Verify ownership and safe reuse of an exact existing disk selection through HTTP, MCP, and the Railway adapter.
+  - [x] Preserve an environment's saved disk while editing other settings through Configuration. Resolve the disk from the server-side mapping and verify it again before saving.
   - [x] Verify portless private workers, long-form named mounts, and preflight refusal of unsupported mount options.
   - [ ] Expose eligible disks in the browser picker after the scoped response field is approved.
 

@@ -60,7 +60,7 @@ if (Astro.request.method === 'POST') {
     if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
     error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
   } else if (build) error = 'Select a GitHub Compose source before requesting a build.';
-  const updated = !build && form && hostingForm(form, definition);
+  const updated = !build && form && hostingForm(form, definition, read.data.mappings);
   if (form && updated) {
     requestKey = String(form.get('requestKey') ?? '');
     const result = await client.PUT(mappingsPath, {
@@ -82,7 +82,8 @@ if (Astro.request.method === 'POST') {
       if (result?.response.status === 422) proposed = updated;
       if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
     }
-  } else if (!build) error = 'Check the hosting settings and try again.';
+  } else if (!build) error = form && form.get('revision') !== read.data.revision
+    ? 'Hosting settings changed. Reload before saving again.' : 'Check the hosting settings and try again.';
 }
 ---
 <Workspace title="Deployment configuration" team={team} teams={teams}>

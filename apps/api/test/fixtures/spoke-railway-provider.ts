@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import { railwayIssuer } from '../../../../packages/contracts/src/railway-oauth.ts';
 import { RailwayMock } from '../../../../packages/contracts/test/railway-mock.ts';
 
@@ -12,7 +13,7 @@ function operationName(query: string) {
   const top = /\{\s*(\w+)/.exec(query)?.[1];
   if (top === 'project' || top === 'environment') {
     const child = new RegExp(top + '\\([^)]*\\)\\s*\\{\\s*(\\w+)').exec(query)?.[1];
-    if (child && ['environments', 'services', 'config', 'serviceInstances'].includes(child)) return top + '.' + child;
+    if (child && ['environments', 'services', 'config', 'serviceInstances', 'volumes', 'volumeInstances'].includes(child)) return top + '.' + child;
   }
   assert.ok(top, 'Missing fixture provider operation');
   return top;
@@ -39,12 +40,17 @@ globalThis.fetch = async (input, init) => {
   assert.equal(target.pathname, '/graphql/v2');
   const approved = new Headers(init?.headers).get('authorization') === 'Bearer fixture-approved-workspace';
   const { query, variables } = JSON.parse(String(init?.body));
-  if (operationName(query) === 'me') {
+  const operation = operationName(query);
+  if (operation === 'me') {
     return Response.json({ data: { me: { workspaces: [{ id: approved ? 'local-fixture' : 'different-fixture', name: 'Local Railway fixture' }] } } });
   }
   assert.ok(approved, 'Provider mutation requires the approved fixture workspace');
   try {
-    return Response.json({ data: await provider.graphql({ operation: operationName(query), query, variables, credential: await provider.workspace() }) });
+    const data = await provider.graphql({ operation, query, variables, credential: await provider.workspace() });
+    if (operation === 'volumeCreate' && process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE) {
+      await writeFile(process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE, JSON.stringify(provider.volumes), { mode: 0o600 });
+    }
+    return Response.json({ data });
   } catch (error) {
     return Response.json({ errors: [{ message: String(error) }] });
   }

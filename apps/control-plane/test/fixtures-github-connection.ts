@@ -9,7 +9,8 @@ export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
 export const githubFixtureCommit = 'a'.repeat(40);
 export const githubFixtureNextCommit = 'c'.repeat(40);
 export const githubFixtureUpdateCommit = 'd'.repeat(40);
-export const githubFixtureCompose = 'services:\r\n  web:\r\n    build: .\r\n    ports: [8080:8080]\r\n# Selected GitHub file\r\n';
+export const githubFixtureCompose = ['services:', '  web:', '    build: .', '    ports: [8080:8080]',
+  '    volumes: [assets:/srv/assets]', 'volumes:', '  assets:', '# Selected GitHub file', ''].join('\r\n');
 const workflow = [
   'name: Build', 'run-name: Platfolio build ${{ inputs.build_id }}', 'on:', '  workflow_dispatch:', '    inputs:',
   '      build_id: { type: string, required: true }', '      source_commit: { type: string, required: true }', 'jobs: {}',

@@ -42,10 +42,14 @@ const { services, mappings } = Astro.props;
           value={entry && 'name' in entry ? entry.name : input} /></label>
       </div>;
     })}
-    {service.volumes.map((volume, item) => <label>Storage for {volume} <select name={index + '-volume-' + item}>
-      <option value="">Choose storage</option>
-      <option value="new" selected={saved?.volumes.some((entry) => entry.volume === volume && entry.storage === 'new')}>New persistent volume</option>
-    </select></label>)}
+    {service.volumes.map((volume, item) => {
+      const storage = saved?.volumes.find((entry) => entry.volume === volume)?.storage;
+      return <label>Storage for {volume} <select name={index + '-volume-' + item}>
+        {storage === 'existing' ? <option value="existing" selected>Keep saved volume</option>
+          : <option value="">Choose storage</option>}
+        <option value="new" selected={storage === 'new'}>New persistent volume</option>
+      </select></label>;
+    })}
   </fieldset>;
 })}
 
