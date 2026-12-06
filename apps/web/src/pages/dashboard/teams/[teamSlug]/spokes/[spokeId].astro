@@ -24,7 +24,10 @@ if (!result?.data) return sessionUnavailable();
 const spoke = result.data;
 const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
 const owner = team.role === 'owner';
-const setupKey = owner && spoke.site && spoke.state === 'succeeded' && firstSignInActionKey(Astro.cookies, spoke.id, Astro.url.pathname);
+const firstSignInComplete = spoke.evidence?.some(({ source, reference, result }) =>
+  source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
+const setupKey = owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
+  firstSignInActionKey(Astro.cookies, spoke.id, Astro.url.pathname);
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
 const [installed, available] = await Promise.all([
@@ -46,6 +49,12 @@ if (owner && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
   const action = form?.get('action');
+  if (firstSignInComplete && (action === 'first-sign-in' || action === 'confirm-identity')) {
+    if (Astro.request.headers.get('Accept') !== 'application/json') return redirect(Astro.url.pathname);
+    return Response.json({ error: 'The first sign-in password has been retired.' }, {
+      status: 409, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
+    });
+  }
   if (action === 'confirm-identity' && setupKey) return confirmFirstSignIn(Astro.cookies, Astro.url.pathname, setupKey);
   if (action === 'first-sign-in') {
     if (!setupKey) return sessionUnavailable();
@@ -91,8 +100,11 @@ if (owner && Astro.request.method === 'POST') {
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
   <p class="muted"><strong class="deployment-status" data-ready={spoke.state === 'succeeded'}>{deployment}</strong> {installer}</p>
-  {owner && spoke.site && spoke.state === 'succeeded' &&
-    <SpokeFirstSignIn site={spoke.site} credential={firstSignIn} error={firstSignInError} {resume} />}
+  {owner && spoke.site && spoke.state === 'succeeded' && (firstSignInComplete ? <section class="panel workspace-highlight">
+    <h2>First sign-in complete</h2>
+    <p>The owner has replaced the temporary password.</p>
+    <a class="button primary" href={spoke.site}>Open private workspace</a>
+  </section> : <SpokeFirstSignIn site={spoke.site} credential={firstSignIn} error={firstSignInError} {resume} />)}
   {spoke.site && <section class="workspace-block details-section">
     <h2>Workspace address</h2>
     <WorkspaceFacts>

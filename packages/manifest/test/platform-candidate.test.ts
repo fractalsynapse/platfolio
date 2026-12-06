@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { candidateArtifactResolver, parseReleaseCandidate, resolveCheckoutCandidate } from '../../../scripts/platform-candidate.ts';
+import { candidateArtifactResolver, checkoutReleaseTags, parseReleaseCandidate, resolveCheckoutCandidate } from '../../../scripts/platform-candidate.ts';
 import { buildPlan, parseCompose } from '../src/index.ts';
 import type { InstanceConfig } from '../src/build-plan.ts';
 
@@ -123,14 +123,17 @@ test('the candidate accepts a SemVer release tag only on its exact source commit
   ], { cwd, encoding: 'utf8' }).trim();
   git('init', '-q');
   git('commit', '-qm', 'Earlier release', '--allow-empty', '--no-gpg-sign');
+  const previousCommit = git('rev-parse', 'HEAD');
   git('tag', '1.2.2');
   git('commit', '-qm', 'Build candidate', '--allow-empty', '--no-gpg-sign');
   git('tag', '-am', 'Release candidate', '1.2.3-rc.1');
+  git('tag', 'staging');
   const sourceCommit = git('rev-parse', 'HEAD');
   const artifact = join(cwd, 'release-candidate.json');
   writeFileSync(artifact, JSON.stringify(candidate(digestA, sourceCommit)));
 
   assert.equal(resolveCheckoutCandidate(artifact, cwd).releaseTag, null);
+  assert.deepEqual(checkoutReleaseTags(cwd), { [previousCommit]: '1.2.2', [sourceCommit]: '1.2.3-rc.1' });
   assert.equal(resolveCheckoutCandidate(artifact, cwd, '1.2.3-rc.1').releaseTag, '1.2.3-rc.1');
   assert.throws(() => resolveCheckoutCandidate(artifact, cwd, '1.2.2'), /but the candidate was built from/);
   assert.throws(() => resolveCheckoutCandidate(artifact, cwd, '1.2.4'), /Fetch the tag before planning/);

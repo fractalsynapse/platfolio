@@ -34,10 +34,10 @@ export function bindWorkspaceBootstrap(contract: ProductContract, context: Kerne
     if (!origin || row.state !== 'ready') return { status: 409, reason: 'Finish verifying the private workspace before first sign-in' };
     const digest = bootstrapDisclosureDigest(spokeId, actorId, headers.get('Idempotency-Key')!);
     const refused = { status: 409, reason: 'The temporary password is reserved for the original setup browser. Return there and confirm hub sign-in.' } as const;
-    if (row.bootstrapDisclosure && row.bootstrapDisclosure.digest !== digest) return refused;
     const status = await readInstallationSetupStatus(origin, request).catch(() => undefined);
     if (!status) return { status: 503, reason: 'Could not confirm the private workspace’s sign-in status. Try again.' };
     if (!status.smtpRequired || !status.temporaryPasswordActive) return { status: 409, reason: 'The first sign-in password has been retired' };
+    if (row.bootstrapDisclosure && row.bootstrapDisclosure.digest !== digest) return refused;
     if (Date.parse(expiresAt) <= Date.now()) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in to reveal the temporary password' };
     let disclosure = row.bootstrapDisclosure;
     if (!disclosure || Date.parse(disclosure.expiresAt) <= Date.now()) {

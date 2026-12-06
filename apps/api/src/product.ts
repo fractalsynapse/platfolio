@@ -236,7 +236,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const body = (builds ? await builds.deployment(address) : undefined) ?? await deploymentExecutor.deployment(address);
         return body ? { status: 200, body } : { status: 404 };
       });
-      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
+      const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, ...(deploymentReader ? [deploymentReader] : []), ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
         ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]

@@ -313,6 +313,10 @@ If a staging push produces no Image run or needs an authorized retry, dispatch
 **Image** for the exact `staging` candidate with `deploy_staging` selected.
 Stable releases require a passing **Production** and **Image** run on the exact
 `main` commit plus the maintainer’s release approval.
+The production deploy validates that the stable Git tag resolves to that exact
+commit. Staging accepts untagged candidates. Both hubs use the Git tag from the
+deployment checkout when one resolves to the installed package's exact source
+commit, and otherwise show the short commit. The installer pin stays immutable.
 
 | CI target | GitHub environment | Railway project and environment | Repository variable |
 | --- | --- | --- | --- |

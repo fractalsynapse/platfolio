@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Show installer tags and completed first sign-in (#288)
+
+Use the Git release tag for an installer when its exact commit is tagged. Once
+the spoke confirms the temporary password was retired, the hub shows first
+sign-in as complete and links directly to the workspace.
+
 ### Improved — Bring implemented pages closer to the approved designs (#288)
 
 Use a shared scope header and section navigation across team and account
