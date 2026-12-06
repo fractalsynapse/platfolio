@@ -5,34 +5,28 @@ import { appDraftDefinitionDigest } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { configurationInputs, safeConfigurationValue } from './configuration-inputs.ts';
+import { appSecrets, secretDeclarations, type AppSecretWorker, type SecretStore } from './app-secrets.ts';
+export type { AppSecretWorker } from './app-secrets.ts';
 
 type Address = { personId: string; teamId: string; appId: string; environment: string };
 type Configuration = components['schemas']['Configuration'];
 type ConfigurationStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'readSpokeAcquisition' |
-  'writeAppEnvironment'>;
-type LoadedConfiguration = { draft: AppEnvironmentDraft; inputs: ReturnType<typeof configurationInputs> } |
+  'writeAppEnvironment'> & SecretStore;
+type LoadedConfiguration = { draft: AppEnvironmentDraft; appName: string; inputs: ReturnType<typeof configurationInputs> } |
   { status: 403 | 404 | 503; reason?: string };
 
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-function view(draft: AppEnvironmentDraft, inputs: ReturnType<typeof configurationInputs>) {
-  const destinations = new Map<string, Set<string>>();
-  for (const { name, service } of inputs.secrets) {
-    const existing = destinations.get(name) ?? new Set<string>();
-    existing.add(service);
-    destinations.set(name, existing);
+export function appConfiguration(store: ConfigurationStore, worker?: AppSecretWorker) {
+  const secrets = appSecrets(store, worker);
+  async function view(address: Address, appName: string, draft: AppEnvironmentDraft, inputs: ReturnType<typeof configurationInputs>) {
+    const body: Configuration = {
+      nonsecretValues: (draft.nonsecretValues ?? []).filter(({ name, value }) =>
+        inputs.variables.has(name) && safeConfigurationValue(name, value)),
+      secrets: await secrets.presence(address, appName, draft, secretDeclarations(inputs.secrets)),
+    };
+    return { status: 200, etag: draft.revision, body } as const;
   }
-  const body: Configuration = {
-    nonsecretValues: (draft.nonsecretValues ?? []).filter(({ name, value }) =>
-      inputs.variables.has(name) && safeConfigurationValue(name, value)),
-    secrets: [...destinations].sort(([a], [b]) => a.localeCompare(b)).slice(0, 100).map(([name, services]) => ({
-      name, status: 'unverifiable', destination: services.size === 1 ? 'Railway · ' + [...services][0] : 'Railway · ' + services.size + ' services',
-    })),
-  };
-  return { status: 200, etag: draft.revision, body } as const;
-}
-
-export function appConfiguration(store: ConfigurationStore) {
   async function load(address: Address, editing: boolean): Promise<LoadedConfiguration> {
     const { teamId, appId, personId, environment } = address;
     const member = await store.getTeamMember(teamId, personId);
@@ -50,13 +44,13 @@ export function appConfiguration(store: ConfigurationStore) {
       release.definition.releaseId !== app.acquisition.releaseId)) {
       return { status: 503, reason: 'The saved release inventory could not be verified' } as const;
     }
-    return { draft, inputs: configurationInputs(draft, release) };
+    return { draft, appName: app.slug, inputs: configurationInputs(draft, release) };
   }
 
   return {
     async read(address: Address) {
       const loaded = await load(address, false);
-      return 'status' in loaded ? loaded : view(loaded.draft, loaded.inputs);
+      return 'status' in loaded ? loaded : view(address, loaded.appName, loaded.draft, loaded.inputs);
     },
     async save(address: Address, input: components['schemas']['ConfigWrite'], revision: string, key: string) {
       const loaded = await load(address, true);
@@ -73,10 +67,16 @@ export function appConfiguration(store: ConfigurationStore) {
         actorId: address.personId, previousRevision: revision,
         key: hash(['configuration', key]), requestHash: hash([draft.name, revision, values]),
       });
-      if (result.status === 'saved') return view(result.draft, inputs);
+      if (result.status === 'saved') return view(address, loaded.appName, result.draft, inputs);
       if (result.status === 'stale') return { status: 412, reason: 'Configuration changed. Reload before saving again.' } as const;
       if (result.status === 'conflict') return { status: 409, reason: 'This request already saved different settings.' } as const;
       return { status: result.status === 'missing' ? 404 : result.status === 'forbidden' ? 403 : 422 } as const;
+    },
+    placeSecret(address: Address, name: string, envelope: string, requestKey: string) {
+      return secrets.place(address, name, envelope, requestKey, async () => {
+        const loaded = await load(address, true);
+        return 'status' in loaded ? loaded : { ...loaded, declared: secretDeclarations(loaded.inputs.secrets) };
+      });
     },
   };
 }

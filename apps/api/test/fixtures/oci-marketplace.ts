@@ -48,7 +48,9 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
         content.set('/v2/' + repository + '/blobs/' + digest(blob), { body: blob, type: configType });
         content.set('/v2/' + repository + '/manifests/' + digest(manifest), { body: manifest, type: imageType });
         const image = new URL(origin).host + '/' + repository + ':release@' + digest(manifest);
-        const { receipt, acquisition } = fixtureOciAcquisition({ image, platformId: platform.id, staging: true, ...(version === '0.1.0' ? {} : { version }) });
+        const { receipt, acquisition } = fixtureOciAcquisition({
+          image, platformId: platform.id, staging: true, requireSecret: true, ...(version === '0.1.0' ? {} : { version }),
+        });
         const { descriptorDigest: _, ...descriptor } = acquisition.release;
         assert.equal(await store.publishMarketplacePlatformRelease(publisherTeamId, descriptor), 'created');
         const now = new Date().toISOString();

@@ -53,6 +53,7 @@ import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 import { bindBuildArtifacts } from './build-artifacts.ts';
 import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
+import { appSecretWorker } from './app-secret-worker.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -220,7 +221,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
-        }, checkVolumes, listVolumes);
+        }, checkVolumes, listVolumes, worker ? appSecretWorker(worker) : undefined);
       const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);

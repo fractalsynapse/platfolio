@@ -12,10 +12,11 @@ import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistr
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
+import { verifyAppSecretPlacement } from './app-secret-placement.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(210_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
@@ -346,14 +347,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Approve and deploy' }).click();
-  await expect(page).toHaveURL(/\/dashboard\/operations\//);
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return await page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Deployment verified');
-  await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(/web · sha256:[a-f0-9]{64}/);
-  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await verifyAppSecretPlacement(page, info);
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
   await page.getByText('Show exact pins').click();

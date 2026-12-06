@@ -8,6 +8,7 @@ import ServiceHostingFields from '../../../../../../../../features/deployment/Se
 import { appRoutes, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
+import { productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
@@ -47,12 +48,33 @@ let proposed = read.data.mappings;
 let requestKey = randomUUID().toString();
 let variableError: string | undefined;
 let submittedName: string | undefined;
+let secretEdit = owner ? Astro.url.searchParams.get('secret') : null;
+let secretError: string | undefined;
+let secretSaved = owner ? Astro.url.searchParams.get('secretSaved') : null;
 
 if (Astro.request.method === 'POST') {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const intent = form?.get('intent');
-  if (intent === 'variable' && form) {
+  if (intent === 'place-secret' && form && Astro.locals.identity.state === 'authenticated') {
+    secretEdit = String(form.get('secretName') ?? '');
+    const result = await productClient(Astro.request, Astro.locals.identity.access, 20000).PUT(
+      '/teams/{teamId}/apps/{appId}/environments/{environment}/secrets/{name}', {
+        params: { path: { ...path, name: secretEdit }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { value: String(form.get('encryptedSecret') ?? '') },
+      }).catch(() => null);
+    if (result?.response.status === 204) return redirect(Astro.url.pathname + '?secretSaved=' + encodeURIComponent(secretEdit) + '#environment-secrets');
+    secretError = result?.error?.detail ?? result?.error?.title ?? 'The workspace worker could not verify presence. Check Railway access and try again.';
+  } else if (intent === 'review-secret' && form) {
+    const pin = loadedEnvironment?.data?.applied;
+    const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: pin ? { action: 'redeploy', expectedAppliedDigest: pin.digest } : { action: 'deploy' },
+    }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    secretSaved = null;
+    error = review?.error?.detail ?? 'Platfolio couldn’t prepare the deployment review.';
+  } else if (intent === 'variable' && form) {
     const name = String(form.get('variableName') ?? '').trim();
     const value = String(form.get('variableValue') ?? '');
     submittedName = name;
@@ -106,6 +128,8 @@ const suggestedNames = Array.from(new Set(mappedInputs.flatMap(({ input }) => in
 const references = mappedInputs.flatMap(({ service, input }) => input.source === 'resource'
   ? [{ name: input.input, from: input.service, to: service }] : []);
 const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
+const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name === secretEdit)
+  ? await client.GET('/setup/vault').then(({ data }) => data).catch(() => undefined) : undefined;
 ---
 <Workspace title="Configuration" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
@@ -127,7 +151,9 @@ const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(
     revision={configuration.response.headers.get('etag')!} owner={owner} address={Astro.url.pathname}
     suggestedNames={suggestedNames} references={references} history={environmentPath + '/deployments'}
     edit={Astro.url.searchParams.get('variable')} error={variableError} submittedName={submittedName}
-    saved={Astro.url.searchParams.get('saved') === 'variable'} deployed={Boolean(applied)} />
+    saved={Astro.url.searchParams.get('saved') === 'variable'} deployed={Boolean(applied)}
+    secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, ...path,
+      connection: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway' }} />
     : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
   {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}

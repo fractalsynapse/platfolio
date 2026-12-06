@@ -39,6 +39,23 @@ const boundEnvironment = z.object({
   environment: z.string().min(1).max(64),
   service: z.string().min(1).max(64).optional(),
 }).strict();
+export const AppSecretEnvelopeSchema = z.string().max(65536)
+  .regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/);
+const appSecretTarget = z.strictObject({
+  target: HostingTargetSchema.extend({ workspaceId: z.string().min(1).max(128) }),
+  environment: z.enum(['production', 'staging']),
+  planHash: z.string().min(1).max(160),
+  projectId: z.string().min(1).max(160).optional(),
+});
+const appSecretName = z.string().min(1).max(128).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+const appSecretDeclaration = z.strictObject({
+  name: appSecretName,
+  services: z.array(z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)).min(1).max(100),
+});
+export const AppSecretPresenceSchema = z.array(z.strictObject({
+  name: appSecretName, status: z.enum(['set', 'missing', 'unverifiable']),
+})).max(100);
+export type AppSecretTarget = z.infer<typeof appSecretTarget>;
 const volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: z.string().min(1).max(120).optional(),
@@ -169,6 +186,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     mounts: volumeMount.array().min(1).max(100),
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command('hosting-secret-presence', appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
+  command('hosting-secret-place', appSecretTarget.extend({
+    secret: appSecretDeclaration, requestKey: z.string().min(1).max(160), envelope: AppSecretEnvelopeSchema,
+  })),
   command('hosting-staging-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),

@@ -14,6 +14,7 @@ import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
 import { customerBuildDeployments, verifyBuildImages } from './customer-build-images.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
+import { customerDeploymentCommands } from './customer-deployment-commands.ts';
 import { customerRegistryStatus, customerRegistryUpstream } from './customer-registry-upstream.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
@@ -24,7 +25,6 @@ import { railwaySharedIdentityHosting } from './launch-shared-identity.ts';
 import { railwayStarterHosting } from './launch-starter-app.ts';
 import type { MarketplaceReleaseSelection } from '../packages/contracts/src/marketplace-release.ts';
 import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateRegistryReleaseStatus } from '../packages/contracts/src/customer-hosting-commands.ts';
-import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
 import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked } from '../packages/contracts/src/marketplace-recovery.ts';
 import { privateRailwayExecution, runPrivateImageChange } from '../apps/control-plane/src/private-railway-execution.ts';
@@ -134,6 +134,7 @@ const hosting = privateRailwayExecution(team, async () => {
 });
 const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
+const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);
 const expected = Buffer.from('Bearer ' + workerKey);
 const replyError = { error: 'launcher-setup-unavailable', message: 'Check OpenBao and Railway connection, then try again.' };
 let changingDomain = false;
@@ -463,23 +464,11 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'hosting-apply':
       case 'hosting-observe':
       case 'hosting-remove':
-      case 'hosting-redeploy': {
-        const target = command.action === 'hosting-observe' ? command.body : command.body.target;
-        const plugin = execution.infra.forInstance(target);
-        if (!plugin) { reply(404, null); return; }
-        if (command.action === 'hosting-apply') reply(200, await plugin.applyPlan(command.body.plan));
-        else if (command.action === 'hosting-observe') {
-          try { reply(200, await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id))); }
-          catch (error) {
-            if (!(error instanceof HostingProjectNotFound)) throw error;
-            reply(204, undefined);
-          }
-        }
-        else if (command.action === 'hosting-remove') reply(200, await plugin.deleteInstance(target.id, command.body.options));
-        else {
-          const { environment, service } = command.body;
-          reply(200, await plugin.redeploy?.({ instanceId: target.id, environment, ...(service === undefined ? {} : { service }) }));
-        }
+      case 'hosting-redeploy':
+      case 'hosting-secret-presence':
+      case 'hosting-secret-place': {
+        const outcome = await deploy(command);
+        reply(outcome.status, outcome.body);
         return;
       }
       default: reply(404, null);

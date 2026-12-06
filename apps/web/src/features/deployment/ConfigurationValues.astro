@@ -1,6 +1,8 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
+import { AppSecretForm } from './AppSecretForm.tsx';
+import ObservationTime from './ObservationTime.astro';
 
 interface Props {
   data: components['schemas']['Configuration'];
@@ -15,16 +17,33 @@ interface Props {
   deployed: boolean;
   error?: string | undefined;
   submittedName?: string | undefined;
+  secret?: {
+    edit: string | null; saved: string | null; error?: string | undefined; key?: string | undefined;
+    teamId: string; appId: string; environment: string; connection: string;
+  } | undefined;
 }
 
-const { data, owner, revision, address, edit, suggestedNames, references, history, saved, deployed, error, submittedName } = Astro.props;
+const { data, owner, revision, address, edit, suggestedNames, references, history, saved, deployed, error, submittedName, secret: editor } = Astro.props;
 const selected = data.nonsecretValues.find(({ name }) => name === edit);
 const editing = owner && (edit === '' || Boolean(selected) || submittedName !== undefined);
 const status = { set: 'Set', missing: 'Missing', unverifiable: 'Unverified' };
+const confirmed = editor?.saved && data.secrets.some((item) => item.name === editor.saved && item.status === 'set');
+const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =>
+  presence === 'set' && (!deployed || restartRequired));
 ---
 <div class="config-values">
   {saved && <p class="config-saved" role="status"><strong>Variable saved for the next deployment.</strong>
     {deployed && ' The running environment keeps its current configuration until an approved deployment.'}</p>}
+  {owner && (confirmed || pendingApply) && <div class="config-saved config-confirmed">
+    <p role="status"><strong>{confirmed ? 'Secret presence verified.' : 'Secret change ready to apply.'}</strong>
+      <span>Review the next deployment to use the new value.</span></p>
+    <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" name="intent" value="review-secret" class="button secondary">Review apply</button>
+    </form>
+  </div>}
+  {editor?.saved && !confirmed && <p class="config-saved" role="status">Secret presence could not be rechecked.
+    <a href={editor.connection}>Check Railway access</a> before applying.</p>}
   <section aria-labelledby="environment-variables">
     <header class="config-heading">
       <h2 id="environment-variables">Variables</h2>
@@ -61,11 +80,26 @@ const status = { set: 'Set', missing: 'Missing', unverifiable: 'Unverified' };
     <h2 id="environment-secrets">Secrets</h2>
     <p class="muted">Values stay with their configured destination.</p>
     {data.secrets.length || references.length ? <ul class="panel workspace-list config-list">
-      {data.secrets.map((secret) => <li>
-        <div><code>{secret.name}</code>{secret.destination && <span class="muted">{secret.destination}</span>}</div>
-        <div><span class="config-state" data-state={secret.status}>{status[secret.status]}</span>
-          {secret.status === 'unverifiable' && <small class="muted">Presence has not been confirmed.</small>}</div>
-      </li>)}
+      {data.secrets.map((secret) => <>
+        <li>
+          <div><code>{secret.name}</code>{secret.destination && <span class="muted">{secret.destination}</span>}</div>
+          <div><span class="config-state" data-state={secret.status}>{status[secret.status]}</span>
+            {secret.status === 'set' && secret.evidence?.observedAt &&
+              <small class="muted">Presence verified at <ObservationTime value={secret.evidence.observedAt} /></small>}
+            {secret.restartRequired && <small class="muted">Deploy to use the new value.</small>}
+            {secret.status === 'unverifiable' && <small class="muted">Presence has not been confirmed.</small>}</div>
+          {owner && editor && <a class="button secondary" aria-label={(secret.status === 'set' ? 'Replace ' : 'Set ') + secret.name}
+            href={address + '?secret=' + encodeURIComponent(secret.name) + '#secret-editor'}>{secret.status === 'set' ? 'Replace' : 'Set secret'}</a>}
+        </li>
+        {owner && editor?.edit === secret.name && <li class="config-secret-editor" id="secret-editor">
+          {editor.error && <p class="workspace-error" role="alert">{editor.error}</p>}
+          {editor.key ? <AppSecretForm client:load workerKey={editor.key} teamId={editor.teamId} appId={editor.appId}
+            environment={editor.environment} name={secret.name} requestKey={randomUUID()} cancel={address + '#environment-secrets'}
+            replace={secret.status === 'set'} />
+            : <p class="workspace-error" role="status">Refresh Configuration to read the worker key. If it is unavailable,
+              <a href={editor.connection}>check the Railway connection</a>.</p>}
+        </li>}
+      </>)}
       {references.map(({ name, from, to }) => <li>
         <div><code>{name}</code><span class="muted">{from} → {to}</span></div>
         <div><span class="config-state" data-state="set">Managed reference</span><small class="muted">Resolved by the deployment plan.</small></div>
@@ -86,6 +120,11 @@ const status = { set: 'Set', missing: 'Missing', unverifiable: 'Unverified' };
   .config-state[data-state="set"] { background: var(--success-bg); color: var(--success); }
   .config-state[data-state="missing"] { background: var(--attention-bg); color: var(--attention); }
   .config-saved { border-radius: var(--radius); padding: .65rem .75rem; background: var(--attention-bg); color: var(--attention); }
+  .config-confirmed { background: var(--success-bg); color: var(--success); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+  .config-confirmed p { margin: 0; }
+  .config-confirmed p span { display: block; }
+  .config-list > .config-secret-editor { grid-template-columns: minmax(0, 1fr); background: var(--subtle); }
+  .config-secret-editor :global(textarea.secret-entry) { -webkit-text-security: disc; }
   form.panel { padding: .85rem; }
   @container (width < 36rem) {
     .config-list > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

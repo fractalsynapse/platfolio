@@ -4,7 +4,10 @@ import { openSection } from './section-link.ts';
 
 export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await verifyScopedSearch(page, info);
-  const firstDeployment = page.url();
+  const currentDeployment = page.url();
+  const currentPath = new URL(currentDeployment).pathname;
+  const deploymentLink = (name: string, withReturn = false) => page.getByRole('link', { name, exact: true }).and(
+    page.locator(withReturn ? `a[href^="${currentPath}?"]` : `a[href="${currentPath}"]`));
   await page.getByRole('link', { name: 'Back to apps' }).click();
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Starter Web OCI', exact: true })).toBeVisible();
@@ -15,7 +18,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await expect(page.getByRole('region', { name: 'Hosting and evidence' })).toContainText('Applied pin');
   const environmentOverview = page.url();
   await page.getByRole('link', { name: 'View deployment' }).click();
-  await expect(page).toHaveURL(firstDeployment);
+  await expect(page).toHaveURL(currentDeployment);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Production' }).click();
   await expect(page).toHaveURL(environmentOverview);
   await page.setViewportSize({ width: 360, height: 800 });
@@ -29,8 +32,8 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await expect(page.getByRole('region', { name: 'Recent deployments' })).toContainText('Applied deployment');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const deploymentHistory = page.url();
-  await page.getByRole('link', { name: 'View deployment' }).click();
-  await expect(page).toHaveURL(firstDeployment);
+  await deploymentLink('View deployment').click();
+  await expect(page).toHaveURL(currentDeployment);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Deployments' }).click();
   await expect(page).toHaveURL(deploymentHistory);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -43,7 +46,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await environmentFilter.selectOption('production');
   await expect(page).toHaveURL(/[?&]environment=production/);
   const filteredDeployments = page.url();
-  await page.getByRole('link', { name: 'View evidence', exact: true }).click();
+  await deploymentLink('View evidence', true).click();
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Deployments' }).click();
   await expect(page).toHaveURL(filteredDeployments);
@@ -59,7 +62,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.screenshot({ path: info.outputPath('team-activity-compact.jpg'), fullPage: true });
-  await rows.getByRole('link', { name: 'Deployment verified', exact: true }).click();
+  await deploymentLink('Deployment verified', true).click();
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await page.getByRole('link', { name: 'Return to activity', exact: true }).click();
   await expect(page).toHaveURL(activity);
@@ -67,5 +70,5 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(filteredDeployments);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(deploymentHistory);
-  await page.getByRole('link', { name: 'View deployment' }).click();
+  await deploymentLink('View deployment').click();
 }

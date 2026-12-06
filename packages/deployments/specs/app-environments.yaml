@@ -84,3 +84,15 @@ configuration:
     Use a literal only for the intended service. Bind the environment revision to deployment review.
   custody: Exclude credential-shaped values and provider interpolation from variables.
     Declare secret inputs by name without placing their values in this draft, plan, or read surface.
+secretPlacement:
+  http: placeSecret
+  authority: An interactive owner submits a worker-encrypted envelope for a declared name.
+    The envelope binds the team, app, environment, secret name, and idempotency key.
+  destination: Resolve only services that declare the name in both the environment definition and its approved
+    provider plan. An initial approved apply can create the target services before their first successful deployment.
+  custody: Decrypt inside the private installation worker and write only to the reviewed Railway service.
+    Use the measured redacted provider configuration to verify presence by name.
+  retry: Serialize placement with app deployment operations. Journal a pending or confirmed receipt, envelope digest,
+    timestamps and prior deployment IDs. A superseded request cannot replace a newer value.
+  effect: Placement skips deploys. A fresh review applies the first deployment or redeploys an existing pin.
+    Verified replacement remains pending for every targeted service still running its prior deployment.

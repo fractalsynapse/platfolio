@@ -32,3 +32,12 @@ export const encryptVaultHandoff = (workerPublicKey: string, action: RecoveryAct
 export const encryptRegistryHandoff = (workerPublicKey: string,
   input: { origin: string; repository: string; digest: string; username: string; password: string }) =>
   encryptWorkerHandoff(workerPublicKey, 'platfolio-registry:attach', JSON.stringify(input));
+
+type AppSecretAddress = { teamId: string; appId: string; environment: string; name: string; requestKey: string };
+
+export function appSecretPurpose({ teamId, appId, environment, name, requestKey }: AppSecretAddress) {
+  return JSON.stringify(['platfolio-app-secret', teamId, appId, environment, name, requestKey]);
+}
+
+export const encryptAppSecret = (workerPublicKey: string, address: AppSecretAddress, value: string) =>
+  encryptWorkerHandoff(workerPublicKey, appSecretPurpose(address), value);

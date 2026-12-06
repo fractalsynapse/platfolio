@@ -62,6 +62,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
             : verifyRecoveryImages ? privateOperationTimeoutMs
+            : action === 'hosting-secret-presence' ? 3500
             : action === 'registry-verify-build' || action === 'registry-upstream-attach' ? 150_000
             : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
             : action.startsWith('github-') ? 35_000

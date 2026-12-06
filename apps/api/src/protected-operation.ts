@@ -52,7 +52,7 @@ export function bindProtectedOperation(
           return productProblem(400, 'Check the submitted details');
         }
         const response = await handle({ ...params.input, body, headers: request.headers, operator: identity.operator });
-        if (response.status === 204) return new Response(null, { status: 204 });
+        if (response.status === 204) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
         if (!('body' in response)) return productProblem(response.status, response.reason, response.code);
         if (!validateResponse(contract.api, name, response.status, response.body).ok) return productProblem(503);
         return Response.json(response.body, { status: response.status, headers: {

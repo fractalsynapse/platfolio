@@ -5,7 +5,7 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
-import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import type { AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -37,6 +37,8 @@ export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayE
 
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
   sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
+    appSecretConfiguration(input: AppSecretTarget, secrets: readonly { name: string; services: readonly string[] }[],
+      value?: string): ReturnType<RailwayInfraProvider['appSecretConfiguration']>;
     configureIdentity(target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Readonly<Record<string, string>> | 'check'): Promise<void>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
       bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
@@ -198,6 +200,13 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   }
 
   return {
+    appSecretConfiguration({ target, environment, planHash, projectId }, secrets, value) {
+      if (target.teamId !== team || target.provider !== 'railway') return Promise.resolve(undefined);
+      return perform(target, (driver) => driver.appSecretConfiguration({
+        instanceId: target.id, environment, planHash, secrets, ...(projectId ? { projectId } : {}),
+        ...(value !== undefined ? { value } : {}),
+      }));
+    },
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
     async redeployReviewed({ target, environment, service, previous, checkOnly }) {
       if (target.teamId !== team || target.provider !== 'railway' || target.build && target.artifact ||

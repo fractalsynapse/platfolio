@@ -3,10 +3,11 @@ import { physicalServiceName, type CustomerHostingCommand, type StateSnapshot } 
 import type { coldDeploymentFixture } from './cold-deployment-acceptance.ts';
 import { fixtureOciAcquisition } from './oci-acquisition.ts';
 
-export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>) {
-  const candidate = fixtureOciAcquisition({ staging: true, version: '0.1.1' });
-  const incompatible = fixtureOciAcquisition({ staging: true, version: '0.1.2', port: 8000 });
-  const foreign = fixtureOciAcquisition({ staging: true, version: '0.1.3', platformId: 'other-fixture-platform' });
+export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>,
+  requireSecret = false) {
+  const candidate = fixtureOciAcquisition({ staging: true, requireSecret, version: '0.1.1' });
+  const incompatible = fixtureOciAcquisition({ staging: true, requireSecret, version: '0.1.2', port: 8000 });
+  const foreign = fixtureOciAcquisition({ staging: true, requireSecret, version: '0.1.3', platformId: 'other-fixture-platform' });
   let installed: StateSnapshot | undefined;
   let stagingAccepted: StateSnapshot | undefined;
   let retained = false;

@@ -303,7 +303,8 @@ export class RailwayInfraProvider implements InfraProvider {
       !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0;
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 ||
+      Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
     this.lastProjectId = projectId;
 
@@ -1137,6 +1138,45 @@ export class RailwayInfraProvider implements InfraProvider {
     return out;
   }
 
+  async appSecretConfiguration(input: {
+    instanceId: string; environment: 'production' | 'staging'; projectId?: string; planHash: string;
+    secrets: ReadonlyArray<{ name: string; services: readonly string[] }>; value?: string;
+  }): Promise<Array<{ name: string; status: SecretPresence }> | undefined> {
+    if (!this.project || this.project.instanceId !== input.instanceId || (input.value !== undefined && input.secrets.length !== 1)) return;
+    const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
+    if (!project || (input.projectId ? input.projectId !== project.id
+      : project.description !== this.projectDescription(input.planHash))) return;
+    const workspace = await this.credentials.workspace();
+    const target = (await this.environments(project.id, workspace)).find(({ name }) => name === input.environment);
+    if (!target) return;
+    const placements = new Map<string, string>();
+    for (const service of new Set(input.secrets.flatMap(({ services }) => services))) {
+      const configured = await this.serviceInEnvironment(project.id, target, service, workspace);
+      if (!configured) return;
+      placements.set(service, configured.id);
+    }
+    if (input.value !== undefined) {
+      const credential = await this.credentials.forEnvironment(project.id, target.name);
+      const [secret] = input.secrets;
+      for (const service of secret!.services) {
+        try {
+          await this.upsertVariable(project.id, target.id, placements.get(service)!, secret!.name, input.value, credential, true);
+        } catch {
+          // The provider's error may quote the supplied value.
+          return [{ name: secret!.name, status: 'unverifiable' }];
+        }
+      }
+    }
+    const names = new Map<string, string[] | undefined>();
+    for (const [service, id] of placements) {
+      names.set(service, await this.configVariableNames(project.id, target.id, id, true, true).catch(() => undefined));
+    }
+    return input.secrets.map(({ name, services }) => ({
+      name, status: services.some((service) => names.get(service) === undefined) ? 'unverifiable' :
+        services.every((service) => names.get(service)?.includes(name)) ? 'set' : 'missing',
+    }));
+  }
+
   /**
    * Redeploy one service, or every service in one environment, on an operator's decision.
    *
@@ -1737,7 +1777,7 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  private async configVariableNames(projectId: string, environmentId: string, serviceId: string, requireConfig = false): Promise<string[]> {
+  private async configVariableNames(projectId: string, environmentId: string, serviceId: string, requireConfig = false, requireRedaction = false): Promise<string[]> {
     const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
     const data = await this.transport.graphql<{ environment: { config: { services?: Record<string, { variables?: Record<string, unknown> }> } | null } | null }>({
       operation: 'environment.config',
@@ -1748,7 +1788,12 @@ export class RailwayInfraProvider implements InfraProvider {
     if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
       throw new Error('Railway did not return the scoped service configuration');
     }
-    return Object.keys(data.environment?.config?.services?.[serviceId]?.variables ?? {});
+    const variables = data.environment?.config?.services?.[serviceId]?.variables ?? {};
+    if (requireRedaction && Object.values(variables).some((entry) =>
+      typeof entry !== 'object' || entry === null || !('value' in entry) || entry.value !== null)) {
+      throw new Error('Railway did not return redacted variable metadata');
+    }
+    return Object.keys(variables);
   }
 
   private async environmentName(projectId: string, environmentId: string): Promise<string> {

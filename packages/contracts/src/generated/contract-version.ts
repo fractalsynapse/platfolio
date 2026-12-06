@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `e8466700293e2c3e`.
- * MINOR 23.4.0 -> 23.5.0 (surface diff: 0 removed, 0 widened, 4 added, 0 reordered)
+ * Derived from the baseline digest `51ae4301eb4cdb5a`.
+ * MAJOR 23.5.0 -> 24.0.0 (surface diff: 2 removed, 0 widened, 43 added, 6 reordered); acknowledged: The internal deployment record adds a missing-secret outcome for the coordinated API and worker build. Locked product contracts and saved release pins are unchanged.
  */
-export const CONTRACT_VERSION: string = '23.5.0';
+export const CONTRACT_VERSION: string = '24.0.0';

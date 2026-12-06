@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "23.5.0";
+var CONTRACT_VERSION = "24.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26685,7 +26685,7 @@ var RailwayInfraProvider = class {
     if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0;
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
     await this.writeMarker(projectId, plan.planHash, workspaceCredential);
@@ -27378,6 +27378,39 @@ var RailwayInfraProvider = class {
     for (const n of input2.names) out[n] = set2.has(n) ? "set" : "missing";
     return out;
   }
+  async appSecretConfiguration(input2) {
+    if (!this.project || this.project.instanceId !== input2.instanceId || input2.value !== void 0 && input2.secrets.length !== 1) return;
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (!project || (input2.projectId ? input2.projectId !== project.id : project.description !== this.projectDescription(input2.planHash))) return;
+    const workspace = await this.credentials.workspace();
+    const target2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
+    if (!target2) return;
+    const placements = /* @__PURE__ */ new Map();
+    for (const service of new Set(input2.secrets.flatMap(({ services }) => services))) {
+      const configured = await this.serviceInEnvironment(project.id, target2, service, workspace);
+      if (!configured) return;
+      placements.set(service, configured.id);
+    }
+    if (input2.value !== void 0) {
+      const credential = await this.credentials.forEnvironment(project.id, target2.name);
+      const [secret] = input2.secrets;
+      for (const service of secret.services) {
+        try {
+          await this.upsertVariable(project.id, target2.id, placements.get(service), secret.name, input2.value, credential, true);
+        } catch {
+          return [{ name: secret.name, status: "unverifiable" }];
+        }
+      }
+    }
+    const names = /* @__PURE__ */ new Map();
+    for (const [service, id4] of placements) {
+      names.set(service, await this.configVariableNames(project.id, target2.id, id4, true, true).catch(() => void 0));
+    }
+    return input2.secrets.map(({ name: name2, services }) => ({
+      name: name2,
+      status: services.some((service) => names.get(service) === void 0) ? "unverifiable" : services.every((service) => names.get(service)?.includes(name2)) ? "set" : "missing"
+    }));
+  }
   /**
    * Redeploy one service, or every service in one environment, on an operator's decision.
    *
@@ -27878,7 +27911,7 @@ var RailwayInfraProvider = class {
       }
     }
   }
-  async configVariableNames(projectId, environmentId, serviceId, requireConfig = false) {
+  async configVariableNames(projectId, environmentId, serviceId, requireConfig = false, requireRedaction = false) {
     const token = await this.credentials.forEnvironment(projectId, await this.environmentName(projectId, environmentId));
     const data = await this.transport.graphql({
       operation: "environment.config",
@@ -27889,7 +27922,11 @@ var RailwayInfraProvider = class {
     if (requireConfig && !data.environment?.config?.services?.[serviceId]) {
       throw new Error("Railway did not return the scoped service configuration");
     }
-    return Object.keys(data.environment?.config?.services?.[serviceId]?.variables ?? {});
+    const variables = data.environment?.config?.services?.[serviceId]?.variables ?? {};
+    if (requireRedaction && Object.values(variables).some((entry) => typeof entry !== "object" || entry === null || !("value" in entry) || entry.value !== null)) {
+      throw new Error("Railway did not return redacted variable metadata");
+    }
+    return Object.keys(variables);
   }
   async environmentName(projectId, environmentId) {
     const credential = await this.credentials.workspace();
@@ -28712,6 +28749,43 @@ var SpokeAcquisitionRequestSchema = external_exports.strictObject({
   orderId: id.optional()
 });
 
+// packages/contracts/src/app-deployment.ts
+var AppDeploymentServiceSchema = external_exports.strictObject({
+  service: external_exports.string().min(1),
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  deploymentId: external_exports.string().min(1).max(160)
+});
+var AppDeploymentRecordSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1).max(160),
+  actorId: external_exports.string().min(1).max(160),
+  appId: external_exports.uuid(),
+  environment: external_exports.string().min(1).max(63),
+  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release"]),
+  state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
+  createdAt: external_exports.iso.datetime(),
+  updatedAt: external_exports.iso.datetime(),
+  revision: external_exports.number().int().min(0),
+  attempts: external_exports.number().int().min(0),
+  projectId: external_exports.string().min(1).max(160).optional(),
+  previous: external_exports.uuid().optional(),
+  observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  reason: external_exports.enum([
+    "settings_changed",
+    "connection_changed",
+    "unconfirmed",
+    "runtime",
+    "secret_required",
+    "pin_changed",
+    "registry",
+    "volume_changed",
+    "staging_changed",
+    "staging_unhealthy",
+    "production_configuration",
+    "production_unhealthy"
+  ]).optional()
+});
+
 // packages/contracts/src/app-environment.ts
 var id2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var namedInput = external_exports.string().min(1).max(128);
@@ -28748,7 +28822,15 @@ var AppEnvironmentDraftSchema = external_exports.strictObject({
   name: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: external_exports.string().min(1).max(180),
   mappings: AppHostingMappingsSchema,
-  nonsecretValues: external_exports.array(nonsecretValue).max(100).optional()
+  nonsecretValues: external_exports.array(nonsecretValue).max(100).optional(),
+  secretPlacements: external_exports.array(external_exports.strictObject({
+    name: namedInput,
+    key: external_exports.string().length(64),
+    requestHash: external_exports.string().length(64),
+    requestedAt: external_exports.iso.datetime(),
+    confirmedAt: external_exports.iso.datetime().optional(),
+    previousDeployments: AppDeploymentServiceSchema.pick({ service: true, deploymentId: true }).array().max(100)
+  })).max(100).optional()
 });
 
 // packages/contracts/src/github-connection.ts
@@ -28854,42 +28936,6 @@ var AppDraftSchema = external_exports.object({
     recipeDigest: digest3
   }).optional()
 }).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), "Provide one source definition");
-
-// packages/contracts/src/app-deployment.ts
-var AppDeploymentServiceSchema = external_exports.strictObject({
-  service: external_exports.string().min(1),
-  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
-  deploymentId: external_exports.string().min(1).max(160)
-});
-var AppDeploymentRecordSchema = external_exports.strictObject({
-  id: external_exports.uuid(),
-  teamId: external_exports.string().min(1).max(160),
-  actorId: external_exports.string().min(1).max(160),
-  appId: external_exports.uuid(),
-  environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release"]),
-  state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
-  createdAt: external_exports.iso.datetime(),
-  updatedAt: external_exports.iso.datetime(),
-  revision: external_exports.number().int().min(0),
-  attempts: external_exports.number().int().min(0),
-  projectId: external_exports.string().min(1).max(160).optional(),
-  previous: external_exports.uuid().optional(),
-  observed: AppDeploymentServiceSchema.array().max(100).optional(),
-  reason: external_exports.enum([
-    "settings_changed",
-    "connection_changed",
-    "unconfirmed",
-    "runtime",
-    "pin_changed",
-    "registry",
-    "volume_changed",
-    "staging_changed",
-    "staging_unhealthy",
-    "production_configuration",
-    "production_unhealthy"
-  ]).optional()
-});
 
 // packages/contracts/src/github-build.ts
 var GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true }).extend({
@@ -29524,6 +29570,22 @@ var boundEnvironment = external_exports.object({
   environment: external_exports.string().min(1).max(64),
   service: external_exports.string().min(1).max(64).optional()
 }).strict();
+var AppSecretEnvelopeSchema = external_exports.string().max(65536).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/);
+var appSecretTarget = external_exports.strictObject({
+  target: HostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128) }),
+  environment: external_exports.enum(["production", "staging"]),
+  planHash: external_exports.string().min(1).max(160),
+  projectId: external_exports.string().min(1).max(160).optional()
+});
+var appSecretName = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
+var appSecretDeclaration = external_exports.strictObject({
+  name: appSecretName,
+  services: external_exports.array(external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/)).min(1).max(100)
+});
+var AppSecretPresenceSchema = external_exports.array(external_exports.strictObject({
+  name: appSecretName,
+  status: external_exports.enum(["set", "missing", "unverifiable"])
+})).max(100);
 var volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 var HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: external_exports.string().min(1).max(120).optional()
@@ -29659,6 +29721,12 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     mounts: volumeMount.array().min(1).max(100)
   })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command("hosting-secret-presence", appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
+  command("hosting-secret-place", appSecretTarget.extend({
+    secret: appSecretDeclaration,
+    requestKey: external_exports.string().min(1).max(160),
+    envelope: AppSecretEnvelopeSchema
+  })),
   command("hosting-staging-release", external_exports.object({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,

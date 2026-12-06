@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Set and replace app secrets from Configuration (#288)
+
+The private workspace worker delivers encrypted submissions to the approved
+Railway service and verifies presence by name. Owners can review the deployment
+that applies the value and keep the existing image pin when replacing a secret.
+
 ### Improved — Identify acquired releases by platform and version (#288)
 
 Acquisitions show their saved platform name and exact version, including when the

@@ -3,7 +3,7 @@ import { marketplacePlatformDescriptorDigest } from '@platfolio/contracts';
 import type { SpokeAcquiredRelease } from '../../../../packages/contracts/src/spoke-acquisition.ts';
 
 export function fixtureOciAcquisition(options: { image?: string; platformId?: string; version?: string; port?: number;
-  shared?: boolean; staging?: boolean } = {}): SpokeAcquiredRelease {
+  shared?: boolean; staging?: boolean; requireSecret?: boolean } = {}): SpokeAcquiredRelease {
   const name = options.shared ? 'shared-identity' : 'starter-web';
   const title = options.shared ? 'Shared Identity' : 'Starter Web';
   const version = options.version ?? '0.1.0';
@@ -28,7 +28,9 @@ services:
   web:
     hosting: { public: true${options.staging ? ', environments: [production, staging]' : ''} }
 `;
-  const inventory = options.shared ? 'variables: []' : 'variables:\n  - { kind: value, name: UI_BRAND, service: web, default: Starter Web }';
+  const inventory = options.shared ? 'variables: []' :
+    'variables:\n  - { kind: value, name: UI_BRAND, service: web, default: Starter Web }' +
+    (options.requireSecret ? '\n  - { kind: secret, name: SESSION_SIGNING_KEY, service: web, environments: [production] }' : '');
   const descriptor = { platformId: options.platformId ?? 'fixture-hosted-' + name, version, installer: 'compose-bundle@1' as const,
     images: entries.map(([, image]) => image), bundle: { compose, inventory, offer: 'free' as const, deployment: { configuration, services } } };
   const releaseId = 'fixture-oci-' + name + '-' + version;

@@ -69,11 +69,11 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
 
   function decryptHandoff(purpose: string, envelope: string) {
     const [version, wrapped, nonce, ciphertext, extra] = envelope.split('.');
-    if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid recovery handoff');
+    if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid encrypted handoff');
     const key = privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(wrapped, 'base64'));
     const iv = Buffer.from(nonce, 'base64');
     const payload = Buffer.from(ciphertext, 'base64');
-    if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid recovery handoff');
+    if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid encrypted handoff');
     const decrypt = createDecipheriv('aes-256-gcm', key, iv);
     decrypt.setAAD(Buffer.from(purpose));
     decrypt.setAuthTag(payload.subarray(-16));
@@ -242,7 +242,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
     recoveryFile: () => readRecoveryFile()?.recovery,
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();

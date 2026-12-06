@@ -172,6 +172,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
         ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
     const prior = target ? await readDraft({ ...address, environment: name }) : undefined;
     const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings,
+      ...(prior?.secretPlacements ? { secretPlacements: prior.secretPlacements } : {}),
       ...(prior?.nonsecretValues ? { nonsecretValues: prior.nonsecretValues } : {}) };
     const recorded = { draft, actorId: address.personId, key: hash(key), requestHash: hash(canonical) };
     return target ? store.writeAppEnvironment({ ...recorded, previousRevision: target.revision })

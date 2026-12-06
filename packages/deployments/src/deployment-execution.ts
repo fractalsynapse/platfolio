@@ -40,6 +40,7 @@ const messages = {
   connection_changed: 'Reconnect the reviewed Railway workspace before resuming this deployment.',
   unconfirmed: 'Railway has not confirmed the result. Refresh or retry the saved operation to check provider state.',
   runtime: 'Railway did not confirm every planned service running on its exact image. Check the services and retry.',
+  secret_required: 'Set the required secrets in Configuration, then review and apply the deployment again.',
   pin_changed: 'The applied deployment changed. Review the current pin before requesting another change.',
   volume_changed: 'A selected disk is no longer attached to its reviewed mount. Check Configuration before requesting a new review.',
   registry: 'The registry could not supply the pinned images. Restore access to those digests and retry.',
@@ -50,13 +51,15 @@ const messages = {
 };
 function issue(reason: NonNullable<Record['reason']>): NonNullable<Operation['blockers']>[number] {
   return {
-    code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'volume_changed' || reason === 'production_configuration'
+    code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'volume_changed' ||
+      reason === 'production_configuration' || reason === 'secret_required'
       ? 'precondition_failed' : reason === 'connection_changed' ? 'provider_authorization_required'
         : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
     message: messages[reason],
   };
 }
-const needsReview = (reason?: Record['reason']) => reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed';
+const needsReview = (reason?: Record['reason']) => reason === 'settings_changed' || reason === 'pin_changed' ||
+  reason === 'staging_changed' || reason === 'secret_required';
 const canCancel = (record: Record) => record.action === 'promote_release' && record.state === 'queued' && record.attempts === 0;
 const evidence = (record: Record): Operation['evidence'] => (record.observed ?? []).map(({ service, digest }) => ({
   source: 'provider', freshness: 'current', observedAt: record.updatedAt, result: 'verified', reference: service + ' · ' + digest,
@@ -302,8 +305,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const snapshot = accepted ? await worker.observe(target) : undefined;
     const observed = snapshot ? serviceEvidence(plan, snapshot) : undefined;
     const refused = result && (!accepted || snapshot);
+    const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required' : refused ? 'runtime' : 'unconfirmed';
     await write(applying, observed && snapshot ? { state: 'succeeded', attempts: applying.attempts, observed, projectId: snapshot.projectExternalId }
-      : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason: refused ? 'runtime' : 'unconfirmed' });
+      : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason });
   }
 
   const { kick, close } = operationQueue({

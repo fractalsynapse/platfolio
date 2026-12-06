@@ -33,7 +33,9 @@ export function configurationInputs(draft: AppEnvironmentDraft, release?: Releas
     for (const { service, inputs: mapped } of draft.mappings.services) {
       for (const input of mapped) {
         if (input.source === 'resource') inputs.push({ name: input.input, service, kind: 'managed' });
-        else {
+        else if (input.source === 'secret' && input.name !== input.input) {
+          inputs.push({ name: input.name, service, kind: 'managed' });
+        } else {
           const kind = input.source === 'secret' || inventoryValueLooksSensitive(input.input) ? 'secret' : 'variable';
           inputs.push({ name: input.name, service, kind });
         }
@@ -50,7 +52,8 @@ export function configurationInputs(draft: AppEnvironmentDraft, release?: Releas
   }
   return {
     variables,
-    secrets: inputs.filter(({ kind }) => kind === 'secret'),
+    secrets: inputs.filter(({ kind, name, service }) => kind === 'secret' &&
+      !inputs.some((entry) => entry.kind === 'managed' && entry.name === name && entry.service === service)),
   };
 }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AppDeploymentServiceSchema } from './app-deployment.ts';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 const namedInput = z.string().min(1).max(128);
@@ -32,6 +33,11 @@ export const AppEnvironmentDraftSchema = z.strictObject({
   revision: z.string().min(1).max(180),
   mappings: AppHostingMappingsSchema,
   nonsecretValues: z.array(nonsecretValue).max(100).optional(),
+  secretPlacements: z.array(z.strictObject({
+    name: namedInput, key: z.string().length(64), requestHash: z.string().length(64),
+    requestedAt: z.iso.datetime(), confirmedAt: z.iso.datetime().optional(),
+    previousDeployments: AppDeploymentServiceSchema.pick({ service: true, deploymentId: true }).array().max(100),
+  })).max(100).optional(),
 });
 export type AppEnvironmentDraft = z.infer<typeof AppEnvironmentDraftSchema>;
 export type AppEnvironmentCreate = {

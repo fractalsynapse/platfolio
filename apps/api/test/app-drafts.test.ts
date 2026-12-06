@@ -11,7 +11,7 @@ import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './f
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
-import { checkReviewedVariable, verifyConfiguration } from './fixtures/configuration-acceptance.ts';
+import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyPlacedSecret } from './fixtures/configuration-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
@@ -44,7 +44,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
     pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + createHash('sha256').update(draftCompose).digest('hex'),
       sourceCommit: descriptor.source.revision } };
-  const oci = fixtureOciAcquisition({ staging: true });
+  const oci = fixtureOciAcquisition({ staging: true, requireSecret: true });
   const shared = fixtureOciAcquisition({ shared: true });
   const retention = retentionWorker(oci);
   let imageChecks = 0;
@@ -60,7 +60,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let confirmPush = false;
   const sharedWorker = sharedServiceWorker(teamId, shared);
   const cold = coldDeploymentFixture();
-  const delivery = stagedReleaseWorker(oci, cold);
+  const delivery = stagedReleaseWorker(oci, cold, true);
+  const secretPlacement = secretWorker(teamId);
   let workspace = 'fixture-hosting-target';
   const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
   const starterCommit = 'a1'.repeat(20);
@@ -89,7 +90,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
-    const delivered = sourceProvider.reply(command) ?? await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
+    const delivered = secretPlacement.reply(command) ?? sourceProvider.reply(command) ?? await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
     if (delivered) return delivered;
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
@@ -388,6 +389,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
     setWorkspace: (target) => { workspace = target; }, deploymentAttempts: delivery.deploymentAttempts, cold, delivery,
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });
+  await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);

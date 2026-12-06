@@ -6,10 +6,10 @@ export function productApiOrigin() {
   return origin;
 }
 
-export function productClient(request: Request, access?: string) {
+export function productClient(request: Request, access?: string, timeout = 5000) {
   return createProductClient({
     baseUrl: new URL('/api/v2', productApiOrigin()).href,
     ...(access ? { headers: { Authorization: 'Bearer ' + access } } : {}),
-    fetch: (input) => fetch(input, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]) }),
+    fetch: (input) => fetch(input, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]) }),
   });
 }

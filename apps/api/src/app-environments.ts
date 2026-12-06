@@ -2,7 +2,8 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { appDrafts, AppDraftScope } from '@platfolio/deployments/drafts';
 import { appEnvironments } from '@platfolio/deployments/environments';
-import { appConfiguration } from '@platfolio/deployments/configuration';
+import { appConfiguration, type AppSecretWorker } from '@platfolio/deployments/configuration';
+import { AppSecretEnvelopeSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { deploymentReviews } from '@platfolio/deployments/reviews';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -29,9 +30,9 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
 export function bindAppEnvironments(contract: ProductContract, context: KernelContext,
   inspect: ReturnType<typeof appDrafts>['inspect'],
   hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3],
-  listVolumes?: Parameters<typeof appEnvironments>[4]) {
+  listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker) {
   const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes);
-  const configuration = appConfiguration(context.store);
+  const configuration = appConfiguration(context.store, secretWorker);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
   const target = (personId: string, path: Record<string, unknown>) =>
@@ -63,6 +64,12 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
       bindProtectedOperation(contract, context, 'setConfiguration', ({ operator, path, body, headers }) =>
         configuration.save(target(operator.person.id, path), body as components['schemas']['ConfigWrite'],
           headers.get('If-Match')!, headers.get('Idempotency-Key')!)),
+      bindProtectedOperation(contract, context, 'placeSecret', async ({ operator, path, body, headers }) => {
+        const envelope = AppSecretEnvelopeSchema.safeParse((body as components['schemas']['SecretWrite']).value);
+        if (!envelope.success) return { status: 422, reason: 'Open Configuration and encrypt the secret for this workspace worker.' };
+        return configuration.placeSecret(target(operator.person.id, path), String(path.name), envelope.data,
+          headers.get('Idempotency-Key')!);
+      }),
     ],
     saveTool: bindRecordTool(contract, 'setHostingMappings', (args, personId) =>
       environments.saveMappings(target(personId, args), args.input as components['schemas']['HostingMappings'],

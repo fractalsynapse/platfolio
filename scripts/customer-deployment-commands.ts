@@ -1,0 +1,49 @@
+import type { CustomerHostingCommand, HostingTarget, InfraProvider } from '../packages/contracts/src/index.ts';
+import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
+import { appSecretPurpose } from '../packages/workspaces/src/recovery-crypto.ts';
+import type { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
+
+type AppCommand = Extract<CustomerHostingCommand, {
+  action: 'hosting-apply' | 'hosting-observe' | 'hosting-remove' | 'hosting-redeploy' |
+    'hosting-secret-presence' | 'hosting-secret-place';
+}>;
+
+export function customerDeploymentCommands(team: string,
+  hosting: Pick<ReturnType<typeof privateRailwayExecution>, 'appSecretConfiguration' | 'observeSettled'>,
+  bind: (target: HostingTarget) => InfraProvider | undefined, decrypt: (purpose: string, envelope: string) => string) {
+  return async (command: AppCommand): Promise<{ status: number; body?: unknown }> => {
+    const target = command.action === 'hosting-observe' ? command.body : command.body.target;
+    if (target.teamId !== team) return { status: 404 };
+    switch (command.action) {
+      case 'hosting-secret-presence': {
+        const body = await hosting.appSecretConfiguration(command.body, command.body.secrets);
+        return body ? { status: 200, body } : { status: 404 };
+      }
+      case 'hosting-secret-place': {
+        const { envelope, secret, requestKey, environment } = command.body;
+        let value: string;
+        try {
+          value = decrypt(appSecretPurpose({ teamId: team, appId: target.id, environment, name: secret.name, requestKey }), envelope);
+        } catch { return { status: 422 }; }
+        if (!value.trim() || value.includes('${{') || value.includes('\0')) return { status: 422 };
+        const body = await hosting.appSecretConfiguration(command.body, [secret], value);
+        return body ? { status: 200, body } : { status: 404 };
+      }
+      default: {
+        const plugin = bind(target);
+        if (!plugin) return { status: 404 };
+        if (command.action === 'hosting-apply') return { status: 200, body: await plugin.applyPlan(command.body.plan) };
+        if (command.action === 'hosting-observe') {
+          try { return { status: 200, body: await (command.body.settledOnly ? hosting.observeSettled(target) : plugin.readState(target.id)) }; }
+          catch (error) {
+            if (!(error instanceof HostingProjectNotFound)) throw error;
+            return { status: 204 };
+          }
+        }
+        if (command.action === 'hosting-remove') return { status: 200, body: await plugin.deleteInstance(target.id, command.body.options) };
+        const { environment, service } = command.body;
+        return { status: 200, body: await plugin.redeploy?.({ instanceId: target.id, environment, ...(service === undefined ? {} : { service }) }) };
+      }
+    }
+  };
+}
