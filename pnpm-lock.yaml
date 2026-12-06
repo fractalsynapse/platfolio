@@ -282,6 +282,9 @@ importers:
       '@platfolio/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@platfolio/catalog':
+        specifier: workspace:*
+        version: link:../../packages/catalog
       '@platfolio/ui':
         specifier: workspace:*
         version: link:../../packages/ui

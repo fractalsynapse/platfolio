@@ -2,7 +2,11 @@
   "name": "@platfolio/catalog",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./help": "./src/help.ts",
+    "./search": "./src/search.ts"
+  },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*"

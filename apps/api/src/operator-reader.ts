@@ -7,7 +7,7 @@ import { declaredParameters, operationPath, validateParameters, type Groups } fr
 
 type Reader = (personId: string, input: Groups) => Promise<
   | { status: 200 | 201 | 202; body: object; etag?: string; location?: string }
-  | { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string }
+  | { status: 400 | 403 | 404 | 409 | 412 | 422 | 503; reason?: string }
 >;
 
 export function bindOperatorReader(contract: ProductContract, context: KernelContext, name: string, read: Reader) {

@@ -70,6 +70,7 @@ const active = (href: string) => current === href || href === '/integrations' &&
           <a href="/docs" aria-current={current === '/docs' ? 'page' : undefined}>Docs</a>
         </nav>}
         <div class="header-end">
+          <slot name="workspace-tools" />
           <ThemeControl client:load />
           <SignInControl {account} {setup} />
         </div>

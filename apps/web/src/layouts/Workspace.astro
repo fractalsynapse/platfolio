@@ -5,6 +5,7 @@ import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
 import TeamNavigation from '../features/account/TeamNavigation.astro';
+import SearchControl from '../features/search/SearchControl.tsx';
 import type { components } from '@platfolio/api-contract/product-types';
 import '../features/account/workspace.css';
 
@@ -26,6 +27,8 @@ const [teams, profile] = await Promise.all([
 ]);
 const role = installationRole();
 const installation = role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio';
+const searchableTeams = teams.map(({ id, slug, displayName }) => ({ id, slug, displayName }));
+const searchTeam = searchableTeams.find(({ id }) => id === team?.id);
 const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
 const teamHref = (item: components['schemas']['Team']) => {
   const path = '/dashboard/teams/' + encodeURIComponent(item.slug);
@@ -36,6 +39,10 @@ const teamHref = (item: components['schemas']['Team']) => {
 };
 ---
 <Public title={title} workspace {setup} account={profile}>
+  <Fragment slot="workspace-tools">
+    {!setup && client && <SearchControl client:load installation={installation} teams={searchableTeams}
+      {...(searchTeam ? { team: searchTeam } : {})} />}
+  </Fragment>
   <Fragment slot="workspace-menu">
     <div class="compact-team-links" role="group" aria-label="Switch team">
       {teams.map((item) => <a href={teamHref(item)} aria-current={item.id === team?.id ? 'page' : undefined}>{item.displayName}</a>)}

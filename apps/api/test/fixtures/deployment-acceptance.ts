@@ -78,6 +78,16 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
     { ok: true, result: verified.data });
   const { teamId, appId, environment } = deploymentPath;
+  const query = { q: 'oci starter web', scope: 'team', teamId } as const;
+  const search = (actor: string) => client().GET('/search', { params: { query }, headers: auth(actor) });
+  const found = await search('draft-owner');
+  assert.equal(found.response.status, 200);
+  assert.deepEqual(found.data?.items.map(({ kind, id }) => [kind, id]), [['app', appId], ['deployment', completed.id]]);
+  assert.equal(new URL(found.data!.items[1]!.link.href).pathname,
+    '/dashboard/teams/draft-workspace/apps/oci-starter-web/environments/production/deployments/' + completed.id);
+  assert.equal((await search('outside-team')).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_search', arguments: query })).structuredContent,
+    { ok: true, result: found.data });
   const target = { teamId, appId, environment };
   const environmentView = (actor: string) => client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
     headers: auth(actor), params: { path: target },

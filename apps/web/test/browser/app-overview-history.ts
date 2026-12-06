@@ -1,7 +1,9 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
+import { verifyScopedSearch } from './scoped-search.ts';
 import { openSection } from './section-link.ts';
 
-export async function verifyAppOverviewAndHistory(page: Page, info: TestInfo) {
+export async function verifyDailyOperations(page: Page, info: TestInfo) {
+  await verifyScopedSearch(page, info);
   const firstDeployment = page.url();
   await page.getByRole('link', { name: 'Back to apps' }).click();
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();

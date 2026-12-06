@@ -52,6 +52,7 @@ import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 import { bindBuildArtifacts } from './build-artifacts.ts';
 import { bindDeploymentReads } from './deployment-reads.ts';
+import { bindSearch } from './search.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -239,13 +240,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       });
       const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
         deploymentExecutor || undefined, builds || undefined) : [];
+      const publicOperations = publicReaders(context, installation, acquisitions?.browse);
+      const search = bindSearch(contract, context, installation, siteOrigin, acquisitions?.browse ? config.customerLaunch?.teamId : undefined,
+        publicOperations.listPlatforms!, acquisitions?.browse);
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
+        operationReader, search, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
         ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
-      const readers = new Map(Object.entries(publicReaders(context, installation, acquisitions?.browse))
+      const readers = new Map(Object.entries(publicOperations)
         .map(([operation, handler]) => [operation, bindPublicReader(contract, operation, handler)] as const)
         .filter(([, binding]) => binding.operation.installation === 'both' || binding.operation.installation === role));
       const publishedTools = Object.entries(contract.tools).flatMap(([name, tool]) => {

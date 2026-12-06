@@ -1,7 +1,7 @@
 ---
 import Public from '../../layouts/Public.astro';
 import '../../features/public/marketing.css';
-import { articles, helpGroups } from '../../features/public/docs-content.ts';
+import { articles, helpGroups } from '@platfolio/catalog/help';
 
 const query = Astro.url.searchParams.get('q')?.slice(0, 140).trim() ?? '';
 const filtered = Object.entries(articles).filter(([, article]) =>

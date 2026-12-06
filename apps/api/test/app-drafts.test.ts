@@ -119,10 +119,17 @@ test('Compose drafts and independent hosting settings survive restart and share 
       return retention.respond(command.action === 'registry-release-sync' ? 'sync' : 'status');
     }
     if (command.action === 'marketplace-product-browse') {
-      if (!marketplaceOnline || command.body.path !== '/platforms/' + descriptor.platformId) return new Response(null, { status: 404 });
-      return Response.json({ id: descriptor.platformId, slug: 'fixture-starter', title: 'Fixture Starter', kind: 'starter_template',
+      if (!marketplaceOnline) return new Response(null, { status: 503 });
+      if (command.body.path === '/system') {
+        return Response.json({ id: 'fixture-hub', role: 'hub', name: 'Platfolio', origin: 'https://hub.example.test', capabilities: ['marketplace'] });
+      }
+      const item = { id: descriptor.platformId, slug: 'fixture-starter', title: 'Fixture Starter', kind: 'starter_template',
         publisher: { displayName: 'Fixture Publisher', handle: 'fixture-publisher', public: true },
-        status: 'published', summary: 'A source starter for the release receipt test.', latestReleaseId: releaseId });
+        status: 'published', summary: 'A source starter for the release receipt test.', latestReleaseId: releaseId };
+      if (command.body.path === '/platforms') {
+        return Response.json({ items: [item, { ...item, id: 'private-listing', title: 'Hidden Fixture Starter', status: 'unlisted' }] });
+      }
+      return command.body.path === '/platforms/' + descriptor.platformId ? Response.json(item) : new Response(null, { status: 404 });
     }
     if (command.action === 'marketplace-product-acquire' && command.body.releaseId === oci.receipt.releaseId) {
       return Response.json(oci);
@@ -151,6 +158,13 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const team = await running.ctx.store.seedInstallationTeam({ id: teamId, personId: owner.value.person.id,
     name: 'draft-workspace', displayName: 'Draft workspace' });
   assert.ok(team.ok);
+  const catalogSearch = (subject: string) => client().GET('/search', { headers: auth(subject),
+    params: { query: { q: 'fixture starter', scope: 'marketplace' } } });
+  const catalogHit = await catalogSearch('draft-owner');
+  assert.equal(catalogHit.response.status, 200);
+  assert.deepEqual(catalogHit.data?.items.map(({ id }) => id), [descriptor.platformId]);
+  assert.equal(catalogHit.data?.items[0]?.link.href, 'https://hub.example.test/marketplace/' + descriptor.platformId);
+  assert.equal((await catalogSearch('outside-team')).response.status, 404);
   const text = draftCompose;
   const input = { slug: 'starter-web', displayName: 'Starter Web',
     source: { kind: 'compose_document' as const, filename: 'compose.yaml', text } };
@@ -181,6 +195,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await acquire('draft-owner', 'different-release')).response.status, 409);
   assert.equal(marketplaceCalls, 1);
   marketplaceOnline = false;
+  assert.equal((await catalogSearch('draft-owner')).response.status, 503);
   await running.stop();
   running = undefined;
   running = await start();
@@ -307,7 +322,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));

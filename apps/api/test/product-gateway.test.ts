@@ -143,7 +143,25 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
   const list = await rest.GET('/teams', { headers });
   assert.equal(list.data?.items.length, 1);
 
-  const teamToken = signToken(issuer, { audience: mcpResource, scope: 'platfolio.user teams:read' });
+  const query = { q: 'private studio', scope: 'team', teamId } as const;
+  const search = await rest.GET('/search', { headers, params: { query } });
+  assert.equal(search.response.status, 200);
+  assert.deepEqual(search.data?.items, [{ kind: 'team', id: teamId, title: 'Private Studio', teamId, scope: 'team',
+    link: { rel: 'team', href: 'https://fixture.example.test/dashboard/teams/private-studio' } }]);
+  assert.equal((await rest.GET('/search', { params: { query } })).response.status, 401);
+  assert.equal((await rest.GET('/search', { headers: { Authorization: 'Bearer ' + outsider },
+    params: { query } })).response.status, 404);
+  assert.equal((await rest.GET('/search', { headers, params: { query: { q: 'Private Studio', scope: 'team' } } })).response.status, 400);
+  const installationSearch = (q: string, cursor?: string) => rest.GET('/search', { headers,
+    params: { query: { q, scope: 'installation', limit: 1, ...(cursor ? { cursor } : {}) } } });
+  const firstSearch = await installationSearch('railway');
+  assert.equal(firstSearch.data?.items.length, 1);
+  assert.ok(firstSearch.data?.nextCursor);
+  const nextSearch = await installationSearch('railway', firstSearch.data.nextCursor);
+  assert.notEqual(nextSearch.data?.items[0]?.id, firstSearch.data.items[0]?.id);
+  assert.equal((await installationSearch('restore', firstSearch.data.nextCursor)).response.status, 400);
+
+  const teamToken = signToken(issuer, { audience: mcpResource, scope: 'platfolio.user teams:read system:read' });
   const teamMcp = new Client({ name: 'team-acceptance', version: '0.1.0' }, {
     versionNegotiation: { mode: { pin: '2026-07-28' } },
   });
@@ -153,6 +171,8 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
     }));
     assert.deepEqual((await teamMcp.callTool({ name: 'platfolio_list_teams', arguments: {} })).structuredContent,
       { ok: true, result: list.data });
+    assert.deepEqual((await teamMcp.callTool({ name: 'platfolio_search', arguments: query })).structuredContent,
+      { ok: true, result: search.data });
   } finally {
     await teamMcp.close();
   }
