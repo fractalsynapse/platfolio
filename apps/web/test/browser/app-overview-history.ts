@@ -62,7 +62,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await page.setViewportSize({ width: 360, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.screenshot({ path: info.outputPath('team-activity-compact.jpg'), fullPage: true });
-  await deploymentLink('Deployment verified', true).click();
+  await deploymentLink('Redeploy verified', true).click();
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await page.getByRole('link', { name: 'Return to activity', exact: true }).click();
   await expect(page).toHaveURL(activity);
