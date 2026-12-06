@@ -12,12 +12,18 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let retained = false;
   let applies = 0;
   let switches = 0;
+  let promotions = 0;
+  let promotionBlocked: string | undefined;
+  let visibleProduction = false;
   const image = original.acquisition.release.images[0]!;
   const candidateImage = candidate.acquisition.release.images[0]!;
   return {
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
     stagingAttempts: () => switches,
+    promotionAttempts: () => promotions,
+    blockPromotion(reason?: string) { promotionBlocked = reason; },
+    revealProduction() { visibleProduction = true; },
     setRetained(available = true) { retained = available; },
     reveal() { installed = stagingAccepted; },
     reply(command: CustomerHostingCommand, teamId: string) {
@@ -57,6 +63,34 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         switches++;
         stagingAccepted = { ...installed!, services: installed!.services.map((row) => row.environment === 'staging'
           ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-staging' } : row) };
+        return new Response(null, { status: 503 });
+      }
+      if (command.action === 'hosting-promote-release') {
+        const { target, plan, previous, staged, reviewedStagingPlan, readOnly } = command.body;
+        assert.equal(target.workspaceId, 'fixture-hosting-target');
+        assert.equal(target.artifact?.receiptId, candidate.receipt.id);
+        assert.deepEqual(plan.environments.map(({ name }) => name), ['production']);
+        assert.equal(plan.teamId, teamId);
+        assert.equal(plan.instanceId, target.id);
+        assert.equal(previous.receiptId, original.receipt.id);
+        assert.equal(previous.services[0]?.deploymentId, 'fixture-redeploy');
+        assert.equal(previous.projectId, staged.projectId);
+        assert.equal(previous.projectId, installed?.projectExternalId);
+        assert.equal(staged.planHash, reviewedStagingPlan?.planHash);
+        assert.deepEqual(reviewedStagingPlan?.environments.map(({ name }) => name), ['staging']);
+        const [reference, digest] = candidateImage.split('@');
+        assert.deepEqual(staged.services, [{ name: 'web', digest, deploymentId: 'fixture-new-staging' }]);
+        assert.equal(plan.environments[0]?.services[0]?.image, reference);
+        assert.equal(plan.environments[0]?.services[0]?.digest, digest);
+        if (promotionBlocked) return Response.json({ code: promotionBlocked }, { status: 409 });
+        if (readOnly === 'check') return cold.observe(installed);
+        if (readOnly === 'verify') {
+          if (!visibleProduction) return Response.json({ code: 'production-unhealthy' }, { status: 409 });
+          return Response.json(installed);
+        }
+        promotions++;
+        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
+          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-production' } : row) };
         return new Response(null, { status: 503 });
       }
       if (command.action === 'marketplace-product-acquire') {

@@ -378,8 +378,8 @@ test('production promotion rechecks live staging and production, and reconciles 
   const stage = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === staged.services[0]!.deploymentId)!;
   stage.domains.push('staging-test.up.railway.app');
   prod.domains.push('production-test.up.railway.app');
-  const promote = () => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
-    { api: ['BINDING_ENDPOINT'] });
+  const promote = (readOnly?: 'check' | 'verify') => driver.switchProductionImages(plan.instanceId, previousProduction, [candidate], staged, [candidate],
+    { api: ['BINDING_ENDPOINT'] }, {}, { strictPrevious: true, ...(readOnly ? { readOnly } : {}) });
   const blocker = (code: ReleaseSwitchBlocked['code']) => (error: unknown) => error instanceof ReleaseSwitchBlocked && error.code === code;
   const deploys = mock.deploys;
   await assert.rejects(promote, blocker('production-configuration'));
@@ -394,6 +394,7 @@ test('production promotion rechecks live staging and production, and reconciles 
   stagedHealthy = false;
   await assert.rejects(promote, blocker('staging-changed'));
   stagedHealthy = true;
+  await promote('check');
   assert.equal(mock.deploys, deploys);
   assert.equal(prod.image, stable.services.find(({ environment }) => environment === 'production')?.image);
 
@@ -407,12 +408,12 @@ test('production promotion rechecks live staging and production, and reconciles 
     }
     return result as never;
   };
-  await assert.rejects(promote, /lost the accepted deploy response/);
+  await assert.rejects(promote(), /lost the accepted deploy response/);
   assert.equal(mock.deploys, deploys + 1);
   productionHealthy = false;
-  await assert.rejects(promote, blocker('production-unhealthy'));
+  await assert.rejects(promote('verify'), blocker('production-unhealthy'));
   productionHealthy = true;
-  const promoted = await promote();
+  const promoted = await promote('verify');
   assert.equal(mock.deploys, deploys + 1);
   assert.equal(pin(promoted, 'production', 'b').services[0]?.digest, staged.services[0]?.digest);
   assert.equal(pin(promoted, 'staging', 'b').services[0]?.deploymentId, staged.services[0]?.deploymentId);

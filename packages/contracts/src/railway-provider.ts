@@ -660,24 +660,26 @@ export class RailwayInfraProvider implements InfraProvider {
   async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>, strictPrevious = false): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new Error('The verified staging project no longer matches.');
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, false, strictPrevious);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { strictPrevious });
   }
 
   async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, true);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { recovery: true });
   }
 
   async switchProductionImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     staged: MarketplaceReleasePin, stagingServices: readonly ServicePlan[], bindingVariables: Readonly<Record<string, string[]>>,
-    stagedBindingVariables: Readonly<Record<string, string[]>> = {}): Promise<StateSnapshot> {
+    stagedBindingVariables: Readonly<Record<string, string[]>> = {},
+    options: { strictPrevious?: boolean; readOnly?: 'check' | 'verify' } = {}): Promise<StateSnapshot> {
     if (previous.environment !== 'production' || staged.environment !== 'staging' || staged.projectId !== previous.projectId ||
         staged.services.length !== candidate.length || stagingServices.length !== candidate.length ||
         !candidate.every(({ name, digest }) => staged.services.some((service) => service.name === name && service.digest === digest))) {
       throw new ReleaseSwitchBlocked('staging-changed');
     }
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables,
+      { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables }, options);
   }
 
   private async releaseHealthy(service: InstanceInfo, healthPath: string): Promise<boolean> {
@@ -697,7 +699,7 @@ export class RailwayInfraProvider implements InfraProvider {
   private async switchReleaseImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
     staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
-    recovery = false, strictPrevious = false): Promise<StateSnapshot> {
+    { recovery = false, strictPrevious = false, readOnly }: { recovery?: boolean; strictPrevious?: boolean; readOnly?: 'check' | 'verify' } = {}): Promise<StateSnapshot> {
     const environmentName = previous.environment;
     const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
       : strictPrevious ? new ReleaseSwitchBlocked('staging-changed') : new Error('The staging deployment changed since the last verified pin.');
@@ -719,7 +721,7 @@ export class RailwayInfraProvider implements InfraProvider {
       const image = service && service.image + '@' + service.digest;
       const observed = id && placed.get(id);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id || !image || !service || !observed || !registryCredentials) throw changed();
+      if (!id || !image || !service || !observed || !registryCredentials && !readOnly) throw changed();
       const expected = observed.status === 'live' && observed.observedDeployment?.id === old.deploymentId &&
         observed.observedDeployment.digest === old.digest && observed.image.endsWith('@' + old.digest);
       const deploying = observed.rawStatus !== undefined && STATUS_MAP[observed.rawStatus] === observed.status &&
@@ -730,7 +732,7 @@ export class RailwayInfraProvider implements InfraProvider {
       if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith('@' + old.digest) || observed.image === image))) {
         throw new MarketplaceRecoveryBlocked('recovery-writers-running');
       }
-      if (!recovery && !expected && (strictPrevious || observed.image !== image)) throw changed();
+      if (!recovery && !expected && (strictPrevious && readOnly !== 'verify' || observed.image !== image)) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];
@@ -767,6 +769,16 @@ export class RailwayInfraProvider implements InfraProvider {
         }
       }
     }
+    if (readOnly) {
+      if (readOnly === 'verify') {
+        for (const job of jobs) {
+          if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
+            throw new ReleaseSwitchBlocked('production-unhealthy');
+          }
+        }
+      }
+      return this.readState(instanceId);
+    }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
         if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
@@ -776,7 +788,7 @@ export class RailwayInfraProvider implements InfraProvider {
       let observed = job.observed;
       if (job.observed.image !== job.image) {
         await configureRailwayService({ transport: this.transport, credential }, placement, {
-          source: { image: job.image }, registryCredentials: job.registryCredentials,
+          source: { image: job.image }, registryCredentials: job.registryCredentials!,
         });
         observed = await this.instanceStatus(project.id, environment.id, job.id, credential) ?? observed;
       }

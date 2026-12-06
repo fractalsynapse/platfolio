@@ -3,6 +3,7 @@ import { MarketplaceReleasePinSchema, physicalServiceName, type ApplyResult, typ
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentAddress, AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
+import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../contracts/src/customer-hosting-commands.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
@@ -13,6 +14,9 @@ import { verifiedBuildPin } from './verified-build.ts';
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
 type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId'>;
+type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed';
+type PromotionError = 'staging_changed' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy';
+type Promotion = { staged: MarketplaceReleasePin; reviewedStagingPlan: InfraPlan };
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment'>;
@@ -21,6 +25,8 @@ export type DeploymentWorker = {
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
   stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | undefined>;
+  promote(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, promotion: Promotion,
+    readOnly?: 'check' | 'verify'): Promise<StateSnapshot | PromotionError | undefined>;
 };
 
 const messages = {
@@ -30,7 +36,20 @@ const messages = {
   runtime: 'Railway did not confirm every planned service running on its exact image. Check the services and retry.',
   pin_changed: 'The applied deployment changed. Review the current pin before requesting another change.',
   registry: 'The registry could not supply the pinned images. Restore access to those digests and retry.',
+  staging_changed: 'Staging no longer matches the verified running release. Check its deployment and health before requesting another production review.',
+  production_configuration: 'A production service is missing required configuration. Check the named inputs in Configuration.',
+  production_unhealthy: 'Railway has not confirmed the new production release is healthy. Check the app, then check promotion again.',
 };
+function issue(reason: NonNullable<Record['reason']>): NonNullable<Operation['blockers']>[number] {
+  return {
+    code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'production_configuration'
+      ? 'precondition_failed' : reason === 'connection_changed' ? 'provider_authorization_required'
+        : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
+    message: messages[reason],
+  };
+}
+const needsReview = (reason?: Record['reason']) => reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed';
+const canCancel = (record: Record) => record.action === 'promote_release' && record.state === 'queued' && record.attempts === 0;
 const evidence = (record: Record): Operation['evidence'] => (record.observed ?? []).map(({ service, digest }) => ({
   source: 'provider', freshness: 'current', observedAt: record.updatedAt, result: 'verified', reference: service + ' · ' + digest,
 }));
@@ -47,6 +66,15 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
 }
 
+function releaseEvidence(record: Record, plan: InfraPlan, acquired: SpokeAcquiredRelease) {
+  const { platformId, version, descriptorDigest } = acquired.acquisition.release;
+  return MarketplaceReleasePinSchema.safeParse({
+    environment: record.environment, projectId: record.projectId, planHash: plan.planHash,
+    release: { platformId, version, descriptorDigest }, receiptId: acquired.receipt.id, verifiedAt: record.updatedAt,
+    services: record.observed?.map(({ service: name, digest, deploymentId }) => ({ name, digest, deploymentId })),
+  }).data;
+}
+
 export function deploymentExecution(store: DeploymentStore, siteOrigin: string, teamId: string,
   readConnection: ReadConnection, worker: DeploymentWorker) {
   const now = () => new Date().toISOString();
@@ -60,19 +88,18 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const body: Operation = {
       id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
       link: { rel: 'operation', href },
-      blockers: reason ? [{ code: reason === 'settings_changed' || reason === 'pin_changed' ? 'precondition_failed'
-        : reason === 'connection_changed' ? 'provider_authorization_required' : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
-        message: messages[reason] }] : [],
+      blockers: reason ? [issue(reason)] : [],
       evidence: evidence(record),
       ...(review.plan.expected ? { before: review.plan.expected } : {}),
-      retryable: (state === 'failed' || state === 'uncertain') && reason !== 'settings_changed' && reason !== 'pin_changed',
+      cancellable: canCancel(record),
+      retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),
       ...(state === 'succeeded' && review.plan.proposed ? { observed: review.plan.proposed } : {}),
     };
     return { status: 202, body, location: href } as const;
   }
 
   async function resolve(review: DeploymentReview, actorId: string): Promise<
-    { target: HostingTarget; prior?: Record; previousRelease?: MarketplaceReleasePin } | 'settings_changed' | 'connection_changed' | 'pin_changed'> {
+    { target: HostingTarget; prior?: Record; previousRelease?: MarketplaceReleasePin; promotion?: Promotion } | PriorError> {
     const { action, scope, targetConnection, blockers } = review.plan;
     const plan = review.providerPlan;
     if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length || !plan ||
@@ -81,7 +108,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const owner = await store.getTeamMember(teamId, actorId);
     if (!owner.ok || owner.value.role !== 'owner') return 'settings_changed';
     const app = await store.findAppDraft(teamId, { id: scope.appId });
-    const settings = (await store.listAppEnvironments(teamId, scope.appId)).find(({ name }) => name === scope.environment);
+    const environments = await store.listAppEnvironments(teamId, scope.appId);
+    const settings = environments.find(({ name }) => name === scope.environment);
     if (!app || settings?.revision !== review.mappingRevision) return 'settings_changed';
     const prior = action !== 'deploy' ? await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment }) : undefined;
     if (action !== 'deploy' && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
@@ -99,6 +127,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       target.build = { id: build.id, environment: build.environment, images: verified.images };
     }
     let previousRelease: MarketplaceReleasePin | undefined;
+    let promotion: Promotion | undefined;
     if (app.acquisition) {
       const acquired = await store.readSpokeAcquisition(teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
       const receipt = acquired && acquiredDeployment(acquired);
@@ -107,25 +136,35 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         receipt?.source.releaseId !== review.plan.proposed?.releaseId) return 'settings_changed';
       const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
       target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };
-      if (action === 'stage_release') {
-        if (scope.environment !== 'staging' || !prior?.projectId || !review.artifactReceiptId) return 'pin_changed';
-        const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment: 'staging', id: prior.id, personId: actorId });
+      if (action === 'stage_release' || action === 'promote_release') {
+        const environment = action === 'stage_release' ? 'staging' : 'production';
+        if (scope.environment !== environment || !prior?.projectId || !review.artifactReceiptId) return 'pin_changed';
+        const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment, id: prior.id, personId: actorId });
         const applied = found?.review as DeploymentReview | undefined;
         const earlier = await store.readSpokeAcquisition(teamId, applied?.artifactReceiptId ?? app.acquisition.receiptId);
         if (!earlier || earlier.receipt.pin.digest !== review.plan.expected?.digest ||
           earlier.acquisition.release.platformId !== platformId || earlier.acquisition.variant !== acquired.acquisition.variant) return 'pin_changed';
-        const release = earlier.acquisition.release;
-        previousRelease = MarketplaceReleasePinSchema.safeParse({
-          environment: 'staging', projectId: prior.projectId, planHash: applied?.providerPlan?.planHash,
-          release: { platformId, version: release.version, descriptorDigest: release.descriptorDigest },
-          receiptId: earlier.receipt.id, verifiedAt: prior.updatedAt,
-          services: prior.observed?.map(({ service: name, digest, deploymentId }) => ({ name, digest, deploymentId })),
-        }).data;
+        previousRelease = applied?.providerPlan && releaseEvidence(prior, applied.providerPlan, earlier);
         if (!previousRelease) return 'pin_changed';
       }
+      if (action === 'promote_release') {
+        const stageAddress = { teamId, appId: app.id, environment: 'staging' };
+        const currentStage = await store.latestAppDeployment(stageAddress);
+        if (!currentStage?.projectId || currentStage.id !== review.stagingDeploymentId || currentStage.projectId !== prior?.projectId ||
+          environments.find(({ name }) => name === 'staging')?.revision !== review.stagingMappingRevision) return 'staging_changed';
+        const found = await store.readAppDeploymentEvidence({ ...stageAddress, id: currentStage.id, personId: actorId });
+        const stagedReview = found?.review as DeploymentReview | undefined;
+        const stagePlan = stagedReview?.providerPlan;
+        if (!stagePlan || stagedReview?.plan.proposed?.digest !== review.plan.proposed?.digest ||
+          stagedReview.providerTarget !== workspace || stagedReview.mappingRevision !== review.stagingMappingRevision ||
+          (stagedReview.artifactReceiptId ?? app.acquisition.receiptId) !== acquired.receipt.id) return 'staging_changed';
+        const staged = releaseEvidence(currentStage, stagePlan, acquired);
+        if (!staged) return 'staging_changed';
+        promotion = { reviewedStagingPlan: stagePlan, staged };
+      }
     }
-    if (action === 'stage_release' && !previousRelease) return 'settings_changed';
-    return { target, ...(prior ? { prior } : {}), ...(previousRelease ? { previousRelease } : {}) };
+    if ((action === 'stage_release' || action === 'promote_release') && !previousRelease) return 'settings_changed';
+    return { target, ...(prior ? { prior } : {}), ...(previousRelease ? { previousRelease } : {}), ...(promotion ? { promotion } : {}) };
   }
 
   async function redeploy(current: Record, review: DeploymentReview, target: HostingTarget, prior: Record) {
@@ -154,15 +193,19 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     await reconcile(applying);
   }
 
-  async function stage(current: Record, plan: InfraPlan, target: HostingTarget, previous: MarketplaceReleasePin) {
+  async function switchRelease(current: Record, plan: InfraPlan, target: HostingTarget, previous: MarketplaceReleasePin,
+    promotion?: Promotion) {
     const applying = current.attempts ? current : await write(current, { state: 'applying', attempts: 1 });
     if (!applying) return;
-    const switched = current.attempts ? undefined : await worker.stage(target, plan, previous);
-    if (switched === 'stale' || switched === 'registry') {
-      await write(applying, { state: 'failed', attempts: 0, reason: switched === 'stale' ? 'pin_changed' : 'registry' });
+    const switched = promotion ? await worker.promote(target, plan, previous, promotion, current.attempts ? 'verify' : undefined)
+      : current.attempts ? undefined : await worker.stage(target, plan, previous);
+    if (typeof switched === 'string') {
+      const reason = switched === 'stale' ? 'pin_changed' : switched;
+      const uncertain = Boolean(current.attempts) || reason === 'production_unhealthy';
+      await write(applying, { state: uncertain ? 'uncertain' : 'failed', attempts: uncertain ? applying.attempts : 0, reason });
       return;
     }
-    const snapshot = switched ?? await worker.observe(target);
+    const snapshot = switched ?? (promotion ? undefined : await worker.observe(target));
     const observed = snapshot && snapshot.projectExternalId === previous.projectId ? serviceEvidence(plan, snapshot) : undefined;
     const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId }) =>
       observed.some((service) => service.service === name && service.deploymentId !== deploymentId));
@@ -186,10 +229,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         attempts: current.attempts, reason: resolved });
       return;
     }
-    const { target, prior, previousRelease } = resolved;
+    const { target, prior, previousRelease, promotion } = resolved;
     const plan = review.providerPlan!;
     if (current.action === 'redeploy' && prior) { await redeploy(current, review, target, prior); return; }
-    if (current.action === 'stage_release' && previousRelease) { await stage(current, plan, target, previousRelease); return; }
+    if (previousRelease) { await switchRelease(current, plan, target, previousRelease, promotion); return; }
     if (current.attempts) {
       const resumed = await worker.observe(target);
       if (resumed === false || resumed?.services.some(({ environment, status }) => environment === current.environment &&
@@ -216,6 +259,13 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
   });
 
   return {
+    async previewPromotion(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
+      const resolved = await resolve(review, personId);
+      if (typeof resolved === 'string') return issue(resolved);
+      if (!resolved.previousRelease || !resolved.promotion || !review.providerPlan) return issue('staging_changed');
+      const checked = await worker.promote(resolved.target, review.providerPlan, resolved.previousRelease, resolved.promotion, 'check');
+      return typeof checked === 'string' ? issue(checked) : checked ? undefined : issue('unconfirmed');
+    },
     async previewRedeploy(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { code: 'precondition_failed', message: messages[resolved] };
@@ -238,7 +288,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const resolved = await resolve(review, saved.actorId);
       if (typeof resolved === 'string') return { status: 412, reason: messages[resolved] } as const;
       const action = review.plan.action;
-      if (action !== 'deploy' && action !== 'redeploy' && action !== 'stage_release') return { status: 422, reason: 'Choose a supported deployment action.' } as const;
+      if (action !== 'deploy' && action !== 'redeploy' && action !== 'stage_release' && action !== 'promote_release') {
+        return { status: 422, reason: 'Choose a supported deployment action.' } as const;
+      }
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
         appId: resolved.target.id, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,
         ...(review.previousDeploymentId ? { previous: review.previousDeploymentId } : {}) });
@@ -249,6 +301,19 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     async read(review: DeploymentReview, id: string) {
       const record = await store.readAppDeployment(id);
       return record?.teamId === teamId ? operation(record, review) : undefined;
+    },
+    async cancel(review: DeploymentReview, saved: StoredWorkspaceReview) {
+      if (saved.teamId !== teamId) return { status: 404 } as const;
+      const member = await store.getTeamMember(teamId, saved.actorId);
+      if (!member.ok || member.value.role !== 'owner') return { status: 403 } as const;
+      const record = await store.readAppDeployment(saved.id);
+      if (!record || record.teamId !== teamId) return { status: 404 } as const;
+      if (record.state === 'cancelled') return operation(record, review);
+      const stopped = canCancel(record) && await write(record, { state: 'cancelled', attempts: 0 });
+      if (stopped) return operation(stopped, review);
+      const current = await store.readAppDeployment(saved.id);
+      if (current?.state === 'cancelled') return operation(current, review);
+      return { status: 409, code: 'operation_not_cancellable', reason: 'The worker has started. Follow the production operation for its result.' } as const;
     },
     async deployment(address: AppDeploymentAddress): Promise<components['schemas']['Deployment'] | undefined> {
       if (address.teamId !== teamId) return;
@@ -264,7 +329,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const record = await store.readAppDeployment(saved.id);
       if (!record || record.teamId !== teamId) return { status: 404 } as const;
       if (record.state !== 'failed' && record.state !== 'uncertain') return operation(record, review);
-      if (record.reason === 'pin_changed') return { status: 409, reason: messages.pin_changed } as const;
+      if (record.reason && needsReview(record.reason)) return { status: 409, reason: messages[record.reason] } as const;
       const target = await resolve(review, saved.actorId);
       if (typeof target === 'string') return { status: 409, reason: messages[target] } as const;
       const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined });

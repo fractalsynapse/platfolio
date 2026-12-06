@@ -223,6 +223,17 @@ review. After approval, check deployment evidence for the exact staging digests
 and new deployment IDs. **Check staging update** reads back an uncertain result
 using the same operation. Open the production evidence to compare its pin.
 
+### Promote an acquired release to production
+
+Open the verified staging deployment and select **Review production promotion**.
+Compare its image digests with the current production pin and resolve any
+readiness blockers. Approval targets production separately. The worker checks
+the same app and Railway project again and keeps the production configuration
+and data attached. **Cancel promotion** is available while the operation is
+queued. If the response is uncertain, **Check production promotion** inspects
+the running deployment and health without issuing another deploy. The review
+links back to the staging evidence and the earlier production deployment.
+
 ### Browser session storage
 
 The site and API use the same migration schema within an installation.

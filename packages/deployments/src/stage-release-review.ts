@@ -21,15 +21,17 @@ function isNewer(candidate: string, installed: string): boolean {
   return first >= 0 && numbers[first]! > baseline[first]!;
 }
 
-export async function stageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
-  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, releaseId: string) {
+export async function imageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
+  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string }) {
+  const { releaseId, receiptId } = selected;
   const sourceReceipt = applied.artifactReceiptId ?? app.acquisition?.receiptId;
   const original = sourceReceipt && await store.readSpokeAcquisition(address.teamId, sourceReceipt);
   if (!original || applied.plan.proposed?.digest !== original.receipt.pin.digest) {
-    return { status: 422, reason: 'Stage an acquired OCI release from this app’s verified staging deployment.' } as const;
+    return { status: 422, reason: 'Open this app’s verified OCI deployment and confirm its acquisition.' } as const;
   }
-  const candidate = (await store.listSpokeAcquisitions(address.teamId)).find(({ receipt }) => receipt.releaseId === releaseId);
-  if (!candidate || candidate.acquisition.release.platformId !== original.acquisition.release.platformId ||
+  const candidate = receiptId ? await store.readSpokeAcquisition(address.teamId, receiptId)
+    : (await store.listSpokeAcquisitions(address.teamId)).find(({ receipt }) => receipt.releaseId === releaseId);
+  if (!candidate || candidate.receipt.releaseId !== releaseId || candidate.acquisition.release.platformId !== original.acquisition.release.platformId ||
     candidate.acquisition.variant !== original.acquisition.variant) return { status: 404 } as const;
   if (!isNewer(candidate.acquisition.release.version, original.acquisition.release.version)) {
     return { status: 422, reason: 'Choose a newer acquired release. Use Lifecycle to review a rollback.' } as const;
@@ -58,7 +60,7 @@ export async function stageReleaseCandidate(store: StoreReads, address: Deployme
     blockers.push({ code: 'precondition_failed', message: 'This release changes the data schema. Review a recovery checkpoint before upgrading.' });
   }
   if (!current.projectId) {
-    blockers.push({ code: 'precondition_failed', message: 'Reverify the current staging deployment to record its Railway project before staging this release.' });
+    blockers.push({ code: 'precondition_failed', message: 'Reverify the current deployment to record its Railway project before upgrading.' });
   }
   return { acquisition, release, blockers, ...(compiled.plan ? { providerPlan: compiled.plan } : {}) };
 }

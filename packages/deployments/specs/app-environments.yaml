@@ -44,6 +44,15 @@ stageRelease:
   placement: Use the exact recorded Railway project and verify the previous service deployment IDs before switching images. The reviewed staging action cannot change production.
   evidence: Report the acquired pin after every staged service is healthy on the reviewed image digest and a new deployment ID.
   retry: Read back the same target after an uncertain response. Preserve the previous verified history and avoid reissuing an unconfirmed deploy.
+promoteRelease:
+  http: planEnvironmentChange, applyPlan, cancelOperation, retryOperation
+  mcp: platfolio_plan_deployment, platfolio_get_operation, platfolio_cancel_operation
+  authority: Review the current production pin and the exact verified staging deployment under the same app. An interactive owner approves production separately.
+  preflight: Confirm the staging and production deployment IDs together with the registry copy and required production configuration names.
+  placement: Switch only production images in the verified Railway project. Keep the production recipe, configuration, bindings, and storage.
+  cancel: An owner can cancel the queued operation before a worker claims it for apply.
+  evidence: Record new production deployment IDs on the same digests and keep both the former production deployment and the staging evidence.
+  retry: Check the running deployment and readiness after an uncertain response without another deploy.
 sourceBuild:
   http: requestBuild, retryOperation, getOperation, getDeployment
   mcp: platfolio_get_operation, platfolio_get_deployment

@@ -10,7 +10,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   actorId: z.string().min(1).max(160),
   appId: z.uuid(),
   environment: z.string().min(1).max(63),
-  action: z.enum(['deploy', 'redeploy', 'stage_release']),
+  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release']),
   state: z.enum(['queued', 'applying', 'failed', 'uncertain', 'succeeded', 'cancelled']),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -18,7 +18,8 @@ export const AppDeploymentRecordSchema = z.strictObject({
   attempts: z.number().int().min(0),
   projectId: z.string().min(1).max(160).optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
-  reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'pin_changed', 'registry']).optional(),
+  reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'pin_changed', 'registry',
+    'staging_changed', 'production_configuration', 'production_unhealthy']).optional(),
 });
 export type AppDeploymentRecord = z.infer<typeof AppDeploymentRecordSchema>;
 

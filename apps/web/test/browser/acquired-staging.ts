@@ -23,9 +23,32 @@ export async function verifyAcquiredStaging(page: Page) {
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
   await verifyNewerRelease(page, pin!);
+  await verifyProductionPromotion(page, pin!);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+}
+
+async function verifyProductionPromotion(page: Page, originalPin: string) {
+  const staging = page.url();
+  await page.getByText('Show exact pins').click();
+  const candidatePin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
+  await page.getByRole('button', { name: 'Review production promotion' }).click();
+  await expect(page.getByRole('heading', { name: 'Review production promotion' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View verified staging deployment' })).toHaveAttribute('href', new URL(staging).pathname);
+  await expect(page.getByRole('link', { name: 'View previous production deployment' })).toBeVisible();
+  await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
+  await expect(page.getByText(candidatePin!.replace(/^Applied /, ''), { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Approve production promotion' }).click();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 45_000 }).toBe('Production promotion verified');
+  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await expect(page).toHaveURL(/\/environments\/production\/deployments\//);
+  await page.getByText('Show exact pins').click();
+  await expect(page.getByText(candidatePin!, { exact: true })).toBeVisible();
 }
 
 async function verifyNewerRelease(page: Page, originalPin: string) {

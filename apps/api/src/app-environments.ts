@@ -10,8 +10,8 @@ import { bindRecordTool } from './record-tool.ts';
 
 export function bindDeploymentReviews(contract: ProductContract, context: KernelContext, siteOrigin: string, installationId: string,
   readConnection: Parameters<typeof deploymentReviews>[3], checkRedeploy?: Parameters<typeof deploymentReviews>[4],
-  checkRetained?: Parameters<typeof deploymentReviews>[5]) {
-  const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained);
+  checkRetained?: Parameters<typeof deploymentReviews>[5], checkPromotion?: Parameters<typeof deploymentReviews>[6]) {
+  const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained, checkPromotion);
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),

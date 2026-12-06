@@ -5,6 +5,14 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Promote the verified staging release to production (#288)
+
+A spoke owner can review the exact acquired OCI images already verified in
+staging against the last verified production pin. The worker checks both
+placements and production readiness before switching images. A queued
+promotion can be cancelled. After an uncertain response, verification checks
+the running images and health without submitting another deployment.
+
 ### Added — Review and stage an acquired release (#288)
 
 A spoke owner can stage a newer acquired OCI release from the current staging

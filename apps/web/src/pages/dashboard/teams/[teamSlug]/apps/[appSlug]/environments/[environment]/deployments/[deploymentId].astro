@@ -39,6 +39,11 @@ const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ??
 const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + encodeURIComponent(environment) + '/configuration';
 const canRedeploy = team.role === 'owner' && state === 'succeeded' && applied;
 const canStage = environment === 'staging' && canRedeploy && applied?.kind === 'release';
+const production = canStage && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.data.id, environment: 'production' } },
+}).catch(() => null);
+const productionPin = production && production.data?.applied;
+const canPromote = canStage && productionPin && productionPin.digest !== applied?.digest;
 const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
 const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
@@ -49,11 +54,16 @@ if (Astro.request.method === 'POST') {
   if (!canRedeploy) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const staging = form?.get('action') === 'stage_release';
-  if (staging && !canStage) return Astro.rewrite('/404');
+  const promote = form?.get('action') === 'promote_release';
+  if ((staging || promote) && !canStage) return Astro.rewrite('/404');
   const candidateReleaseId = String(form?.get('releaseId') ?? '');
+  const body = promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
+    expectedAppliedDigest: String(form?.get('productionDigest') ?? '') }
+    : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId } : { action: 'redeploy' as const }) };
   const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
-    body: { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release', candidateReleaseId } : { action: 'redeploy' }) },
-    params: { path: { teamId: team.id, appId: app.data.id, environment }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+    body,
+    params: { path: { teamId: team.id, appId: app.data.id, environment: promote ? 'production' : environment },
+      header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
   }).catch(() => null);
   if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
   error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the deployment review.';
@@ -87,6 +97,15 @@ if (Astro.request.method === 'POST') {
       </details>}
     </section>
   </div>
+  {canPromote && <section class="workspace-block">
+    <h2>Promote to production</h2>
+    <p>Review the release verified in staging against the current production pin.</p>
+    <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="productionDigest" value={productionPin.digest} />
+      <button type="submit" name="action" value="promote_release" class="button primary">Review production promotion</button>
+    </form>
+  </section>}
   {canStage && <section class="workspace-block">
     <h2>Stage an acquired release</h2>
     {candidates.length ? <form class="workspace-form" method="post">

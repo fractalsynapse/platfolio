@@ -17,6 +17,7 @@ type ReleaseSources = {
   published(artifact: Artifact, verify?: boolean): Promise<RegistryCredential>;
 };
 type StagingCommand = Extract<CustomerHostingCommand, { action: 'hosting-staging-release' }>['body'];
+type ReviewedPromotion = Pick<Extract<CustomerHostingCommand, { action: 'hosting-promote-release' }>['body'], 'reviewedStagingPlan' | 'readOnly'>;
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
@@ -25,7 +26,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
       bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
-      bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>): ReturnType<RailwayInfraProvider['switchProductionImages']>;
+      bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>,
+      review?: ReviewedPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
     redeployReviewed(command: ReviewedRedeploy): Promise<ReviewedRedeployResult>;
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
@@ -104,7 +106,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
 
   function switchRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
     bindingVariables: Readonly<Record<string, string[]>> = {},
-    promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> },
+    promotion?: { staged: MarketplaceReleasePin; stagedBindingVariables: Readonly<Record<string, string[]>> } & ReviewedPromotion,
     recovery?: StagingCommand['recovery']) {
     const artifact = target.artifact;
     const services = plan.environments.find(({ name }) => name === previous.environment)?.services;
@@ -115,16 +117,20 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     }
     return perform(target, async (driver, credentials) => {
       const reviewedStage = Boolean(target.workspaceId && !promotion && !recovery);
-      const retained = await sources.retained(artifact, reviewedStage ? true : undefined);
+      const retained = await sources.retained(artifact, reviewedStage || promotion?.reviewedStagingPlan && promotion.readOnly !== 'verify' ? true : undefined);
       if (!retained) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
       const aliases = aliasServices(artifact, retained, services);
-      await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
+      if (!promotion?.readOnly) await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
       if (promotion) {
-        const { staged, stagedBindingVariables } = promotion;
-        const staging = plan.environments.find(({ name }) => name === 'staging')?.services;
-        if (!staging || plan.planHash !== staged.planHash || artifact.receiptId !== staged.receiptId ||
+        const { staged, stagedBindingVariables, reviewedStagingPlan, readOnly } = promotion;
+        const stagingPlan = reviewedStagingPlan ?? plan;
+        const staging = stagingPlan.environments.find(({ name }) => name === 'staging')?.services;
+        if (!staging || stagingPlan.instanceId !== target.id || stagingPlan.teamId !== team || stagingPlan.provider !== target.provider ||
+            (reviewedStagingPlan && (!target.workspaceId || plan.environments.length !== 1 || stagingPlan.environments.length !== 1)) ||
+            stagingPlan.planHash !== staged.planHash || artifact.receiptId !== staged.receiptId ||
             artifact.selection.descriptorDigest !== staged.release.descriptorDigest) throw new Error('The staged evidence does not match the acquired release.');
-        return driver.switchProductionImages(target.id, previous, aliases, staged, aliasServices(artifact, retained, staging), bindingVariables, stagedBindingVariables);
+        return driver.switchProductionImages(target.id, previous, aliases, staged, aliasServices(artifact, retained, staging), bindingVariables,
+          stagedBindingVariables, { strictPrevious: Boolean(reviewedStagingPlan), ...(readOnly ? { readOnly } : {}) });
       }
       if (recovery && (!previous.recovery || previous.recovery.checkpointId !== recovery.checkpoint.id ||
           previous.recovery.volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, recovery.checkpoint))) {
@@ -197,8 +203,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     switchStagingRelease(target, plan, previous, variables, recovery) {
       return switchRelease(target, plan, previous, variables, undefined, recovery);
     },
-    promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables) {
-      return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables });
+    promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review) {
+      return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables, ...review });
     },
     observeSettled(target) {
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');

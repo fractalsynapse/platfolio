@@ -162,9 +162,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-promote-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,
     staged: MarketplaceReleasePinSchema,
+    reviewedStagingPlan: InfraPlanSchema.optional(),
+    readOnly: z.enum(['check', 'verify']).optional(),
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
-  }).strict()),
+  }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
   command('hosting-observe', HostingTargetSchema.extend({ settledOnly: z.literal(true).optional() })),
   command('hosting-recovery-inventory', z.object({
     target: HostingTargetSchema,

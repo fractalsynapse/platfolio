@@ -423,10 +423,10 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'hosting-promote-release': {
-        const { target, plan, previous, staged, bindingVariables, stagedBindingVariables } = command.body;
-        try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables)); }
+        const { target, plan, previous, staged, bindingVariables, stagedBindingVariables, ...review } = command.body;
+        try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review)); }
         catch (error) {
-          if (!(error instanceof ReleaseSwitchBlocked)) throw error;
+          if (!(error instanceof ReleaseSwitchBlocked || error instanceof MarketplaceRecoveryBlocked)) throw error;
           reply(409, { code: error.code });
         }
         return;

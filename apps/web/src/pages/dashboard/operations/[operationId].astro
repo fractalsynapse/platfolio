@@ -27,7 +27,8 @@ const marketplace = operation.action === 'enroll_marketplace';
 const starter = operation.action === 'prepare_starter';
 const redeploy = operation.action === 'redeploy';
 const stage = operation.action === 'stage_release';
-const deployment = operation.action === 'deploy' || redeploy || stage;
+const promotion = operation.action === 'promote_release';
+const deployment = operation.action === 'deploy' || redeploy || stage || promotion;
 const build = operation.action === 'build_source';
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
@@ -51,6 +52,10 @@ if (team && Astro.request.method === 'POST') {
     const handoff = openProviderFlow(consent?.data?.href);
     if (handoff) return handoff;
     error = consent?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+  } else if (form?.get('action') === 'cancel') {
+    const cancelled = await client.POST('/operations/{operationId}/cancellation', { params: { path, header } }).catch(() => null);
+    if (cancelled?.data) return redirect(Astro.url.pathname);
+    error = cancelled?.error?.detail ?? cancelled?.error?.title ?? 'Platfolio couldn’t cancel this promotion.';
   } else {
     const retry = await client.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
     if (retry?.data) return redirect(Astro.url.pathname);
@@ -66,13 +71,15 @@ const domain = operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const title = build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
-  : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+  : promotion ? 'Production promotion' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
 const progress = build ? 'Build verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
+const heading = ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
+  : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
 const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
   : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected commit.')
+  : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
   : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
   : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
     : 'Review the provider result before resuming this deployment.'
@@ -135,12 +142,17 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {deployment && operation.planId && <a href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>View deployment review</a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
       {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}
+      {operation.cancellable && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" name="action" value="cancel" class="button secondary">Cancel promotion</button>
+      </form>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button primary">{build ? imageCheckFailed ? 'Verify images again'
           : operation.state === 'uncertain' ? 'Check for GitHub run' : 'Retry build' :
           redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
           stage ? operation.state === 'uncertain' ? 'Check staging update' : 'Retry staging update' :
+          promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
           deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
       {operation.retryable && !build && <form method="post">

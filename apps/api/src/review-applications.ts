@@ -8,12 +8,19 @@ import type { starterReviews } from '@platfolio/deployments/starter-review';
 import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { sourceBuilds } from '@platfolio/deployments/builds';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
+import { bindRecordTool } from './record-tool.ts';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>) {
   const { store } = context;
+  async function cancel(personId: string, id: string) {
+    const saved = await store.readWorkspaceReview(id, personId);
+    const review = saved?.document as StoredReviewDocument | undefined;
+    if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 } as const;
+    return await deployments?.cancel(review, saved) ?? { status: 503 } as const;
+  }
   return {
     route: bindProtectedOperation(contract, context, 'applyPlan', async ({ path, operator, body }) => {
       const saved = await store.readWorkspaceReview(String(path.planId), operator.person.id);
@@ -45,6 +52,11 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
     }),
+    cancel: bindProtectedOperation(contract, context, 'cancelOperation', async ({ path, operator }) => {
+      if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('plan:cancel')) return { status: 403 };
+      return cancel(operator.person.id, String(path.operationId));
+    }),
+    cancelTool: deployments && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
     async readOperation(personId: string, id: string) {
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;

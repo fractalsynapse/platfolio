@@ -4,6 +4,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
+import type { DeploymentReview } from './deployment-reviews.ts';
 
 type Environment = components['schemas']['Environment'];
 type Mappings = components['schemas']['HostingMappings'];
@@ -11,7 +12,8 @@ type MappingView = components['schemas']['EnvironmentHostingMappings'];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
-type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment'>;
+type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
+  'latestAppDeployment' | 'readAppDeploymentEvidence'>;
 type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -80,6 +82,18 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
   }
 
+  async function recordedDeployment(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
+    const result = describe(draft);
+    const current = await store.latestAppDeployment(address);
+    if (!current?.observed?.length) return result;
+    const evidence = await store.readAppDeploymentEvidence({ ...address, id: current.id });
+    const review = evidence?.review as DeploymentReview | undefined;
+    if (review?.kind !== 'deployment' || !review.plan.proposed) return result;
+    return { ...result, state: 'unknown', applied: review.plan.proposed,
+      ...(review.plan.targetConnection ? { hostingConnectionId: review.plan.targetConnection } : {}),
+      evidence: [{ source: 'provider', freshness: 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id }] };
+  }
+
   async function connectionIssue(scope: AppDraftScope, id: string | undefined) {
     if (id && !await hostingConnected(scope, id)) return 'Select a verified hosting connection for this team.';
   }
@@ -112,13 +126,13 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     async list(address: AppAddress, pagination: { limit?: number; cursor?: string }) {
       if (!await inspect(address, address.appId)) return;
       const environments = await store.listAppEnvironments(address.teamId, address.appId);
-      const page = paginateById(environments.map((item) => ({ id: item.name, ...describe(item) })),
+      const page = paginateById(environments.map((item) => ({ id: item.name, item })),
         pagination.limit ?? 30, pagination.cursor, [address.teamId, address.appId, address.personId]);
-      return { ...page, items: page.items.map(({ id, ...item }) => item) };
+      return { ...page, items: await Promise.all(page.items.map(({ id: environment, item }) => recordedDeployment({ ...address, environment }, item))) };
     },
     async read(address: Address) {
       const draft = await read(address);
-      return draft && describe(draft);
+      return draft && recordedDeployment(address, draft);
     },
     async create(address: AppAddress, input: components['schemas']['EnvironmentCreate'], key: string) {
       const result = await write(address, input, key);

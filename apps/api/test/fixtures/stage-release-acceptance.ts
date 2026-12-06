@@ -91,4 +91,5 @@ export async function verifyStageRelease({ current, production, client, auth, mc
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: operation })).structuredContent, { ok: true, result: verified });
   assert.equal((await preview()).response.status, 412);
   assert.deepEqual((await preview(input, key)).data, plan, 'a saved request can be replayed after the stage is applied');
+  return plan;
 }

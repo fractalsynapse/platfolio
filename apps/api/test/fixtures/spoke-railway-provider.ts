@@ -20,6 +20,12 @@ function operationName(query: string) {
 
 globalThis.fetch = async (input, init) => {
   const target = new URL(input instanceof Request ? input.url : input);
+  const placed = [...provider.instances.values()].find(({ domains }) => domains.includes(target.hostname));
+  if (placed) {
+    assert.equal(target.protocol, 'https:');
+    assert.equal(init?.redirect, 'error');
+    return new Response(null, { status: placed.status === 'SUCCESS' ? 204 : 503 });
+  }
   if (target.origin !== railwayIssuer) return fetchLocal(input, init);
   if (target.pathname === '/oauth/token') {
     const body = new URLSearchParams(String(init?.body));

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "16.0.0";
+var CONTRACT_VERSION = "17.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26937,17 +26937,24 @@ var RailwayInfraProvider = class {
   }
   async switchBoundStagingImages(instanceId, previous, candidate, bindingVariables, strictPrevious = false) {
     if (previous.environment !== "staging") throw new Error("The verified staging project no longer matches.");
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, false, strictPrevious);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, { strictPrevious });
   }
   async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables) {
     if (previous.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, true);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, { recovery: true });
   }
-  async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}) {
+  async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}, options = {}) {
     if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest5 }) => staged.services.some((service) => service.name === name2 && service.digest === digest5))) {
       throw new ReleaseSwitchBlocked("staging-changed");
     }
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
+    return this.switchReleaseImages(
+      instanceId,
+      previous,
+      candidate,
+      bindingVariables,
+      { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables },
+      options
+    );
   }
   async releaseHealthy(service, healthPath) {
     const host = service.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
@@ -26963,7 +26970,7 @@ var RailwayInfraProvider = class {
       return false;
     }
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, recovery = false, strictPrevious = false) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly } = {}) {
     const environmentName = previous.environment;
     const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
@@ -26983,14 +26990,14 @@ var RailwayInfraProvider = class {
       const image = service && service.image + "@" + service.digest;
       const observed = id4 && placed.get(id4);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id4 || !image || !service || !observed || !registryCredentials) throw changed();
+      if (!id4 || !image || !service || !observed || !registryCredentials && !readOnly) throw changed();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
       const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
       if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
         throw new MarketplaceRecoveryBlocked("recovery-writers-running");
       }
-      if (!recovery && !expected && (strictPrevious || observed.image !== image)) throw changed();
+      if (!recovery && !expected && (strictPrevious && readOnly !== "verify" || observed.image !== image)) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
       const required2 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
@@ -27026,6 +27033,16 @@ var RailwayInfraProvider = class {
           if (staging.bindingVariables[name2].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
         }
       }
+    }
+    if (readOnly) {
+      if (readOnly === "verify") {
+        for (const job of jobs) {
+          if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
+            throw new ReleaseSwitchBlocked("production-unhealthy");
+          }
+        }
+      }
+      return this.readState(instanceId);
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
@@ -28718,7 +28735,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release"]),
+  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
@@ -28726,7 +28743,17 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   attempts: external_exports.number().int().min(0),
   projectId: external_exports.string().min(1).max(160).optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
-  reason: external_exports.enum(["settings_changed", "connection_changed", "unconfirmed", "runtime", "pin_changed", "registry"]).optional()
+  reason: external_exports.enum([
+    "settings_changed",
+    "connection_changed",
+    "unconfirmed",
+    "runtime",
+    "pin_changed",
+    "registry",
+    "staging_changed",
+    "production_configuration",
+    "production_unhealthy"
+  ]).optional()
 });
 
 // packages/contracts/src/github-build.ts
@@ -29461,9 +29488,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     plan: InfraPlanSchema,
     previous: MarketplaceReleasePinSchema,
     staged: MarketplaceReleasePinSchema,
+    reviewedStagingPlan: InfraPlanSchema.optional(),
+    readOnly: external_exports.enum(["check", "verify"]).optional(),
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
-  }).strict()),
+  }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
   command("hosting-observe", HostingTargetSchema.extend({ settledOnly: external_exports.literal(true).optional() })),
   command("hosting-recovery-inventory", external_exports.object({
     target: HostingTargetSchema,

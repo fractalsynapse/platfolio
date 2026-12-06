@@ -150,6 +150,19 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.status === 409 && code === 'staging-changed') return 'stale';
           if (response.status === 409 && code === 'recovery-image-unavailable') return 'registry';
         },
+        async promote(target, plan, previous, promotion, readOnly) {
+          const response = await worker.call('hosting-promote-release', { target, plan, previous, ...promotion,
+            bindingVariables: {}, stagedBindingVariables: {}, ...(readOnly ? { readOnly } : {}) });
+          if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
+          if (response.status !== 409) return;
+          switch ((response.detail as { code?: unknown } | undefined)?.code) {
+            case 'staging-changed': return 'staging_changed';
+            case 'production-changed': return 'pin_changed';
+            case 'production-configuration': return 'production_configuration';
+            case 'production-unhealthy': return 'production_unhealthy';
+            case 'recovery-image-unavailable': return 'registry';
+          }
+        },
         async observe(target) {
           const response = await worker.call('hosting-observe', target);
           if (!response.ok) return false;
@@ -180,9 +193,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
           return retained?.status === 200 && retained.body.status === 'verified_offline';
-        });
+        }, deploymentExecutor ? deploymentExecutor.previewPromotion : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
-        retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool };
+        retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -262,7 +275,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
-        ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry] : []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),

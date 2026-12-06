@@ -21,7 +21,9 @@ if (!team) return Astro.rewrite('/404');
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const redeploy = plan.action === 'redeploy';
 const staging = plan.action === 'stage_release';
-const deployment = (plan.action === 'deploy' || redeploy || staging) && plan.scope.appId && plan.scope.environment
+const promotion = plan.action === 'promote_release';
+const imageUpdate = staging || promotion;
+const deployment = (plan.action === 'deploy' || redeploy || imageUpdate) && plan.scope.appId && plan.scope.environment
   ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;
 const app = deployment && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: deployment.appId } },
@@ -33,12 +35,14 @@ const update = plan.action === 'update_private_workspace';
 const domain = plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
+const title = promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const environmentPath = deployment && app?.data ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
   '/environments/' + encodeURIComponent(deployment.environment) : undefined;
 const previousDeploymentId = redeploy || staging ? plan.evidence?.find(({ source }) => source === 'provider')?.reference : undefined;
 const receipt = staging ? plan.evidence?.find(({ link }) => link?.rel === 'receipt')?.link : undefined;
+const stagingEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'staging-deployment') : undefined;
+const productionEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'production-deployment') : undefined;
 const back = environmentPath ? environmentPath + (previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
@@ -73,19 +77,22 @@ if (Astro.request.method === 'POST') {
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
     {staging && <p class="workspace-notice">Deploy the acquired release to staging. Production keeps its current release.</p>}
+    {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
     {plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>Before you can deploy</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
     <h2>{deployment ? 'Hosting plan' : starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
     <ul class:list={['workspace-wrap-code', disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
-    {plan.expected && <><h2>{staging ? 'Current staging pin' : redeploy ? 'Current pin' : 'Installed package'}</h2>
-      {staging && <p>{plan.expected.releaseId}</p>}
-      <p class="workspace-wrap-code"><code>{redeploy || staging ? plan.expected.digest : plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
+    {plan.expected && <><h2>{promotion ? 'Current production pin' : staging ? 'Current staging pin' : redeploy ? 'Current pin' : 'Installed package'}</h2>
+      {imageUpdate && <p>{plan.expected.releaseId}</p>}
+      <p class="workspace-wrap-code"><code>{redeploy || imageUpdate ? plan.expected.digest : plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
     {!redeploy && plan.proposed && <><h2>{deployment ? 'Proposed source or release' : starter ? 'Proposed starter commit' : update ? 'Proposed package' : 'Installer pin'}</h2>
     {deployment && plan.proposed.releaseId && <p>{plan.proposed.releaseId}</p>}
-    <p class="workspace-wrap-code"><code>{staging ? plan.proposed.digest : plan.proposed.sourceCommit ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
+    <p class="workspace-wrap-code"><code>{imageUpdate ? plan.proposed.digest : plan.proposed.sourceCommit ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
     {receipt && <p><a href={new URL(receipt.href).pathname}>{receipt.label ?? 'Open acquired release'}</a></p>}
+    {stagingEvidence?.link && <p><a href={new URL(stagingEvidence.link.href).pathname}>View verified staging deployment</a></p>}
+    {productionEvidence?.link && <p><a href={new URL(productionEvidence.link.href).pathname}>View previous production deployment</a></p>}
     {!!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, public: exposed, kind }) => <li>
       <div><strong>{service}</strong>
         {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
@@ -96,8 +103,8 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <div class="workspace-actions">
         {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
-        <a href={back}>{redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+          type="submit">{promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

@@ -6,8 +6,9 @@ import type { createProductClient } from '@platfolio/ui/sdk';
 import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deployment-acceptance.ts';
 import type { stagedReleaseWorker } from './staged-release-worker.ts';
 import { verifyStageRelease } from './stage-release-acceptance.ts';
+import { verifyPromotion } from './promote-release-acceptance.ts';
 
-export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery }: {
+export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery, withWorkerHeld }: {
   plan: components['schemas']['Plan'];
   pin: components['schemas']['Pin'];
   client: () => ReturnType<typeof createProductClient>;
@@ -17,6 +18,7 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   deploymentAttempts: () => number;
   cold: ReturnType<typeof coldDeploymentFixture>;
   delivery: ReturnType<typeof stagedReleaseWorker>;
+  withWorkerHeld(appId: string, run: () => Promise<void>): Promise<boolean | undefined>;
 }) {
   const approval = await client().POST('/plans/{planId}/approvals', {
     headers: auth('draft-owner'), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
@@ -73,7 +75,9 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
     { ok: true, result: verified.data });
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
   const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
-  await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
+  const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
+  await verifyPromotion({ current: staged, production: plan, client, auth, mcp, delivery,
+    withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
   return completed;
 }
 
