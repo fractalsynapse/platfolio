@@ -88,10 +88,14 @@ export function spokeRetention(store: RetentionStore, installationId: string, si
     async start(scope: Scope, receiptId: string, key: string) {
       const target = await receipt(scope, receiptId, true);
       if (!target.acquired) return target;
-      const row = await store.reserveSpokeRetention({ ...scope, receiptId, id: randomUUID(),
+      const id = randomUUID();
+      const row = await store.reserveSpokeRetention({ ...scope, receiptId, id,
         requestDigest: hash(key), createdAt: new Date().toISOString() });
       if (!row) return { status: 409, reason: 'This request key already identifies a different receipt.' } as const;
-      const status = await copy(scope.teamId, target.acquired, 'sync');
+      const replay = row.id !== id;
+      let status = await copy(scope.teamId, target.acquired, replay ? 'status' : 'sync');
+      // A lost initial request can leave a journal entry before the worker starts.
+      if (replay && status?.state === 'available') status = await copy(scope.teamId, target.acquired, 'sync');
       if (!status) return { status: 503, reason: 'The private registry is unavailable. You can retry this request.' } as const;
       return operation(row, target.acquired, status);
     },

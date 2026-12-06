@@ -142,7 +142,8 @@ try {
     openbao: { image: openBaoImage, ports: publish(vaultPort, 8200), command: ['server'],
       environment: { BAO_LOCAL_CONFIG: openBaoConfig('openbao', 'local-spoke', 'static'), PLATFOLIO_OPENBAO_SEAL_KEY: randomSecret() },
       volumes: ['vault:' + openBaoData] },
-    registry: { image: registry.image, environment: registry.environment, healthcheck: registry.healthcheck,
+    registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
+      healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
   }, volumes: { vault: {}, registry: {} } }), { mode: 0o600 });
   hasConfig = true;
@@ -247,6 +248,7 @@ try {
     env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
+      PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile }) } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {

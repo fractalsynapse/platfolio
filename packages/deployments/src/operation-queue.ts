@@ -10,7 +10,12 @@ export function operationQueue<Entry>(options: {
     active = (async () => {
       for (const entry of await options.pending()) {
         if (closed) return;
-        await options.run(entry);
+        try {
+          await options.run(entry);
+        } catch {
+          // Leave recovery to this entry's reconciler and continue with independent work.
+          options.reportFailure();
+        }
       }
     })().catch(options.reportFailure).finally(() => { active = undefined; });
   }

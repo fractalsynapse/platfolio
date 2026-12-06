@@ -117,7 +117,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     }
     if (command.action === 'registry-release-status' || command.action === 'registry-release-sync') {
       assert.deepEqual(command.body, oci.acquisition);
-      if (command.action === 'registry-release-sync' && 'state' in registryState && registryState.state === 'available') {
+      if (command.action === 'registry-release-sync') {
         copiesStarted++;
         registryState = { state: 'syncing' };
       }
@@ -494,5 +494,6 @@ test('Compose drafts and independent hosting settings survive restart and share 
     params: { path: { operationId: pending.data!.id } } });
   assert.equal(recovered.data?.state, 'succeeded');
   assert.deepEqual(recovered.data?.observed, oci.receipt.pin);
+  assert.deepEqual((await retain()).data, recovered.data);
   assert.equal(copiesStarted, 1);
 });
