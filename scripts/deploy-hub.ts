@@ -135,12 +135,11 @@ spokeTags?: Record<string, string>, recoverySpoke?: string) {
     const registry = {
       PLATFOLIO_ARTIFACT_ORIGIN: 'https://' + artifacts,
       PLATFOLIO_ARTIFACT_BACKEND: `http://${physicalServiceName('artifact-backend', environment)}.railway.internal:${backend.port}`,
+      ...(r2 ? { PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin, PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket } : {}),
     };
     gateway.domains = [artifacts];
     gateway.environmentDomains = environment === 'staging' ? { staging: [artifacts] } : {};
-    gateway.env = { ...registry, ...(r2 ? {
-      PLATFOLIO_ARTIFACT_R2_ORIGIN: r2.origin, PLATFOLIO_ARTIFACT_R2_BUCKET: r2.bucket,
-    } : {}), PORT: String(gateway.port), HOST: '::' };
+    gateway.env = { ...registry, PORT: String(gateway.port), HOST: '::' };
     Object.assign(manifest.spec.services.api!.env, registry);
     for (const service of [gateway, manifest.spec.services.api!]) service.secrets.push({ name: 'PLATFOLIO_ARTIFACT_KEY', source: 'preserve' });
   }

@@ -17,6 +17,7 @@ export async function verifyRetainedCopy(page: Page) {
 }
 
 export async function repairRetainedCopy(page: Page, request: APIRequestContext) {
+  await page.getByText('Show retained image references', { exact: true }).click();
   const reference = page.getByRole('list', { name: 'Retained image references' }).locator('code');
   const original = await reference.innerText();
   const [repository, pinnedDigest] = new URL('http://' + original).pathname.split('@');
@@ -29,6 +30,7 @@ export async function repairRetainedCopy(page: Page, request: APIRequestContext)
   const repaired = await request.get(manifest.href, { headers });
   expect(repaired.status()).toBe(200);
   expect(repaired.headers()['docker-content-digest']).toBe(pinnedDigest);
+  await page.getByText('Show retained image references', { exact: true }).click();
   await expect(reference).toHaveText(original);
 }
 
@@ -96,6 +98,7 @@ export async function verifyPrivateRegistryKeys(page: Page, request: APIRequestC
 }
 
 export async function saveDisposableRetainedPullKey(page: Page) {
+  await page.getByText('Show retained image references', { exact: true }).click();
   const reference = await page.getByRole('list', { name: 'Retained image references' }).locator('code').textContent();
   expect(reference).toMatch(/@sha256:[a-f0-9]{64}$/);
   await page.getByRole('link', { name: 'Create pull key' }).click();

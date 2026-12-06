@@ -75,11 +75,15 @@ const ready = retained?.status === 'verified_offline';
           <div><dt>Upstream source</dt><dd>Access is resolved through this receipt.</dd></div>
           <div><dt>Local copy</dt><dd>{availability}</dd></div>
         </WorkspaceFacts>
-        {!!retainedImages?.length && <ul class="panel workspace-list" aria-label="Retained image references">
-          {retainedImages.map(({ service, repository, digest }) => <li><div>
-            <strong>{service}</strong><code class="workspace-wrap-code">{repository + '@' + digest}</code>
-          </div>{owner && <a href={teamPath + '/connections/registry?repository=' + encodeURIComponent(repository!.slice(repository!.indexOf('/') + 1)) + '#create-key'}>Create pull key</a>}</li>)}
-        </ul>}
+        {!!retainedImages?.length && <details class="receipt-image-references">
+          <summary>Show retained image references</summary>
+          <ul class="panel workspace-list" aria-label="Retained image references">
+            {retainedImages.map(({ service, repository, digest }) => <li><div>
+              <strong>{service}</strong><code class="workspace-wrap-code">{repository + '@' + digest}</code>
+              {owner && <a href={teamPath + '/connections/registry?repository=' + encodeURIComponent(repository!.slice(repository!.indexOf('/') + 1)) + '#create-key'}>Create pull key</a>}
+            </div></li>)}
+          </ul>
+        </details>}
         <div class="workspace-actions receipt-delivery-actions">
           {owner && retentionAction && <form method="post">
             <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -124,6 +128,7 @@ const ready = retained?.status === 'verified_offline';
   .receipt-readiness { margin-bottom: 1rem; padding: .65rem .8rem; border-radius: var(--radius); background: var(--subtle); }
   .receipt-readiness[data-ready='true'] { background: var(--success-bg); color: var(--success); }
   .receipt-readiness p { margin: .14rem 0 0; }
+  .receipt-image-references { margin-top: .7rem; }
   .receipt-delivery-actions { margin-top: .7rem; }
   @container (width < 36rem) { .receipt-layout { grid-template-columns: minmax(0, 1fr); } }
 </style>
