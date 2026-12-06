@@ -1,6 +1,7 @@
-export type SetupAction = 'verify_mail' | 'initialize_vault' | 'unlock_vault' | 'migrate_vault_seal' | 'enroll_marketplace' | 'provision_registry';
+export type SetupAction = 'verify_mail' | 'initialize_vault' | 'unlock_vault' | 'migrate_vault_seal' | 'enroll_marketplace' |
+  'provision_registry' | 'attach_registry';
 const scopes = { verify_mail: 'mail', initialize_vault: 'vault', unlock_vault: 'vault', migrate_vault_seal: 'vault',
-  enroll_marketplace: 'marketplace', provision_registry: 'registry' } as const;
+  enroll_marketplace: 'marketplace', provision_registry: 'registry', attach_registry: 'registry' } as const;
 export const setupExecutionScope = (action: SetupAction) => scopes[action];
 export type SetupPreference = { marketplace: boolean; registry: 'included' | 'existing'; registryConnectionId?: string };
 export type SetupOperationInput = { id: string; actorId: string; action: SetupAction; requestKey: string; inputDigest: string;

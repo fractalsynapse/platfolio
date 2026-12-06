@@ -108,3 +108,23 @@ export async function saveDisposableRetainedPullKey(page: Page) {
   expect(token).toBeTruthy();
   await writeFile(process.env.PLAYWRIGHT_RETAINED_PULL_KEY!, JSON.stringify({ username, token, reference }), { mode: 0o600 });
 }
+
+export async function verifyUpstreamRegistryRefusal(page: Page, capture: () => Promise<void>) {
+  await page.getByRole('link', { name: 'Connect an existing registry', exact: true }).click();
+  await capture();
+  await page.getByLabel('HTTPS registry endpoint').fill('https://127.0.0.1');
+  await page.getByLabel('Repository path').fill('fixture/verified-app');
+  await page.getByLabel('Expected digest').fill('sha256:' + 'a'.repeat(64));
+  await page.getByLabel('Username').fill('local-upstream-fixture');
+  await page.getByLabel('Pull credential').fill('local-upstream-fixture-credential');
+  const [registrySubmission] = await Promise.all([
+    page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/registry?connect=1')),
+    page.getByRole('button', { name: 'Verify registry connection' }).click(),
+  ]);
+  const registryBody = registrySubmission.postData() ?? '';
+  expect(registryBody).toContain('encryptedHandoff=v1.');
+  expect(registryBody).not.toContain('local-upstream-fixture');
+  await expect(page.getByRole('heading', { name: 'Registry connection needs attention' })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('link', { name: 'Back to container registry' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
+}

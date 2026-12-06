@@ -5,6 +5,28 @@ import type { InfraPlan } from './infra.ts';
 export const RegistryRepositorySchema = z.string().min(1).max(255)
   .regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
 
+export const RegistryUpstreamTargetSchema = z.strictObject({
+  origin: z.url().max(300).refine((value) => {
+    const url = URL.parse(value);
+    return url?.origin === value && url.protocol === 'https:' && url.hostname.includes('.') &&
+      !url.hostname.endsWith('.') && !url.hostname.endsWith('.internal');
+  }),
+  repository: RegistryRepositorySchema,
+  digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+});
+export const RegistryUpstreamAttachSchema = RegistryUpstreamTargetSchema.extend({
+  encryptedHandoff: z.string().min(40).max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/),
+});
+export const RegistryUpstreamCredentialSchema = RegistryUpstreamTargetSchema.extend({
+  username: z.string().min(1).max(128).regex(/^[^:\x00-\x1f\x7f]+$/u),
+  password: z.string().min(1).max(1024).regex(/^[^\x00-\x1f\x7f]+$/u),
+});
+export const RegistryUpstreamSchema = RegistryUpstreamTargetSchema.extend({
+  verifiedAt: z.iso.datetime(), providerVerifiedAt: z.iso.datetime().optional(),
+});
+export type RegistryUpstreamAttach = z.infer<typeof RegistryUpstreamAttachSchema>;
+export type RegistryUpstream = z.infer<typeof RegistryUpstreamSchema>;
+
 export const registryTeamNamespace = (team: string) => 'platfolio/' + createHash('sha256').update(team).digest('hex');
 export const registryBuildNamespace = (team: string, app: string) => registryTeamNamespace(team) + '/projects/' + app;
 export const buildImageName = ({ repository, digest }: { repository: string; digest: string }) => repository + ':sha-' + digest.slice(7);

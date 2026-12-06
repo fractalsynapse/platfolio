@@ -32,6 +32,7 @@ const deployment = operation.action === 'deploy' || redeploy || stage || promoti
 const build = operation.action === 'build_source';
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
+const registryAttach = operation.action === 'attach_registry';
 const preparedApp = operation.action === 'prepare_app' || starter;
 const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
@@ -121,14 +122,16 @@ const reviewed = disconnect && operation.planId && await client.GET('/plans/{pla
 }).catch(() => null);
 const connectionId = reviewed && reviewed.data?.targetConnection;
 const navigationPath = deploymentPage ?? draftPage ?? workspacePage ??
-  (connectionId || registrySetup || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
+  (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
-<Workspace title={registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{registrySetup ? 'Registry endpoint' : progress}</span></nav>
+<Workspace title={registryAttach ? 'Existing registry' : registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
+    : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
     <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
+      : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
       : retention ? ready ? 'The spoke verified the image digests in its registry.' : 'Check the copy before using it to recover the app.' : description}</p>
   </header>
   <section class="workspace-block">
@@ -142,7 +145,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       </a>}
       {starter && !ready && operation.planId && <a class="button primary" href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>Review starter import</a>}
       {receiptLink && <a class:list={['button', canRetry ? 'secondary' : 'primary']} href={new URL(receiptLink.href).pathname}>Back to acquired release</a>}
-      {registrySetup && <a class="button primary" href={base + '/connections/registry'}>Back to container registry</a>}
+      {(registrySetup || registryAttach) && <a class="button primary" href={base + '/connections/registry'}>Back to container registry</a>}
       {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
       {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
       {deploymentPage && <a class="button primary" href={deploymentPage}>View deployment evidence</a>}

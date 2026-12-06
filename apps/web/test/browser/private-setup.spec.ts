@@ -1,37 +1,17 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
-import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy } from './private-registry.ts';
+import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy, verifyUpstreamRegistryRefusal } from './private-registry.ts';
 import { openSection } from './section-link.ts';
+import { captureLayout } from './capture-layout.ts';
+import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
-
-async function captureLayout(page: Page, info: TestInfo, name: string) {
-  const viewport = page.viewportSize();
-  const previous = await page.evaluate(() => localStorage.getItem('platfolio.theme'));
-  try {
-    for (const width of [1440, 360]) {
-      await page.setViewportSize({ width, height: 920 });
-      for (const theme of ['light', 'dark']) {
-        await page.evaluate((appearance) => localStorage.setItem('platfolio.theme', appearance), theme);
-        await page.reload();
-        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-        await page.screenshot({ path: info.outputPath(`${name}-${width}-${theme}.png`), fullPage: true });
-      }
-    }
-  } finally {
-    if (viewport) await page.setViewportSize(viewport);
-    await page.evaluate((appearance) => appearance === null ? localStorage.removeItem('platfolio.theme') :
-      localStorage.setItem('platfolio.theme', appearance), previous);
-    await page.reload();
-  }
-}
 
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(150_000);
@@ -237,6 +217,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
+  await verifyGithubRepositoryReturn(page, { path: githubStatePath, state: githubState, repository: githubFixtureRepo });
   await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
   await expect(page.getByRole('heading', { name: 'Deploy from marketplace' })).toBeVisible();
@@ -265,6 +246,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
   await captureLayout(page, info, 'registry');
+  await verifyUpstreamRegistryRefusal(page, () => captureLayout(page, info, 'registry-connect'));
   const verifyIncludedRegistry = page.getByRole('button', { name: 'Verify included registry' });
   if (external) await expect(verifyIncludedRegistry).toHaveCount(0);
   else {

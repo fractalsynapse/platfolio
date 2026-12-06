@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { stagingCatalogRecovery, starterWebStagingRecovery, restoreStarterWebCatalog } from '../src/catalog-recovery.ts';
+import type { ArtifactConfig } from '../src/marketplace-artifacts.ts';
+
+const artifacts: ArtifactConfig = {
+  backend: 'http://registry.fixture.test', origin: 'https://oci.fixture.test', key: 'fixture-key',
+  r2: { origin: 'https://storage.fixture.test', bucket: 'fixture-bucket' },
+};
+
+test('catalog recovery is disabled unless explicitly enabled for the staging hub and its configured registry', () => {
+  const config = { PLATFOLIO_STAGING_RECOVERY_SPOKE: '22222222-2222-4222-8222-222222222222',
+    PLATFOLIO_INSTALLATION_ID: 'platfolio-hub', PLATFOLIO_DB_SCHEMA: 'platfolio_product' };
+  assert.deepEqual(stagingCatalogRecovery('hub', artifacts, {}), []);
+  assert.throws(() => stagingCatalogRecovery('private', artifacts, config), /existing staging hub/);
+  assert.throws(() => stagingCatalogRecovery('hub', artifacts, { ...config, PLATFOLIO_INSTALLATION_ID: 'platfolio-hub-production' }),
+    /existing staging hub/);
+  assert.throws(() => stagingCatalogRecovery('hub', undefined, config), /existing staging hub/);
+  assert.equal(stagingCatalogRecovery('hub', artifacts, config)[0]?.id, 'staging-catalog-recovery');
+});
+
+test('a changed recipe cannot make a catalog entry available', async () => {
+  const probes: string[] = [];
+  const request: typeof fetch = async (target) => {
+    const url = new URL(String(target));
+    assert.equal(url.origin, 'https://raw.githubusercontent.com');
+    assert.ok(url.pathname.includes(starterWebStagingRecovery.sourceCommit));
+    probes.push(url.pathname.split('/').at(-1)!);
+    return new Response('changed recipe');
+  };
+  await assert.rejects(restoreStarterWebCatalog({ recoverMarketplaceCatalogRelease: async () => assert.fail('must stay unpublished') },
+    'team-fixture', artifacts, request), /recipe has changed/);
+  assert.deepEqual(probes.sort(), Object.keys(starterWebStagingRecovery.files).sort());
+});

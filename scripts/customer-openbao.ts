@@ -21,8 +21,9 @@ const path = 'customer-launch/data/railway';
 const marketplacePath = 'customer-launch/data/marketplace';
 const clientPath = 'customer-launch/data/railway-client';
 const githubPath = 'customer-launch/data/github';
+const registryPath = 'customer-launch/data/registry-upstream';
 const identityPath = 'customer-launch/data/identity/';
-const workerPolicy = [path, marketplacePath, clientPath, githubPath].map((entry) =>
+const workerPolicy = [path, marketplacePath, clientPath, githubPath, registryPath].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
   `path "${identityPath}consumers/*" { capabilities = ["read"] }`,
@@ -66,7 +67,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     return JSON.parse(readFileSync(receipt, 'utf8')) as { ownerKey: string; recovery: string };
   }
 
-  function decryptHandoff(action: 'initialize' | 'unlock' | 'migrate_seal', envelope: string) {
+  function decryptHandoff(purpose: string, envelope: string) {
     const [version, wrapped, nonce, ciphertext, extra] = envelope.split('.');
     if (version !== 'v1' || !wrapped || !nonce || !ciphertext || extra !== undefined) throw new Error('Invalid recovery handoff');
     const key = privateDecrypt({ key: keys.privateKey, ...settings }, Buffer.from(wrapped, 'base64'));
@@ -74,7 +75,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     const payload = Buffer.from(ciphertext, 'base64');
     if (key.length !== 32 || iv.length !== 12 || payload.length <= 16) throw new Error('Invalid recovery handoff');
     const decrypt = createDecipheriv('aes-256-gcm', key, iv);
-    decrypt.setAAD(Buffer.from('platfolio-vault:' + action));
+    decrypt.setAAD(Buffer.from(purpose));
     decrypt.setAuthTag(payload.subarray(-16));
     return Buffer.concat([decrypt.update(payload.subarray(0, -16)), decrypt.final()]).toString('utf8');
   }
@@ -106,12 +107,14 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     const reply = await request<{ auth?: { client_token?: string } }>('auth/approle/login', { role_id: policy, secret_id: secretId });
     return reply.ok ? reply.data?.auth?.client_token : undefined;
   }
-  async function identityPolicyReady(token: string) {
+  async function workerPolicyReady(token: string) {
     // The reserved path holds no data. A 404 proves the worker may read this part of the mount.
     const reply = await request(identityPath + 'inputs/_policy_check/staging', undefined, token);
     if (reply.status === 403) return false;
     if (reply.status !== 404) throw new Error('OpenBao did not return an empty policy check path');
-    return true;
+    const registry = await request(registryPath, undefined, token);
+    if (registry.status !== 200 && registry.status !== 403 && registry.status !== 404) throw new Error('OpenBao did not verify registry policy');
+    return registry.status !== 403;
   }
 
   async function status(): Promise<BaoState> {
@@ -196,9 +199,9 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       if (!await serviceToken()) await configure(data.bootstrap, [data.shares[0]!, data.shares[1]!, data.shares[2]!]);
       const token = await serviceToken();
       if (!token) throw new Error('OpenBao did not authorize the worker');
-      if (!await identityPolicyReady(token)) {
+      if (!await workerPolicyReady(token)) {
         await restoreOpenBaoLauncherPolicy(origin, [data.shares[0]!, data.shares[1]!]);
-        if (!await identityPolicyReady(token)) throw new Error('OpenBao did not authorize the worker’s identity paths');
+        if (!await workerPolicyReady(token)) throw new Error('OpenBao did not authorize the worker’s provider paths');
       }
       const root = await request('auth/token/lookup-self', undefined, data.bootstrap);
       if (root.ok && !(await request('auth/token/revoke-self', {}, data.bootstrap)).ok) throw new Error('OpenBao did not retire the bootstrap credential');
@@ -210,7 +213,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   async function recover(action: 'initialize' | 'unlock' | 'migrate_seal', envelope: string) {
-    const value = decryptHandoff(action, envelope);
+    const value = decryptHandoff('platfolio-vault:' + action, envelope);
     if (action === 'initialize') await initialize(value);
     else await unlockRecovery(JSON.parse(value) as Recovery, action === 'migrate_seal');
   }
@@ -243,7 +246,12 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     recoveryFile: () => readRecoveryFile()?.recovery,
     async identityPolicyNeedsRecovery() {
       const token = await serviceToken();
-      return token !== undefined && !await identityPolicyReady(token);
+      return token !== undefined && !await workerPolicyReady(token);
+    },
+    registry: {
+      open: (envelope: string) => decryptHandoff('platfolio-registry:attach', envelope),
+      read: <T>() => read<T>(registryPath),
+      write: (grant: object, version: number) => write(registryPath, grant, version),
     },
     readGrant: () => read<RailwayGrantRecord>(path),
     writeGrant: (grant: RailwayGrantRecord, version: number) => write(path, grant, version),

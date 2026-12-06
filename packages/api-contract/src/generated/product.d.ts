@@ -1214,7 +1214,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Select and verify an existing registry connection */
+        /** Connect and verify an exact image in an existing spoke registry */
         post: operations["attachExistingRegistry"];
         delete?: never;
         options?: never;
@@ -3931,7 +3931,11 @@ export interface components {
             selectedVersion?: string;
         };
         RegistryAttach: {
-            connectionId: components["schemas"]["Id"];
+            origin: components["schemas"]["WebUrl"];
+            repository: string;
+            digest: string;
+            /** @description Browser-sealed pull credential and verification target encrypted to the installation worker public key from VaultStatus. */
+            encryptedHandoff: string;
         };
         Registry: {
             /** @enum {string} */
@@ -3941,6 +3945,14 @@ export interface components {
             connectionId?: components["schemas"]["Id"];
             origin?: components["schemas"]["WebUrl"];
             dnsName?: string;
+            /** @description Exact upstream pull scope last verified by the private worker. Provider pull evidence is reported separately. */
+            upstream?: {
+                origin: components["schemas"]["WebUrl"];
+                repository: string;
+                digest: string;
+                verifiedAt: components["schemas"]["Timestamp"];
+                providerVerifiedAt?: components["schemas"]["Timestamp"];
+            };
             evidence?: components["schemas"]["Observation"][];
         };
         RegistryKey: {

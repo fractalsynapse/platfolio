@@ -11,6 +11,7 @@ import { customerLaunch, customerLaunchConfig, privateHostingPlugin, type Custom
 import { isReleaseTag } from './release-tag.ts';
 import { keycloakNotificationDirectory } from './notification-directory.ts';
 import { artifactConfigFromEnv, type ArtifactConfig } from './marketplace-artifacts.ts';
+import { stagingCatalogRecovery } from './catalog-recovery.ts';
 import { hubProofHeader, hubSignInConfig } from './hub-sign-in.ts';
 import { managedSignInRegistration, spokeSignInRegistration } from './hub-sign-in-registration.ts';
 import { identityMail, privateSetupMailKey } from './identity-mail.ts';
@@ -265,7 +266,9 @@ export function describeBootFailure(error: unknown): string {
 
 export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
   gateways: readonly import('@platfolio/kernel').ExtensionDescriptor[] = []) {
-  return composeControlPlane(config, fetchImpl, (...args) => [...hostingIngress(...args), ...gateways]);
+  return composeControlPlane(config, fetchImpl, (...args) => [
+    ...hostingIngress(...args), ...gateways, ...stagingCatalogRecovery(config.role, config.artifacts, process.env, fetchImpl),
+  ]);
 }
 
 export function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {

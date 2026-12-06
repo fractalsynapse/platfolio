@@ -178,6 +178,7 @@ export type { SourceReleaseHosting, SourceReleaseObserver } from './source-relea
 
 export { MarketplaceReleaseSchema, MarketplaceReleaseSelectionSchema, MarketplaceReleasePublicationSchema, type MarketplaceReleaseSelection, type MarketplaceReleasePublication, type MarketplaceRelease } from './marketplace-release.ts';
 export type { MarketplaceCatalogPublication } from './marketplace-release.ts';
+export { RetainedCatalogReleaseSchema, type RetainedCatalogRelease, type CatalogRecoveryResult } from './marketplace-release.ts';
 export {
   MarketplacePlatformSchema, MarketplacePlatformReleaseSchema, MarketplacePlatformCreationSchema, MarketplacePublisherPlatformSchema,
   MarketplacePlatformPublicationSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformAcquisitionSchema,

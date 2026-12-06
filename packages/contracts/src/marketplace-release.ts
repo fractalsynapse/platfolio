@@ -131,6 +131,17 @@ export interface MarketplaceCatalogPublication extends MarketplacePublishedPlatf
   acquisitions: number;
 }
 
+/** Catalog recovery only accepts an already verified OCI release and its original publisher namespace. */
+export const RetainedCatalogReleaseSchema = z.strictObject({
+  platform: MarketplacePublisherPlatformSchema,
+  descriptor: MarketplacePlatformDescriptorSchema,
+  summary: z.string().trim().min(1).max(1200),
+  sourceCommit: MarketplaceReleaseSelectionSchema.shape.revision,
+}).refine(({ platform, descriptor }) => platform.id === descriptor.platformId &&
+  platform.variant !== 'starter-template' && Boolean(descriptor.bundle?.deployment));
+export type RetainedCatalogRelease = z.infer<typeof RetainedCatalogReleaseSchema>;
+export type CatalogRecoveryResult = 'created' | 'existing' | 'conflict' | 'not-found';
+
 export const MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
   platformId: true, version: true, descriptorDigest: true,
 });

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.4
+  version: 0.1.5
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2796,7 +2796,7 @@ paths:
   /teams/{teamId}/registry/existing:
     post:
       operationId: attachExistingRegistry
-      summary: Select and verify an existing registry connection
+      summary: Connect and verify an exact image in an existing spoke registry
       tags: [ Registry ]
       x-installation: spoke
       security:
@@ -9385,9 +9385,17 @@ components:
     RegistryAttach:
       type: object
       additionalProperties: false
-      required: [ connectionId ]
+      required: [ origin, repository, digest, encryptedHandoff ]
       properties:
-        connectionId: { $ref: "#/components/schemas/Id" }
+        origin: { $ref: "#/components/schemas/WebUrl" }
+        repository: { type: string, minLength: 1, maxLength: 255, pattern: '^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$' }
+        digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+        encryptedHandoff:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Browser-sealed pull credential and verification target encrypted to the installation worker public key from VaultStatus.
     Registry:
       type: object
       additionalProperties: false
@@ -9402,6 +9410,17 @@ components:
         connectionId: { $ref: "#/components/schemas/Id" }
         origin: { $ref: "#/components/schemas/WebUrl" }
         dnsName: { type: string, minLength: 1, maxLength: 253 }
+        upstream:
+          type: object
+          additionalProperties: false
+          required: [ origin, repository, digest, verifiedAt ]
+          description: Exact upstream pull scope last verified by the private worker. Provider pull evidence is reported separately.
+          properties:
+            origin: { $ref: "#/components/schemas/WebUrl" }
+            repository: { type: string, minLength: 1, maxLength: 255 }
+            digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+            verifiedAt: { $ref: "#/components/schemas/Timestamp" }
+            providerVerifiedAt: { $ref: "#/components/schemas/Timestamp" }
         evidence:
           type: array
           maxItems: 100

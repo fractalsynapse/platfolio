@@ -25,8 +25,8 @@ import { applyMarketplacePayment, marketplaceCheckoutAccess, marketplaceConnectF
 import { randomUUID } from 'node:crypto';
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
-  marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema,
-  type MarketplaceCatalogPublication, type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
+  marketplacePlatformDescriptorDigest, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, RetainedCatalogReleaseSchema,
+  type MarketplaceCatalogPublication, type RetainedCatalogRelease, type CatalogRecoveryResult, type MarketplacePlatformAcquisition, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformAcquisitionRecord, type MarketplacePlatformAlias,
   type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplacePublisherPlatform, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
@@ -899,7 +899,39 @@ export class MemoryStore implements Store {
       [...this.platformReleases.get(platform.id)?.values() ?? []].map((descriptor) => copy({ platform, descriptor })));
   }
 
-  async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> { return []; }
+  private readonly recoveredCatalog = new Map<string, MarketplaceCatalogPublication>();
+
+  async recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult> {
+    const { platform, descriptor, summary, sourceCommit } = RetainedCatalogReleaseSchema.parse(input);
+    const { id, publisherTeamId, variant, slug } = platform;
+    const publisher = this.teams.get(publisherTeamId);
+    if (this.closed || !publisher) return 'not-found';
+    const owner = this.marketplacePlatforms.get(id);
+    const bySlug = [...this.marketplacePlatforms.values()].find((row) => row.publisherTeamId === publisherTeamId && row.slug === slug);
+    if (owner && (owner.publisherTeamId !== publisherTeamId || owner.variant !== variant || owner.slug !== slug) ||
+      bySlug && bySlug.id !== id) return 'conflict';
+    const releases = this.platformReleases.get(id) ?? new Map<string, MarketplacePlatformDescriptor>();
+    const previous = releases.get(descriptor.version);
+    if (previous && marketplacePlatformDescriptorDigest(previous) !== marketplacePlatformDescriptorDigest(descriptor)) return 'conflict';
+
+    const target = id + '@' + descriptor.version;
+    if (this.recoveredCatalog.has(target)) return 'existing';
+    const publishedAt = new Date().toISOString();
+    const first = [...this.recoveredCatalog.values()].find((record) => record.platform.id === id);
+    if (!owner) this.marketplacePlatforms.set(id, platform);
+    releases.set(descriptor.version, descriptor);
+    this.platformReleases.set(id, releases);
+    this.recoveredCatalog.set(target, { platform: owner ?? platform, descriptor, visibility: 'published', publisher: publisher.name,
+      summary: first?.summary ?? summary, firstPublishedAt: first?.firstPublishedAt ?? publishedAt, publishedAt,
+      releaseId: newId('release'), delivery: 'hub_registry', acquisitions: 0 });
+    await this.appendAudit({ actorKind: 'controller', actorRef: 'catalog-recovery', action: 'marketplace.platform.recover-publication',
+      target, detail: { publisherTeamId, sourceCommit } });
+    return 'created';
+  }
+
+  async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
+    return this.closed ? [] : [...this.recoveredCatalog.values()].map(copy);
+  }
 
   async getMarketplacePublisherRelease(teamId: string, platformId: string, version: string) {
     if (this.closed || this.marketplacePlatforms.get(platformId)?.publisherTeamId !== teamId) return undefined;

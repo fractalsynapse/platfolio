@@ -5,7 +5,8 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { artifactNamespace } from '../../control-plane/src/marketplace-artifacts.ts';
-import { ManagedRegistryCredentialSchema, ManagedRegistryKeyInputSchema, ManagedRegistryKeySchema, registryTeamNamespace }
+import { ManagedRegistryCredentialSchema, ManagedRegistryKeyInputSchema, ManagedRegistryKeySchema, RegistryUpstreamAttachSchema,
+  RegistryUpstreamSchema, registryTeamNamespace }
   from '../../../packages/contracts/src/spoke-registry-key.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -45,6 +46,21 @@ export function bindSpokeRegistry(contract: ProductContract, context: KernelCont
       const observed = await status();
       if (!observed) return 'uncertain';
       return observed.mode === 'included' && registryStorageState(observed) === 'ready' ? 'succeeded' : 'failed';
+    });
+  });
+  const attach = bindProtectedOperation(contract, context, 'attachExistingRegistry', async ({ operator, path, headers, body }) => {
+    const member = await membership(path.teamId, operator.person.id);
+    if (!member) return { status: 404 };
+    if (member.role !== 'owner' || operator.claims.issuer !== config.issuer) return { status: 403 };
+    const parsed = RegistryUpstreamAttachSchema.safeParse(body);
+    if (!parsed.success) return { status: 422, reason: 'Enter an HTTPS registry origin, repository, and exact image digest.' };
+    const input = parsed.data;
+    return operations.submit(operator.person.id, 'attach_registry', headers.get('Idempotency-Key')!, input, async () => {
+      const result = await worker.call('registry-upstream-attach', input);
+      if (!result.ok) return result.status === undefined ? 'uncertain' : 'failed';
+      const observed = RegistryUpstreamSchema.safeParse(result.body);
+      return observed.success && observed.data.origin === input.origin && observed.data.repository === input.repository &&
+        observed.data.digest === input.digest ? 'succeeded' : 'uncertain';
     });
   });
   const listKeys = bindOperatorReader(contract, context, 'listRegistryKeys', async (personId, { path, query }) => {
@@ -93,5 +109,5 @@ export function bindSpokeRegistry(contract: ProductContract, context: KernelCont
     if (result.ok) return { status: 204 };
     return result.status === 404 ? { status: 404 } : { status: 503 };
   });
-  return { readers: [getRegistry, listKeys], routes: [provision, issue, revoke], status };
+  return { readers: [getRegistry, listKeys], routes: [provision, attach, issue, revoke], status };
 }

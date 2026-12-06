@@ -8,6 +8,8 @@ import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
 import { githubFixtureCommit, githubFixtureCompose, githubFixtureRepo } from '../../control-plane/test/fixtures-github-connection.ts';
+import { verifyMarketplaceReenrollment } from './fixtures/marketplace-disconnection.ts';
+import { registryUpstreamFixture, verifyRegistryUpstream } from './fixtures/registry-upstream.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('the managed spoke journals relay and vault setup with owner-scoped recovery', { skip: !database }, async (t) => {
@@ -55,6 +57,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
   const encryptedHandoff = 'v1.Zml4dHVyZQ==.YWJjZA==.' + 'Y'.repeat(48);
+  const upstream = registryUpstreamFixture(encryptedHandoff);
   const encryptedRecovery = 'A'.repeat(512);
   const input = { host: 'mail.example.test', port: 2465, username: 'owner', password: 'local-test-password', from: 'alerts@example.test', transport: 'tls' as const };
   const fetcher: typeof fetch = async (resource, options) => {
@@ -155,7 +158,8 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
         githubInstalled = false;
         return Response.json('revoked');
       }
-      if (command.action === 'registry-status') return Response.json({ mode: 'included', status: 'pending' });
+      if (command.action === 'registry-status') return upstream.read();
+      if (command.action === 'registry-upstream-attach') return upstream.attach(command.body);
       if (command.action === 'authorize') {
         railwayBegins++;
         railwayState = String(railwayBegins).repeat(43);
@@ -477,47 +481,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.equal((await rest.GET('/teams/{teamId}/registry', { headers: strangerHeaders, params: { path: team } })).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_registry', arguments: team })).structuredContent,
     { ok: true, result: registry.data });
-  const requestKey = randomUUID();
-  const preview = (headers = ownerHeaders) => rest.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
-    headers, params: { path: team, header: { 'Idempotency-Key': requestKey } },
-  });
-  assert.equal((await preview(strangerHeaders)).response.status, 404);
-  const planned = await preview();
-  assert.ok(planned.data, JSON.stringify(planned.error));
-  const plan = planned.data;
-  const proposal = await mcp.callTool({ name: 'platfolio_plan_marketplace_disconnection', arguments: { ...team, requestKey } });
-  assert.deepEqual(proposal.structuredContent, { ok: true, result: plan });
-  assert.equal(marketplaceRevocations, 0);
-  const reviewParams = { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } };
-  const approval = await rest.POST('/plans/{planId}/approvals', { headers: ownerHeaders, params: reviewParams, body: { digest: plan.digest } });
-  assert.ok(approval.data, JSON.stringify(approval.error));
-  const apply = (approvalId: string, headers = ownerHeaders) => rest.POST('/plans/{planId}/applications', {
-    headers, params: reviewParams, body: { digest: plan.digest, approvalId },
-  });
-  const approved = approval.data.id;
-  assert.equal((await apply(randomUUID())).response.status, 412);
-  assert.equal((await apply(approved, headers(owner, 'machine-fixture'))).response.status, 403);
-  const [firstReceipt, secondReceipt] = await Promise.all([apply(approved), apply(approved)]);
-  assert.ok(firstReceipt.data, JSON.stringify(firstReceipt.error));
-  assert.deepEqual(secondReceipt.data, firstReceipt.data);
-  assert.equal(marketplaceRevocations, 1);
-  assert.equal(firstReceipt.data.state, 'succeeded');
-  assert.equal((await rest.GET('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders, params: { path: team } })).data?.state, 'revoked');
-  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'ready');
-  assert.equal((await enroll('retry-revoked-marketplace')).response.status, 409);
-  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: plan.id } })).structuredContent,
-    { ok: true, result: firstReceipt.data });
-  const fresh = (key: string, enrollmentIntentId: string = freshAuthorization) =>
-    rest.POST('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders,
-      params: { path: team, header: { 'Idempotency-Key': key } },
-      body: { enable: true, hubTeamId, enrollmentIntentId } });
-  assert.equal((await fresh(randomUUID(), 'invalid-handoff')).response.status, 422);
-  const authorized = (await fresh(randomUUID())).data;
-  assert.ok(authorized);
-  await waitForOperation(authorized.id, 'succeeded');
-  const after = await rest.GET('/teams/{teamId}/marketplace-connection', { headers: ownerHeaders, params: { path: team } });
-  assert.deepEqual(after.data, { state: 'connected', hubTeamId });
-  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_marketplace_connection', arguments: team })).structuredContent,
-    { ok: true, result: after.data });
-  assert.equal(marketplaceRevocations, 1);
+  await verifyRegistryUpstream({ client: rest, mcp, team, owner, headers, outsider: 'unrelated-local-account', fixture: upstream, wait: waitForOperation });
+  await verifyMarketplaceReenrollment({ rest, mcp, team, ownerHeaders, strangerHeaders, owner, headers, hubTeamId,
+    freshAuthorization, enroll, waitForOperation, revocations: () => marketplaceRevocations });
 });

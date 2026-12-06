@@ -43,7 +43,10 @@ test('fresh static initialization saves recovery shares and retires the bootstra
       if (path === '/v1/auth/approle/login') {
         return actorReady ? Response.json({ auth: { client_token: 'fixture-role-token' } }) : new Response(null, { status: 403 });
       }
-      if (path.startsWith('/v1/customer-launch/data/identity/inputs/')) return new Response(null, { status: 404 });
+      if (path.startsWith('/v1/customer-launch/data/identity/inputs/') || path === '/v1/customer-launch/data/registry-upstream') {
+        assert.equal(new Headers(options?.headers).get('x-vault-token'), 'fixture-role-token');
+        return new Response(null, { status: 404 });
+      }
       if (path === '/v1/auth/token/revoke-self') retired = true;
       if (path === '/v1/auth/approle/role/platfolio-launcher/custom-secret-id') actorReady = true;
       assert.notEqual(path, '/v1/sys/unseal');
@@ -80,7 +83,8 @@ test('a pending migration requires explicit approval and submits both shares in 
     assert.equal(pending, false);
     if (path === '/v1/sys/health') return Response.json({ initialized: true, sealed: false, standby: false });
     if (path === '/v1/auth/approle/login') return Response.json({ auth: { client_token: 'fixture-role-token' } });
-    if (path === '/v1/auth/token/lookup-self' || path.startsWith('/v1/customer-launch/data/identity/inputs/')) {
+    if (path === '/v1/auth/token/lookup-self' || path.startsWith('/v1/customer-launch/data/identity/inputs/') ||
+      path === '/v1/customer-launch/data/registry-upstream') {
       return new Response(null, { status: 404 });
     }
     throw new Error('Unexpected migration request ' + path);
@@ -94,4 +98,22 @@ test('a pending migration requires explicit approval and submits both shares in 
   await bao.unlock(recovery, true);
   assert.deepEqual(usedShares, shares.slice(0, 2));
   assert.equal(await bao.autoUnseal(), 'configured');
+});
+
+test('a worker with the old Vault policy needs recovery before adding upstream registry credentials', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'platfolio-bao-policy-'));
+  try {
+    const vault: typeof fetch = async (input) => {
+      switch (new URL(String(input)).pathname) {
+        case '/v1/auth/approle/login': return Response.json({ auth: { client_token: 'fixture-role-token' } });
+        case '/v1/customer-launch/data/identity/inputs/_policy_check/staging': return new Response(null, { status: 404 });
+        case '/v1/customer-launch/data/registry-upstream': return new Response(null, { status: 403 });
+        default: throw new Error('Unexpected policy probe');
+      }
+    };
+    const bao = customerOpenBao('http://127.0.0.1', 'fixture-worker-secret', directory, vault);
+    assert.equal(await bao.identityPolicyNeedsRecovery(), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

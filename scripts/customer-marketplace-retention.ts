@@ -26,18 +26,18 @@ function registryRequest(registry: Registry, path: string, init: RequestInit & {
   return fetch(registry.origin + path, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(120_000) });
 }
 
-function readGraph(registry: Registry, image: ArtifactImage) {
+function readGraph(registry: Registry, image: ArtifactImage, request = fetch) {
   const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
-  return loadArtifactGraph(registry.origin, image, fetch, headers);
+  return loadArtifactGraph(registry.origin, image, request, headers);
 }
 
-export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage, timeout?: AbortSignal) {
-  const graph = await readGraph(registry, image);
+export async function verifyCustomerCopy(registry: Registry, image: ArtifactImage, timeout?: AbortSignal, request = fetch) {
+  const graph = await readGraph(registry, image, request);
   for (const [digest, size] of graph.blobs) {
     const headers = registry.authorization ? new Headers({ authorization: registry.authorization }) : undefined;
     const response = await requestArtifactBlob(registry.origin, image, digest, {
       ...(headers ? { headers } : {}), signal: timeout ?? AbortSignal.timeout(120_000),
-    });
+    }, request);
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel();
       throw new Error('Cannot read a retained image blob from the customer registry');

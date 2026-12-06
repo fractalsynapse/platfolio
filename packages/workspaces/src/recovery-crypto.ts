@@ -15,13 +15,20 @@ export async function decryptVaultRecovery(privateKey: string, encrypted: string
   return new TextDecoder().decode(await crypto.subtle.decrypt('RSA-OAEP', key, decode(encrypted)));
 }
 
-export async function encryptVaultHandoff(workerPublicKey: string, action: RecoveryAction, value: string) {
+async function encryptWorkerHandoff(workerPublicKey: string, purpose: string, value: string) {
   const worker = await crypto.subtle.importKey('spki', decode(workerPublicKey), rsa, false, ['wrapKey']);
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const [wrapped, payload] = await Promise.all([
     crypto.subtle.wrapKey('raw', key, worker, 'RSA-OAEP'),
-    crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('platfolio-vault:' + action) }, key, new TextEncoder().encode(value)),
+    crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(purpose) }, key, new TextEncoder().encode(value)),
   ]);
   return ['v1', encode(wrapped), encode(iv), encode(payload)].join('.');
 }
+
+export const encryptVaultHandoff = (workerPublicKey: string, action: RecoveryAction, value: string) =>
+  encryptWorkerHandoff(workerPublicKey, 'platfolio-vault:' + action, value);
+
+export const encryptRegistryHandoff = (workerPublicKey: string,
+  input: { origin: string; repository: string; digest: string; username: string; password: string }) =>
+  encryptWorkerHandoff(workerPublicKey, 'platfolio-registry:attach', JSON.stringify(input));

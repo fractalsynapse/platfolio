@@ -14,6 +14,7 @@ import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
 import { customerBuildDeployments, verifyBuildImages } from './customer-build-images.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
+import { customerRegistryStatus, customerRegistryUpstream } from './customer-registry-upstream.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
 import { customerRailwayOAuth } from './customer-railway-oauth.ts';
@@ -45,6 +46,7 @@ if (!directory || !workerKey || workerKey.length < 32 || !team || !callback || !
 }
 mkdirSync(directory, { recursive: true, mode: 0o700 });
 const bao = customerOpenBao(baoOrigin, baoSecret, directory);
+const upstreamRegistry = customerRegistryUpstream(bao.registry);
 const github = customerGithubConnection(bao);
 const registryOrigin = privateMarketplaceOrigin(process.env.PLATFOLIO_REGISTRY_ORIGIN);
 const enrollmentPlacement = process.env.PLATFOLIO_MARKETPLACE_ENROLLMENT;
@@ -108,6 +110,7 @@ const hosting = privateRailwayExecution(team, async () => {
   return oauth.credential();
 }, {
   ...customerBuildDeployments(team, registryBackend || undefined, gatewayOrigin, registryKeys || undefined),
+  upstream: upstreamRegistry,
   async retained(artifact, verify) {
     if (!gatewayOrigin || !registryRetention || !registryKeys) return;
     const copy = await (verify ? registryRetention.recoveryCopy(artifact) : registryRetention.deploymentCopy(artifact));
@@ -240,19 +243,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'registry-status': {
         const mode = retainedUser ? 'existing' : 'included';
-        if (!gatewayOrigin || !registryBackend) { reply(200, { mode, status: 'pending' }); return; }
-        const reachable = await fetch(`http://${localGatewayHost}:${gatewayPort}/status`, {
-          redirect: 'error', signal: AbortSignal.timeout(4000),
-        }).then(async (response) => {
-          await response.body?.cancel();
-          return response.ok;
-        }).catch(() => false);
-        reply(200, { mode, status: reachable ? 'pending' : 'degraded', origin: gatewayOrigin.origin,
-          dnsName: gatewayOrigin.hostname, evidence: [
-            { source: 'registry', freshness: 'current', result: reachable ? 'verified' : 'failed',
-              observedAt: new Date().toISOString(), reference: 'Registry storage endpoint' },
-            { source: 'registry', freshness: 'current', result: 'pending', reference: 'Pinned image pull' },
-          ] });
+        reply(200, await customerRegistryStatus({ mode, ...(gatewayOrigin && registryBackend ? { gateway: gatewayOrigin } : {}),
+          upstream: upstreamRegistry, storageHealth: `http://${localGatewayHost}:${gatewayPort}/status` }));
+        return;
+      }
+      case 'registry-upstream-attach': {
+        const attached = await upstreamRegistry.attach(command.body).catch(() => undefined);
+        reply(attached ? 200 : 422, attached ?? null);
         return;
       }
       case 'registry-release-sync': {

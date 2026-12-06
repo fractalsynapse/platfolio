@@ -513,6 +513,13 @@ variables:
     enum: ['on', 'off']
     deployedTo: railway:variable
     note: "Set to off to pause workspace custom-domain changes on an installer-enabled hub. Existing evidence stays readable."
+  - name: PLATFOLIO_STAGING_RECOVERY_SPOKE
+    kind: value
+    secret: false
+    environments: [staging]
+    required: false
+    deployedTo: railway:variable
+    note: "Existing Fractal Synapse staging spoke project ID for the reviewed Starter Web OCI 0.1.1 catalog recovery."
   - name: PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM
     kind: value
     secret: false

@@ -24,6 +24,7 @@ const railway = item.integrationId === 'railway';
 const hub = installationRole() === 'hub';
 const github = !hub && item.integrationId === 'github';
 const githubRegistered = github && Boolean(item.evidence?.reference);
+const editGithubScope = githubRegistered && item.status !== 'pending';
 const reauthorize = railway || github;
 const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
@@ -91,6 +92,7 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
   {githubRegistered && item.status !== 'verified' && <p class="workspace-notice" role="status">
     Select the repositories this workspace can use. Preparing a starter writes its initial commit and workflows only after you approve the change.
   </p>}
+  {editGithubScope && <p class="muted">GitHub opens in a new tab. After saving the repository selection, return here to check access.</p>}
   {item.allowedResources?.length && <section class="workspace-block">
     <h2>Authorized resources</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
@@ -112,11 +114,25 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
       </select></label>
       <label>GitHub account name <input name="account" required maxlength="39" autocomplete="off" /></label>
     </>}
-    {reauthorize && <button class="button primary" name="action" value="reconnect" type="submit">
-      {github && githubRegistered && item.status === 'pending' ? 'Choose repositories in GitHub' : start ? `Connect ${name}` : `Reconnect ${name}`}
+    {reauthorize && <button class="button primary" name="action" value="reconnect" type="submit"
+      formtarget={editGithubScope ? '_blank' : undefined} data-github-scope={editGithubScope ? '' : undefined}>
+      {githubRegistered && item.status === 'pending' ? 'Choose repositories in GitHub'
+        : editGithubScope && item.status === 'verified' ? 'Manage repositories in GitHub' : start ? `Connect ${name}` : `Reconnect ${name}`}
     </button>}
     {disconnect && <button class="button secondary" name="action" value="disconnect" type="submit">Review disconnection</button>}
   </form>}
   {githubRegistered && item.status !== 'verified' && <a href={base + '/connections/github'}>Verify GitHub access</a>}
   {marketplace && item.status !== 'revoked' && <a class="button secondary" href="/dashboard/setup">Marketplace setup</a>}
 </Workspace>
+<script>
+  document.querySelector('button[data-github-scope]')?.addEventListener('click', () => {
+    function refreshScope() {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', refreshScope);
+      window.removeEventListener('focus', refreshScope);
+      window.location.reload();
+    }
+    document.addEventListener('visibilitychange', refreshScope);
+    window.addEventListener('focus', refreshScope);
+  }, { once: true });
+</script>
