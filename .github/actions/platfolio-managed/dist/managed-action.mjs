@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "22.1.0";
+var CONTRACT_VERSION = "22.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26570,7 +26570,8 @@ function registryPullHint(image) {
 var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
 function matchingVolume(inventory, serviceId, mountPath, resourceId) {
   const matches = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
-  return matches.length === 1 && !matches[0].isPendingDeletion && (!resourceId || matches[0].volumeId === resourceId);
+  const [candidate] = matches;
+  if (matches.length === 1 && candidate && !candidate.isPendingDeletion && (!resourceId || candidate.volumeId === resourceId)) return candidate;
 }
 var RailwayInfraProvider = class {
   // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
@@ -28278,9 +28279,28 @@ var RailwayInfraProvider = class {
     }
   }
   async verifyExistingVolumes(instanceId, environment2, selections) {
-    if (!selections.length || this.project?.instanceId !== instanceId) return false;
+    const options = await this.listExistingVolumes(instanceId, environment2, selections);
+    return Boolean(options && selections.every(({ service, mountPath, resourceId }) => options.some((option) => option.service === service && option.mountPath === mountPath && option.resourceId === resourceId)));
+  }
+  async listExistingVolumes(instanceId, environment2, mounts) {
+    if (!mounts.length || this.project?.instanceId !== instanceId) return;
     const project = await this.findProject(this.projectName({ instanceId }));
-    return Boolean(project && this.ownsBoundProject(project) && await this.volumeSelectionsMatch(project.id, [{ name: environment2, selections }], await this.credentials.workspace()));
+    if (!project || !this.ownsBoundProject(project)) return;
+    const credential = await this.credentials.workspace();
+    const [environments, services] = await Promise.all([this.environments(project.id, credential), this.listServices(project.id, credential)]);
+    const placed = environments.find(({ name: name2 }) => name2 === environment2);
+    if (!placed) return;
+    const inventory = await this.volumeInstances(project.id, placed.id, credential);
+    return mounts.flatMap(({ service, mountPath }) => {
+      const owner2 = services.find(({ name: name2 }) => name2 === physicalServiceName(service, environment2));
+      const attached = owner2 && matchingVolume(inventory, owner2.id, mountPath);
+      return attached ? [{
+        service,
+        mountPath,
+        resourceId: attached.volumeId,
+        ...attached.volume?.name && attached.volume.name.length <= 120 ? { displayName: attached.volume.name } : {}
+      }] : [];
+    });
   }
   async volumeSelectionsMatch(projectId, requested, credential) {
     const [environments, services] = await Promise.all([this.environments(projectId, credential), this.listServices(projectId, credential)]);
@@ -29462,6 +29482,10 @@ var boundEnvironment = external_exports.object({
   environment: external_exports.string().min(1).max(64),
   service: external_exports.string().min(1).max(64).optional()
 }).strict();
+var volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
+var HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
+  displayName: external_exports.string().min(1).max(120).optional()
+}).array().max(100);
 var ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   checkOnly: external_exports.literal(true).optional()
@@ -29585,6 +29609,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     target: HostingTargetSchema,
     environment: external_exports.enum(["production", "staging"]),
     selections: external_exports.array(ExistingVolumeSelectionSchema).min(1).max(100)
+  })),
+  command("hosting-volume-choices", external_exports.strictObject({
+    target: HostingTargetSchema,
+    environment: external_exports.enum(["production", "staging"]),
+    mounts: volumeMount.array().min(1).max(100)
   })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
   command("hosting-staging-release", external_exports.object({
