@@ -7,7 +7,7 @@ import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
-import { draftCompose, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
+import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
@@ -319,6 +319,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
     { ok: true, result: definition.data });
   await verifyComposeMappingMcp(mcp, environment, success.data!);
+  await verifyComposeInclude(client(), mcp, teamId, auth('draft-owner'));
   const previewPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
   const previewKey = randomUUID();
   const intent = { action: 'deploy' as const, hostingConnectionId: 'railway' };

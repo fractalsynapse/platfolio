@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Flag unresolved Compose includes during import (#288)
+
+Platfolio names the top-level `include` field during inspection and blocks
+deployment until the reviewed definition contains all required services.
+
 ### Fixed — Recognize the spoke's configured external registry (#288)
 
 Setup and Connections now identify an operator-configured authenticated

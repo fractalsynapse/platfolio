@@ -76,7 +76,7 @@ const REFUSED: Record<string, string> = {
   sysctls: 'not settable through the provider API surface we drive.',
   tmpfs: 'ephemeral mounts are not persistent storage; declare a volume or expect the filesystem to be writable.',
   extends: 'inherited definitions make the hosted shape unreadable; merge explicitly with -f overlays.',
-  include: 'platfolio needs the set of files explicit in its own record; merge overlays with -f instead.',
+  include: 'Supply a single Compose document with all required services before deployment.',
 };
 
 const MANAGED_KINDS: Record<string, 'postgres' | 'redis'> = { postgres: 'postgres', redis: 'redis' };
@@ -185,6 +185,10 @@ function readComposeModel(texts: string | string[]) {
       services[name] = next;
     }
     for (const [k, v] of Object.entries(doc)) if (k !== 'services') merged[k] = v;
+  }
+
+  if (docs.some((doc) => Object.hasOwn(doc, 'include') && !(Array.isArray(doc.include) && doc.include.length === 0))) {
+    issues.push({ path: 'include', code: 'compose-unsupported', message: REFUSED.include! });
   }
 
   return { issues, merged, services };

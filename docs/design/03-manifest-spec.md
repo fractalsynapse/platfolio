@@ -27,6 +27,11 @@ The [environment registry](../../environment.yaml) describes variable names,
 sources, and placement. Secret values are supplied at the owning installation
 or provider boundary.
 
+When a source uses Compose `include`, inspection names that field as a blocker.
+The hosted plan needs one reviewed definition with all required services present.
+Docker Compose can continue loading the included files from the original project
+for local development. [Docker Compose include](https://docs.docker.com/reference/compose-file/include/)
+
 ## Kind and mode defaults
 
 The source topology describes whether a service exposes a port or runs in the

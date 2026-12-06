@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inspectComposeSource } from '../src/index.ts';
+import { inspectComposeSource, parseCompose } from '../src/index.ts';
 
 test('Compose inspection reads ports, inputs, and named volumes before a hosted plan exists', () => {
   const source = [
@@ -42,4 +42,18 @@ test('Compose inspection offers TCP targets for hosting while leaving UDP in the
   assert.deepEqual(inspected.services.map(({ name, containerPorts }) => ({ name, containerPorts })), [
     { name: 'web', containerPorts: [80, 9000] }, { name: 'worker', containerPorts: [] },
   ]);
+});
+
+test('Compose include blocks planning with an incomplete service list', () => {
+  const base = 'services:\n  web:\n    image: nginx@sha256:' + 'a'.repeat(64) + '\n';
+  const configuration = { platform: { metadata: { name: 'starter-web', version: '0.1.0',
+    title: 'Starter Web', summary: 'Starter Web', kind: 'worker' } } };
+  assert.ok(parseCompose('include: []\n' + base, { configuration }).manifest);
+  const files = [base, 'include:\n  - path: ./worker.yaml\n'];
+  const inspected = inspectComposeSource(files);
+  assert.deepEqual(inspected.services.map(({ name }) => name), ['web']);
+  assert.deepEqual(inspected.issues.map(({ path, code }) => [path, code]), [['include', 'compose-unsupported']]);
+  const planned = parseCompose(files, { configuration });
+  assert.equal(planned.manifest, undefined);
+  assert.deepEqual(planned.issues, inspected.issues);
 });
