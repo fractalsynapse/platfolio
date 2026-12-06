@@ -52,6 +52,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let starterInspections = 0;
   let starterPushes = 0;
   let buildDispatches = 0;
+  let starterBuildCompleted = false;
   const verifyBuildRegistry = fixtureBuildRegistry();
   const sourceProvider = sourcePromotionProvider();
   let productionBuild = false;
@@ -80,7 +81,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     }
     if (command.action === 'github-build-observe') {
       if (productionBuild) return sourceProvider.run(command.body.buildId, true);
-      return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1, repositoryId: 123 } : { state: 'built', runId: 2, repositoryId: 123 });
+      if (command.body.attempt === 1) return Response.json({ state: 'failed', runId: 1, repositoryId: 123 });
+      return Response.json({ state: starterBuildCompleted ? 'built' : 'running', runId: 2, repositoryId: 123 });
     }
     if (command.action === 'registry-verify-build') return verifyBuildRegistry(command.body);
     if (command.action === 'setup') {
@@ -434,7 +436,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const built = await verifySourceBuild({ client, auth, mcp, teamId, appId: published.data.scope.appId, commit: starterCommit,
     dispatches: () => buildDispatches });
   const replayReport = await proveRegistryReport({ client, mcp, teamId, appId: published.data.scope.appId, buildId: built.id, repo: starterTarget.repository, commit: starterCommit,
-    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, operator: () => auth('draft-owner') });
+    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, operator: () => auth('draft-owner'),
+    finishRun: () => { starterBuildCompleted = true; } });
   const readBuild = () => client().GET('/operations/{operationId}', { headers: auth('draft-owner'), params: { path: { operationId: built.id } } });
   const recordedBuild = (await readBuild()).data;
   assert.equal(recordedBuild?.state, 'succeeded');

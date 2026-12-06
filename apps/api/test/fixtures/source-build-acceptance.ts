@@ -14,10 +14,11 @@ export function fixtureBuildRegistry() {
   })) });
 }
 
-export async function proveRegistryReport({ client, mcp, teamId, appId, buildId, repo, commit, expectedApi, slug, identity, operator }: {
+export async function proveRegistryReport({ client, mcp, teamId, appId, buildId, repo, commit, expectedApi, slug, identity, operator, finishRun }: {
   client: () => ReturnType<typeof createProductClient>; mcp: Client; teamId: string; appId: string; buildId: string; repo: string;
   commit: string; expectedApi: string; slug: string; identity: ReturnType<typeof createIdentityFixture>;
   operator: () => { Authorization: string };
+  finishRun: () => void;
 }) {
   const path = '/worker/release-artifacts' as const;
   const audience = expectedApi + '/api/v2' + path + '#' + buildId + '-2';
@@ -44,10 +45,25 @@ export async function proveRegistryReport({ client, mcp, teamId, appId, buildId,
   const accepted = await record(token());
   assert.deepEqual(accepted.data, { accepted: true }, JSON.stringify(accepted.error));
   const operationPath = { operationId: buildId };
+  const read = () => client().GET('/operations/{operationId}', { headers: operator(), params: { path: operationPath } });
+  const pending = (await read()).data!;
+  assert.equal(pending.state, 'applying');
+  assert.equal(pending.observed, undefined);
+  assert.deepEqual(pending.evidence.map(({ source, result }) => [source, result]), [['ci', 'pending'], ['registry', 'pending']]);
+  const agentRead = await mcp.callTool({ name: 'platfolio_get_operation', arguments: operationPath });
+  const content = agentRead.structuredContent as { ok?: boolean; result?: components['schemas']['Operation'] } | undefined;
+  assert.equal(content?.ok, true);
+  const reported = content?.result;
+  assert.ok(reported);
+  assert.equal(reported.id, pending.id);
+  assert.equal(reported.state, pending.state);
+  assert.equal(reported.observed, undefined);
+  assert.deepEqual(reported.evidence.map(({ source, result }) => [source, result]), [['ci', 'pending'], ['registry', 'pending']]);
+  finishRun();
   async function reaches(state: components['schemas']['OperationState']) {
-    const deadline = Date.now() + 9000;
+    const deadline = Date.now() + 16000;
     do {
-      const result = await client().GET('/operations/{operationId}', { headers: operator(), params: { path: operationPath } });
+      const result = await read();
       if (result.data?.state === state) return result.data;
       await new Promise((resolve) => setTimeout(resolve, 50));
     } while (Date.now() < deadline);
@@ -130,11 +146,11 @@ export async function verifySourceBuild({ client, auth, mcp, teamId, appId, comm
   assert.equal((await request(commit, 'draft-owner', 'other.yaml')).response.status, 409);
   const operation = { operationId: id };
   const read = (subject = 'draft-owner') => client().GET('/operations/{operationId}', { headers: auth(subject), params: { path: operation } });
-  async function reaches(state: components['schemas']['OperationState']) {
+  async function reaches(state: components['schemas']['OperationState'], linked = false) {
     const deadline = Date.now() + 9000;
     do {
       const result = await read();
-      if (result.data?.state === state) return result.data;
+      if (result.data?.state === state && (!linked || result.data.evidence.some(({ link }) => link?.rel === 'github-run'))) return result.data;
       await new Promise((resolve) => setTimeout(resolve, 50));
     } while (Date.now() < deadline);
     assert.fail(JSON.stringify((await read()).data));
@@ -150,20 +166,20 @@ export async function verifySourceBuild({ client, auth, mcp, teamId, appId, comm
   assert.equal((await retry(reconciliationKey)).data?.state, 'failed');
   assert.equal(dispatches(), 1);
   assert.equal((await retry()).response.status, 202);
-  const verifiedRun = await reaches('verifying');
+  const running = await reaches('applying', true);
   assert.equal(dispatches(), 2);
-  assert.equal(verifiedRun.before?.sourceCommit, commit);
-  assert.equal(verifiedRun.observed, undefined);
+  assert.equal(running.before?.sourceCommit, commit);
+  assert.equal(running.observed, undefined);
   assert.equal((await read('outside-team')).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: operation })).structuredContent,
-    { ok: true, result: verifiedRun });
+    { ok: true, result: running });
   const dependency = { ...path, deploymentId: id };
   const evidence = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
     headers: auth('draft-owner'), params: { path: dependency },
   });
-  assert.equal(evidence.data?.state, 'verifying');
+  assert.equal(evidence.data?.state, 'applying');
   assert.equal(evidence.data?.applied, undefined);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: dependency })).structuredContent,
     { ok: true, result: evidence.data });
-  return verifiedRun;
+  return running;
 }
