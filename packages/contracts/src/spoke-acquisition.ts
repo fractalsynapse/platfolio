@@ -14,11 +14,13 @@ const pin = z.discriminatedUnion('kind', [
 
 export const SpokeAcquiredReleaseSchema = z.strictObject({
   receipt: z.strictObject({ id, teamId: id, releaseId: id, acquiredAt: z.iso.datetime(), pin,
+    platformTitle: z.string().trim().min(1).max(140).optional(), version: z.string().min(1).max(80).optional(),
     orderId: id.optional(), coverageUntil: z.iso.datetime().optional() }),
   acquisition: MarketplaceAcquisitionReceiptSchema,
 }).refine(({ receipt, acquisition }) => {
   const { descriptorDigest, ...descriptor } = acquisition.release;
   if (receipt.id !== acquisition.id || receipt.teamId !== acquisition.teamId || receipt.acquiredAt !== acquisition.acquiredAt ||
+    (receipt.version !== undefined && receipt.version !== descriptor.version) ||
     receipt.pin.digest !== 'sha256:' + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return false;
   return receipt.pin.kind === 'source' ? descriptor.source?.revision === receipt.pin.sourceCommit
     : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.5
+  version: 0.1.6
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10364,6 +10364,16 @@ components:
         orderId: { $ref: "#/components/schemas/Id" }
         retainedArtifactId: { $ref: "#/components/schemas/Id" }
         coverageUntil: { $ref: "#/components/schemas/Timestamp" }
+        platformTitle:
+          type: string
+          minLength: 1
+          maxLength: 140
+          description: The public platform name saved when the spoke acquires the release.
+        version:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: The version of the exact acquired release.
     Acquire:
       type: object
       additionalProperties: false

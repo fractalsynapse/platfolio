@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Improved — Identify acquired releases by platform and version (#288)
+
+Acquisitions show their saved platform name and exact version, including when the
+workspace is offline. The receipt separates deployment actions and registry
+readiness from its saved identifiers and digest evidence.
+
 ### Added — Recover an approved staging marketplace release from retained OCI storage (#288)
 
 The staging deploy verifies the original OCI graph and release recipe before

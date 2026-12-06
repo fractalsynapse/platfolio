@@ -118,6 +118,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
       assert.deepEqual(command.body, oci.acquisition);
       return retention.respond(command.action === 'registry-release-sync' ? 'sync' : 'status');
     }
+    if (command.action === 'marketplace-product-browse') {
+      if (!marketplaceOnline || command.body.path !== '/platforms/' + descriptor.platformId) return new Response(null, { status: 404 });
+      return Response.json({ id: descriptor.platformId, slug: 'fixture-starter', title: 'Fixture Starter', kind: 'starter_template',
+        publisher: { displayName: 'Fixture Publisher', handle: 'fixture-publisher', public: true },
+        status: 'published', summary: 'A source starter for the release receipt test.', latestReleaseId: releaseId });
+    }
     if (command.action === 'marketplace-product-acquire' && command.body.releaseId === oci.receipt.releaseId) {
       return Response.json(oci);
     }
@@ -171,7 +177,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(marketplaceCalls, 0);
   const acquired = await acquire();
   assert.equal(acquired.response.status, 201, JSON.stringify(acquired.error));
-  assert.deepEqual(acquired.data, { ...productReceipt, teamId });
+  assert.deepEqual(acquired.data, { ...productReceipt, teamId, platformTitle: 'Fixture Starter', version: descriptor.version });
   assert.equal((await acquire('draft-owner', 'different-release')).response.status, 409);
   assert.equal(marketplaceCalls, 1);
   marketplaceOnline = false;

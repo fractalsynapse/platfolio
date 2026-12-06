@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
+import { receiptLabel } from '../../../../../features/deployment/receipt-label.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import RepositorySelect from '../../../../../features/deployment/RepositorySelect.astro';
@@ -119,7 +120,7 @@ const fromAcquisition = inspection?.sourceKind === 'acquisition';
 const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect Compose services')
   : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : composeImport ? 'Import Docker Compose' : 'Add app';
 const description = app ? `See how ${app.displayName} maps to its hosting target.` : requestedRelease ? 'Save this release to ' + team.displayName + '’s acquisitions.'
-  : receipt ? receipt.releaseId : composeImport ? 'Use the same Compose definition you use to develop the project.' : `Choose what you want to run in ${team.displayName}.`;
+  : receipt ? receiptLabel(receipt) : composeImport ? 'Use the same Compose definition you use to develop the project.' : `Choose what you want to run in ${team.displayName}.`;
 const choices = [
   { glyph: '▦', name: 'Deploy from marketplace', description: 'Choose a release, deploy an app or shared service, or start a source project from a starter template.', action: 'Browse marketplace', href: teamPath + '/marketplace' },
   { glyph: '⌘', name: 'Bring a Compose project', description: 'Select a repository or upload a Docker Compose file you already use.', action: 'Import Docker Compose', href: base + '/new?source=github' },

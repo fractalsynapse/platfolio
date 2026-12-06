@@ -4470,6 +4470,10 @@ export interface components {
             orderId?: components["schemas"]["Id"];
             retainedArtifactId?: components["schemas"]["Id"];
             coverageUntil?: components["schemas"]["Timestamp"];
+            /** @description The public platform name saved when the spoke acquires the release. */
+            platformTitle?: string;
+            /** @description The version of the exact acquired release. */
+            version?: string;
         };
         Acquire: {
             releaseId: components["schemas"]["Id"];

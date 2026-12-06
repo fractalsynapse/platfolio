@@ -299,7 +299,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Acquire release' })).toBeVisible();
   await page.getByRole('button', { name: 'Acquire release' }).click();
-  await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Configure deployment' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Starter Web OCI 0.1.0' })).toBeVisible();
   const ociReceipt = page.url();
   await expect(page.getByText('Pulls from upstream', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
@@ -321,7 +322,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(ociReceipt);
   await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
   await repairRetainedCopy(page, request);
-  await page.getByRole('link', { name: 'Prepare app' }).click();
+  await page.getByRole('link', { name: 'Configure deployment' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Starter Web OCI');
   await page.getByLabel('App URL name').fill('starter-web-oci');
   await page.getByRole('button', { name: 'Verify release images' }).click();
@@ -406,17 +407,17 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Disconnect Marketplace' }).click();
   await expect(page.getByRole('heading', { name: 'Marketplace disconnected' })).toBeVisible();
   await page.goto(ociReceipt);
-  await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Starter Web OCI 0.1.0' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Configure deployment' })).toBeVisible();
   await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
   await verifyRetainedCopy(page);
-  await page.getByRole('link', { name: 'Prepare app' }).click();
+  await page.getByRole('link', { name: 'Configure deployment' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Starter Web offline');
   await page.getByLabel('App URL name').fill('starter-web-offline');
   await page.getByRole('button', { name: 'Verify release images' }).click();
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await page.goto(ociReceipt);
   await saveDisposableRetainedPullKey(page);
-
 
   await page.goto(connections);
   await openSection(page, 'Team', 'Apps');
