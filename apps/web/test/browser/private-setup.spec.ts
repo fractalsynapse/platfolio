@@ -295,12 +295,15 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Pulls from upstream', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  const copyOperation = page.url();
   await expect.poll(async () => {
     await page.reload();
     return page.getByText(/The copy could not be verified/).count();
   }, { timeout: 10_000 }).toBe(1);
-  await page.getByRole('link', { name: 'Back to acquired release' }).click();
-  await page.getByRole('button', { name: 'Retry registry copy' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('button', { name: 'Resume registry copy' }).press('Enter');
+  await expect(page).toHaveURL(copyOperation);
   await expect.poll(async () => {
     await page.reload();
     return page.getByRole('heading', { name: 'Release available offline' }).count();

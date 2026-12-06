@@ -37,7 +37,7 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     throw new Error('The hub catalog is unavailable');
   });
   return {
-    browse, verify, readOperation: retention.readOperation, readRetention: retention.read,
+    browse, verify, readOperation: retention.readOperation, retryOperation: retention.retry, readRetention: retention.read,
     readers: [
       bindOperatorReader(contract, context, 'listReceipts', async (personId, { path, query }) => {
         const body = await receipts.list(scope(personId, path.teamId), typeof query.limit === 'number' ? query.limit : 30,
@@ -60,5 +60,7 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     ],
     retainTool: bindRecordTool(contract, 'retainRelease', (args, personId) =>
       retention.start(scope(personId, args.teamId), String(args.receiptId), String(args.requestKey))),
+    retryTool: bindRecordTool(contract, 'retryOperation', async (args, personId) =>
+      await retention.retry(personId, String(args.operationId), String(args.requestKey)) ?? { status: 404 }, 'retry'),
   };
 }

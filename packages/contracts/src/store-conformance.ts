@@ -8,6 +8,7 @@ import { marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitio
 import type { MarketplaceReleasePin, MarketplaceReleaseUpdateRecord } from './marketplace-release-update.ts';
 import type { MarketplaceOfferRevision } from './marketplace-offer.ts';
 import type { MarketplaceCheckout, MarketplaceCheckoutInput, MarketplaceOrder } from './marketplace-order.ts';
+import { proveRetentionRetry } from './store-retention-conformance.ts';
 
 /**
  * The Store conformance suite -- the same cases for the memory double and Postgres (docs/design/10 OD8).
@@ -519,6 +520,9 @@ const expectErr = (result: { ok: boolean; value?: unknown } & Partial<StoreError
     return !await store.getDevelopmentContributor(team.id, subscription.projectId) ? { status: 'pass', detail: 'The opt-in profile was withdrawn.' }
       : { status: 'fail', detail: 'The withdrawn profile remained on record.' };
   });
+
+  await add('spoke retention retries preserve the operation and reserve each owner request once', async () =>
+    proveRetentionRetry(await fresh(), tName('retention-team')));
 
   await add('marketplace installs retain the receipt and immutable image plan atomically', async () => {
     const store = await fresh();

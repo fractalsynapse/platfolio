@@ -4,7 +4,8 @@ import type { Store } from '@platfolio/contracts';
 import type { PrivateRegistryReleaseStatus } from '../../contracts/src/customer-hosting-commands.ts';
 import type { SpokeAcquiredRelease, SpokeRetentionOperation } from '../../contracts/src/spoke-acquisition.ts';
 
-type RetentionStore = Pick<Store, 'getTeamMember' | 'getTeam' | 'readSpokeAcquisition' | 'reserveSpokeRetention' | 'readSpokeRetention'>;
+type RetentionStore = Pick<Store, 'getTeamMember' | 'getTeam' | 'readSpokeAcquisition' | 'reserveSpokeRetention' |
+  'readSpokeRetention' | 'reserveSpokeRetentionRetry'>;
 type Status = components['schemas']['RetainedRelease']['status'];
 type Observation = components['schemas']['Observation'];
 type Scope = { teamId: string; personId: string };
@@ -14,6 +15,15 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const projection: Record<PrivateRegistryReleaseStatus['state'], Status> = {
   unconfigured: 'upstream_only', available: 'upstream_only', syncing: 'copying', failed: 'failed', ready: 'verified_offline',
 };
+
+function statusForOperation(row: SpokeRetentionOperation, status: PrivateRegistryReleaseStatus): PrivateRegistryReleaseStatus {
+  if (status.state === 'ready' && Date.parse(status.verifiedAt) < Date.parse(row.createdAt)) return { state: 'available' };
+  return status;
+}
+
+function retryable({ state }: PrivateRegistryReleaseStatus) {
+  return state === 'available' || state === 'failed';
+}
 
 function retainedPin({ receipt: { pin }, acquisition }: SpokeAcquiredRelease,
   status?: PrivateRegistryReleaseStatus): components['schemas']['Pin'] {
@@ -52,9 +62,10 @@ export function spokeRetention(store: RetentionStore, installationId: string, si
       reference: 'Spoke registry copy', ...(link ? { link } : {}) };
   }
 
-  async function operation(row: SpokeRetentionOperation, acquired: SpokeAcquiredRelease, status: PrivateRegistryReleaseStatus) {
+  async function operation(row: SpokeRetentionOperation, acquired: SpokeAcquiredRelease, snapshot: PrivateRegistryReleaseStatus) {
     const team = await store.getTeam(row.teamId);
     if (!team.ok) return { status: 404 } as const;
+    const status = statusForOperation(row, snapshot);
     const href = new URL('/dashboard/operations/' + row.id, siteOrigin).href;
     const address = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/marketplace/acquisitions/' + encodeURIComponent(row.receiptId);
     const state = status.state === 'ready' ? 'succeeded' : status.state === 'syncing' ? 'applying' :
@@ -64,6 +75,7 @@ export function spokeRetention(store: RetentionStore, installationId: string, si
     const body: components['schemas']['Operation'] = {
       id: row.id, scope: { installationId, teamId: row.teamId }, action: 'retain_release',
       state, createdAt: row.createdAt,
+      ...(retryable(status) ? { retryable: true } : {}),
       ...(status.state === 'ready' ? { updatedAt: status.verifiedAt, observed: retainedPin(acquired) } : {}),
       evidence: [evidence(status, { rel: 'receipt', href: new URL(address, siteOrigin).href })],
       blockers: state === 'failed' ? [{ code: 'temporarily_unavailable', message }] : [],
@@ -94,10 +106,23 @@ export function spokeRetention(store: RetentionStore, installationId: string, si
       if (!row) return { status: 409, reason: 'This request key already identifies a different receipt.' } as const;
       const replay = row.id !== id;
       let status = await copy(scope.teamId, target.acquired, replay ? 'status' : 'sync');
-      // A lost initial request can leave a journal entry before the worker starts.
-      if (replay && status?.state === 'available') status = await copy(scope.teamId, target.acquired, 'sync');
+      // A lost request or worker restart can leave the operation without new registry evidence.
+      if (replay && status && statusForOperation(row, status).state === 'available') {
+        status = await copy(scope.teamId, target.acquired, 'sync');
+      }
       if (!status) return { status: 503, reason: 'The private registry is unavailable. You can retry this request.' } as const;
       return operation(row, target.acquired, status);
+    },
+    async retry(personId: string, id: string, key: string) {
+      const row = await store.readSpokeRetention(id, personId);
+      if (!row) return;
+      const target = await receipt({ personId, teamId: row.teamId }, row.receiptId, true);
+      if (!target.acquired) return target;
+      let status = await copy(row.teamId, target.acquired, 'status');
+      if (status && retryable(statusForOperation(row, status)) && await store.reserveSpokeRetentionRetry(id, personId, hash(key))) {
+        status = await copy(row.teamId, target.acquired, 'sync');
+      }
+      return status ? operation(row, target.acquired, status) : { status: 503, reason: 'The private registry is unavailable.' } as const;
     },
     async readOperation(personId: string, id: string) {
       const row = await store.readSpokeRetention(id, personId);

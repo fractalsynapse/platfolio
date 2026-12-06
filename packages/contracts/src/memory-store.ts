@@ -1182,6 +1182,7 @@ export class MemoryStore implements Store {
 
   private readonly spokeRetention = new Map<string, SpokeRetentionOperation>();
   private readonly spokeRetentionRequests = new Map<string, SpokeRetentionOperation>();
+  private readonly spokeRetentionRetries = new Set<string>();
 
   async reserveSpokeRetention(operation: SpokeRetentionOperation) {
     const { teamId, personId, requestDigest, receiptId } = operation;
@@ -1198,6 +1199,15 @@ export class MemoryStore implements Store {
   async readSpokeRetention(id: string, personId: string) {
     const row = this.spokeRetention.get(id);
     return row && this.members.has(row.teamId + '\u0000' + personId) ? copy(row) : undefined;
+  }
+
+  async reserveSpokeRetentionRetry(id: string, personId: string, requestDigest: string) {
+    const row = this.spokeRetention.get(id);
+    if (!row || this.members.get(row.teamId + '\u0000' + personId)?.role !== 'owner') return false;
+    const request = JSON.stringify([id, requestDigest]);
+    if (this.spokeRetentionRetries.has(request)) return false;
+    this.spokeRetentionRetries.add(request);
+    return true;
   }
 
   async readSpokeAcquisition(teamId: string, receiptId: string) {

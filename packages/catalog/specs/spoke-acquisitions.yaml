@@ -1,5 +1,5 @@
 name: Spoke acquisitions
-version: 0.1.0
+version: 0.2.0
 owner: Acquisition ledger on the private installation
 interfaces:
   acquire: ../../../docs/openapi.yaml#/components/schemas/Acquire
@@ -18,4 +18,5 @@ retention:
   scope: The receipt, image graph, and recipe stay bound to the buyer's private team and exact release.
   idempotency: A team owner's request key names one receipt sync operation. The private worker reuses verified blobs when a transfer restarts.
   readBack: Check the spoke worker for copy state. Offline availability requires a verified local image graph and the original saved recipe.
-  authorization: A team owner starts a sync from the UI or through a granted MCP action. Team members may read copy evidence.
+  resume: An eligible retry keeps the original operation and receipt. The spoke journals each retry request key before dispatch and reports success from verification recorded since the operation began.
+  authorization: A team owner starts or resumes a sync from the UI or through a granted MCP action. Team members may read copy evidence.

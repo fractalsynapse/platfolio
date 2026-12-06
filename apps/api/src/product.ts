@@ -196,15 +196,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       });
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor));
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
+      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined);
+        builds || undefined, acquisitions?.retryOperation);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, config.hubBootstrapKey, apiOrigin)] : [];
       const setupJournal = setupOperations(context, id, siteOrigin, config.customerLaunch?.teamId);
       const registry = bindSpokeRegistry(contract, context, config, fetchKeys, setupJournal);
-      const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const drafts = role === 'spoke' ? bindAppDrafts(contract, context, id, siteOrigin, {
         readCompose: spokeGithub?.readCompose, verifyAcquisition: acquisitions?.verify,
       }, starters) : undefined;
@@ -219,7 +219,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return retained?.status === 200 && retained.body.status === 'verified_offline';
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
-        retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
+        retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
+        planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
