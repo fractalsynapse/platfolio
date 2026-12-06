@@ -9,9 +9,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
 | Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection before P4.4 hosted acceptance. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
-| Latest verified local candidate | `89a77a8` passed the full repository gate for acquired-release promotion. Source-built promotion passed the local Compose browser, live HTTP and MCP, and provider adapter checks below. |
+| Latest verified local candidate | `537e9d9` passed the focused live HTTP and MCP acceptance and type checks. `a11e92f` passed the local Compose and Playwright rehearsal for deployment and volume safety. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
-| Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
+| Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. The existing-volume picker awaits approval to add scoped choices to the locked hosting mappings response. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) · [P4.3 deployment review evidence](#p43-deployment-review-evidence) |
 
 At the end of each work session, update this table and the relevant checklist lines. Add the exact commit, target and non-secret evidence references. When a check fails or is inapplicable, record why, the next action, and which tasks depend on it. Mark staging acceptance from the staging check rather than from the local result. Refresh affected evidence when the candidate, test data, permission, or target changes.
@@ -215,7 +215,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Include pinned OCI storage and the authenticated gateway in the private workspace installer. Local renderer and provider tests checked its persistent volume, private storage, exact service inventory, gateway port and authentication. Playwright verified the included registry from Connections. Hosted pulls remain part of P4.4.
   - [ ] Connect and verify an existing OCI registry using an owner-supplied scoped credential. The reviewed page needs a way to submit the endpoint, repository and encrypted credentials. The locked attach operation currently accepts an existing connection ID.
   - Local repository gate on `fd81119` passed 735 tests with one optional credentialed GitHub probe skipped. The rotation UI and shared-service follow-ups passed focused Playwright, REST and MCP, type, and product contract checks.
-- [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests. Observe exact pin and app or worker readiness.
+- [x] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests locally. Observe exact pin and app or worker readiness. Hosted acceptance remains P4.4.
   - [x] Verify first-deployment review for a Compose app and an acquired release through the local browser, HTTP, and MCP. Record the connection, exact pin, provider placement and actionable blockers without provider mutations.
   - [x] Apply an approved Starter Web OCI review through the spoke worker against the local Railway fixture. Read back the exact running image and persist the verified pin. Exercise a mismatched read-back and retry through the live HTTP gateway.
   - [x] Dispatch a source build through the selected GitHub connection, reconcile an uncertain dispatch, and retry a confirmed failed run. Local Playwright, live HTTP and MCP checked the exact commit and the build’s separate evidence.
@@ -244,6 +244,8 @@ At the end of each work session, update this table and the relevant checklist li
 - The Railway fixture reproduced a single volume being moved between two services declaring the same mount path. The adapter now checks the exact environment and service attachment, verifies newly attached disks, and includes declared mounts in same-plan retry coverage. The focused suite preserved the two owners across reapply and refused unreadable inventory, pending deletion, and an unidentified retained disk without creating or moving one. Explicit selection by resource ID in the hosting settings remains open. [Volume adapter tests](../packages/contracts/test/railway-volumes.test.ts) · [Railway volume API](https://docs.railway.com/integrations/api/manage-volumes)
 
 - The local HTTP and MCP rehearsal acquired a separate Shared Identity fixture release, reviewed its HTTPS target, and applied it twice with one resulting deployment. The real spoke worker adapter used the exact receipt and verified the running digest against the Railway fixture. A different team could not read its deployment. This covers the installation path. Shared Identity runtime and consumer binding are exercised by P4.4 and P6. [Shared-service acceptance](../apps/api/test/fixtures/shared-service-deployment.ts)
+
+- The existing Starter Worker repository at `8d68d19` ran from its unchanged Compose and development overlay with Compose 5.6.0 and Engine 29.9.1. The worker became healthy, processed a job, and recovered the same job record from the same named volume after container recreation. Neither container published a host port. The local test project, volume, and image were removed after verification.
 
 ### P4.3 deployment review evidence
 
@@ -277,6 +279,8 @@ At the end of each work session, update this table and the relevant checklist li
 - Live local HTTP and MCP returned the same promotion review and verified the applied staging pin in production. The test observed one provider promotion and zero additional GitHub build dispatches. The Railway adapter fixture blocked missing registry images and stale staging evidence before mutation. One image was switched, the unchanged public sidecar retained its deployment ID, both volume references stayed attached, and verification caused no redeploy. The first HTTP rehearsal used a shorter deadline than the scheduled GitHub status poll. A bounded retry with the corrected deadline observed the actual result. [HTTP and MCP acceptance](../apps/api/test/fixtures/source-promotion.ts) · [Railway adapter test](../apps/control-plane/test/private-source-promotion.test.ts)
 
 - The initial full gate on `272e898` caught a change to generated machine-ingress schema ordering. The shared evidence now preserves the existing property order and the machine-ingress parity check passes again. The three locked product contracts are unchanged.
+
+- On `a11e92f`, the full local Compose browser rehearsal passed again after directing temporary files to a directory with available inodes. The spoke verified both deployment paths, the separate Starter Web OCI 0.1.0 cold pull with the fixture hub offline, and OpenBao recovery of the original secret. No Railway project was provisioned by this rehearsal.
 
 ## P5 · Daily operations and recovery
 
