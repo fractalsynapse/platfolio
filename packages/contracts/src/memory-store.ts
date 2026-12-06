@@ -79,13 +79,13 @@ export class MemoryStore implements Store {
   private readonly appBuilds = new Map<string, AppBuild>();
 
   async reserveAppBuild(intent: AppBuildIntent) {
-    const { teamId, actorId, appId, environment, requestKey, source, composeDigest } = intent;
+    const { teamId, actorId, appId, environment, requestKey, source, composeDigest, definitionCommit } = intent;
     const [app, environments] = await Promise.all([this.findAppDraft(teamId, { id: appId }), this.listAppEnvironments(teamId, appId)]);
     if (this.members.get(`${teamId}\u0000${actorId}`)?.role !== 'owner') return;
     const previous = [...this.appBuilds.values()].find((entry) => entry.teamId === teamId && entry.actorId === actorId && entry.requestKey === requestKey);
     if (previous) return sameBuild(previous, intent) ? copy(previous) : undefined;
     if (!environments.some(({ name }) => name === environment) || app?.compose?.digest !== composeDigest ||
-      app.compose.repositorySource?.repository !== source.repository || app.compose.repositorySource.commit !== source.commit ||
+      app.compose.repositorySource?.repository !== source.repository || app.compose.repositorySource.commit !== definitionCommit ||
       this.activeAppBuild(intent)) return;
     const record = queuedBuild(intent);
     this.appBuilds.set(record.id, record);

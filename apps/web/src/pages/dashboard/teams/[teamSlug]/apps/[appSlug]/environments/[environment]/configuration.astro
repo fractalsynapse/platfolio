@@ -35,6 +35,8 @@ if (read?.response.status === 404) return Astro.rewrite('/404');
 if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
 const definition = definitionResult.data;
 const sourceCommit = definition.compose?.commit;
+let buildCommit = sourceCommit ?? '';
+let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
 const sourceHref = appsPath + '/new?draft=' + encodeURIComponent(app.data.id);
 const saved = Astro.url.searchParams.get('saved') === 'hosting';
@@ -47,10 +49,11 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const build = form?.get('intent') === 'build';
   if (build && sourceCommit) {
-    const workflowRef = String(form.get('workflow') ?? '').trim();
+    buildCommit = String(form.get('commit') ?? '').trim().toLowerCase();
+    workflowRef = String(form.get('workflow') ?? '').trim();
     const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
       params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
-      body: { sourceCommit, ...(workflowRef ? { workflowRef } : {}) },
+      body: { sourceCommit: buildCommit, ...(workflowRef ? { workflowRef } : {}) },
     }).catch(() => null);
     if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
     error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
@@ -97,9 +100,10 @@ if (Astro.request.method === 'POST') {
   {owner && sourceCommit && definition.services.some(({ source }) => source === 'build') &&
     <form class="workspace-form" method="post">
       <h2>Build from GitHub</h2>
-      <p>Build <code>{sourceCommit.slice(0, 12)}</code> for {environment}. Deployment is reviewed separately.</p>
+      <p>Build the selected commit for {environment}. A newer commit must have the same Compose file.</p>
+      <label>Source commit <input name="commit" value={buildCommit} minlength="40" maxlength="64" spellcheck="false" required /></label>
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <label>Workflow file <input name="workflow" value="build.yaml" maxlength="120" required /></label>
+      <label>Workflow file <input name="workflow" value={workflowRef} maxlength="120" required /></label>
       <button class="button" type="submit" name="intent" value="build">Request build</button>
     </form>}
   <div class="workspace-launch-layout hosting-layout">

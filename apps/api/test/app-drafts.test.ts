@@ -14,7 +14,7 @@ import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts'
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
-import { sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
+import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -73,9 +73,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
+    if (command.action === 'github-compose-source') return sourceComposeForBuild(command.body, starterTarget.repository);
     if (command.action === 'github-build-dispatch') {
       assert.equal(command.body.repository, starterTarget.repository);
-      assert.equal(command.body.commit, starterCommit);
+      assert.equal(command.body.commit, productionBuild ? newerSourceCommit : starterCommit);
       buildDispatches++;
       if (productionBuild) return Response.json({ state: 'running', runId: 3, repositoryId: 123 });
       return Response.json(command.body.attempt === 1 ? { state: 'unconfirmed' } : { state: 'running', runId: 2, repositoryId: 123 });

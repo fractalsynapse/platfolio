@@ -13,7 +13,7 @@ export const AppBuildSchema = z.strictObject({
   id: z.uuid(), teamId: z.string().min(1).max(160), actorId: z.string().min(1).max(160), appId: z.uuid(),
   environment: z.string().min(1).max(63), requestKey: z.string().regex(/^[0-9a-f]{64}$/),
   source: GithubBuildRequestSchema.omit({ buildId: true, attempt: true }), composeDigest: digest,
-  pinDigest: digest,
+  definitionCommit: GithubBuildRequestSchema.shape.commit, pinDigest: digest,
   state: z.enum(['queued', 'dispatching', 'running', 'failed', 'uncertain', 'awaiting_artifacts', 'succeeded']),
   reason: z.enum(['connection', 'source', 'workflow', 'run_failed', 'unconfirmed', 'registry']).optional(),
   createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), nextCheck: z.iso.datetime(),
@@ -27,14 +27,15 @@ export const AppBuildSchema = z.strictObject({
 export type AppBuild = z.infer<typeof AppBuildSchema>;
 export type AppBuildReport = z.infer<typeof report>;
 export type AppBuildIntent = Pick<AppBuild, 'id' | 'teamId' | 'actorId' | 'appId' | 'environment' | 'requestKey' |
-  'source' | 'composeDigest' | 'pinDigest' | 'createdAt'>;
+  'source' | 'composeDigest' | 'definitionCommit' | 'pinDigest' | 'createdAt'>;
 export const activeBuild = (state: AppBuild['state']) => ['queued', 'dispatching', 'running', 'uncertain'].includes(state);
 export const queuedBuild = (intent: AppBuildIntent): AppBuild => ({
   ...intent, state: 'queued', revision: 0, attempt: 1, nextCheck: intent.createdAt, updatedAt: intent.createdAt,
 });
 export const sameBuild = (record: AppBuild, intent: AppBuildIntent) => record.appId === intent.appId &&
   record.environment === intent.environment && record.source.repository === intent.source.repository && record.source.commit === intent.source.commit &&
-  record.source.workflow === intent.source.workflow && record.composeDigest === intent.composeDigest;
+  record.source.workflow === intent.source.workflow && record.composeDigest === intent.composeDigest &&
+  record.definitionCommit === intent.definitionCommit && record.pinDigest === intent.pinDigest;
 
 export interface AppBuilds {
   reserveAppBuild(intent: AppBuildIntent): Promise<AppBuild | undefined>;

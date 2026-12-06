@@ -6,6 +6,8 @@ import { physicalServiceName, signToken, type createIdentityFixture, type Custom
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { registryBuildNamespace } from '../../../../packages/contracts/src/spoke-registry-key.ts';
 import { proveBuildReview } from './source-build-acceptance.ts';
+import type { GithubComposeSource } from '../../../../packages/contracts/src/github-connection.ts';
+import { draftCompose } from './compose-draft.ts';
 
 export function sourcePromotionProvider() {
   let snapshot: StateSnapshot | undefined;
@@ -52,6 +54,17 @@ export function sourcePromotionProvider() {
   };
 }
 
+export const newerSourceCommit = 'dc'.repeat(20);
+const changedComposeCommit = 'de'.repeat(20);
+
+export function sourceComposeForBuild(source: GithubComposeSource, repository: string) {
+  assert.equal(source.repository, repository);
+  assert.equal(source.composePath, 'compose.yaml');
+  if (source.commit === changedComposeCommit) return Response.json({ ...source, text: draftCompose + '\n# changed' });
+  assert.equal(source.commit, newerSourceCommit);
+  return Response.json({ ...source, text: draftCompose });
+}
+
 type Plan = components['schemas']['Plan'];
 type State = components['schemas']['OperationState'];
 export async function verifySourcePromotion({ client, mcp, stage, headers, commit, repo, api, slug, identity, provider }: {
@@ -89,25 +102,39 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
     headers, params: { path: app, header: header() }, body: { name: 'production' },
   });
   assert.equal(created.response.status, 201, JSON.stringify(created.error));
-  const build = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
-    headers, params: { path: production, header: header() }, body: { sourceCommit: commit, workflowRef: 'build.yaml' },
+  const buildPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/builds' as const;
+  const requestBuild = (sourceCommit: string, requestHeader = header()) => client().POST(buildPath, {
+    headers, params: { path: production, header: requestHeader }, body: { sourceCommit, workflowRef: 'build.yaml' },
   });
+  const changed = await requestBuild(changedComposeCommit);
+  assert.equal(changed.response.status, 202, JSON.stringify(changed.error));
+  const refused = await wait(changed.data!.id, 'failed');
+  assert.match(refused.blockers[0]!.message, /match the saved deployment definition/);
+  assert.equal(refused.retryable, false);
+  const selectedRequest = header();
+  const build = await requestBuild(newerSourceCommit, selectedRequest);
   assert.equal(build.response.status, 202, JSON.stringify(build.error));
+  assert.equal(build.data?.before?.sourceCommit, newerSourceCommit);
+  assert.equal((await requestBuild(newerSourceCommit, selectedRequest)).data?.id, build.data?.id);
+  assert.equal((await requestBuild(changedComposeCommit, selectedRequest)).response.status, 409);
   const buildId = build.data!.id;
   await wait(buildId, 'verifying');
   const ingress = '/worker/release-artifacts';
   const ref = 'refs/heads/main';
-  const token = signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: api + '/api/v2' + ingress + '#' + buildId + '-1',
-    extra: { iat: Math.floor(Date.now() / 1000), repository: repo, repository_id: '123', sha: commit, workflow_sha: commit, ref,
+  const token = (sha: string) => signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: api + '/api/v2' + ingress + '#' + buildId + '-1',
+    extra: { iat: Math.floor(Date.now() / 1000), repository: repo, repository_id: '123', sha, workflow_sha: sha, ref,
       workflow_ref: repo + '/.github/workflows/build.yaml@' + ref, event_name: 'workflow_dispatch', run_id: '3', run_attempt: '1' } });
-  const accepted = await client().POST(ingress, {
-    headers: { Authorization: 'Bearer ' + token }, params: { header: header() },
+  const report = (sha: string) => client().POST(ingress, {
+    headers: { Authorization: 'Bearer ' + token(sha) }, params: { header: header() },
     body: { connectionId: 'included', observedAt: new Date().toISOString(), artifacts: [{
       service: 'web', digest: 'sha256:' + 'e4'.repeat(32), repository: registryBuildNamespace(app.teamId, slug) + '/web',
     }] },
   });
-  assert.deepEqual(accepted.data, { accepted: true });
+  assert.equal((await report(commit)).response.status, 404);
+  assert.deepEqual((await report(newerSourceCommit)).data, { accepted: true });
   const old = await wait(buildId, 'succeeded');
+  assert.equal(old.observed?.sourceCommit, newerSourceCommit);
+  assert.equal(stage.proposed?.sourceCommit, commit);
   const previous = await proveBuildReview(client, mcp, headers, production, old.observed!);
   await apply(previous);
   const input = { action: 'promote_release' as const, stagingDeploymentId: stage.id, expectedAppliedDigest: previous.proposed!.digest };

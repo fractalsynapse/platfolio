@@ -120,7 +120,7 @@ export async function verifySourceBuild({ client, auth, mcp, teamId, appId, comm
     client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
       headers: auth(actor), params: { path, header }, body: { sourceCommit, workflowRef },
     });
-  assert.equal((await request('b'.repeat(40))).response.status, 422);
+  assert.equal((await request('not-a-commit')).response.status, 422);
   assert.equal((await request(commit, 'outside-team')).response.status, 404);
   const queued = await Promise.all([request(), request()]);
   assert.equal(queued[0]?.response.status, 202, JSON.stringify(queued[0]?.error));

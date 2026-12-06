@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createIdentityFixture, signToken } from '@platfolio/contracts';
-import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureCommit, githubFixtureNextCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { artifactImages, artifactNamespace } from '../../../control-plane/src/marketplace-artifacts.ts';
 import { registryBuildNamespace } from '../../../../packages/contracts/src/spoke-registry-key.ts';
 import { copyImage } from '../../../../scripts/customer-marketplace-retention.ts';
@@ -24,9 +24,10 @@ export async function browserBuildReport(options: {
     async publish(buildId: string, staged = false) {
       const target = staged ? staging : production;
       const ref = 'refs/heads/main';
+      const commit = staged ? githubFixtureNextCommit : githubFixtureCommit;
       const token = signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: endpoint + '#' + buildId + (staged ? '-1' : '-2'),
-        extra: { iat: Math.floor(Date.now() / 1000), repository: githubFixtureRepo, repository_id: '123', sha: githubFixtureCommit,
-          workflow_sha: githubFixtureCommit, workflow_ref: githubFixtureRepo + '/.github/workflows/build.yaml@' + ref,
+        extra: { iat: Math.floor(Date.now() / 1000), repository: githubFixtureRepo, repository_id: '123', sha: commit,
+          workflow_sha: commit, workflow_ref: githubFixtureRepo + '/.github/workflows/build.yaml@' + ref,
           ref, event_name: 'workflow_dispatch', run_id: staged ? '3' : '2', run_attempt: '1' } });
       const reply = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json',
         authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, body: JSON.stringify({ connectionId: 'included',

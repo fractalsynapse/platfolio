@@ -5,6 +5,18 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Build a newer commit against the saved Compose definition (#288)
+
+Owners can select an exact commit from the app's existing GitHub repository.
+The spoke checks that the commit preserves the saved Compose file before
+dispatch. Build and deployment evidence record the selected source commit and
+the verified registry images.
+
+### Fixed — Package the private installation worker's build modules (#288)
+
+The control-plane image ships the private worker scripts together. The GitHub
+workflow reader now runs inside the package that supplies its YAML parser.
+
 ### Fixed — Keep same-path Railway volumes with their own services (#288)
 
 The Railway adapter checks each attachment in its project and environment.

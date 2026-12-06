@@ -117,6 +117,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const customer = role === 'spoke' && config.customerLaunch;
       const worker = customer && customerLaunch(customer, fetchKeys);
       const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, {
+        readCompose: spokeGithub?.readCompose,
         async dispatch(input) {
           const response = await worker.call('github-build-dispatch', input);
           if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;

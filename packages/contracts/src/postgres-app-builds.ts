@@ -10,7 +10,7 @@ export function postgresAppBuilds(pool: Pool, tables: { builds: string; apps: st
   };
   return {
     async reserveAppBuild(intent) {
-      const { id, teamId, actorId, appId, environment, requestKey, createdAt, source, composeDigest } = intent;
+      const { id, teamId, actorId, appId, environment, requestKey, createdAt, source, composeDigest, definitionCommit } = intent;
       const [created] = await records(`INSERT INTO ${builds} (id, team_id, actor_id, app_id, environment, request_key, state, next_check, document)
         SELECT $1::uuid, $2, $3, $4::uuid, $5, $6, 'queued', $7::timestamptz, $8::jsonb
         FROM ${apps} a JOIN ${environments} e ON e.app_id = a.id AND e.name = $5
@@ -19,7 +19,7 @@ export function postgresAppBuilds(pool: Pool, tables: { builds: string; apps: st
           AND a.document #>> '{compose,repositorySource,repository}' = $9 AND a.document #>> '{compose,repositorySource,commit}' = $10
           AND a.document #>> '{compose,digest}' = $11
         ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, actorId, appId, environment, requestKey, createdAt,
-        queuedBuild(intent), source.repository, source.commit, composeDigest]);
+        queuedBuild(intent), source.repository, definitionCommit, composeDigest]);
       if (created) return created;
       const [previous] = await records(`SELECT b.document FROM ${builds} b JOIN ${membership} m
         ON m.team_id = b.team_id AND m.person_id = b.actor_id AND m.role = 'owner'

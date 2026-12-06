@@ -7,6 +7,7 @@ export const githubFixtureAccount = 'platfolio-fixtures';
 export const githubFixtureSlug = 'platfolio-spoke-fixture';
 export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
 export const githubFixtureCommit = 'a'.repeat(40);
+export const githubFixtureNextCommit = 'c'.repeat(40);
 export const githubFixtureCompose = 'services:\r\n  web:\r\n    build: .\r\n    ports: [8080:8080]\r\n# Selected GitHub file\r\n';
 const workflow = [
   'name: Build', 'run-name: Platfolio build ${{ inputs.build_id }}', 'on:', '  workflow_dispatch:', '    inputs:',
@@ -17,8 +18,8 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const calls = { conversions: 0, tokens: 0, revoked: 0, removals: 0 };
-  const builds = new Map<number, string>();
-  const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false };
+  const builds = new Map<number, { title: string; commit: string }>();
+  const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false, advanceAfterRetry: false };
   const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount, removalDelayed: false, updatedAt: '2026-12-05T00:00:00Z' };
   const account = () => ({ login: scope.owner, type: 'Organization' });
   const fetcher: typeof fetch = async (input, init) => {
@@ -63,35 +64,38 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     if (url.pathname === contentPath) return Response.json({ id: 123, full_name: githubFixtureRepo,
       default_branch: 'main', archived: false, disabled: false });
     if (url.pathname.startsWith(contentPath + '/git/commits/')) {
-      return url.pathname.endsWith('/' + githubFixtureCommit) ? Response.json({ sha: githubFixtureCommit })
+      const commit = url.pathname.split('/').at(-1);
+      return commit === githubFixtureCommit || commit === buildBehavior.head ? Response.json({ sha: commit })
         : Response.json({ message: 'Not Found' }, { status: 404 });
     }
     if (url.pathname === contentPath + '/commits/main') return Response.json({ sha: buildBehavior.head });
     if (url.pathname.startsWith(contentPath + '/actions/')) {
       assert.equal(new Headers(init?.headers).get('x-github-api-version'), '2026-03-10');
       const begin = contentPath + '/actions/workflows/build.yaml/';
-      const run = (id: number) => ({ id, run_attempt: 1, head_sha: buildBehavior.wrongHead ? 'b'.repeat(40) : githubFixtureCommit,
+      const run = (id: number) => ({ id, run_attempt: 1, head_sha: buildBehavior.wrongHead ? 'b'.repeat(40) : builds.get(id)!.commit,
         repository: { id: 123 }, head_repository: { id: 123 }, event: 'workflow_dispatch', path: '.github/workflows/build.yaml@main',
-        display_title: 'Platfolio build ' + builds.get(id), status: 'completed', conclusion: id === 1 ? 'failure' : 'success' });
+        display_title: 'Platfolio build ' + builds.get(id)!.title, status: 'completed', conclusion: id === 1 ? 'failure' : 'success' });
       if (url.pathname === begin + 'dispatches') {
         const body = JSON.parse(String(init?.body));
         assert.equal(body.ref, 'main');
-        assert.equal(body.inputs.source_commit, githubFixtureCommit);
+        assert.equal(body.inputs.source_commit, buildBehavior.head);
         assert.match(body.inputs.build_id, /^[a-f0-9-]{36}-\d+$/);
         const id = builds.size + 1;
-        builds.set(id, body.inputs.build_id);
+        builds.set(id, { title: body.inputs.build_id, commit: body.inputs.source_commit });
+        if (id === 2 && buildBehavior.advanceAfterRetry) buildBehavior.head = githubFixtureNextCommit;
         if (buildBehavior.dropDispatchResponse) return new Response(null, { status: 502 });
         return Response.json({ workflow_run_id: id });
       }
       if (url.pathname === begin + 'runs') {
-        assert.equal(url.searchParams.get('head_sha'), githubFixtureCommit);
-        return Response.json({ total_count: builds.size, workflow_runs: [...builds.keys()].map(run) });
+        const commit = url.searchParams.get('head_sha');
+        const ids = [...builds].filter(([, build]) => build.commit === commit).map(([id]) => id);
+        return Response.json({ total_count: ids.length, workflow_runs: ids.map(run) });
       }
       const id = Number(url.pathname.split('/').at(-1));
       return builds.has(id) ? Response.json(run(id)) : new Response(null, { status: 404 });
     }
     if ([contentPath + '/contents/infra/compose.yaml', contentPath + '/contents/.github/workflows/build.yaml'].includes(url.pathname)) {
-      assert.equal(url.searchParams.get('ref'), githubFixtureCommit);
+      assert.ok([githubFixtureCommit, buildBehavior.head].includes(url.searchParams.get('ref') ?? ''));
       const path = url.pathname.slice((contentPath + '/contents/').length);
       const bytes = Buffer.from(path === 'infra/compose.yaml' ? githubFixtureCompose : workflow);
       const sha = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');

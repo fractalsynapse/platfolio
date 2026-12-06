@@ -17,7 +17,7 @@ firstDeploymentReview:
   mcp: platfolio_plan_deployment
   scope: Owning team, app, environment, and the selected verified spoke connection
   source: The saved definition digest and mapping revision identify the review inputs.
-  pin: An imported source build uses verified registry images from the saved Compose commit and environment. An acquired recipe retains its verified image digests and can be deployed separately to each environment it enables.
+  pin: An imported source build uses verified registry images from the selected commit and environment, bound to the saved Compose definition. An acquired recipe retains its verified image digests and can be deployed separately to each environment it enables.
   custody: The persisted provider plan is internal. Both gateways expose the same scoped review, pin, service and blocker projection.
   effect: Record an immutable review. Provider execution and observed health are separate.
   retry: Replay the same review for the same request key and mapping revision. A changed revision requires a new review.
@@ -57,7 +57,7 @@ promoteRelease:
 sourceBuild:
   http: requestBuild, retryOperation, getOperation, getDeployment
   mcp: platfolio_get_operation, platfolio_get_deployment
-  authority: The spoke owner dispatches a workflow in the selected GitHub repository for the saved Compose commit.
+  authority: The spoke owner dispatches a workflow in the selected GitHub repository at an exact commit. For a newer commit, the worker checks the original Compose path and bytes using the scoped repository connection.
   queue: Reserve one active build per app environment and journal the operation and attempt before dispatch.
   recovery: Look up the same attempt after an uncertain dispatch. A confirmed failed run can start a new attempt with a fresh retry key. Replaying a recorded retry key reads the resulting operation.
   evidence: Check the repository, workflow, attempt and exact commit in the GitHub run. A successful run waits for verified OCI artifacts.

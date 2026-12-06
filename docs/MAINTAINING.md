@@ -156,8 +156,11 @@ then stops registry storage and verifies that the worker reports degraded health
 ### Dispatch a source build from a spoke
 
 Choose **Build from GitHub** on the app environment’s Configuration page.
-The spoke uses the selected repository and full commit saved with the Compose
-source. That commit must be the default branch head when the spoke checks it.
+The form starts with the saved Compose commit. To build newer code, enter
+the full commit from the same repository. The spoke reads Compose at that
+commit and requires its bytes to match the saved file. A changed Compose
+definition needs a separate review before it can be used. The selected
+commit must be the default branch head when the spoke dispatches the build.
 The GitHub App needs Actions write on the selected repository. Approve the
 updated permission in GitHub if the installation predates build dispatch.
 
@@ -196,7 +199,7 @@ recording the report. The worker then checks each manifest and blob by digest
 through the included registry. Use **Verify images again** after resolving a
 registry failure. The build evidence page lists the verified digests.
 From Configuration, review the deployment to select these images for the
-saved source commit. The worker verifies the approved images again before
+selected source commit. The worker verifies the approved images again before
 provisioning and supplies a pull credential limited to their repositories and
 digests. GitHub and the hub are outside this pull path.
 [GitHub Actions OIDC claims](https://docs.github.com/en/actions/reference/security/oidc)

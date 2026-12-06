@@ -5,7 +5,7 @@ import { activeBuild, type AppBuild } from '../../contracts/src/app-build.ts';
 import type { AppDeploymentAddress } from '../../contracts/src/app-deployment.ts';
 import { GithubBuildRequestSchema, type GithubBuildObservation, type GithubBuildRequest, type GithubBuildResult } from '../../contracts/src/github-build.ts';
 import type { SpokeBuildImages, SpokeVerifiedBuild } from '../../contracts/src/spoke-registry-key.ts';
-import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
+import { appSourcePin, type AppDraftScope, type ReadCompose } from './app-drafts.ts';
 import { buildArtifactReport, sameBuildArtifactReport } from './build-artifact-report.ts';
 import { operationQueue } from './operation-queue.ts';
 import { buildSourcePin, verifiedBuildPin } from './verified-build.ts';
@@ -17,6 +17,7 @@ type BuildStore = Pick<Store, 'reserveAppBuild' | 'readAppBuild' | 'pendingAppBu
   'withAppDeploymentExecution' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted'>;
 type ReportAssignment = { buildId: string; attempt: number };
 export type SourceBuildWorker = {
+  readCompose?: ReadCompose | undefined;
   dispatch(input: GithubBuildRequest): Promise<GithubBuildResult | undefined>;
   observe(input: GithubBuildObservation): Promise<GithubBuildResult | undefined>;
   verify(input: SpokeBuildImages): Promise<SpokeVerifiedBuild | undefined>;
@@ -24,7 +25,7 @@ export type SourceBuildWorker = {
 
 const message = {
   connection: 'Check the GitHub connection and grant Actions write to the selected repository before retrying.',
-  source: 'The approved commit is no longer the repository’s default-branch head. Review the current Compose source.',
+  source: 'Check the full default-branch commit and its Compose file. A build must match the saved deployment definition.',
   workflow: 'Configure the selected workflow for Platfolio dispatch at the approved commit.',
   run_failed: 'GitHub reported a failed run. Open the run for details or retry this commit.',
   unconfirmed: 'GitHub has not confirmed this dispatch. Retry to look up the same run.',
@@ -63,13 +64,16 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
   }
 
   async function authorizedApp(build: AppBuild) {
-    const { actorId, appId, environment, source, composeDigest } = build;
+    const { actorId, appId, environment, source, composeDigest, definitionCommit } = build;
     const member = await store.getTeamMember(teamId, actorId);
     if (!member.ok || member.value.role !== 'owner') return false;
     const app = await store.findAppDraft(teamId, { id: appId });
-    if (app?.compose?.digest === composeDigest && app.compose.repositorySource?.repository === source.repository &&
-      app.compose.repositorySource.commit === source.commit &&
-      (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return { ...app, compose: app.compose };
+    const definition = app?.compose?.repositorySource;
+    if (app?.compose?.digest === composeDigest && definition?.repository === source.repository &&
+      definition.commit === definitionCommit && appSourcePin(app.compose)?.digest === build.pinDigest &&
+      (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) {
+      return { ...app, compose: app.compose, definition };
+    }
   }
 
   function write(record: AppBuild, patch: Partial<AppBuild>, delay = 0) {
@@ -100,6 +104,14 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       return;
     }
     const first = current.state === 'queued';
+    if (first && current.source.commit !== current.definitionCommit) {
+      const source = { ...app.definition, commit: current.source.commit };
+      const file = await worker.readCompose?.({ teamId, personId: current.actorId }, source);
+      if (file?.text !== app.compose.text) {
+        await write(current, { state: 'failed', reason: 'source' });
+        return;
+      }
+    }
     const row = first ? await write(current, { state: 'dispatching' }) : current;
     if (!row) return;
     const input = { ...row.source, buildId: row.id, attempt: row.attempt };
@@ -161,18 +173,18 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       if (!app || !(await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return { status: 404 } as const;
       const source = app.compose?.repositorySource;
       const pinned = appSourcePin(app.compose);
-      if (!pinned || !source || source.commit !== input.sourceCommit) return { status: 422, reason: 'Select the saved repository and its exact Compose commit.' } as const;
+      if (!pinned || !source) return { status: 422, reason: 'Choose a saved GitHub Compose source before requesting a build.' } as const;
       if (app.starterReviewId && !await store.workspaceReviewCompleted(teamId, app.starterReviewId)) {
         return { status: 422, reason: 'Finish creating the starter repository before requesting a build.' } as const;
       }
       const id = randomUUID();
-      const selected = GithubBuildRequestSchema.safeParse({ repository: source.repository, commit: source.commit,
+      const selected = GithubBuildRequestSchema.safeParse({ repository: source.repository, commit: input.sourceCommit,
         workflow: input.workflowRef?.replace(/^\.github\/workflows\//, '') ?? 'build.yaml', buildId: id, attempt: 1 });
-      if (!selected.success) return { status: 422, reason: 'Choose a workflow YAML file from the selected repository.' } as const;
-      const { workflow } = selected.data;
+      if (!selected.success) return { status: 422, reason: 'Enter a full commit SHA and a workflow YAML file from the selected repository.' } as const;
+      const { repository, commit, workflow } = selected.data;
       const queued = await store.reserveAppBuild({ id, teamId, actorId, appId, environment, createdAt: now(),
-        requestKey: createHash('sha256').update(key).digest('hex'), source: { repository: source.repository, commit: source.commit, workflow },
-        composeDigest: app.compose!.digest, pinDigest: pinned.digest });
+        requestKey: createHash('sha256').update(key).digest('hex'), source: { repository, commit, workflow },
+        composeDigest: app.compose!.digest, definitionCommit: source.commit, pinDigest: pinned.digest });
       if (!queued) return { status: 409, reason: 'Check the current build or start a fresh request for this environment.' } as const;
       queue.kick();
       return operation(queued);

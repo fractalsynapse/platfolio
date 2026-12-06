@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "18.0.0";
+var CONTRACT_VERSION = "19.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28859,6 +28859,7 @@ var AppBuildSchema = external_exports.strictObject({
   requestKey: external_exports.string().regex(/^[0-9a-f]{64}$/),
   source: GithubBuildRequestSchema.omit({ buildId: true, attempt: true }),
   composeDigest: digest4,
+  definitionCommit: GithubBuildRequestSchema.shape.commit,
   pinDigest: digest4,
   state: external_exports.enum(["queued", "dispatching", "running", "failed", "uncertain", "awaiting_artifacts", "succeeded"]),
   reason: external_exports.enum(["connection", "source", "workflow", "run_failed", "unconfirmed", "registry"]).optional(),
