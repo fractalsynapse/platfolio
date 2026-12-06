@@ -26015,6 +26015,36 @@ async function railwayRetainedVolumeIds({ transport, credential }, environmentId
   return ids.sort();
 }
 
+// packages/contracts/src/railway-volume-inventory.ts
+async function readRailwayVolumeAttachments(transport, credential, projectId, environmentId) {
+  const attachments = /* @__PURE__ */ new Map();
+  const cursors = /* @__PURE__ */ new Set();
+  let after = null;
+  for (; ; ) {
+    const data = await transport.graphql({
+      operation: "environment.volumeInstances",
+      credential,
+      query: "query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50, after: $after) { edges { node { serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage endCursor } } } }",
+      variables: { projectId, environmentId, after }
+    });
+    const page = data.environment?.volumeInstances;
+    if (!page || !Array.isArray(page.edges) || typeof page.pageInfo?.hasNextPage !== "boolean") {
+      throw new Error("Railway volume attachment inventory is incomplete");
+    }
+    for (const { node: node2 } of page.edges) {
+      if (!node2?.volumeId || typeof node2.isPendingDeletion !== "boolean" || attachments.has(node2.volumeId)) {
+        throw new Error("Railway volume attachment inventory is incomplete");
+      }
+      attachments.set(node2.volumeId, node2);
+    }
+    if (!page.pageInfo.hasNextPage) return [...attachments.values()];
+    const cursor = page.pageInfo.endCursor;
+    if (!cursor || cursors.has(cursor)) throw new Error("Railway volume attachment inventory is incomplete");
+    cursors.add(cursor);
+    after = cursor;
+  }
+}
+
 // packages/contracts/src/marketplace-release.ts
 import { createHash } from "node:crypto";
 var MarketplaceReleaseSelectionSchema = external_exports.object({
@@ -28401,16 +28431,8 @@ var RailwayInfraProvider = class {
       return null;
     }
   }
-  async volumeInstances(projectId, environmentId, credential) {
-    const data = await this.transport.graphql({
-      operation: "environment.volumeInstances",
-      credential,
-      query: "query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage } } } }",
-      variables: { projectId, environmentId }
-    });
-    const inventory = data.environment?.volumeInstances;
-    if (!inventory || inventory.pageInfo.hasNextPage !== false) throw new Error("Railway volume attachment inventory is incomplete");
-    return inventory.edges.map(({ node: node2 }) => node2);
+  volumeInstances(projectId, environmentId, credential) {
+    return readRailwayVolumeAttachments(this.transport, credential, projectId, environmentId);
   }
   async listVolumes(projectId, credential) {
     const volumes = [];

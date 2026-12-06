@@ -13,6 +13,7 @@ import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
 import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
+import { readRailwayVolumeAttachments, type VolumeAttachment } from './railway-volume-inventory.ts';
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
@@ -145,13 +146,6 @@ export interface RailwayProviderOptions {
 }
 
 interface ServiceNode { id: string; name: string }
-type VolumeAttachment = {
-  volumeId: string;
-  volume: { name: string } | null;
-  serviceId: string | null;
-  mountPath: string | null;
-  isPendingDeletion: boolean;
-};
 type EnvironmentVolumePlan = NonNullable<InfraPlan['environments'][number]['volumes']>[number];
 
 function matchingVolume(inventory: VolumeAttachment[], serviceId: string, mountPath: string, resourceId?: string): boolean {
@@ -2370,18 +2364,8 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  private async volumeInstances(projectId: string, environmentId: string, credential: RailwayCredential): Promise<VolumeAttachment[]> {
-    const data = await this.transport.graphql<{ environment: { volumeInstances?: {
-      edges: { node: VolumeAttachment }[]; pageInfo: { hasNextPage: boolean };
-    } } | null }>({
-      operation: 'environment.volumeInstances',
-      credential,
-      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50) { edges { node { serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage } } } }',
-      variables: { projectId, environmentId },
-    });
-    const inventory = data.environment?.volumeInstances;
-    if (!inventory || inventory.pageInfo.hasNextPage !== false) throw new Error('Railway volume attachment inventory is incomplete');
-    return inventory.edges.map(({ node }) => node);
+  private volumeInstances(projectId: string, environmentId: string, credential: RailwayCredential) {
+    return readRailwayVolumeAttachments(this.transport, credential, projectId, environmentId);
   }
 
   private async listVolumes(projectId: string, credential: RailwayCredential): Promise<{ id: string; name: string }[]> {

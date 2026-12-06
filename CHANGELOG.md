@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify disks across Railway volume inventory pages (#288)
+
+Platfolio reads all pages of the selected environment's volume attachments
+before reusing a disk. An incomplete inventory blocks the deployment.
+
 ### Fixed — Offer TCP ports for Compose hosting settings (#288)
 
 Public HTTPS requires a declared TCP target. UDP remains in the original Compose

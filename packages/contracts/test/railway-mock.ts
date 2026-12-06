@@ -456,14 +456,17 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         // what is mounted here must not answer with what is mounted somewhere else. The double used to filter
         // by project, which made production's surviving disk visible to staging's re-attach path.
         const environmentId = v.environmentId as string;
+        const attachments = this.volumes.filter((volume) => volume.environmentId === environmentId);
+        const offset = Number(v.after ?? 0);
+        const end = offset + 50;
         return {
           environment: {
             volumeInstances: {
-              edges: this.volumes.filter((x) => x.environmentId === environmentId).map((x) => ({
+              edges: attachments.slice(offset, end).map((x) => ({
                 node: { volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
                   volume: { name: x.name }, isPendingDeletion: x.pendingDeletion ?? false },
               })),
-              pageInfo: { hasNextPage: false },
+              pageInfo: { hasNextPage: end < attachments.length, endCursor: end < attachments.length ? String(end) : null },
             },
           },
         } as T;
