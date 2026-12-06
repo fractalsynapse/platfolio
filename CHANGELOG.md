@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Preserve named mounts written in long-form Compose syntax (#288)
+
+Compose inspection and deployment use the same mount parser. It preserves the
+named volume and its target path, and blocks mount options the host cannot provide.
+
 ### Fixed — Deploy private Compose workers without a port (#288)
 
 A private background worker can use its pinned image and named mounts without

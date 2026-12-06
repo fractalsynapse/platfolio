@@ -10,7 +10,8 @@ const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
   'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
   '    ports: ["8080:8080", "9090:9090"]', '    environment:', '      - DATABASE_URL=${DATABASE_URL}',
-  '      - SITE_NAME=Fixture', '    depends_on: [db]', '    volumes: [assets:/srv/assets]',
+  '      - SITE_NAME=Fixture', '    depends_on: [db]', '    volumes:',
+  '      - { type: volume, source: assets, target: /srv/assets }',
   '  db:', '    image: postgres:17', '    volumes: [data:/var/lib/postgresql/data]',
   'volumes:', '  assets:', '  data:', '',
 ].join('\r\n');

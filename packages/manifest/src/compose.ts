@@ -1,6 +1,7 @@
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { ManifestSchema, type Manifest } from './schema.ts';
+import { composeVolumeMounts } from './compose-volumes.ts';
 
 /**
  * Compose as an input adapter (D29, [13](../../../docs/design/13-compose-first-and-execution.md)).
@@ -134,10 +135,6 @@ function memoryMBOf(value: unknown, path: string, issues: ComposeIssue[]): numbe
   return Math.max(1, Math.round(n * (factor[unit] ?? 1)));
 }
 
-/**
- * Refuse anything we cannot honour, and collect what we can. Bind mounts get their own message because
- * they are the one field a silent downgrade would make data loss of: a host path is not a named volume.
- */
 function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
   const base = `services.${name}`;
   for (const key of Object.keys(svc)) {
@@ -150,12 +147,6 @@ function scanService(name: string, svc: Rec, issues: ComposeIssue[]): void {
   const reservations = isRec(resources.reservations) ? resources.reservations : {};
   if (asArr(reservations.devices).length) issues.push({ path: `${base}.deploy.resources.reservations.devices`,
     code: 'compose-unsupported', message: 'This host cannot reserve devices or GPUs. Choose a host that supports this service.' });
-  for (const vol of asArr(svc.volumes)) {
-    const spec = typeof vol === 'string' ? vol : isRec(vol) ? String(vol.source ?? '') : '';
-    if (spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('~')) {
-      issues.push({ path: `${base}.volumes`, code: 'compose-bind-mount', message: 'Bind mounts have no hosted equivalent. Use a named volume for persistent data.' });
-    }
-  }
 }
 
 function readComposeModel(texts: string | string[]) {
@@ -234,11 +225,7 @@ export function inspectComposeSource(texts: string | string[]) {
         message: 'Use an environment reference for this credential and enter its value in secret storage.' });
     }
     const env = environment.flatMap(([key]) => typeof key === 'string' ? [key] : []);
-    const volumes = asArr(svc.volumes).flatMap((value) => {
-      if (typeof value === 'string' && value.includes(':') && !value.startsWith('.')) return [value.split(':', 1)[0] ?? ''];
-      if (isRec(value) && value.type === 'volume' && typeof value.source === 'string') return [value.source];
-      return [];
-    });
+    const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues).map((volume) => volume.name);
     services.push({ name, source, ...(image ? { image } : {}), containerPorts: containerPorts(svc),
       inputs: names(env, /^[A-Za-z_][A-Za-z0-9_]{0,127}$/), volumes: names(volumes, composeName) });
   }
@@ -281,10 +268,11 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
   // resources.volumes, so every mount pushed into it mutated the declaration. The dedupe then compared a
   // list against itself and reported one volume where the author wrote two views of one disk.
   const declaredVolumes: Rec[] = Array.isArray(resources.volumes) ? [...(resources.volumes as Rec[])] : [];
-  const mounts: Rec[] = [];
+  const mounts: { name: string; service: string; mountPath: string }[] = [];
   for (const [name, raw] of Object.entries(services)) {
     const svc = raw as Rec;
     scanService(name, svc, issues);
+    const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues);
     const svcX = isRec(svc['x-platfolio']) ? svc['x-platfolio'] as Rec : {};
 
     // A map-shaped `domains` is refused by name, not dropped. The field is a list of hosts; the per-environment
@@ -384,11 +372,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
         [dependency, isRec(value) ? value.condition ?? 'service_started' : 'service_started'])) } : {}),
       public: svcX.public === true,
     };
-    for (const vol of asArr(svc.volumes)) {
-      const spec = typeof vol === 'string' ? vol : '';
-      const [vname, mount] = spec.split(':');
-      if (vname && mount) mounts.push({ name: vname, service: name, mountPath: mount });
-    }
+    mounts.push(...volumes.map((volume) => ({ ...volume, service: name })));
   }
 
   const identity = isRec(xp.identity) ? xp.identity : { mode: 'none', clients: [] };
@@ -415,7 +399,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
       ...(Array.isArray(xp.capabilities) ? { capabilities: xp.capabilities } : {}),
       identity,
       environments: isRec(xp.environments) ? xp.environments : { production: { enabled: true }, staging: { enabled: false }, preview: { enabled: false } },
-      resources: { ...resources, volumes: mergeVolumes({ volumes: declaredVolumes }, mounts as { name: string; service: string; mountPath: string }[]) },
+      resources: { ...resources, volumes: mergeVolumes({ volumes: declaredVolumes }, mounts) },
       services: outServices,
       dns: isRec(xp.dns) ? xp.dns : {},
       lifecycle: isRec(xp.lifecycle) ? xp.lifecycle : { onSuspend: 'scale-to-zero', onEject: [], onDelete: { graceDays: 30, backupAgeOutDays: 90 } },

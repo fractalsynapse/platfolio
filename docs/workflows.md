@@ -106,6 +106,8 @@ After inspection, choose the environment and hosting connection. Keep Compose vi
 
 A background worker can stay private without a declared port. Its review shows the pinned image and any mounted storage, and the deployment verifies that the provider reports that image running. HTTPS access and HTTP health checks require a declared container port.
 
+Named storage can use either Compose volume syntax. Choose a new disk or a verified existing disk for the declared mount. If the hosting target cannot preserve a mount option such as read-only access or a subpath, inspection names the service and mount before you can approve deployment.
+
 ### Acquire and prepare a shared service or hosted application
 
 A spoke owner selects an exact free or covered release and sees which team is acquiring it. Explain the difference between **Acquired**, **Ready to deploy**, and **Running**. For a shared service, show its contract or explain that it operates independently. If an eligible running service already meets the need, offer to connect it. For a hosted application, show its use, public entry point when applicable, and operational prerequisites. Record the acquisition, verify the recipe and exact image identities before provisioning, and prepare a verified registry copy when the deployment or recovery policy calls for one. A person who already has the required version resumes from the same receipt. Missing coverage, enrollment, or an unverified artifact leads to that prerequisite. **Done when** the same release and receipt can be read back in the intended spoke and the app is ready for review. [Receipt-backed installs](design/20-platform-catalog-phase-one.md) · [Retained releases](design/22-maintained-releases-phase-three.md)
