@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { physicalServiceName } from '@platfolio/contracts';
+import type { Store } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import type { components } from '@platfolio/api-contract/product-types';
 import { observeAppliedAppAvailability } from '../../src/observe-app-availability.ts';
@@ -17,7 +18,8 @@ export async function prepareInboxRules(client: SDK, headers: Actor, scope: Scop
   }
 }
 
-export async function verifyNotificationInbox(store: Parameters<typeof observeAppliedAppAvailability>[0], client: SDK, owner: Actor, outsider: Actor, scope: Scope) {
+export async function verifyNotificationInbox(store: Parameters<typeof observeAppliedAppAvailability>[0] & Pick<Store, 'putTeamMember'>,
+  client: SDK, owner: Actor, outsider: Actor, scope: Scope) {
   const applied = await store.latestAppDeployment(scope);
   assert.ok(applied?.projectId && applied.observed?.length);
   const signals = (headers = owner, query: { view?: 'all' | 'unread' | 'critical'; limit?: number; cursor?: string;
@@ -56,6 +58,21 @@ export async function verifyNotificationInbox(store: Parameters<typeof observeAp
     headers, params: { path: { notificationId }, header: { 'Idempotency-Key': requestKey } }, body: { read },
   });
   assert.equal((await mark(true, outsider)).response.status, 404);
+  const member = await client.GET('/account/session', { headers: outsider });
+  assert.ok(member.data);
+  const memberId = member.data.subjectId;
+  assert.ok((await store.putTeamMember({ teamId: scope.teamId, personId: memberId, role: 'member' })).ok);
+  assert.equal((await signals(outsider, { view: 'critical' })).data?.items[0]?.id, notificationId);
+  assert.equal((await mark(true, outsider, randomUUID())).data?.read, true);
+  const path = { teamId: scope.teamId, memberId };
+  const membership = await client.GET('/teams/{teamId}/members/{memberId}', { headers: owner, params: { path } });
+  assert.equal(membership.response.status, 200);
+  const revoke = await client.DELETE('/teams/{teamId}/members/{memberId}', { headers: owner,
+    params: { path, header: { 'Idempotency-Key': randomUUID(), 'If-Match': membership.response.headers.get('ETag')! } } });
+  assert.equal(revoke.response.status, 204, JSON.stringify(revoke.error));
+  assert.deepEqual((await signals(outsider)).data, { items: [], totalUnread: 0 });
+  assert.equal((await mark(false, outsider, randomUUID())).response.status, 404);
+  assert.equal((await signals(owner, { view: 'critical' })).data?.items[0]?.read, false);
   assert.equal((await mark(true)).data?.read, true);
   assert.equal((await mark(false)).response.status, 409);
   const stillCritical = await signals(owner, { view: 'critical' });
