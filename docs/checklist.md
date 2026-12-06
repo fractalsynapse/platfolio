@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2 external registry attachment after contract review. Exercise existing-storage ownership and the remaining app variants locally before P4.4 hosted acceptance. |
+| Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection and the remaining app variants locally before P4.4 hosted acceptance. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `89a77a8` passed the full repository gate for acquired-release promotion. Source-built promotion passed the local Compose browser, live HTTP and MCP, and provider adapter checks below. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -241,6 +241,8 @@ At the end of each work session, update this table and the relevant checklist li
 
 - The full gate on `c8cef69` passed 733 tests with one optional GitHub probe skipped. The starter handoff rehearsal verified the exact branch tree, byte-identical Compose source, and shipped workflow with local Git repositories. Live MCP created the review. Live HTTP denied outside access and machine application, then verified replay after a retriable publish failure. The hosted GitHub workflow execution remains part of P4.4. [Starter handoff tests](../packages/deployments/test/starter-git.test.ts) · [Review and approval acceptance](../apps/api/test/app-drafts.test.ts)
 
+- The Railway fixture reproduced a single volume being moved between two services declaring the same mount path. The adapter now checks the exact environment and service attachment, verifies newly attached disks, and includes declared mounts in same-plan retry coverage. The focused suite preserved the two owners across reapply and refused unreadable inventory, pending deletion, and an unidentified retained disk without creating or moving one. Explicit selection by resource ID in the hosting settings remains open. [Volume adapter tests](../packages/contracts/test/railway-volumes.test.ts) · [Railway volume API](https://docs.railway.com/integrations/api/manage-volumes)
+
 ### P4.3 deployment review evidence
 
 - The Compose compiler used the saved port, exposure, named volume and managed PostgreSQL output reference to build a plan for the selected environment. Tests preserved the exact original Compose bytes and declared image digest. Missing inputs, stale source, and unverified storage reuse produced blockers. [Compiler tests](../packages/deployments/test/hosting-plan.test.ts)
@@ -271,6 +273,8 @@ At the end of each work session, update this table and the relevant checklist li
 - The full repository gate on `89a77a8` passed 743 tests with one optional credentialed GitHub probe skipped. The internal contracts matched version 17.0.0.
 - The Compose browser rehearsal verified two distinct build outputs against the same saved Compose commit. The owner promoted the staging images through the same review used by acquired releases, then cold-redeployed production from that staging build. The earlier production digest remained in deployment history. The separate Starter Web OCI 0.1.0 could still cold-pull with the fixture hub offline. [Browser acceptance](../apps/web/test/browser/source-deployment.ts)
 - Live local HTTP and MCP returned the same promotion review and verified the applied staging pin in production. The test observed one provider promotion and zero additional GitHub build dispatches. The Railway adapter fixture blocked missing registry images and stale staging evidence before mutation. One image was switched, the unchanged public sidecar retained its deployment ID, both volume references stayed attached, and verification caused no redeploy. The first HTTP rehearsal used a shorter deadline than the scheduled GitHub status poll. A bounded retry with the corrected deadline observed the actual result. [HTTP and MCP acceptance](../apps/api/test/fixtures/source-promotion.ts) · [Railway adapter test](../apps/control-plane/test/private-source-promotion.test.ts)
+
+- The initial full gate on `272e898` caught a change to generated machine-ingress schema ordering. The shared evidence now preserves the existing property order and the machine-ingress parity check passes again. The three locked product contracts are unchanged.
 
 ## P5 · Daily operations and recovery
 

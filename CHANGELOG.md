@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep same-path Railway volumes with their own services (#288)
+
+The Railway adapter checks each attachment in its project and environment.
+Services that mount the same container path keep separate disks. Retried
+applies confirm the mount and report ambiguous or unavailable storage before
+creating or moving a volume.
+
 ### Added — Promote verified source builds to production (#288)
 
 Spoke owners can promote the exact images from a verified staging build of the

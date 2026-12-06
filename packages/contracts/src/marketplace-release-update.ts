@@ -27,9 +27,12 @@ export const ImageSwitchPinSchema = z.object({
 }).strict();
 export type ImageSwitchPin = z.infer<typeof ImageSwitchPinSchema>;
 
-export const MarketplaceReleasePinSchema = ImageSwitchPinSchema.extend({
+const { environment: pinEnvironment, ...imageEvidence } = ImageSwitchPinSchema.shape;
+export const MarketplaceReleasePinSchema = z.object({
+  environment: pinEnvironment,
   release: selection,
   receiptId: z.string().min(1),
+  ...imageEvidence,
   recovery: z.object({ checkpointId: z.uuid(), volumeInstanceId: z.string().min(1).max(128) }).strict().optional(),
 }).strict();
 export type MarketplaceReleasePin = z.infer<typeof MarketplaceReleasePinSchema>;

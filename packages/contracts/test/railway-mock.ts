@@ -460,8 +460,10 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           environment: {
             volumeInstances: {
               edges: this.volumes.filter((x) => x.environmentId === environmentId).map((x) => ({
-                node: { volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath, volume: { name: x.name } },
+                node: { volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
+                  volume: { name: x.name }, isPendingDeletion: x.pendingDeletion ?? false },
               })),
+              pageInfo: { hasNextPage: false },
             },
           },
         } as T;
