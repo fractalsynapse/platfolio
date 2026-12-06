@@ -107,7 +107,7 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'View workspace' })).toBeVisible();
   const connection = page.url();
-  await page.getByRole('button', { name: 'Reconnect Railway' }).click();
+  await page.getByRole('button', { name: 'Reconnect Local rehearsal' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
   await expect(page).toHaveURL(connection);
   await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
@@ -225,6 +225,10 @@ test('first sign-in shows the temporary password only inside the owner’s setup
     const second = await anotherSession.newPage();
     await signIn(second, 'adrian');
     await second.goto(workspace);
+    await second.getByRole('button', { name: 'Show temporary password' }).click();
+    await expect(second.getByRole('alert')).toContainText('already shown');
+    await expect(second.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+    // A password response that offers another form must allow its same-origin POST.
     await second.getByRole('button', { name: 'Show temporary password' }).click();
     await expect(second.getByRole('alert')).toContainText('already shown');
     await expect(second.getByLabel('Temporary password', { exact: true })).toHaveCount(0);

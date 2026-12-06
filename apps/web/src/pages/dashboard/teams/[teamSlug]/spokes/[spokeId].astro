@@ -46,7 +46,7 @@ if (owner && Astro.request.method === 'POST') {
     firstSignIn = result?.data;
     confirm = result?.error?.code === 'verification_required';
     if (!firstSignIn) firstSignInError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
-    Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+    Astro.response.headers.set('Referrer-Policy', 'same-origin');
   } else if (action === 'reconnect') {
     const result = await client.POST('/teams/{teamId}/connections', { params,
       body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-' + spoke.id } }).catch(() => null);
