@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify first-owner readiness on a private workspace (#288)
+
+The private API serves the readiness check the hub uses before showing a
+temporary password. The check reports whether the password is still active
+and whether email setup is complete.
+
 ### Fixed — Confirm hub sign-in for a private workspace (#288)
 
 The temporary-password page allows the hub confirmation form to submit and

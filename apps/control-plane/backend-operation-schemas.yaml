@@ -108,6 +108,7 @@ paths:
     get:
       operationId: getPrivateSetup
       x-platfolio-role: private
+      x-platfolio-ingress: true
       summary: Discover whether the private installation is ready for normal use
       description: Reports setup flags for this installation without exposing identity or mail settings.
       security: []

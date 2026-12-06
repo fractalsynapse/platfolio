@@ -30,6 +30,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   const ownerHeaders = headers(owner);
   const strangerHeaders = headers('unrelated-local-account');
   let smtpConfigured = false;
+  let temporaryPasswordActive = true;
   let providerWrites = 0;
   let vaultWrites = 0;
   let marketplaceWrites = 0;
@@ -60,7 +61,9 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
     const url = new URL(String(resource));
     if (url.pathname.endsWith('/certs')) return Response.json({ keys: [identity.jwk] });
     if (url.pathname.endsWith('/token')) return Response.json({ access_token: 'fixture-service-access' });
-    if (url.pathname.endsWith('/users/' + owner)) return Response.json({ requiredActions: [], email: 'owner@example.test' });
+    if (url.pathname.endsWith('/users/' + owner)) return Response.json({
+      requiredActions: temporaryPasswordActive ? ['UPDATE_PASSWORD'] : [], email: 'owner@example.test',
+    });
     if (url.pathname === '/admin/realms/platfolio') return Response.json({ resetPasswordAllowed: smtpConfigured,
       attributes: { 'platfolio.smtp-verified': String(smtpConfigured) } });
     if (url.pathname.endsWith('/relay')) {
@@ -190,7 +193,16 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   t.after(async () => { await app.stop(); await dropSchema(database!, schema); });
   const origin = `http://127.0.0.1:${String(app.address.port)}`;
   const rest = createProductClient({ baseUrl: origin + '/api/v2' });
+  const handoff = await fetch(origin + '/api/v1/setup');
+  assert.equal(handoff.status, 200);
+  assert.equal(handoff.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await handoff.json(), { smtpRequired: true, smtpConfigured: false, temporaryPasswordActive: true });
   assert.equal((await rest.GET('/setup', { headers: strangerHeaders })).response.status, 403);
+  assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'change_password');
+  temporaryPasswordActive = false;
+  const retired = await fetch(origin + '/api/v1/setup');
+  assert.equal(retired.status, 200);
+  assert.deepEqual(await retired.json(), { smtpRequired: true, smtpConfigured: false, temporaryPasswordActive: false });
   assert.equal((await rest.GET('/setup', { headers: ownerHeaders })).data?.currentStep, 'verify_mail');
   assert.equal((await rest.GET('/teams', { headers: ownerHeaders })).response.status, 503);
   assert.equal((await rest.GET('/setup/mail', { headers: strangerHeaders })).response.status, 403);
