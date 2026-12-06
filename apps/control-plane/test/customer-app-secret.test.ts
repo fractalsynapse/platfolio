@@ -19,6 +19,7 @@ test('the spoke worker accepts the secret envelope only for its bound request', 
     secret: { services: ['web'], name }, envelope };
   let writes = 0;
   const run = customerDeploymentCommands(target.teamId, {
+    async appDomains() { assert.fail('Secret placement does not manage domains'); },
     async appSecretConfiguration(input, secrets, received) {
       assert.deepEqual(input.target, target);
       assert.deepEqual(secrets, [body.secret]);

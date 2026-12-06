@@ -579,6 +579,7 @@ export interface Store {
   readWorkspaceReview: WorkspaceReviews['readWorkspaceReview'];
   approveWorkspaceReview: WorkspaceReviews['approveWorkspaceReview'];
   completeWorkspaceReview: WorkspaceReviews['completeWorkspaceReview'];
+  recordAppDomainExecution: WorkspaceReviews['recordAppDomainExecution'];
   reserveSetupOperation: SetupOperations['reserveSetupOperation'];
   readSetupOperation: SetupOperations['readSetupOperation'];
   latestSetupOperation: SetupOperations['latestSetupOperation'];

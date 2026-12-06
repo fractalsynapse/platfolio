@@ -463,6 +463,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'hosting-apply':
       case 'hosting-observe':
+      case 'hosting-app-domains':
       case 'hosting-remove':
       case 'hosting-redeploy':
       case 'hosting-secret-presence':

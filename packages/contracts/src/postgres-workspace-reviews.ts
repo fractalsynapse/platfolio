@@ -1,20 +1,22 @@
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { InstallationJournalSchema } from './installation-journal.ts';
+import { AppDomainExecutionSchema } from './app-domain.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 import { reviewTeamActivity } from './team-activity.ts';
 import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
 
 const projection = `id, team_id AS "teamId", actor_id AS "actorId", request_key AS "requestKey", intent_digest AS "intentDigest",
-  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation`;
+  plan_digest AS digest, expires_at AS "expiresAt", document, approval_id AS "approvalId", completed_at AS "completedAt", operation, app_domain_execution AS "appDomainExecution"`;
 type Row = Omit<StoredWorkspaceReview, 'expiresAt' | 'approvalId' | 'operation' | 'completedAt'> & {
   expiresAt: Date; approvalId: string | null; operation: unknown; completedAt: Date | null;
 };
 const display = (row: Row | undefined): StoredWorkspaceReview | undefined => {
   if (!row) return;
-  const { expiresAt, approvalId, operation, completedAt, ...fields } = row;
+  const { expiresAt, approvalId, operation, completedAt, appDomainExecution, ...fields } = row;
   return { ...fields, expiresAt: expiresAt.toISOString(), ...(approvalId ? { approvalId } : {}),
     ...(completedAt ? { completedAt: completedAt.toISOString() } : {}),
+    ...(appDomainExecution ? { appDomainExecution: AppDomainExecutionSchema.parse(appDomainExecution) } : {}),
     ...(operation ? { operation: InstallationJournalSchema.parse(operation) } : {}) };
 };
 
@@ -81,6 +83,16 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
         }
         return display((await client.query<Row>(`SELECT ${projection} FROM ${tables.reviews} p WHERE ${where}`, values)).rows[0]);
       });
+    },
+    async recordAppDomainExecution(id, actorId, approvalId, execution) {
+      if (!z.uuid().safeParse(id).success || approvalId && !z.uuid().safeParse(approvalId).success) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.reviews} p
+        SET app_domain_execution = COALESCE(app_domain_execution, $4::jsonb)
+        WHERE id = $1 AND actor_id = $2 AND approval_id IS NOT DISTINCT FROM $3::uuid
+          AND document->>'kind' = 'app-domain' AND ($3::uuid IS NOT NULL OR document#>>'{command,action}' = 'list')
+          AND ${authorized('p.team_id', '$2')} RETURNING ${projection}`,
+      [id, actorId, approvalId ?? null, AppDomainExecutionSchema.parse(execution)]);
+      return display(rows[0]);
     },
   };
 }

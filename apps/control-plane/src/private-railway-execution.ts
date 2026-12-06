@@ -5,7 +5,7 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
-import type { AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -37,6 +37,7 @@ export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayE
 
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
   sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
+    appDomains(input: AppDomainTarget): ReturnType<RailwayInfraProvider['appDomains']>;
     appSecretConfiguration(input: AppSecretTarget, secrets: readonly { name: string; services: readonly string[] }[],
       value?: string): ReturnType<RailwayInfraProvider['appSecretConfiguration']>;
     configureIdentity(target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Readonly<Record<string, string>> | 'check'): Promise<void>;
@@ -200,6 +201,10 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
   }
 
   return {
+    appDomains({ target, ...input }) {
+      if (target.teamId !== team || target.provider !== 'railway') return Promise.resolve(undefined);
+      return perform(target, (driver) => driver.appDomains(target.id, input));
+    },
     appSecretConfiguration({ target, environment, planHash, projectId }, secrets, value) {
       if (target.teamId !== team || target.provider !== 'railway') return Promise.resolve(undefined);
       return perform(target, (driver) => driver.appSecretConfiguration({

@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { observeRailwayAppDomains } from '../src/railway-app-domains.ts';
+import { railwayServiceDomains, type RailwayCustomDomain } from '../src/railway-domains.ts';
+
+test('app domains distinguish DNS, TLS, and app checks and reconcile a lost attach response', async () => {
+  const domain = 'starter-web.example.test';
+  const ingress = 'fixture.up.railway.app';
+  const rows: RailwayCustomDomain[] = [];
+  let matches = true;
+  let attaches = 0;
+  const other: RailwayCustomDomain = { id: 'other', domain: 'other.example.test' };
+  const driver = railwayServiceDomains({
+    credential: { kind: 'project', token: 'fixture' },
+    transport: {
+      async graphql<T>({ operation, variables }: Parameters<Parameters<typeof railwayServiceDomains>[0]['transport']['graphql']>[0]) {
+        switch (operation) {
+          case 'app custom domain status':
+            return { environment: { serviceInstances: { edges: [
+              { node: { serviceId: 'other', domains: { customDomains: [other] } } },
+              { node: { serviceId: 'web', domains: { customDomains: rows } } },
+            ] } } } as T;
+          case 'attach app custom domain':
+            assert.deepEqual(variables?.input, { projectId: 'project', environmentId: 'environment', serviceId: 'web', domain, targetPort: 8080 });
+            attaches++;
+            rows.push({ id: 'domain', domain, status: { verified: false } });
+            throw new Error('Railway accepted the hostname before the transport disconnected');
+          case 'detach app custom domain':
+            assert.equal(variables?.id, 'domain');
+            rows.pop();
+            return { customDomainDelete: true } as T;
+          default: assert.fail(`Unexpected provider request ${operation}`);
+        }
+      },
+    },
+  }, { projectId: 'project', environmentId: 'environment', serviceId: 'web' }, 'app');
+  let probes = 0;
+  const check = async (command: Parameters<typeof observeRailwayAppDomains>[1]) =>
+    observeRailwayAppDomains(driver, command, 8080, ingress, async () => matches, async (address, host) => {
+      assert.equal(address, ingress);
+      assert.equal(host, domain);
+      probes++;
+      return true;
+    });
+  matches = false;
+  assert.equal((await check({ action: 'attach', hostname: domain })).outcome, 'changed');
+  matches = true;
+  assert.equal((await check({ action: 'attach', hostname: domain })).domains[0]?.endpoint, 'pending');
+  assert.equal((await check({ action: 'attach', hostname: domain })).domains[0]?.endpoint, 'pending');
+  assert.equal(attaches, 1);
+  rows[0]!.status = { verified: true, certificateStatus: 'CERTIFICATE_STATUS_TYPE_VALIDATING_OWNERSHIP' };
+  assert.equal((await check({ action: 'list' })).domains[0]?.endpoint, 'pending');
+  assert.equal(probes, 0);
+  rows[0]!.status.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID';
+  assert.equal((await check({ action: 'list' })).domains[0]?.endpoint, 'verified');
+  assert.equal(probes, 1);
+  assert.equal((await check({ action: 'detach', hostname: domain, domainId: other.id! })).outcome, 'unconfirmed');
+  assert.deepEqual((await check({ action: 'detach', hostname: domain, domainId: 'domain' })).domains, []);
+});

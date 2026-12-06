@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `51ae4301eb4cdb5a`.
- * MAJOR 23.5.0 -> 24.0.0 (surface diff: 2 removed, 0 widened, 43 added, 6 reordered); acknowledged: The internal deployment record adds a missing-secret outcome for the coordinated API and worker build. Locked product contracts and saved release pins are unchanged.
+ * Derived from the baseline digest `be794c76810308b2`.
+ * MAJOR 24.0.0 -> 25.0.0 (surface diff: 0 removed, 1 widened, 86 added, 11 reordered); acknowledged: The spoke worker and gateway gain a coordinated app domain command and internal execution receipt.
  */
-export const CONTRACT_VERSION: string = '24.0.0';
+export const CONTRACT_VERSION: string = '25.0.0';

@@ -13,6 +13,7 @@ import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 import { verifyAppSecretPlacement } from './app-secret-placement.ts';
+import { verifyAppDomains } from './app-domains.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
@@ -348,6 +349,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
   await verifyAppSecretPlacement(page, info);
+  await verifyAppDomains(page, info);
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
   await page.getByText('Show exact pins').click();

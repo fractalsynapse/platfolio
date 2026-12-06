@@ -810,6 +810,12 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         instance?.domains.push(input.domain);
         return { customDomainCreate: { id: `dom-${this.sequence++}`, domain: input.domain } } as T;
       }
+      case 'customDomainDelete': {
+        for (const instance of this.instances.values()) {
+          instance.domains = instance.domains.filter((host) => `cdom-${host}` !== v.id);
+        }
+        return { customDomainDelete: true } as T;
+      }
       case 'serviceDelete': {
         // Measured, and narrower than my first version of this rule. A template-created database is refused
         // while its volume exists; an ORDINARY service with an attached volume deletes fine (probed 2026-11-10:

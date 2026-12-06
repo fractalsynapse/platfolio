@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { physicalServiceName, type CustomerHostingCommand, type StateSnapshot } from '@platfolio/contracts';
 import type { coldDeploymentFixture } from './cold-deployment-acceptance.ts';
 import { fixtureOciAcquisition } from './oci-acquisition.ts';
+import { domainWorker } from './app-domain-acceptance.ts';
 
 export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>,
   requireSecret = false) {
@@ -18,9 +19,11 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let visibleProduction = false;
   const image = original.acquisition.release.images[0]!;
   const candidateImage = candidate.acquisition.release.images[0]!;
+  const domains = domainWorker();
   return {
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
+    domainWrites: domains.writes,
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,
     blockPromotion(reason?: string) { promotionBlocked = reason; },
@@ -28,6 +31,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     setRetained(available = true) { retained = available; },
     reveal() { installed = stagingAccepted; },
     reply(command: CustomerHostingCommand, teamId: string) {
+      if (command.action === 'hosting-app-domains') return domains.reply(command, teamId);
       if (command.action === 'hosting-observe') return cold.observe(installed);
       if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
       if (command.action === 'hosting-apply') {

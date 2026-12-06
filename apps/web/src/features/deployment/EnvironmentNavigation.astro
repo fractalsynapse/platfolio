@@ -2,7 +2,7 @@
 interface Props { path: string }
 const { path } = Astro.props;
 const sections = [ { label: 'Overview', href: path }, { label: 'Deployments', href: path + '/deployments' },
-  { label: 'Configuration', href: path + '/configuration' } ];
+  { label: 'Configuration', href: path + '/configuration' }, { label: 'Domains', href: path + '/domains' } ];
 ---
 <nav class="environment-navigation" aria-label="Environment navigation">
   {sections.map(({ label, href }) => <a href={href} aria-current={href === Astro.url.pathname ? 'page' : undefined}>{label}</a>)}

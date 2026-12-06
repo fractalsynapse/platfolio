@@ -23,28 +23,30 @@ const redeploy = plan.action === 'redeploy';
 const staging = plan.action === 'stage_release';
 const promotion = plan.action === 'promote_release';
 const imageUpdate = staging || promotion;
+const appDomain = plan.action.endsWith('_app_domain');
 const deployment = (plan.action === 'deploy' || redeploy || imageUpdate) && plan.scope.appId && plan.scope.environment
   ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;
-const app = deployment && await client.GET('/teams/{teamId}/apps/{appId}', {
-  params: { path: { teamId: team.id, appId: deployment.appId } },
-}).catch(() => null);
-if (deployment && app?.response.status === 404) return Astro.rewrite('/404');
-if (deployment && !app?.data) return sessionUnavailable();
+const appId = plan.scope.appId;
+const app = (deployment || appDomain) && appId ? await client.GET('/teams/{teamId}/apps/{appId}', {
+  params: { path: { teamId: team.id, appId } },
+}).catch(() => null) : null;
+if ((deployment || appDomain) && app && app.response.status === 404) return Astro.rewrite('/404');
+if ((deployment || appDomain) && !(app && app.data)) return sessionUnavailable();
 const starter = plan.action === 'prepare_starter';
 const launch = plan.action === 'launch_private_workspace';
 const update = plan.action === 'update_private_workspace';
-const domain = plan.action.endsWith('_workspace_domain');
+const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
 const title = promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
-const environmentPath = deployment && app?.data ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
-  '/environments/' + encodeURIComponent(deployment.environment) : undefined;
+const environmentPath = app && app.data && plan.scope.environment ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
+  '/environments/' + encodeURIComponent(plan.scope.environment) : undefined;
 const previousDeploymentId = redeploy || staging ? plan.evidence?.find(({ source }) => source === 'provider')?.reference : undefined;
 const receipt = staging ? plan.evidence?.find(({ link }) => link?.rel === 'receipt')?.link : undefined;
 const stagingEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'staging-deployment') : undefined;
 const productionEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'production-deployment') : undefined;
-const back = environmentPath ? environmentPath + (previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
+const back = environmentPath ? environmentPath + (appDomain ? '/domains' : previousDeploymentId ? '/deployments/' + encodeURIComponent(previousDeploymentId) : '/configuration?hosting=edit')
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
@@ -61,7 +63,8 @@ if (Astro.request.method === 'POST') {
   const params = { path, header: { 'Idempotency-Key': key } };
   const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest } }).catch(() => null);
   if (approval?.data) {
-    const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
+    const executor = appDomain ? productClient(Astro.request, identity.access, 20000) : client;
+    const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
     if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
     error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
   } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';

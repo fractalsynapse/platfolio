@@ -74,11 +74,12 @@ if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'a
 const canRetry = operation.retryable && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const update = operation.action === 'update_private_workspace';
-const domain = operation.action.endsWith('_workspace_domain');
+const appDomain = operation.action.endsWith('_app_domain');
+const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const title = build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
-  : promotion ? 'Production promotion' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+  : promotion ? 'Production promotion' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
 const progress = build ? 'Build verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const heading = ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
@@ -112,17 +113,18 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const environmentPage = app && app.data && operation.scope.environment ? base + '/apps/' + encodeURIComponent(app.data.slug) + '/environments/' +
   encodeURIComponent(operation.scope.environment) : undefined;
-const deploymentPage = environmentPage && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const deploymentPage = environmentPage && !appDomain && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const reviewed = disconnect && operation.planId && await client.GET('/plans/{planId}', {
   params: { path: { planId: operation.planId } },
 }).catch(() => null);
 const connectionId = reviewed && reviewed.data?.targetConnection;
-const navigationPath = deploymentPage ?? draftPage ?? workspacePage ??
+const navigationPath = domainPage ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
@@ -150,6 +152,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
       {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
       {deploymentPage && <a class="button primary" href={deploymentPage}>View deployment evidence</a>}
+      {domainPage && <a class="button primary" href={domainPage}>View domains</a>}
       {deployment && !ready && !working && environmentPage &&
         <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
       {buildRun && <a href={buildRun}>Open GitHub run</a>}

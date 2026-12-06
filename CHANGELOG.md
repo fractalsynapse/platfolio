@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review custom domains from an app environment (#288)
+
+Owners can attach and remove a hostname on a verified public app service.
+Domains shows the DNS records to copy and the separate DNS, certificate, and
+endpoint results. HTTP and MCP share the scoped domain list and review.
+
 ### Added — Set and replace app secrets from Configuration (#288)
 
 The private workspace worker delivers encrypted submissions to the approved

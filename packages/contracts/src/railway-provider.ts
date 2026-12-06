@@ -8,7 +8,9 @@ import {
 import {
   HttpRailwayTransport, type RailwayCredential, type RailwayCredentialSource, type RailwayTransport,
 } from './railway-transport.ts';
-import { readRailwayCustomDomain, type RailwayCustomDomain } from './railway-domains.ts';
+import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomain } from './railway-domains.ts';
+import type { AppDomainTarget } from './customer-hosting-commands.ts';
+import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
@@ -1143,6 +1145,28 @@ export class RailwayInfraProvider implements InfraProvider {
     const set = new Set(names);
     for (const n of input.names) out[n] = set.has(n) ? 'set' : 'missing';
     return out;
+  }
+
+  async appDomains(instanceId: string, { projectId, environment, service, command }: Omit<AppDomainTarget, 'target'>) {
+    if (instanceId !== this.project?.instanceId) return;
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (project?.id !== projectId) return;
+    const workspace = await this.credentials.workspace();
+    const selected = (await this.environments(projectId, workspace)).find(({ name }) => name === environment);
+    const placed = selected && await this.serviceInEnvironment(projectId, selected, service.service, workspace);
+    if (!selected || !placed) return;
+    const credential = await this.credentials.forEnvironment(projectId, environment);
+    const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
+    const active = await read();
+    const ingress = active?.domainHosts.find(railwayIngress);
+    const verify = async () => {
+      const current = await read();
+      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === 'live' &&
+        current.observedDeployment?.id === service.deploymentId && current.observedDeployment.digest === service.digest);
+    };
+    const domains = railwayServiceDomains({ transport: this.transport, credential },
+      { projectId, environmentId: selected.id, serviceId: placed.id }, 'app');
+    return observeRailwayAppDomains(domains, command, service.port, ingress, verify);
   }
 
   async appSecretConfiguration(input: {

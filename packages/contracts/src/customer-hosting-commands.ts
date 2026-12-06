@@ -3,6 +3,7 @@ import { ManagedRegistryKeyInputSchema, RegistryUpstreamAttachSchema, SpokeBuild
 import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
+import { AppDomainCommandSchema, AppDomainServiceSchema } from './app-domain.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
@@ -56,6 +57,10 @@ export const AppSecretPresenceSchema = z.array(z.strictObject({
   name: appSecretName, status: z.enum(['set', 'missing', 'unverifiable']),
 })).max(100);
 export type AppSecretTarget = z.infer<typeof appSecretTarget>;
+const appDomainTarget = appSecretTarget.omit({ planHash: true }).extend({
+  projectId: z.string().min(1).max(160), service: AppDomainServiceSchema, command: AppDomainCommandSchema,
+});
+export type AppDomainTarget = z.infer<typeof appDomainTarget>;
 const volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: z.string().min(1).max(120).optional(),
@@ -186,6 +191,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     mounts: volumeMount.array().min(1).max(100),
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command('hosting-app-domains', appDomainTarget),
   command('hosting-secret-presence', appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
   command('hosting-secret-place', appSecretTarget.extend({
     secret: appSecretDeclaration, requestKey: z.string().min(1).max(160), envelope: AppSecretEnvelopeSchema,

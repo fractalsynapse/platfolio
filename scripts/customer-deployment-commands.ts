@@ -5,16 +5,20 @@ import type { privateRailwayExecution } from '../apps/control-plane/src/private-
 
 type AppCommand = Extract<CustomerHostingCommand, {
   action: 'hosting-apply' | 'hosting-observe' | 'hosting-remove' | 'hosting-redeploy' |
-    'hosting-secret-presence' | 'hosting-secret-place';
+    'hosting-secret-presence' | 'hosting-secret-place' | 'hosting-app-domains';
 }>;
 
 export function customerDeploymentCommands(team: string,
-  hosting: Pick<ReturnType<typeof privateRailwayExecution>, 'appSecretConfiguration' | 'observeSettled'>,
+  hosting: Pick<ReturnType<typeof privateRailwayExecution>, 'appSecretConfiguration' | 'observeSettled' | 'appDomains'>,
   bind: (target: HostingTarget) => InfraProvider | undefined, decrypt: (purpose: string, envelope: string) => string) {
   return async (command: AppCommand): Promise<{ status: number; body?: unknown }> => {
     const target = command.action === 'hosting-observe' ? command.body : command.body.target;
     if (target.teamId !== team) return { status: 404 };
     switch (command.action) {
+      case 'hosting-app-domains': {
+        const body = await hosting.appDomains(command.body);
+        return body ? { status: 200, body } : { status: 404 };
+      }
       case 'hosting-secret-presence': {
         const body = await hosting.appSecretConfiguration(command.body, command.body.secrets);
         return body ? { status: 200, body } : { status: 404 };

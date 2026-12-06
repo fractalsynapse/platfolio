@@ -54,6 +54,7 @@ import { bindBuildArtifacts } from './build-artifacts.ts';
 import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
+import { bindAppDomains } from './app-domains.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -74,7 +75,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
   const role = config.role === 'hub' ? 'hub' : 'spoke';
-  const customDomainsEnabled = role === 'hub' && Boolean(config.installation) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
+  const customDomainsEnabled = Boolean(role === 'hub' ? config.installation : config.customerLaunch) && env.PLATFOLIO_CUSTOM_DOMAINS !== 'off';
   const installation: components['schemas']['Installation'] = {
     id, role, name: role === 'hub' ? 'Platfolio' : 'Private Platfolio', origin: siteOrigin,
     build: config.build.commit,
@@ -119,6 +120,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;
       const worker = customer && customerLaunch(customer, fetchKeys);
+      const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
         const response = await worker.call('hosting-volume-check', input);
@@ -207,7 +209,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation);
+        builds || undefined, acquisitions?.retryOperation, domains);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
@@ -229,7 +231,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
-        planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
+        planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -246,7 +248,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         publicOperations.listPlatforms!, acquisitions?.browse);
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, search, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []),
+        operationReader, search, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
@@ -310,7 +312,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
-        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(deployment ? [deployment.route] : []),
+        ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));

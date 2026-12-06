@@ -80,7 +80,7 @@ export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCust
 type DomainScope = { projectId: string; environmentId: string; serviceId: string };
 
 /** Mutations settle against the approved provider service, including when the mutation response is lost. */
-export function railwayServiceDomains({ transport, credential }: RailwayAccess, scope: DomainScope, label: 'starter' | 'workspace') {
+export function railwayServiceDomains({ transport, credential }: RailwayAccess, scope: DomainScope, label: 'starter' | 'workspace' | 'app') {
   async function list() {
     type Instances = { pageInfo?: { hasNextPage: boolean }; edges: { node: { serviceId: string; domains: { customDomains: RailwayCustomDomain[] } } }[] };
     const { environment } = await transport.graphql<{ environment: { serviceInstances: Instances } }>({
@@ -99,7 +99,7 @@ export function railwayServiceDomains({ transport, credential }: RailwayAccess, 
     const domains = await list();
     const existing = domains.find(({ domain }) => domain === host);
     if (existing) return { outcome: 'attached' as const, domain: existing };
-    if (domains.length > 0) return { outcome: 'conflict' as const };
+    if (label !== 'app' && domains.length > 0) return { outcome: 'conflict' as const };
     await beforeWrite();
     const accepted = await transport.graphql<{ customDomainCreate: { domain: string } }>({
       operation: `attach ${label} custom domain`, credential,

@@ -1,5 +1,5 @@
 name: App environment drafts
-version: 0.3.0
+version: 0.4.0
 owner: private workspace
 interfaces:
   environment: ../../../docs/openapi.yaml#/components/schemas/Environment
@@ -97,3 +97,14 @@ secretPlacement:
     timestamps and prior deployment IDs. A superseded request cannot replace a newer value.
   effect: Placement skips deploys. A fresh review applies the first deployment or redeploys an existing pin.
     Verified replacement remains pending for every targeted service still running its prior deployment.
+appDomains:
+  http: listDomains, planDomain, probeDomain
+  mcp: platfolio_list_required_dns_records, platfolio_plan_domain
+  scope: The spoke resolves the named app environment and public service from its last verified deployment.
+  review: Only an owner can preview changes. The interactive operator applies the approved hostname change.
+  effect: The worker checks the reviewed project and live deployment before changing a hostname.
+    It settles attach and detach by reading the selected service after the change.
+  evidence: Provider DNS records, certificate issuance, and the application endpoint are observed separately.
+    The app check uses its pinned Railway ingress with the custom hostname’s TLS identity.
+  retry: The review journal retains each execution receipt. A lost provider response is reconciled
+    against the same hostname and service before completion.

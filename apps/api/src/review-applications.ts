@@ -10,11 +10,13 @@ import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { sourceBuilds } from '@platfolio/deployments/builds';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
+import type { bindAppDomains } from './app-domains.ts';
 
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
-  builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation']) {
+  builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
+  domains?: ReturnType<typeof bindAppDomains>) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -29,6 +31,10 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'app-domain') {
+        if (operator.claims.clientId !== 'platfolio-web' || review.command.action === 'list') return { status: 403 };
+        return await domains?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'deployment') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await deployments?.apply(review, saved, input.approvalId) ?? { status: 503 };
@@ -68,6 +74,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
+      if ('kind' in review && review.kind === 'app-domain') return domains?.operation(review, saved);
       if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);
       if ('kind' in review && review.kind === 'connection') {

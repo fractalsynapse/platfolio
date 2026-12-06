@@ -1622,11 +1622,11 @@ var require_pg_connection_string = __commonJS({
         config2.client_encoding = result.searchParams.get("encoding");
         return config2;
       }
-      const hostname3 = (dummyHost ? "" : result.hostname).replace(/^\[(.+)\]$/, "$1");
+      const hostname4 = (dummyHost ? "" : result.hostname).replace(/^\[(.+)\]$/, "$1");
       if (!config2.host) {
-        config2.host = decodeURIComponent(hostname3);
-      } else if (hostname3 && /^%2f/i.test(hostname3)) {
-        result.pathname = hostname3 + result.pathname;
+        config2.host = decodeURIComponent(hostname4);
+      } else if (hostname4 && /^%2f/i.test(hostname4)) {
+        result.pathname = hostname4 + result.pathname;
       }
       if (!config2.port) {
         config2.port = result.port;
@@ -8176,9 +8176,9 @@ var asciiTabOrNewline = /[\t\n\r]/g;
 function stripTabAndNewline(value) {
   return value.replace(asciiTabOrNewline, "");
 }
-function urlHostnameOk(url3, hostname3) {
-  hostname3.lastIndex = 0;
-  return hostname3.test(url3.hostname);
+function urlHostnameOk(url3, hostname4) {
+  hostname4.lastIndex = 0;
+  return hostname4.test(url3.hostname);
 }
 function urlProtocolOk(url3, protocol) {
   protocol.lastIndex = 0;
@@ -8885,14 +8885,14 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   const desc = Object.getOwnPropertyDescriptor(def, "shape");
   const sh = desc?.get ? desc.get.raw : def.shape ?? {};
   if (sh) {
-    const get = () => {
+    const get2 = () => {
       const newSh = { ...sh };
       Object.defineProperty(def, "shape", { value: newSh });
-      get.raw = newSh;
+      get2.raw = newSh;
       return newSh;
     };
-    get.raw = sh;
-    Object.defineProperty(def, "shape", { get });
+    get2.raw = sh;
+    Object.defineProperty(def, "shape", { get: get2 });
   }
   const _normalized = cached(() => normalizeDef(def));
   defineLazyInternal(inst, "propValues", (zod) => {
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "24.0.0";
+var CONTRACT_VERSION = "25.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25756,6 +25756,13 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 }
 
 // packages/contracts/src/railway-domains.ts
+function customHostname(value) {
+  const host = value.trim().toLowerCase();
+  if (host.length > 253 || /(?:^|\.)railway\.(?:app|internal)$/.test(host)) return;
+  const labels = host.split(".");
+  if (labels.length < 2 || !/[a-z]/.test(labels.at(-1) ?? "") || !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return;
+  return host;
+}
 function dnsRecordName(fqdn, zone) {
   const name2 = fqdn.replace(/\.$/, "");
   if (name2 === zone) return "@";
@@ -25808,6 +25815,93 @@ function readRailwayCustomDomain(domain4) {
     dnsStatus: domain4.status?.verified ? "verified" : "pending",
     certificateStatus: certificate === "CERTIFICATE_STATUS_TYPE_VALID" ? "issued" : failed ? "failed" : "pending"
   };
+}
+function railwayServiceDomains({ transport, credential }, scope, label) {
+  async function list() {
+    const { environment: environment3 } = await transport.graphql({
+      operation: `${label} custom domain status`,
+      credential,
+      query: "query($projectId:String!,$environmentId:String!){environment(projectId:$projectId,id:$environmentId){serviceInstances(first:100){edges{node{serviceId domains{customDomains{id domain status{verified certificateStatus verificationDnsHost verificationToken dnsRecords{fqdn hostlabel zone recordType requiredValue currentValue status purpose}}}}}} pageInfo{hasNextPage}}}}",
+      variables: { projectId: scope.projectId, environmentId: scope.environmentId }
+    });
+    const instances = environment3.serviceInstances;
+    if (instances.pageInfo?.hasNextPage) throw new Error("Railway did not return the entire verified environment");
+    const selected = instances.edges.find(({ node: node2 }) => node2.serviceId === scope.serviceId);
+    if (!selected) throw new Error("Railway did not return the approved service");
+    return selected.node.domains.customDomains;
+  }
+  async function attach(host, port, beforeWrite) {
+    const domains = await list();
+    const existing = domains.find(({ domain: domain4 }) => domain4 === host);
+    if (existing) return { outcome: "attached", domain: existing };
+    if (label !== "app" && domains.length > 0) return { outcome: "conflict" };
+    await beforeWrite();
+    const accepted = await transport.graphql({
+      operation: `attach ${label} custom domain`,
+      credential,
+      query: "mutation($input:CustomDomainCreateInput!){customDomainCreate(input:$input){id domain}}",
+      variables: { input: { ...scope, domain: host, targetPort: port } }
+    }).then(({ customDomainCreate }) => customDomainCreate.domain === host, () => false);
+    const attached = (await list()).find(({ domain: domain4 }) => domain4 === host);
+    if (!attached && !accepted) return { outcome: "not-available" };
+    if (!attached) throw new Error("Railway did not confirm the requested domain");
+    return { outcome: "attached", domain: attached };
+  }
+  async function detach(host, beforeWrite, expectedId) {
+    const existing = (await list()).find(({ domain: domain4 }) => domain4 === host);
+    if (!existing) return { outcome: "detached" };
+    if (!existing.id || expectedId && existing.id !== expectedId) throw new Error("The custom domain changed after review");
+    await beforeWrite();
+    await transport.graphql({
+      operation: `detach ${label} custom domain`,
+      credential,
+      query: "mutation($id:String!){customDomainDelete(id:$id)}",
+      variables: { id: existing.id }
+    }).catch(() => void 0);
+    if ((await list()).some(({ domain: domain4 }) => domain4 === host)) throw new Error("Railway still reports the domain");
+    return { outcome: "detached" };
+  }
+  return { list, attach, detach };
+}
+
+// packages/contracts/src/railway-app-domains.ts
+import { get } from "node:https";
+var railwayIngress = (value) => /^[a-z0-9-]+\.up\.railway\.app$/.test(value);
+function probeEndpoint(ingress, hostname4) {
+  return new Promise((resolve) => {
+    get("https://" + ingress + "/", {
+      servername: hostname4,
+      headers: { host: hostname4 },
+      signal: AbortSignal.timeout(3500),
+      agent: false
+    }, (response) => {
+      response.destroy();
+      resolve(Boolean(response.statusCode && response.statusCode >= 200 && response.statusCode < 300));
+    }).once("error", () => resolve(false));
+  });
+}
+async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint) {
+  const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: "https://" + ingress } : {} });
+  if (command2.action !== "list") {
+    if (customHostname(command2.hostname) !== command2.hostname || !await verifyDeployment()) return result("changed");
+    const guard = async () => {
+      if (!await verifyDeployment()) throw new Error("The reviewed Railway deployment changed");
+    };
+    try {
+      const change = command2.action === "attach" ? await driver.attach(command2.hostname, port, guard) : await driver.detach(command2.hostname, guard, command2.domainId);
+      if (change.outcome === "not-available") return result("not-available");
+      if (change.outcome === "conflict") return result("changed");
+    } catch {
+      return result("unconfirmed");
+    }
+  }
+  const live = await verifyDeployment();
+  const domains = await Promise.all((await driver.list()).filter(({ id: id4, domain: domain4 }) => id4 && customHostname(domain4) === domain4).slice(0, 100).map(async (raw) => {
+    const domain4 = readRailwayCustomDomain(raw);
+    const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" ? "pending" : live && ingress && railwayIngress(ingress) && await probe(ingress, domain4.host) ? "verified" : "failed";
+    return { ...domain4, id: raw.id, endpoint };
+  }));
+  return result("observed", domains);
 }
 
 // packages/contracts/src/managed-action.ts
@@ -26574,10 +26668,10 @@ function registryPullHint(image) {
   return `"${image}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
 }
 var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
-function matchingVolume(inventory, serviceId, mountPath, resourceId) {
+function matchingVolume(inventory, serviceId, mountPath, resourceId2) {
   const matches = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
   const [candidate] = matches;
-  if (matches.length === 1 && candidate && !candidate.isPendingDeletion && (!resourceId || candidate.volumeId === resourceId)) return candidate;
+  if (matches.length === 1 && candidate && !candidate.isPendingDeletion && (!resourceId2 || candidate.volumeId === resourceId2)) return candidate;
 }
 var RailwayInfraProvider = class {
   // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
@@ -27383,6 +27477,29 @@ var RailwayInfraProvider = class {
     const set2 = new Set(names);
     for (const n of input2.names) out[n] = set2.has(n) ? "set" : "missing";
     return out;
+  }
+  async appDomains(instanceId, { projectId, environment: environment3, service, command: command2 }) {
+    if (instanceId !== this.project?.instanceId) return;
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (project?.id !== projectId) return;
+    const workspace = await this.credentials.workspace();
+    const selected = (await this.environments(projectId, workspace)).find(({ name: name2 }) => name2 === environment3);
+    const placed = selected && await this.serviceInEnvironment(projectId, selected, service.service, workspace);
+    if (!selected || !placed) return;
+    const credential = await this.credentials.forEnvironment(projectId, environment3);
+    const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
+    const active = await read();
+    const ingress = active?.domainHosts.find(railwayIngress);
+    const verify = async () => {
+      const current = await read();
+      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment?.id === service.deploymentId && current.observedDeployment.digest === service.digest);
+    };
+    const domains = railwayServiceDomains(
+      { transport: this.transport, credential },
+      { projectId, environmentId: selected.id, serviceId: placed.id },
+      "app"
+    );
+    return observeRailwayAppDomains(domains, command2, service.port, ingress, verify);
   }
   async appSecretConfiguration(input2) {
     if (!this.project || this.project.instanceId !== input2.instanceId || input2.value !== void 0 && input2.secrets.length !== 1) return;
@@ -28330,7 +28447,7 @@ var RailwayInfraProvider = class {
   }
   async verifyExistingVolumes(instanceId, environment3, selections) {
     const options = await this.listExistingVolumes(instanceId, environment3, selections);
-    return Boolean(options && selections.every(({ service, mountPath, resourceId }) => options.some((option) => option.service === service && option.mountPath === mountPath && option.resourceId === resourceId)));
+    return Boolean(options && selections.every(({ service, mountPath, resourceId: resourceId2 }) => options.some((option) => option.service === service && option.mountPath === mountPath && option.resourceId === resourceId2)));
   }
   async listExistingVolumes(instanceId, environment3, mounts) {
     if (!mounts.length || this.project?.instanceId !== instanceId) return;
@@ -28358,9 +28475,9 @@ var RailwayInfraProvider = class {
       const environment3 = environments.find((row) => row.name === name2);
       if (!environment3) return false;
       const mounted = await this.volumeInstances(projectId, environment3.id, credential);
-      if (!selections.every(({ resourceId, service, mountPath }) => {
+      if (!selections.every(({ resourceId: resourceId2, service, mountPath }) => {
         const owner2 = services.find((row) => row.name === physicalServiceName(service, name2));
-        return owner2 && matchingVolume(mounted, owner2.id, mountPath, resourceId);
+        return owner2 && matchingVolume(mounted, owner2.id, mountPath, resourceId2);
       })) return false;
     }
     return true;
@@ -29534,6 +29651,32 @@ var InstallationJournalSchema = external_exports.object({
   leaseUntil: external_exports.iso.datetime()
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
 
+// packages/contracts/src/app-domain.ts
+var hostname3 = external_exports.string().min(1).max(253);
+var resourceId = external_exports.string().min(1).max(160);
+var AppDomainCommandSchema = external_exports.discriminatedUnion("action", [
+  external_exports.strictObject({ action: external_exports.literal("list") }),
+  external_exports.strictObject({ action: external_exports.literal("attach"), hostname: hostname3 }),
+  external_exports.strictObject({ action: external_exports.literal("detach"), hostname: hostname3, domainId: resourceId })
+]);
+var AppDomainServiceSchema = AppDeploymentServiceSchema.extend({
+  port: external_exports.number().int().min(1).max(65535)
+});
+var AppDomainOutcomeSchema = external_exports.enum(["observed", "not-available", "changed", "unconfirmed"]);
+var ObservedAppDomainsSchema = external_exports.strictObject({
+  outcome: AppDomainOutcomeSchema,
+  domains: HostedCustomDomainSchema.extend({
+    id: resourceId,
+    endpoint: external_exports.enum(["pending", "verified", "failed"])
+  }).array().max(100),
+  observedAt: external_exports.iso.datetime(),
+  address: external_exports.url().optional()
+});
+var AppDomainExecutionSchema = external_exports.strictObject({
+  outcome: AppDomainOutcomeSchema,
+  observedAt: external_exports.iso.datetime()
+});
+
 // packages/contracts/src/team-activity.ts
 var environment2 = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 var teamActivityDetail = external_exports.strictObject({
@@ -29593,6 +29736,11 @@ var AppSecretPresenceSchema = external_exports.array(external_exports.strictObje
   name: appSecretName,
   status: external_exports.enum(["set", "missing", "unverifiable"])
 })).max(100);
+var appDomainTarget = appSecretTarget.omit({ planHash: true }).extend({
+  projectId: external_exports.string().min(1).max(160),
+  service: AppDomainServiceSchema,
+  command: AppDomainCommandSchema
+});
 var volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 var HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: external_exports.string().min(1).max(120).optional()
@@ -29728,6 +29876,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     mounts: volumeMount.array().min(1).max(100)
   })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command("hosting-app-domains", appDomainTarget),
   command("hosting-secret-presence", appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
   command("hosting-secret-place", appSecretTarget.extend({
     secret: appSecretDeclaration,
@@ -30017,21 +30166,21 @@ var AgentConfigurationViewSchema = AgentConfigurationInputSchema.extend({
 // apps/managed-action/src/runner.ts
 var RELEASE = { version: process.env.PLATFOLIO_ACTION_VERSION ?? "0.0.0-dev", commitSha: process.env.PLATFOLIO_ACTION_SHA ?? "0".repeat(40), imageDigest: `sha256:${"0".repeat(64)}` };
 function readIntent(env) {
-  const get = (name2) => {
+  const get2 = (name2) => {
     const value = env[`INPUT_${name2.toUpperCase()}`]?.trim();
     if (!value) throw new Error(`managed action: required input ${name2} is missing`);
     return value;
   };
   return parseDispatchIntent({
-    instanceId: get("instance_id"),
+    instanceId: get2("instance_id"),
     // teamId is not needed to execute a dispatch and is not sent, so the action carries no tenant identity
     // beyond the instance it was told to act on.
     teamId: env.PLATFOLIO_TEAM_ID ?? "tenant",
-    dispatchId: get("dispatch_id"),
-    nonce: get("nonce"),
-    planHash: get("plan_hash").replace(/^sha256:/, ""),
-    action: get("action"),
-    environment: get("environment"),
+    dispatchId: get2("dispatch_id"),
+    nonce: get2("nonce"),
+    planHash: get2("plan_hash").replace(/^sha256:/, ""),
+    action: get2("action"),
+    environment: get2("environment"),
     issuedAt: env.PLATFOLIO_ISSUED_AT ?? new Date(Date.now() - 6e4).toISOString(),
     expiresAt: env.PLATFOLIO_EXPIRES_AT ?? new Date(Date.now() + 15 * 6e4).toISOString()
   });

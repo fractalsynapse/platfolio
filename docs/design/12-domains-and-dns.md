@@ -24,5 +24,11 @@ The [workflow guide](../workflows.md#configure-secrets-and-domains) and
 [route mockups](mockups/README.md) describe the new UI surfaces. The domain
 status, application health, and last observation each have their own evidence.
 
+For apps, use the public service and container port from the applied deployment
+review. Bind an owner’s domain change to the app, environment, Railway project,
+and verified service deployment. Keep provider records authoritative and verify
+the custom TLS name through the service’s Railway ingress. The web and MCP
+gateways share the same app-scoped listing and review.
+
 Earlier domain proposals remain in
 [Git history](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/12-domains-and-dns.md).

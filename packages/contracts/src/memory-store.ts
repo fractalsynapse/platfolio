@@ -31,7 +31,8 @@ import {
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
-import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
+import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
+import { AppDomainExecutionSchema } from './app-domain.ts';
 import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
   type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
@@ -689,6 +690,16 @@ export class MemoryStore implements Store {
       row.completedAt = now;
       this.recordTeamWork(reviewTeamActivity(row, 'connection_completed', now));
     }
+    return copy(row);
+  }
+
+  async recordAppDomainExecution(...[id, actorId, approvalId, execution]: Parameters<WorkspaceReviews['recordAppDomainExecution']>) {
+    const row = this.workspaceReviews.get(id);
+    const document = row?.document as { kind?: string; command?: { action?: string } } | undefined;
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId ||
+      document?.kind !== 'app-domain' || !approvalId && document.command?.action !== 'list' ||
+      this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    row.appDomainExecution ??= AppDomainExecutionSchema.parse(execution);
     return copy(row);
   }
 

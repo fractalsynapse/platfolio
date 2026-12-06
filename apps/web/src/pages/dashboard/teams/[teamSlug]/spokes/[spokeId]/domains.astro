@@ -1,6 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
-import CopyText from '@platfolio/ui/components/CopyText.astro';
+import DomainRecords from '../../../../../../features/deployment/DomainRecords.astro';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../../server/installation.ts';
 import { openProviderFlow } from '../../../../../../server/provider-flow.ts';
@@ -76,13 +76,7 @@ const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', f
       <li><div><strong>Sign-in</strong><span>{domain.identityVerified ? 'Verified' : 'Use the Railway address to sign in'}</span></div></li>
     </ul>
     <h3>Required DNS records</h3>
-    {domain.records.length ? <>
-      <p>Create these records in your DNS provider. Use its CNAME flattening option for an apex hostname.</p>
-      <ul class="panel workspace-list" aria-label="Required DNS records">{domain.records.map(({ type, name, value }, index) => <li>
-        <div><strong>{type} · {name}</strong><code id={`dns-${domain.id}-${index}`} class="workspace-wrap-code">{value}</code></div>
-        <CopyText target={`dns-${domain.id}-${index}`} label={'Copy ' + type + ' value for ' + name} text="Copy value" />
-      </li>)}</ul>
-    </> : <p>Railway has not returned the required records yet. Check again shortly.</p>}
+    <DomainRecords records={domain.records} prefix={domain.id} />
     <form class="workspace-form" method="post">
       <input type="hidden" name="key" value={randomUUID()} />
       <input type="hidden" name="domainId" value={domain.id} />
