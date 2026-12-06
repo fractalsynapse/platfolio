@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Improved — Bring implemented pages closer to the approved designs (#288)
+
+Use a shared scope header and section navigation across team and account
+pages. Show private workspaces on the hub dashboard, simplify first-owner
+setup chrome, and tighten public discovery and profile layouts on compact
+screens.
+
 ### Improved — Simplify private workspace setup (#288)
 
 Show a short installer label and open the password dialog after any required

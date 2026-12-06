@@ -1,6 +1,5 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { connectionLabels, readConnections } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
@@ -16,7 +15,6 @@ const items = await readConnections(client, team.id);
 if (!items) Astro.response.status = 503;
 ---
 <Workspace title="Connections" team={team} teams={teams}>
-  <TeamNavigation slug={team.slug} owner />
   <header class="workspace-heading">
     <h1 class="workspace-title">Connections</h1>
     <p>Review the services {team.displayName} can use and the scope each one covers.</p>

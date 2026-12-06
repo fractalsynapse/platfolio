@@ -4,3 +4,8 @@ export function installationRole(): 'hub' | 'spoke' {
   if (role === 'private') return 'spoke';
   throw new Error('Configure the Platfolio web installation role');
 }
+
+export function spokePackageLabel(version?: string, revision?: string) {
+  if (version && !version.startsWith('Build ')) return 'Platfolio ' + version;
+  return revision ? 'Platfolio build ' + revision.slice(0, 8) : 'Pinned Platfolio build';
+}

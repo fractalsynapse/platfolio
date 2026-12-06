@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
@@ -40,7 +39,6 @@ const retentionAction = retained && {
 const retainedImages = retained ? retained.pin?.images?.filter(({ repository }) => repository) : undefined;
 ---
 <Workspace title="Acquired release" team={team} teams={teams}>
-  <TeamNavigation slug={team.slug} owner={owner} />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/marketplace/acquisitions'}>Acquisitions</a> / <span aria-current="page">Acquired release</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">{receipt.releaseId}</h1>

@@ -1,8 +1,8 @@
-.catalog-hero { padding-block: clamp(2.25rem, 5vw, 4rem); }
+.catalog-hero { padding-block: clamp(1.75rem, 3vw, 2.5rem); }
 .catalog-hero .wrap { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .9rem 1.5rem; }
 .catalog-hero > .wrap > div { max-width: 55rem; }
-.catalog-hero h1 { font-size: clamp(2.7rem, 5.65vw, 5.1rem); }
-.catalog-hero p { margin-top: .85rem; color: var(--navy-muted); font-size: 1.25rem; max-width: 66ch; }
+.catalog-hero h1 { font-size: clamp(2.25rem, 4vw, 3.25rem); }
+.catalog-hero p { margin-top: .65rem; color: var(--navy-muted); font-size: 1.1rem; max-width: 66ch; }
 .catalog-main { padding-block: clamp(2.1rem, 4.5vw, 3.5rem); }
 .catalog-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; align-items: center; }
 .catalog-tabs { display: flex; flex-wrap: wrap; gap: .35rem; }

@@ -1,12 +1,33 @@
 ---
 import { safeDestination } from '../../server/session.ts';
+interface Props { account?: { name: string; avatar?: string | undefined } | undefined; setup?: boolean | undefined }
+const name = Astro.props.account?.name ?? 'Your account';
+const avatar = Astro.props.account?.avatar;
 const identity = Astro.locals.identity;
 const destination = safeDestination(Astro.url.pathname + Astro.url.search);
 const signInHref = destination === '/dashboard' ? '/sign-in' : '/sign-in?next=' + encodeURIComponent(destination);
 ---
 {identity.state === 'authenticated' && (
-  <form method="post" action="/sign-out">
-    <button class="button secondary compact" type="submit">Sign out</button>
-  </form>
+  <details class="account-menu">
+    <summary aria-label="Account menu" title="Account menu">
+      {avatar ? <img src={avatar} alt="" width="30" height="30" referrerpolicy="no-referrer" />
+        : <span aria-hidden="true">{Astro.props.account?.name.slice(0, 2).toUpperCase() ?? 'A'}</span>}
+    </summary>
+    <div class="menu-panel">
+      <strong>{name}</strong>
+      {!Astro.props.setup && <a href="/dashboard/account">Account settings</a>}
+      <form method="post" action="/sign-out"><button type="submit">Sign out</button></form>
+    </div>
+  </details>
 )}
 {identity.state === 'anonymous' && <a class="button secondary compact" href={signInHref}>Sign in</a>}
+
+<style>
+  .account-menu { position: relative; }
+  .account-menu summary { display: grid; place-content: center; min-inline-size: 2.75rem; min-block-size: 2.75rem; list-style: none; }
+  .account-menu summary::-webkit-details-marker { display: none; }
+  .account-menu summary :is(img, span) { border-radius: 50%; inline-size: 1.875rem; block-size: 1.875rem; object-fit: cover; }
+  .account-menu summary span { display: grid; place-items: center; background: var(--selected); color: var(--link); font-size: .75rem; font-weight: 650; }
+  .account-menu .menu-panel { inset-inline: auto 0; }
+  .account-menu strong { display: block; padding: .5rem .75rem; overflow-wrap: anywhere; }
+</style>

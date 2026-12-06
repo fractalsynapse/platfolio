@@ -40,10 +40,12 @@ const railway = item?.id === 'railway';
       <div class="integration-article">
         <section>
           <h2>Use {item.name} with Platfolio</h2>
-          {railway ? <>
-            <h3>Launch a private workspace</h3><p>The hub launches the approved Platfolio package in the Railway workspace you select.</p>
-            <h3>Deploy and operate apps</h3><p>Your private workspace manages app deployments. Reuse a compatible hosting connection for the selected target.</p>
-          </> : <ul>{item.capabilities.map((capability) => <li>{capability}</li>)}</ul>}
+          {railway ? <div class="integration-scenarios">
+            <div><span>From the public hub</span><h3>Launch a private workspace</h3>
+              <p>The hub launches the approved Platfolio package in the Railway workspace you select.</p></div>
+            <div><span>From your private workspace</span><h3>Deploy and operate apps</h3>
+              <p>Review the deployment plan and reuse a compatible hosting connection for the selected target.</p></div>
+          </div> : <ul>{item.capabilities.map((capability) => <li>{capability}</li>)}</ul>}
         </section>
         {item.permissions?.length && <section id="access">
           <h2>{railway ? 'Access and billing' : 'Access'}</h2>

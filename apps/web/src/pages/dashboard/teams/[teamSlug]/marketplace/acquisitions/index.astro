@@ -1,6 +1,5 @@
 ---
 import Workspace from '../../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../../server/installation.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
@@ -19,7 +18,6 @@ if (!result?.data) return sessionUnavailable();
 const { items, nextCursor } = result.data;
 ---
 <Workspace title="Acquisitions" team={team} teams={teams}>
-  <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> / <span aria-current="page">Acquisitions</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Acquisitions</h1></header>
   {items.length ? <ul class="panel workspace-list">

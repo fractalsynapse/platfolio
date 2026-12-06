@@ -2,7 +2,6 @@
 import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { connectionLabels } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -69,7 +68,6 @@ if ((reauthorize || marketplace) && Astro.request.method === 'POST') {
 <Workspace title={name} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/connections'}>Connections</a> /
     <span aria-current="page">{name}</span></nav>
-  <TeamNavigation slug={team.slug} owner />
   <header class="workspace-heading">
     <h1 class="workspace-title">{name}</h1>
     <p>{connectionLabels[item.status]} connection for {team.displayName}</p>

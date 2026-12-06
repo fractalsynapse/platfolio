@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../../../../features/account/TeamNavigation.astro';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
@@ -87,7 +86,6 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title="Deployment configuration" team={team} teams={teams}>
-  <TeamNavigation slug={team.slug} owner={owner} />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={appsPath}>Apps</a> / {app.data.displayName}
     / {environment} / <span aria-current="page">Configuration</span></nav>
   <header class="workspace-heading">
@@ -112,7 +110,7 @@ if (Astro.request.method === 'POST') {
       <button class="button" type="submit" name="intent" value="build">Request build</button>
     </form>}
   <div class="workspace-launch-layout hosting-layout">
-    {definition.sourceKind === 'acquisition' ? <section class="panel">
+    {definition.sourceKind === 'acquisition' ? <section class="panel panel-body">
       <h2>Acquired release</h2><p>{definition.releaseId}</p>
       <p class="workspace-wrap-code"><code>{app.data.source?.digest}</code></p>
     </section> : <ComposeSource definition={definition} source={original?.data} expanded />}
@@ -135,7 +133,7 @@ if (Astro.request.method === 'POST') {
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>
-    </form> : <section class="panel hosting-editor">
+    </form> : <section class="panel panel-body hosting-editor">
       <h2>Platfolio hosting settings</h2>
       {proposed.services.length ? <dl>{proposed.services.map((item) => <>
         <dt>{item.service}</dt><dd>{item.runtime === 'container' ? 'Container' : item.runtime === 'managed_postgres' ? 'Managed PostgreSQL' : 'Managed Redis'}

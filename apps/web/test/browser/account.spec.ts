@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { identity, mailLink, site as origin } from './local-mail.ts';
+import { openSection } from './section-link.ts';
 test.skip(!['localhost', '127.0.0.1'].includes(new URL(origin).hostname), 'Uses the local Compose account fixture.');
 
 test('profile edits appear on the authorized public projection and the username is not a credential field', async ({ page, browser }, testInfo) => {
@@ -24,11 +25,13 @@ test('profile edits appear on the authorized public projection and the username 
   await username.fill(handle);
   await page.getByLabel('Display name').fill('Local profile rehearsal');
   await page.getByLabel('Bio').fill('Only the approved profile fields are public.');
+  await page.getByText('Use image link', { exact: true }).click();
   await page.getByLabel('Avatar image URL').fill('https://images.example.test/profile.png');
   await page.getByLabel('Show my public profile').check();
   await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByRole('status')).toHaveText('Profile saved.');
   await expect(username).toHaveValue(handle);
+  await page.getByText('Upload image', { exact: true }).click();
   await page.getByLabel('Choose an image').setInputFiles({
     name: 'avatar.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEElEQVQImWMwCauAIwbiOACfQxAhy9HBjAAAAABJRU5ErkJggg==', 'base64'),
@@ -113,7 +116,7 @@ test('verifies a secondary email, changes the primary address, and sends recover
   await expect(entry.getByText('Primary', { exact: true })).toBeVisible();
   const original = page.getByRole('listitem').filter({ has: page.getByText(first, { exact: true }) });
   await expect(original.getByText('Verified', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Password', exact: true }).click();
+  await openSection(page, 'Account', 'Password');
   await expect(page.getByText(second, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Send reset link' }).click();
   await expect(page.getByRole('status')).toHaveText('Check your email for a password reset link.');

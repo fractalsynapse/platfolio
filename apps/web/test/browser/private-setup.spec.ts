@@ -7,6 +7,7 @@ import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy } from './private-registry.ts';
+import { openSection } from './section-link.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 
@@ -120,7 +121,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();
-  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Connections' }).click();
+  await openSection(page, 'Team', 'Connections');
   await page.getByRole('link', { name: 'Railway', exact: true }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
@@ -209,7 +210,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
   await expect(page.getByText('platfolio-fixtures/source-fixture', { exact: true })).toBeVisible();
   await page.unrouteAll({ behavior: 'wait' });
-  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Apps', exact: true }).click();
+  await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
   await page.getByRole('link', { name: 'Import from GitHub' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Compose from GitHub');
@@ -277,7 +278,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(marketplace);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
-  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Marketplace', exact: true }).click();
+  await openSection(page, 'Team', 'Marketplace');
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Acquire release' })).toBeVisible();
@@ -348,8 +349,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const browseMarketplace = () => page.getByRole('navigation', { name: 'Team navigation' })
-    .getByRole('link', { name: 'Marketplace', exact: true }).click();
+  const browseMarketplace = () => openSection(page, 'Team', 'Marketplace');
   await browseMarketplace();
   await page.getByRole('link', { name: 'Starter Web source', exact: true }).click();
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
@@ -403,7 +403,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
 
 
   await page.goto(connections);
-  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Apps', exact: true }).click();
+  await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
   const addApp = page.url();
   await page.getByLabel('App name', { exact: true }).fill('Compose with an included service');

@@ -3,6 +3,8 @@ import Public from './Public.astro';
 import { installationRole } from '../server/installation.ts';
 import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
+import ScopeHeader from '../features/account/ScopeHeader.astro';
+import TeamNavigation from '../features/account/TeamNavigation.astro';
 import type { components } from '@platfolio/api-contract/product-types';
 import '../features/account/workspace.css';
 
@@ -10,12 +12,18 @@ interface Props {
   title: string;
   team?: components['schemas']['Team'];
   teams?: components['schemas']['Team'][];
+  account?: { name: string; avatar?: string | undefined } | undefined;
+  setup?: boolean | undefined;
+  navigationPath?: string | undefined;
 }
 
-const { title, team } = Astro.props;
+const { title, team, setup } = Astro.props;
 const identity = Astro.locals.identity;
-const teams = Astro.props.teams ?? (identity.state === 'authenticated'
-  ? await readWorkspaceTeams(productClient(Astro.request, identity.access)) : undefined) ?? [];
+const client = identity.state === 'authenticated' ? productClient(Astro.request, identity.access) : undefined;
+const [teams, profile] = await Promise.all([
+  Astro.props.teams ?? (client ? readWorkspaceTeams(client).then((list) => list ?? []) : []),
+  Astro.props.account ?? (client ? client.GET('/account/profile').then(({ data }) => data && { name: data.displayName, avatar: data.avatarUrl }).catch(() => undefined) : undefined),
+]);
 const role = installationRole();
 const installation = role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio';
 const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
@@ -27,9 +35,15 @@ const teamHref = (item: components['schemas']['Team']) => {
   return path;
 };
 ---
-<Public title={title} workspace>
+<Public title={title} workspace {setup} account={profile}>
+  <Fragment slot="workspace-menu">
+    <div class="compact-team-links" role="group" aria-label="Switch team">
+      {teams.map((item) => <a href={teamHref(item)} aria-current={item.id === team?.id ? 'page' : undefined}>{item.displayName}</a>)}
+      <a href="/dashboard/create-team">Create team</a>
+    </div>
+  </Fragment>
   <details slot="workspace-navigation" class="workspace-switcher">
-    <summary>{team?.displayName ?? installation}<span aria-hidden="true">⌄</span></summary>
+    <summary><span class="switcher-installation">{installation}</span>{team && <span class="switcher-team">{team.displayName}</span>}<span aria-hidden="true">⌄</span></summary>
     <nav aria-label="Switch team" class="panel">
       <a href="/dashboard">Your workspaces</a>
       {teams.map((item) => <a href={teamHref(item)}
@@ -37,5 +51,11 @@ const teamHref = (item: components['schemas']['Team']) => {
       <a href="/dashboard/create-team">Create team</a>
     </nav>
   </details>
-  <div class="wrap workspace-content"><slot /></div>
+  {team && !setup ? <ScopeHeader parent="Your workspaces" back="/dashboard" label={team.displayName} name={team.displayName}
+    avatar={team.profile.avatarUrl} description={(role === 'hub' ? 'Hub team' : 'Private workspace team') + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
+    profileLink={role === 'hub' && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
+  <div class:list={['wrap workspace-content', (team && !setup || Astro.slots.has('section-navigation')) && 'workspace-with-rail']}>
+    {team && !setup ? <TeamNavigation slug={team.slug} owner={team.role === 'owner'} path={Astro.props.navigationPath} /> : <slot name="section-navigation" />}
+    <div class="workspace-page"><slot /></div>
+  </div>
 </Public>

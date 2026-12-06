@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { installationRole } from '../../../../../server/installation.ts';
@@ -73,7 +72,6 @@ const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
 <Workspace title="Container registry" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Connections</a> /
     <span aria-current="page">Container registry</span></nav>
-  <TeamNavigation slug={team.slug} owner />
   <header class="workspace-heading"><h1 class="workspace-title">Container registry</h1>
     <p>Check where this workspace stores images for deployment and recovery.</p>
     {host && !credential && <a class="button primary" href="#create-key">Create access key</a>}

@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 
@@ -36,7 +35,6 @@ const result = await client.GET('/teams/{teamId}/invitations', { params: { path:
 <Workspace title="Team invitations" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <a href={base + '/members'}>Members</a> / <span aria-current="page">Invitations</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Team invitations</h1></header>
-  <TeamNavigation slug={team.slug} owner />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <section class="workspace-block">
     <h2>Invite a member</h2>

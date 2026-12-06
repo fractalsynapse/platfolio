@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
+import { openSection } from './section-link.ts';
 
 const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173').origin;
 const mailpit = new URL(process.env.PLAYWRIGHT_MAILPIT_ORIGIN ?? 'http://localhost:8025').origin;
@@ -22,7 +23,8 @@ async function createTeam(page: Page, slug = 'workspace-' + randomUUID().slice(0
   await page.getByRole('button', { name: 'Create team', exact: true }).click();
   const destination = origin + '/dashboard/teams/' + slug;
   await expect(page).toHaveURL(destination);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(displayName);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview');
+  await expect(page.getByRole('navigation', { name: 'Team path' })).toContainText(displayName);
   return { destination, displayName };
 }
 
@@ -101,8 +103,13 @@ test('a private workspace launch returns from Railway and resumes the same revie
   const workspaceUrl = page.url();
   const packageLabel = await page.getByRole('definition').filter({ hasText: /^Platfolio build/ }).innerText();
   await expect(page.locator('main')).not.toContainText(/spoke-[a-f0-9]{40}-[a-f0-9]{64}/);
+  await page.goto(origin + '/dashboard');
+  const workspaceRow = page.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
+  await expect(workspaceRow.getByRole('link', { name: 'Open workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
+  await workspaceRow.getByRole('link', { name, exact: true }).click();
+  await expect(page).toHaveURL(workspaceUrl);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
-  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Connections' }).click();
+  await openSection(page, 'Team', 'Connections');
   await page.getByRole('link', { name: 'Local rehearsal' }).click();
   await expect(page.getByRole('heading', { name: 'Local rehearsal' })).toBeVisible();
   await expect(page.getByText('local-workspace', { exact: true })).toBeVisible();
@@ -277,7 +284,7 @@ test('first sign-in shows the temporary password only inside the owner’s setup
 test('a verified invitee sees the named team and explicitly accepts membership', async ({ page, browser }) => {
   await signIn(page, 'adrian');
   const { destination, displayName } = await createTeam(page);
-  await page.getByRole('link', { name: 'Members', exact: true }).click();
+  await openSection(page, 'Team', 'Members');
   await page.getByRole('link', { name: 'Manage invitations' }).click();
   await page.getByLabel('Email address', { exact: true }).fill('hire@example.com');
   await page.getByRole('button', { name: 'Send invitation' }).click();
@@ -299,7 +306,7 @@ test('a verified invitee sees the named team and explicitly accepts membership',
     await expect(incoming.getByText(displayName, { exact: true })).toBeVisible();
     await incoming.getByRole('button', { name: 'Accept invitation' }).click();
     await expect(incoming).toHaveURL(destination);
-    await expect(incoming.getByText('Team member', { exact: true })).toBeVisible();
+    await expect(incoming.getByText('Hub team · Member', { exact: true })).toBeVisible();
   } finally {
     await invitee.close();
   }
@@ -314,7 +321,7 @@ test('the team profile publishes only fields the owner chose to make public', as
   try {
     const reader = await outside.newPage();
     expect((await reader.goto(publicProfile))?.status()).toBe(404);
-    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await openSection(page, 'Team', 'Settings');
     await page.getByLabel('Description', { exact: true }).fill('A small studio building useful software.');
     await page.getByLabel('Publish team profile').check();
     await page.getByRole('button', { name: 'Save team settings' }).click();
@@ -337,10 +344,13 @@ test('switching between owned teams keeps the settings section', async ({ page }
   const first = await createTeam(page);
   await page.goto(origin + '/dashboard');
   const second = await createTeam(page);
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await openSection(page, 'Team', 'Settings');
   await expect(page).toHaveURL(second.destination + '/settings');
-  await page.locator('.workspace-switcher summary').click();
-  await page.getByRole('navigation', { name: 'Switch team' }).getByRole('link', { name: first.displayName, exact: true }).click();
+  const switcher = page.locator('.workspace-switcher summary');
+  const compact = !await switcher.isVisible();
+  await (compact ? page.getByLabel('Menu', { exact: true }) : switcher).click();
+  await page.getByRole('navigation', { name: compact ? 'Menu destinations' : 'Switch team' })
+    .getByRole('link', { name: first.displayName, exact: true }).click();
   await expect(page).toHaveURL(first.destination + '/settings');
   await expect(page.getByLabel('Team name', { exact: true })).toHaveValue(first.displayName);
 });

@@ -4,7 +4,6 @@ import type { components } from '@platfolio/api-contract/product-types';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import RepositorySelect from '../../../../../features/deployment/RepositorySelect.astro';
 import ComposeSource from '../../../../../features/deployment/ComposeSource.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
@@ -116,7 +115,6 @@ const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect
   : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : 'Add app';
 ---
 <Workspace title={title} team={team} teams={teams}>
-  <TeamNavigation slug={team.slug} owner />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Apps</a> / <span aria-current="page">{app?.displayName ?? 'Add app'}</span></nav>
   <header class="workspace-heading">
     <h1 class="workspace-title">{title}</h1>
