@@ -136,7 +136,7 @@ try {
         PLATFOLIO_INSTALL_OWNER_EMAIL: ownerAddress, PLATFOLIO_INSTALL_OWNER_PASSWORD: ownerPassword,
         PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_SITE_ORIGIN: origin(sitePort),
         PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, KC_TRUSTSTORE_PATHS: '/smtp-cert.pem' },
-      volumes: [cert + ':/smtp-cert.pem:ro'] },
+      volumes: [cert + ':/smtp-cert.pem:ro', 'identity:/opt/keycloak/data'] },
     mailpit: { image: 'axllent/mailpit:v1.24.0', ports: publish(mailPort, 8025),
       environment: { MP_SMTP_TLS_CERT: '/smtp-cert.pem', MP_SMTP_TLS_KEY: '/smtp-key.pem', MP_SMTP_REQUIRE_STARTTLS: 'true',
         MP_SMTP_AUTH: 'fixture-mail:fixture-relay-password' },
@@ -147,7 +147,7 @@ try {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
-  }, volumes: { vault: {}, registry: {} } }), { mode: 0o600 });
+  }, volumes: { vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
@@ -220,7 +220,8 @@ try {
   const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
-    PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
+    PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite,
+    PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID: 'fixture-workspace-domain', PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
     PLATFOLIO_API_ORIGIN: origin(apiPort), PLATFOLIO_URL: origin(apiPort), PLATFOLIO_IDENTITY_ISSUER: issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api', PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
     PLATFOLIO_WEB_SESSION_KEY: randomSecret(), PLATFOLIO_WEB_CACHE_DIR: join(directory, 'cache'),
@@ -341,6 +342,23 @@ try {
   assert.equal(registryObservation.status, 'degraded');
   assert.equal(registryObservation.mode, external ? 'existing' : 'included');
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
+
+  const authorizationStatus = async (address: string) => {
+    const search = new URLSearchParams({ client_id: 'platfolio-web', response_type: 'code', scope: 'openid',
+      redirect_uri: address + '/callback', code_challenge_method: 'S256', code_challenge: randomBytes(32).toString('base64url') });
+    const result = await fetch(issuer + '/protocol/openid-connect/auth?' + search, { redirect: 'manual' });
+    await result.body?.cancel();
+    return result.status;
+  };
+  assert.equal(await authorizationStatus(additionalSite), 200);
+  const revised = JSON.parse(await readFile(config, 'utf8'));
+  delete revised.services.identity.environment.PLATFOLIO_ADDITIONAL_SITE_ORIGIN;
+  await writeFile(config, JSON.stringify(revised), { mode: 0o600 });
+  await compose('up', '--no-deps', '--force-recreate', '--wait', 'identity');
+  await waitFor(origin(identityPort), '/realms/platfolio');
+  assert.equal(await authorizationStatus(additionalSite), 400, 'The removed hostname must fail against the existing realm');
+  assert.equal(await authorizationStatus(origin(sitePort)), 200, 'The original callback remains available');
+  console.log('The existing Keycloak realm revoked the alternate callback and kept the original site available.');
 } catch (error) {
   failed = true;
   console.error(error instanceof Error ? error.message : 'The local rehearsal failed');

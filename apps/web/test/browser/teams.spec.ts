@@ -177,7 +177,8 @@ test('a private workspace update reviews both pins and keeps the original worksp
 });
 
 test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks separate', async ({ page }, info) => {
-  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'domains', 'Uses the saved workspace and the local Railway DNS fixture.');
+  const domainSignIn = process.env.PLAYWRIGHT_WORKSPACE_FIXTURE === 'domain-sign-in';
+  test.skip(process.env.PLAYWRIGHT_WORKSPACE_FIXTURE !== 'domains' && !domainSignIn, 'Uses the saved workspace and the local Railway DNS fixture.');
   await signIn(page, 'adrian');
   await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
   await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
@@ -214,9 +215,23 @@ test('workspace domains use the reviewed hostname and keep DNS and HTTPS checks 
   await complete();
   const checks = page.getByRole('list', { name: 'Domain checks' });
   await expect(checks.getByRole('listitem').filter({ hasText: 'DNS' })).toContainText('Verified');
-  await expect(checks.getByRole('listitem').filter({ hasText: 'HTTPS' })).toContainText('Check failed');
+  await expect(checks.getByRole('listitem').filter({ hasText: 'HTTPS' })).toContainText(domainSignIn ? 'Ready' : 'Check failed');
   await expect(checks).toContainText('Use the Railway address to sign in');
+  if (domainSignIn) {
+    await page.getByRole('button', { name: 'Review sign-in setup' }).click();
+    await expect(page.getByText('Enable sign-in at workspace.example.com.')).toBeVisible();
+    await page.getByRole('button', { name: 'Approve domain change' }).click();
+    await complete();
+    await expect(checks).toContainText('Waiting for sign-in');
+    await expect(page.getByRole('link', { name: 'Sign in on custom address' })).toHaveAttribute('href', 'https://workspace.example.com/sign-in');
+    await page.getByRole('button', { name: 'Verify sign-in' }).click();
+    await complete();
+    await expect(page.getByText('DNS, HTTPS, and local sign-in are verified for this address.')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('workspace-domain-verified.png'), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   await page.getByRole('button', { name: 'Review removal' }).click();
+  if (domainSignIn) await expect(page.getByText('Revoke the custom callback before removing the hostname.')).toBeVisible();
   await page.getByRole('button', { name: 'Approve domain change' }).click();
   await complete();
   await expect(page.getByRole('heading', { name: 'Add a custom domain' })).toBeVisible();

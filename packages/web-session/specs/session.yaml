@@ -13,3 +13,8 @@ interfaces:
     storedCredentials: Authenticated encryption with the installation's session key
     refresh: Serialized per opaque session identifier
     revocation: Delete the session before ending the issuer session
+  workspaceDomainSignIn:
+    owner: Installation-local web gateway
+    record: Successful local session creation on the configured additional origin
+    binding: SHA-256 of provider attachment ID, exact origin, and workspace commit
+    retention: Single most recent binding, no account details or credentials

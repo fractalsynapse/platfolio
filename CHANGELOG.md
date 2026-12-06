@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review sign-in for a private workspace’s custom hostname (#288)
+
+After DNS and HTTPS verify, an owner can review the exact Keycloak callback
+and Site configuration for the attached hostname. Domains reports sign-in
+only after the spoke completes it. Removal revokes the callback first.
+
 ### Added — Private workspace sign-in on a configured custom address (#288)
 
 The private web gateway and Keycloak accept one configured extra origin alongside

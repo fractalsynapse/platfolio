@@ -4,6 +4,7 @@ import { createSessionStore, isOpaqueCredential, opaqueCredential } from '@platf
 import type { components } from '@platfolio/api-contract/product-types';
 import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
 import { operatorIdentity } from './oidc.ts';
+import { domainSignInBinding } from './domain-sign-in.ts';
 import { productClient } from './product.ts';
 
 const browserCookie = 'platfolio-authorization';
@@ -23,6 +24,10 @@ function sessions() {
   const key = process.env.PLATFOLIO_WEB_SESSION_KEY;
   if (!connectionString || !key) throw new Error('Configure installation-local web session storage');
   return store ??= createSessionStore({ connectionString, schema: process.env.PLATFOLIO_DB_SCHEMA ?? 'platfolio', key });
+}
+
+export async function verifiedWorkspaceDomain(binding: string): Promise<boolean> {
+  return sessions().verifiedWorkspaceDomain(binding);
 }
 
 function cookieOptions(origin: string) {
@@ -138,7 +143,7 @@ export async function finishSignIn(request: Request, cookies: AstroCookies, orig
     }
     const previous = cookies.get(sessionCookie)?.value;
     if (isOpaqueCredential(previous)) await sessions().revoke(previous);
-    const handle = await sessions().create(credentials, new Date(Date.now() + operatorSessionSeconds * 1000));
+    const handle = await sessions().create(credentials, new Date(Date.now() + operatorSessionSeconds * 1000), domainSignInBinding(origin));
     cookies.set(sessionCookie, handle, { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
     cookies.delete('platfolio-confirm-sign-in', cookieOptions(origin));
     return redirect(flow.destination);

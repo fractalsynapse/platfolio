@@ -6,6 +6,13 @@ export async function verifyWorkspaceDomainSignIn(browser: Browser) {
   alias.hostname = 'localhost';
   const context = await browser.newContext();
   try {
+    const probe = async (target: string | URL, id = 'fixture-workspace-domain') => {
+      const response = await context.request.get(new URL('/version.json', target).href, { headers: { 'X-Platfolio-Workspace-Domain': id } });
+      expect(response.ok()).toBe(true);
+      return response.headers()['x-platfolio-workspace-domain-sign-in'];
+    };
+    expect(await probe(alias)).toBe('pending');
+    expect(await probe(site)).toBeUndefined();
     const page = await context.newPage();
     await page.goto(new URL('/dashboard', alias).href);
     const authorization = new URL(page.url());
@@ -16,6 +23,9 @@ export async function verifyWorkspaceDomainSignIn(browser: Browser) {
     await page.locator('#kc-login').click();
     await expect(page).toHaveURL(new URL('/dashboard/setup', alias).href);
     await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
+    expect(await probe(alias)).toBe('verified');
+    expect(await probe(alias, 'a-different-attachment')).toBeUndefined();
+    expect(await probe(site)).toBeUndefined();
     const session = (await context.cookies(alias.href)).find(({ name }) => name === 'platfolio-session');
     expect(session).toMatchObject({ domain: 'localhost', httpOnly: true, sameSite: 'Lax' });
     expect((await context.cookies(site)).some(({ name }) => name === 'platfolio-session')).toBe(false);
@@ -29,6 +39,7 @@ export async function verifyWorkspaceDomainSignIn(browser: Browser) {
     });
     expect(signedOut.status()).toBe(303);
     expect((await context.cookies(alias.href)).some(({ name }) => name === 'platfolio-session')).toBe(false);
+    expect(await probe(alias)).toBe('verified');
   } finally {
     await context.close();
   }

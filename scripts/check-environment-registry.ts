@@ -344,6 +344,10 @@ const HUMAN: Record<string, Partial<Entry>> = {
     kind: 'value', required: false, environments: 'all', deployedTo: 'railway:variable',
     note: 'One exact additional private workspace HTTPS origin shared by the web gateway and its Keycloak browser client.',
   },
+  PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID: {
+    kind: 'value', required: false, environments: 'all', deployedTo: 'railway:variable',
+    note: 'Provider attachment ID for the optional private web origin and its installation-local sign-in evidence.',
+  },
 };
 
 function guess(name: string, places: Set<string>): Entry {

@@ -4,7 +4,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
-import { observeWorkspaceDomains, presentDomainReview, presentWorkspaceDomain, reviewWorkspaceDomain, workspaceDomainTarget,
+import { observeWorkspaceDomains, presentDomainReview, presentWorkspaceDomain, probeWorkspaceEndpoint, reviewWorkspaceDomain, workspaceDomainTarget,
   type DomainCommand, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
@@ -12,6 +12,7 @@ import type { StoredWorkspaceReview } from '../../../packages/contracts/src/work
 import { customHostname } from '../../../packages/contracts/src/railway-domains.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation, type OperatorInput } from './protected-operation.ts';
+import { describeProblem } from './product-problem.ts';
 
 type Owner = { teamId: string; personId: string };
 type DomainFailure = { status: 403 | 404 | 409 | 422; reason?: string };
@@ -19,7 +20,7 @@ type DomainScope = { owner: Owner; row: InstallationJournal; target: NonNullable
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function workspaceDomainOperations(context: KernelContext, connections: ReturnType<typeof workspaceConnections> | undefined,
-  active: Set<() => void>) {
+  active: Set<() => void>, probeEndpoint = probeWorkspaceEndpoint) {
   const { store } = context;
   const read = async (owner: Owner, id: string) =>
     (await store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find((row) => row.id === id);
@@ -35,14 +36,18 @@ export function workspaceDomainOperations(context: KernelContext, connections: R
     const current = workspaceDomainTarget(row);
     const command = review.command;
     const { projectId, workspaceId, name, siteOrigin } = review.target;
+    const recoveringDetach = command.action === 'detach' && row.maintenance?.action === 'domain' && journalState(row) === 'failed';
     if (!current || current.target.projectId !== projectId || current.target.workspaceId !== workspaceId ||
       current.target.name !== name || current.target.siteOrigin !== siteOrigin || current.expectedReleaseId !== review.expectedReleaseId ||
       current.revision !== review.revision || (retry && row.updateOperationId !== review.id) || (row.state !== 'ready' &&
-        (row.updateOperationId !== review.id || journalState(row) === 'running'))) {
+        !recoveringDetach && (row.updateOperationId !== review.id || journalState(row) === 'running'))) {
       return { status: 409, reason: 'The workspace changed. Reload its domains and request a fresh check.' } as const;
     }
+    const reviewedDomain = command.action === 'attach' ? undefined : row.domains?.find(({ id, host }) =>
+      id === command.domainId && host === command.hostname);
     const changed = command.action === 'attach' ? row.domains?.some(({ host }) => host !== command.hostname)
-      : !row.domains?.some(({ id, host }) => id === command.domainId && host === command.hostname);
+      : !reviewedDomain || (command.action === 'detach' && Boolean(command.revokeIdentity) !==
+        Boolean(reviewedDomain.identityManaged || reviewedDomain.identityConfigured));
     if (changed) {
       return { status: 409, reason: 'The domain changed. Reload the workspace domains.' } as const;
     }
@@ -55,13 +60,44 @@ export function workspaceDomainOperations(context: KernelContext, connections: R
       return winner ? { row: winner } : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
     const administer = granted.domains.bind(granted);
-    runInstallation(store, next, active, async (observer, beforeWrite) => {
-      const label = command.action === 'attach' ? 'Attach the reviewed hostname' : command.action === 'detach' ? 'Remove the reviewed hostname' : 'Refresh domain evidence';
+    runInstallation(store, next, active, async (observer, beforeWrite, checkpoint) => {
+      const label = { attach: 'Attach the reviewed hostname', activate: 'Enable the reviewed sign-in callback',
+        detach: 'Remove the reviewed hostname', probe: 'Refresh domain evidence' }[command.action];
       await observer.step(label, 'WORKING');
-      const domains = await administer(current.target, command.action === 'probe' ? { action: 'list' } : command, beforeWrite);
-      const evidence = await observeWorkspaceDomains(domains, current.target, current.revision);
+      const loadEvidence = async (action: Parameters<typeof administer>[1]) => {
+        const observed = await administer(current.target, action, async () => {
+          const member = await store.getTeamMember(owner.teamId, owner.personId);
+          if (!member.ok || member.value.role !== 'owner' || connections?.grant(owner, review.hostingConnectionId, workspaceId) !== granted) {
+            throw new Error('The approved Railway connection or team authority expired');
+          }
+          await beforeWrite();
+        });
+        return observeWorkspaceDomains(observed, current.target, current.revision, probeEndpoint);
+      };
+      let evidence;
+      if (command.action === 'activate') {
+        const observed = await loadEvidence({ action: 'list' });
+        const verified = observed.find(({ id, host }) => id === command.domainId && host === command.hostname);
+        if (verified?.endpoint !== 'verified') throw new Error('DNS, HTTPS, or the pinned workspace could not be verified');
+        // Keep enough state to safely revoke a callback after an interrupted deployment.
+        await checkpoint((saved) => ({ domains: saved.domains?.map((entry) => entry.id === command.domainId
+          ? { ...entry, identityManaged: true } : entry) }));
+        if (reviewedDomain?.identityManaged && verified.identityConfigured) evidence = observed;
+      }
+      if (command.action === 'detach' && command.revokeIdentity) {
+        await checkpoint((saved) => ({ domains: saved.domains?.map((entry) => entry.id === command.domainId
+          ? { ...entry, identityManaged: true, identityConfigured: false, identityVerified: false } : entry) }));
+      }
+      evidence ??= await loadEvidence(command.action === 'probe' ? { action: 'list' } : command);
+      if ((command.action === 'activate' || command.action === 'probe') &&
+          !evidence.some(({ id, host, identityConfigured }) => id === command.domainId && host === command.hostname &&
+            (command.action === 'probe' || identityConfigured))) {
+        throw new Error('The deployed workspace could not verify the reviewed hostname configuration');
+      }
       await observer.step(label, 'READY');
-      return { domains: evidence };
+      return { domains: evidence.map((entry) => (command.action === 'activate' && entry.id === command.domainId) ||
+        row.domains?.some(({ id, host, identityManaged }) => identityManaged && id === entry.id && host === entry.host)
+        ? { ...entry, identityManaged: true } : entry) };
     });
     return { row: next };
   }
@@ -78,57 +114,76 @@ export function bindWorkspaceDomains(contract: ProductContract, context: KernelC
     return { status: 200, body: paginateById((row.domains ?? []).map(presentWorkspaceDomain), typeof query.limit === 'number' ? query.limit : 30,
       typeof query.cursor === 'string' ? query.cursor : undefined, ['workspace-domains', row.teamId, row.id, personId]) };
   });
-  async function prepare({ operator, path }: OperatorInput): Promise<DomainScope | DomainFailure> {
-    const owner = { teamId: String(path.teamId), personId: operator.person.id };
+  async function prepare(personId: string, path: OperatorInput['path']): Promise<DomainScope | DomainFailure> {
+    const owner = { teamId: String(path.teamId), personId };
     const member = await store.getTeamMember(owner.teamId, owner.personId);
     if (!member.ok) return { status: 404 } as const;
-    if (member.value.role !== 'owner' || operator.claims.clientId !== 'platfolio-web') return { status: 403 } as const;
+    if (member.value.role !== 'owner') return { status: 403 } as const;
     const row = await operations.read(owner, String(path.spokeId));
     if (!row) return { status: 404 } as const;
     const target = workspaceDomainTarget(row);
     if (!target) return { status: 409, reason: 'Finish the workspace launch before managing its hostname' } as const;
     return { owner, row, target };
   }
-  async function reserve(input: OperatorInput, scoped: DomainScope, command: DomainCommand): Promise<{ saved: StoredWorkspaceReview; review: DomainReview } | DomainFailure> {
+  async function reserve(key: string | null, scoped: DomainScope, command: DomainCommand): Promise<{ saved: StoredWorkspaceReview; review: DomainReview } | DomainFailure> {
     const { row, owner, target } = scoped;
     const connection = operations.hostingConnection(owner, row.workspaceId);
     if (!connection) return { status: 422, reason: 'Reconnect the original Railway workspace to continue' } as const;
     const review = reviewWorkspaceDomain({ ...target, id: randomUUID(), actorId: owner.personId, teamId: owner.teamId,
       installationId, command, hostingConnectionId: connection.id, createdAt: new Date().toISOString() });
-    const requestKey = hash(['workspace-domains', input.headers.get('Idempotency-Key')]);
+    const requestKey = hash(['workspace-domains', key]);
     const intentDigest = hash([installationId, target, command]);
     const saved = await store.reserveWorkspaceReview({ id: review.id, actorId: owner.personId, teamId: owner.teamId, requestKey,
       intentDigest, digest: review.digest, expiresAt: review.expiresAt, document: review });
     if (!saved) return { status: 409, reason: 'This request key already refers to a different domain action' } as const;
     return { saved, review: saved.document as DomainReview };
   }
-  const plan = bindProtectedOperation(contract, context, 'planSpokeDomain', async (input) => {
-    const scoped = await prepare(input);
+  async function preview(personId: string, path: OperatorInput['path'], requested: components['schemas']['DomainPlan'],
+    key: string | null): Promise<DomainFailure | { status: 201; body: components['schemas']['Plan']; location: string }> {
+    const scoped = await prepare(personId, path);
     if ('status' in scoped) return scoped;
     if (!enabled) return { status: 422, reason: 'Custom domains are disabled on this hub' };
-    const requested = input.body as components['schemas']['DomainPlan'];
     const hostname = customHostname(requested.hostname);
     if (!hostname || requested.service !== 'site') return { status: 422, reason: 'Enter a hostname for the workspace web service' };
     const current = scoped.row.domains?.find(({ host }) => host === hostname);
-    if (scoped.row.state !== 'ready' || (requested.action === 'attach' ? Boolean(scoped.row.domains?.length || requested.currentDomainId)
-      : !current || requested.currentDomainId !== current.id)) return { status: 409, reason: 'Reload the workspace domains before reviewing this change' };
-    const record = await reserve(input, scoped, requested.action === 'attach' ? { action: 'attach', hostname }
-      : { action: 'detach', hostname, domainId: current!.id });
+    const recovering = requested.action === 'detach' && scoped.row.maintenance?.action === 'domain' && journalState(scoped.row) === 'failed';
+    if (scoped.row.state !== 'ready' && !recovering) return { status: 409, reason: 'Finish the current workspace operation first' };
+    let command: DomainCommand;
+    if (requested.action === 'attach' && !requested.currentDomainId && !scoped.row.domains?.length) {
+      command = { action: 'attach', hostname };
+    } else {
+      if (!current || requested.currentDomainId !== current.id) return { status: 409, reason: 'Reload the workspace domains before reviewing this change' };
+      if (requested.action === 'attach' && (current.endpoint !== 'verified' || current.identityConfigured)) {
+        return { status: 409, reason: 'Check DNS, HTTPS, and the workspace before reviewing sign-in' };
+      }
+      command = requested.action === 'attach' ? { action: 'activate', hostname, domainId: current.id }
+        : { action: 'detach', hostname, domainId: current.id, ...(current.identityManaged || current.identityConfigured ? { revokeIdentity: true } : {}) };
+    }
+    const record = await reserve(key, scoped, command);
     if ('status' in record) return record;
     const body = presentDomainReview(record.review, siteOrigin);
-    return { status: 201, body, location: body.review!.href };
-  });
+    return { status: 201, body, location: body.review!.href } as const;
+  }
+  const plan = bindProtectedOperation(contract, context, 'planSpokeDomain', ({ operator, path, body, headers }) =>
+    preview(operator.person.id, path, body as components['schemas']['DomainPlan'], headers.get('Idempotency-Key')));
+  const tool = async (args: Record<string, unknown>, personId?: string) => {
+    if (!personId) return { status: 403, body: describeProblem(403) };
+    const result = await preview(personId, { teamId: args.teamId, spokeId: args.spokeId },
+      args.input as components['schemas']['DomainPlan'], String(args.requestKey));
+    return 'body' in result ? result : { status: result.status, body: describeProblem(result.status, result.reason) };
+  };
   const probe = bindProtectedOperation(contract, context, 'probeSpokeDomain', async (input) => {
-    const scoped = await prepare(input);
+    if (input.operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+    const scoped = await prepare(input.operator.person.id, input.path);
     if ('status' in scoped) return scoped;
     const { domainId } = input.body as components['schemas']['DomainRefresh'];
     const domain = scoped.row.domains?.find(({ id }) => id === domainId);
     if (!domain) return { status: 404 };
-    const record = await reserve(input, scoped, { action: 'probe', hostname: domain.host, domainId });
+    const record = await reserve(input.headers.get('Idempotency-Key'), scoped, { action: 'probe', hostname: domain.host, domainId });
     if ('status' in record) return record;
     if (record.saved.operation) return reply(record.review, record.saved.operation);
     const result = await operations.run(record.review, scoped.owner);
     return 'row' in result ? reply(record.review, result.row) : result;
   });
-  return { reader, routes: [plan, probe] };
+  return { reader, routePreview: tool, routes: [plan, probe] };
 }

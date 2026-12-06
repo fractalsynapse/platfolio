@@ -24,6 +24,7 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
   if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Configure a 32-byte installation session key');
   const encryptionKey = Buffer.from(key, 'hex');
   const table = `"${schema}".web_session_records`;
+  const signInTable = `"${schema}".workspace_domain_sign_in`;
   const pool = new Pool({ connectionString, max: 5, allowExitOnIdle: true, connectionTimeoutMillis: 5000,
     statement_timeout: 5000, lock_timeout: 5000, idle_in_transaction_session_timeout: 10_000 });
   pool.on('error', () => {});
@@ -61,10 +62,23 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
         `DELETE FROM ${table} WHERE id_hash = $1 AND kind = 'authorization' AND expires_at > now() RETURNING sealed`, [id]);
       return rows[0] ? open(id, 'authorization', rows[0].sealed) : undefined;
     },
-    async create(credentials: Credentials, expiry: Date): Promise<string> {
+    async create(credentials: Credentials, expiry: Date, domainBinding?: string): Promise<string> {
       const handle = opaqueCredential();
-      await insert(digest(handle), 'session', credentials, expiry);
+      const id = digest(handle);
+      if (domainBinding) {
+        await pool.query(`WITH signed_in AS (
+          INSERT INTO ${table} (id_hash, kind, expires_at, sealed) VALUES ($1, 'session', $2, $3)
+        ) INSERT INTO ${signInTable} (binding) VALUES ($4)
+          ON CONFLICT (singleton) DO UPDATE SET binding = EXCLUDED.binding`,
+        [id, expiry, seal(id, 'session', credentials), domainBinding]);
+      } else {
+        await insert(id, 'session', credentials, expiry);
+      }
       return handle;
+    },
+    async verifiedWorkspaceDomain(binding: string): Promise<boolean> {
+      const result = await pool.query(`SELECT 1 FROM ${signInTable} WHERE binding = $1`, [binding]);
+      return result.rows.length === 1;
     },
     async revoke(handle: string): Promise<Credentials | undefined> {
       const id = digest(handle);

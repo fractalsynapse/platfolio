@@ -30,21 +30,21 @@ The gateway uses that origin for callback, form, and cookie policy. Keycloak
 sets the browser client's allowed origins and exact callbacks at startup. The
 authorization attempt is bound to the initiating host and browser. Keep the
 Railway address available for sign-in while configuring or verifying the alias.
-The hosted domain workflow still needs to connect verified provider ownership
-to this configuration and record successful sign-in separately.
+The hub's domain review applies this configuration to the verified
+production placement. The spoke reports completed sign-in separately.
 
-The activation should use the approved attachment and the existing Railway
-placement. The attachment review should show the Site and Keycloak changes
-that will follow DNS verification. DNS ownership, the certificate, and a pinned workspace endpoint
-must all be current before Keycloak admits that callback. Apply the exact
-origin to Site and Keycloak while preserving their pinned images. If Railway
-authorization expires while DNS propagates, show the reconnect action on the
-same domain record. An ordinary evidence refresh reports observations without
-changing the approved hosting configuration.
+Use the existing attachment review to finish an already attached hostname.
+After the DNS, certificate, and endpoint checks pass, the owner reviews the
+Site and Keycloak changes for that exact attachment. Recheck the evidence
+at approval and keep both pinned images. If Railway authorization expires
+while DNS propagates, show the reconnect action on the same domain record.
+An ordinary evidence refresh records observations only. Showing the updated
+review before changing authentication keeps those writes separate from the
+read-only provider check.
 
-Record sign-in when the spoke completes the callback and verifies the local
-session. Bind that evidence to the provider domain ID, hostname, and workspace
-revision. The hub needs only the verification result, with account attributes
+The spoke records sign-in when it completes the callback and verifies the local
+session. The evidence binds the provider domain ID, hostname, and workspace
+revision. The hub receives the verification result, with account attributes
 and credentials held on the spoke. On removal, revoke the extra callback and
 invalidate its evidence before releasing the hostname. [Railway DNS and certificate API](https://docs.railway.com/integrations/api/manage-domains) · [Keycloak server administration](https://www.keycloak.org/docs/latest/server_admin/index.html)
 

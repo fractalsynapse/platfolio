@@ -66,7 +66,8 @@ function origin(value: string | undefined): string {
   return url.origin;
 }
 
-export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetchKeys: typeof fetch = fetch): ExtensionDescriptor {
+export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetchKeys: typeof fetch = fetch,
+  probeWorkspaceEndpoint?: Parameters<typeof bindWorkspaceLaunch>[8]): ExtensionDescriptor {
   const apiOrigin = origin(env.PLATFOLIO_API_ORIGIN);
   const siteOrigin = origin(env.PLATFOLIO_SITE_ORIGIN ?? config.cors?.allowedOrigins[0]);
   const id = env.PLATFOLIO_INSTALLATION_ID;
@@ -115,7 +116,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         bindMarketplaceConnectionReviews(contract, context, config, siteOrigin, id, fetchKeys),
       ].filter((binding) => binding !== undefined);
       const launch = workspace && bindWorkspaceLaunch(contract, context, config, siteOrigin, apiOrigin, id, workspace.connections,
-        customDomainsEnabled);
+        customDomainsEnabled, probeWorkspaceEndpoint);
       const readHosting: ReadConnection = async (scope) =>
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;
@@ -259,13 +260,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const reader = readers.get(tool.operationId);
         const operatorReader = operatorReaders.get(tool.operationId);
         const previews = connectionReviews.filter(({ operationId }) => operationId === tool.operationId);
+        const domainPreview = tool.operationId === 'planSpokeDomain' ? launch?.domainPreview : undefined;
         const record = records[tool.operationId as keyof typeof records];
-        if (tool.audience !== 'product' || (!reader && !operatorReader && !previews.length && !record) ||
+        if (tool.audience !== 'product' || (!reader && !operatorReader && !previews.length && !domainPreview && !record) ||
           (tool.installation !== role && tool.installation !== 'both')) return [];
         const operation = contract.operations.get(tool.operationId)!;
-        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader || previews.length || record),
+        return [{ ...tool, name, capability: operation.policy.capability, requiresOperator: Boolean(operatorReader || previews.length || domainPreview || record),
           invoke: async (args: Record<string, unknown>, operatorId?: string) => {
-            const preview = previews.find((binding) => binding.matches(args.input))?.tool;
+            const preview = domainPreview ?? previews.find((binding) => binding.matches(args.input))?.tool;
             if ((previews.length || record || operatorReader && operatorReader.name !== operationReader.name) && setup && !await setup.admitted().catch(() => false)) {
               return { result: { ok: false, problem: describeProblem(503, 'The private workspace owner must verify its mail relay first') }, isError: true };
             }

@@ -27,7 +27,8 @@ export type InstallationMaintenance =
 export type InstallationDomainTarget = InstallationTarget & { siteOrigin: string };
 export type InstallationDomainCommand = { action: 'list' }
   | { action: 'attach'; hostname: string }
-  | { action: 'detach'; hostname: string; domainId: string };
+  | { action: 'activate'; hostname: string; domainId: string }
+  | { action: 'detach'; hostname: string; domainId: string; revokeIdentity?: boolean };
 export type InstallationDomain = HostedCustomDomain & { id: string };
 export const InstallationLaunchInputSchema = z.object({
   workspaceId: z.string().min(1).max(128),

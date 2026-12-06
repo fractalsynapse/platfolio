@@ -111,6 +111,14 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=domains pnpm exec playwright test \
   --config apps/web/test/playwright.config.ts --grep 'workspace domains use the reviewed hostname'
 ```
 
+For the successful sign-in path, restart the same fixture gateway with
+`domain-sign-in` after the certificate and key arguments. Set
+`PLAYWRIGHT_WORKSPACE_FIXTURE=domain-sign-in` in the same Playwright command.
+The scoped provider double reports issued HTTPS and a matching workspace
+endpoint, then distinguishes configured sign-in from a reported callback.
+The separate private owner setup rehearsal exercises the actual Keycloak
+callback and revocation after restarting the existing realm.
+
 To check the first-owner handoff on those same fixture workspaces, run the
 case below once per fresh fixture schema. It verifies the reveal in the
 original browser and refusal in a second browser. The fixture reports the

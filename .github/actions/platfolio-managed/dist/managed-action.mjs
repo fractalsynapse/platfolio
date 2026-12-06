@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "26.0.0";
+var CONTRACT_VERSION = "26.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29611,7 +29611,10 @@ var MarketplacePaymentObservationSchema = external_exports.discriminatedUnion("s
 var domain2 = HostedCustomDomainSchema.extend({
   id: external_exports.string().min(1).max(160),
   observedAt: external_exports.iso.datetime(),
-  endpoint: external_exports.enum(["pending", "verified", "failed"])
+  endpoint: external_exports.enum(["pending", "verified", "failed"]),
+  identityManaged: external_exports.boolean().optional(),
+  identityConfigured: external_exports.boolean().optional(),
+  identityVerified: external_exports.boolean().optional()
 }).strict();
 var installationEnvironment2 = InstallationLaunchInputSchema.shape.environments.element;
 var safeId = external_exports.string().min(1).max(128).regex(/^[A-Za-z0-9_/-]+$/);

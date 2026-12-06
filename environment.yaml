@@ -1037,6 +1037,12 @@ variables:
     environments: all
     deployedTo: host:shell
     note: "which driver is live: git | github-app | none (D51/D50)"
+  - name: PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Provider attachment ID for the optional private web origin and its installation-local sign-in evidence."
   - name: PLATFOLIO_ADDITIONAL_SITE_ORIGIN
     kind: value
     secret: false

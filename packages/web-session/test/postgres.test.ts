@@ -23,6 +23,7 @@ test('login exchange, credential refresh, and revocation remain atomic in Postgr
   });
   await pool.query(`CREATE SCHEMA "${schema}"`);
   await pool.query(await readFile(new URL('../../../db/migrations/005_web_sessions.sql', import.meta.url), 'utf8'));
+  await pool.query(await readFile(new URL('../../../db/migrations/037_workspace_domain_sign_in.sql', import.meta.url), 'utf8'));
 
   const state = opaqueCredential();
   const browser = opaqueCredential();
@@ -43,6 +44,18 @@ test('login exchange, credential refresh, and revocation remain atomic in Postgr
   const refresh = async () => { calls++; return renewed; };
   assert.deepEqual(await Promise.all([store.active(handle, refresh), other.active(handle, refresh)]), [renewed, renewed]);
   assert.equal(calls, 1);
+
+  const binding = randomBytes(32).toString('hex');
+  const replacement = randomBytes(32).toString('hex');
+  assert.equal(await store.verifiedWorkspaceDomain(binding), false);
+  const signedIn = await store.create(previous, future(), binding);
+  assert.equal(await other.verifiedWorkspaceDomain(binding), true);
+  assert.equal(await other.verifiedWorkspaceDomain(replacement), false);
+  await store.revoke(signedIn);
+  assert.equal(await other.verifiedWorkspaceDomain(binding), true);
+  await store.create(previous, future(), replacement);
+  assert.equal(await other.verifiedWorkspaceDomain(binding), false);
+  assert.equal(await other.verifiedWorkspaceDomain(replacement), true);
   assert.deepEqual(await other.revoke(handle), renewed);
   assert.equal(await store.active(handle, refresh), undefined);
 

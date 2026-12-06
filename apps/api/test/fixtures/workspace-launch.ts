@@ -32,7 +32,8 @@ const installer = { services: Object.fromEntries(Object.entries(customerInstalla
   ...(role === 'worker' ? { deploy: { healthcheckPath: installationWorkerReadiness } } : {}),
 }])) };
 const callback = api + installationAuthorizationCallback;
-const domains = new Map<string, { hostname: string; checked: boolean }>();
+const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number }>();
+const domainSignIn = candidate === 'domain-sign-in';
 config.installation = { returnTo: site, configuration: { installer, revision, templateDigest: railwayTemplateDigest(installer),
   clientId: 'browser-fixture', templateCode: 'browser-fixture', callback } };
 config.hubBootstrapKey = 'h'.repeat(43);
@@ -75,9 +76,10 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
         if (command.action === 'detach') domains.delete(target.id);
         const current = domains.get(target.id);
         if (!current) return [];
+        if (command.action === 'activate' && domainSignIn && current.checked) current.activationChecks = 0;
         if (command.action === 'list') current.checked = true;
-        return [{ id: 'fixture-domain', host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
-          certificateStatus: current.checked ? 'failed' : 'pending', records: [
+        return [{ id: target.id, host: current.hostname, dnsStatus: current.checked ? 'verified' : 'pending',
+          certificateStatus: current.checked ? domainSignIn ? 'issued' : 'failed' : 'pending', records: [
             { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
               status: current.checked ? 'propagated' : 'requires-update', purpose: 'traffic' },
           ] }];
@@ -98,7 +100,14 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
 const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
   ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
   : fetch(url, options);
-const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest)]);
+const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest, domainSignIn ? async (_host, _origin, _pin, id) => {
+  const domain = domains.get(id);
+  if (!domain?.checked) return { reachable: false };
+  const checks = domain.activationChecks;
+  if (checks === undefined) return { reachable: true };
+  domain.activationChecks = checks + 1;
+  return { reachable: true, signIn: checks ? 'verified' : 'pending' };
+} : undefined)]);
 consent.listen(37883, '127.0.0.1');
 async function stop() {
   consent.close();

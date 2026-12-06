@@ -233,7 +233,7 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
                 throw new Error('The original workspace was not authorized');
               }
-              return installationDomains(access, target, action, beforeWrite);
+              return installationDomains(access, target, action, beforeWrite, sleep);
             },
             async maintain(target, action, observe, beforeWrite) {
               if (expires <= Date.now() || !workspaces.some(({ id }) => id === target.workspaceId)) {
@@ -390,21 +390,25 @@ async function maintainInstallation(access: RailwayAccess, config: RailwayInstal
     if (current.source?.image !== image) await configureRailwayService(access, scope, { source: { image } });
     await beforeWrite();
     await deployRailwayService(access, scope);
-    let deploymentVerified = false;
-    for (let attempt = 0; attempt < 84; attempt++) {
-      const result = (await readServices(access, verified.id, placement.id)).find(({ serviceId }) => serviceId === current.serviceId);
-      const next = result?.latestDeployment;
-      if (next && next.id !== current.latestDeployment?.id && result?.source?.image === image) {
-        if (next.status === 'SUCCESS') { deploymentVerified = true; break; }
-        if (['FAILED', 'CRASHED', 'REMOVED'].includes(next.status)) break;
-      }
-      await sleep(5000);
-    }
-    if (!deploymentVerified) throw new Error('The new deployment could not be verified');
+    await waitForServiceDeployment(access, verified.id, scope, current.latestDeployment?.id, image, sleep);
     await observe.step(label, 'READY');
   }
   const origin = await readyOrigin(access, verified.id, placement.id, action.environment, plan, request, sleep, config.revision, true);
   await observe.environment(action.environment, origin.site);
+}
+
+async function waitForServiceDeployment(access: RailwayAccess, projectId: string, scope: { environmentId: string; serviceId: string },
+  previous: string | undefined, image: string, sleep: (ms: number) => Promise<unknown>) {
+  for (let attempt = 0; attempt < 84; attempt++) {
+    const service = (await readServices(access, projectId, scope.environmentId)).find(({ serviceId }) => serviceId === scope.serviceId);
+    const next = service?.latestDeployment;
+    if (next && next.id !== previous && service?.source?.image === image) {
+      if (next.status === 'SUCCESS') return;
+      if (['FAILED', 'CRASHED', 'REMOVED'].includes(next.status)) break;
+    }
+    await sleep(5000);
+  }
+  throw new Error('The new deployment could not be verified');
 }
 
 function installationPlacement(target: InstallationTarget,
@@ -418,13 +422,14 @@ function installationPlacement(target: InstallationTarget,
 }
 
 async function installationDomains(access: RailwayAccess, target: InstallationDomainTarget, command: InstallationDomainCommand,
-  beforeWrite: () => Promise<void>) {
+  beforeWrite: () => Promise<void>, sleep: (ms: number) => Promise<unknown>) {
   const project = (await listRailwayProjects(access, target.workspaceId)).find(({ id }) => id === target.projectId);
   const { placements } = installationPlacement(target, project);
   const installation = placements.find(({ name }) => name === 'production');
   if (!installation) throw new Error('The production environment is missing');
-  const site = (await readServices(access, target.projectId, installation.id))
-    .filter(({ serviceName }) => serviceName === customerInstallationNames('production').site);
+  const placement = await readServices(access, target.projectId, installation.id);
+  const names = customerInstallationNames('production');
+  const site = placement.filter(({ serviceName }) => serviceName === names.site);
   const routes = site[0]?.domains.serviceDomains.filter(({ domain }) =>
     /^[a-z0-9-]+\.up\.railway\.app$/.test(domain) && `https://${domain}` === target.siteOrigin);
   if (site.length !== 1 || routes?.length !== 1) throw new Error('The original web service could not be verified');
@@ -435,6 +440,36 @@ async function installationDomains(access: RailwayAccess, target: InstallationDo
     if (!port || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error('The original web service port is unknown');
     const result = await domains.attach(command.hostname, port, beforeWrite);
     if (result.outcome !== 'attached') throw new Error('Railway could not attach the reviewed hostname');
+  }
+  if (command.action === 'activate' || (command.action === 'detach' && command.revokeIdentity)) {
+    const attached = await domains.list();
+    const current = attached.find(({ domain, id }) => domain === command.hostname && id === command.domainId);
+    if (attached.length > (current ? 1 : 0) || (command.action === 'activate' && !current)) {
+      throw new Error('The reviewed domain is no longer attached to the original site');
+    }
+    const identity = placement.filter(({ serviceName }) => serviceName === names.identity);
+    const selected = [identity[0], site[0]];
+    if (identity.length !== 1 || selected.some((service) => !/@sha256:[a-f0-9]{64}$/.test(service?.source?.image ?? '') ||
+        !service?.latestDeployment?.id)) throw new Error('The original pinned identity and site deployments could not be verified');
+    const enable = command.action === 'activate';
+    const evidence = current && readRailwayCustomDomain(current);
+    if (enable && (evidence?.dnsStatus !== 'verified' || evidence.certificateStatus !== 'issued')) {
+      throw new Error('Railway has not verified ownership and HTTPS for this domain');
+    }
+    const origin = enable ? 'https://' + command.hostname : '';
+    for (const service of selected) {
+      const scope = { environmentId: installation.id, serviceId: service!.serviceId };
+      const variable = { projectId: target.projectId, ...scope, name: 'PLATFOLIO_ADDITIONAL_SITE_ORIGIN', value: origin };
+      await beforeWrite();
+      await writeRailwayVariable(access, variable);
+      if (service === site[0]) {
+        await beforeWrite();
+        await writeRailwayVariable(access, { ...variable, name: 'PLATFOLIO_ADDITIONAL_SITE_DOMAIN_ID', value: enable ? command.domainId : '' });
+      }
+      await beforeWrite();
+      await deployRailwayService(access, scope);
+      await waitForServiceDeployment(access, target.projectId, scope, service!.latestDeployment?.id, service!.source!.image!, sleep);
+    }
   }
   if (command.action === 'detach') await domains.detach(command.hostname, beforeWrite, command.domainId);
   return (await domains.list()).map((domain) => {

@@ -48,6 +48,9 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     let updates = 0;
     let domainWrites = 0;
     let domainAttached = false;
+    let dnsVerified = false;
+    let domainSignInEnabled = false;
+    let domainSignInObserved = false;
     let temporaryPasswordActive = true;
     let setupChecks = 0;
     if (scenario === 'verified') config.hubBootstrapKey = 'h'.repeat(43);
@@ -90,9 +93,18 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
                 assert.equal(command.hostname, 'workspace.example.com');
                 await beforeWrite();
                 domainWrites++;
-                domainAttached = command.action === 'attach';
+                if (command.action === 'activate') {
+                  assert.ok(domainAttached && dnsVerified);
+                  assert.equal(command.domainId, 'fixture-domain');
+                  domainSignInEnabled = true;
+                } else {
+                  if (command.action === 'detach' && domainSignInEnabled) assert.equal(command.revokeIdentity, true);
+                  domainAttached = command.action === 'attach';
+                  domainSignInEnabled = false;
+                }
               }
-              return domainAttached ? [{ id: 'fixture-domain', host: 'workspace.example.com', dnsStatus: 'pending', certificateStatus: 'pending',
+              return domainAttached ? [{ id: 'fixture-domain', host: 'workspace.example.com',
+                dnsStatus: dnsVerified ? 'verified' : 'pending', certificateStatus: dnsVerified ? 'issued' : 'pending',
                 records: [{ host: 'workspace', fqdn: 'workspace.example.com', zone: 'example.com', type: 'CNAME',
                   value: 'gateway-fixture.up.railway.app', status: 'requires-update', purpose: 'traffic' }] }] : [];
             },
@@ -112,7 +124,10 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       process.env.PLATFOLIO_DB_SCHEMA = schema;
       process.env.PLATFOLIO_DB_MIGRATE = 'true';
     }
-    const app = await boot(config, keys, [productGateway(config, env, keys)]);
+    const app = await boot(config, keys, [productGateway(config, env, keys, async (host, origin, expected, domain) => {
+      assert.deepEqual([host, origin, expected, domain], ['workspace.example.com', 'https://private-site.up.railway.app', revision, 'fixture-domain']);
+      return { reachable: true, ...(domainSignInEnabled ? { signIn: domainSignInObserved ? 'verified' : 'pending' } : {}) };
+    })]);
     t.after(async () => {
       await app.stop();
       if (database) await dropSchema(database, schema);
@@ -297,13 +312,14 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       versionNegotiation: { mode: { pin: '2026-07-28' } },
     });
     t.after(() => mcp.close());
-    const token = signToken(identity, { subject, audience: apiOrigin + '/mcp', scope: 'platfolio.user spokes:read plan:read connect:plan' });
+    const token = signToken(identity, { subject, audience: apiOrigin + '/mcp', scope: 'platfolio.user spokes:read spokes:plan plan:read connect:plan' });
     await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', origin), {
       requestInit: { headers: { Authorization: 'Bearer ' + token } },
     }));
     assert.deepEqual((await mcp.listTools()).tools.map(({ name }) => name).sort(),
       ['platfolio_get_operation', 'platfolio_get_plan', 'platfolio_get_spoke', 'platfolio_get_spoke_package',
-        'platfolio_list_spoke_domains', 'platfolio_list_spoke_packages', 'platfolio_list_spokes', 'platfolio_plan_connection_change']);
+        'platfolio_list_spoke_domains', 'platfolio_list_spoke_packages', 'platfolio_list_spokes',
+        'platfolio_plan_connection_change', 'platfolio_plan_spoke_domain']);
     const toolResult = await mcp.callTool({ name: 'platfolio_get_spoke_package', arguments: { releaseId: release.id } });
     assert.deepEqual(toolResult.structuredContent, { ok: true, result: release });
     const spokes = await mcp.callTool({ name: 'platfolio_list_spokes', arguments: path });
@@ -377,18 +393,39 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal(recorded?.items[0]?.identityVerified, false);
     assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_spoke_domains', arguments: domainPath })).structuredContent,
       { ok: true, result: recorded });
-    const probe = () => rest.POST('/teams/{teamId}/spokes/{spokeId}/domain-probes', { headers: interactive,
-      params: { path: domainPath, header: { 'Idempotency-Key': 'fixture-domain-probe' } }, body: { domainId: 'fixture-domain' } });
+    assert.equal((await plannedDomain('attach', 'fixture-domain')).response.status, 409);
+    dnsVerified = true;
+    const probe = (key = 'fixture-domain-probe') => rest.POST('/teams/{teamId}/spokes/{spokeId}/domain-probes', { headers: interactive,
+      params: { path: domainPath, header: { 'Idempotency-Key': key } }, body: { domainId: 'fixture-domain' } });
     const check = await probe();
     assert.ok(check.data, JSON.stringify(check.error));
     assert.equal((await probe()).data?.id, check.data.id);
     assert.equal((await waitFor(check.data.id, 'succeeded')).planId, undefined);
     assert.equal(domainWrites, 1);
+    const activation = await plannedDomain('attach', 'fixture-domain');
+    assert.equal(activation.data?.action, 'activate_workspace_domain');
+    const preview = await mcp.callTool({ name: 'platfolio_plan_spoke_domain', arguments: { ...domainPath,
+      requestKey: 'fixture-domain-attach-fixture-domain',
+      input: { action: 'attach', hostname: 'workspace.example.com', service: 'site', currentDomainId: 'fixture-domain' } } });
+    assert.deepEqual(preview.structuredContent, { ok: true, result: activation.data });
+    assert.equal(domainWrites, 1);
+    await applyDomain(activation.data!.id, activation.data!.digest);
+    assert.equal(domainWrites, 2);
+    assert.equal((await readDomains()).data?.items[0]?.identityVerified, false);
+    domainSignInObserved = true;
+    const checkSignIn = await probe('fixture-sign-in-probe');
+    assert.ok(checkSignIn.data);
+    await waitFor(checkSignIn.data.id, 'succeeded');
+    const verified = (await readDomains()).data;
+    assert.equal(verified?.items[0]?.identityVerified, true);
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_spoke_domains', arguments: domainPath })).structuredContent,
+      { ok: true, result: verified });
+    assert.equal(domainWrites, 2);
     assert.equal((await plannedDomain('detach', 'changed-domain')).response.status, 409);
     const removal = await plannedDomain('detach', 'fixture-domain');
     assert.ok(removal.data, JSON.stringify(removal.error));
     await applyDomain(removal.data.id, removal.data.digest);
-    assert.equal(domainWrites, 2);
+    assert.equal(domainWrites, 3);
     assert.deepEqual((await readDomains()).data, { items: [] });
     const original = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers, params: { path: domainPath } });
     assert.equal(original.data?.site, 'https://private-site.up.railway.app');

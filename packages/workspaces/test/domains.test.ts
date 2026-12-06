@@ -10,18 +10,18 @@ test('domain evidence preserves the verified DNS result when HTTPS or the applic
   const domain = { id: 'domain', host: 'workspace.example.com', dnsStatus: 'verified', certificateStatus: 'issued', records: [] } as const;
   let probes = 0;
   const observed = await observeWorkspaceDomains([{ ...domain, records: [] }, { ...domain, certificateStatus: 'failed', records: [] }], target,
-    revision, async (host, origin, pin) => {
-      assert.deepEqual([host, origin, pin], [domain.host, target.siteOrigin, revision]);
+    revision, async (host, origin, pin, id) => {
+      assert.deepEqual([host, origin, pin, id], [domain.host, target.siteOrigin, revision, domain.id]);
       probes++;
-      return false;
+      return { reachable: false };
     });
   assert.equal(probes, 1);
   const [reachable, paused] = observed.map(presentWorkspaceDomain);
   assert.deepEqual([reachable?.dns, reachable?.https, reachable?.endpoint], ['verified', 'ready', 'failed']);
   assert.deepEqual([paused?.dns, paused?.https, paused?.endpoint], ['verified', 'failed', 'pending']);
   assert.equal(reachable?.identityVerified, false);
-  assert.equal(await probeWorkspaceEndpoint(domain.host, 'https://workspace.example.com', revision), false);
-  assert.equal(await probeWorkspaceEndpoint(domain.host, target.siteOrigin + ':8443', revision), false);
+  assert.deepEqual(await probeWorkspaceEndpoint(domain.host, 'https://workspace.example.com', revision, domain.id), { reachable: false });
+  assert.deepEqual(await probeWorkspaceEndpoint(domain.host, target.siteOrigin + ':8443', revision, domain.id), { reachable: false });
 });
 
 test('the approval digest binds the provider placement, hostname, and currently installed revision', () => {

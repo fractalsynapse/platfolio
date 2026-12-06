@@ -34,47 +34,63 @@ export function domainAction(command: DomainCommand) {
 
 export function presentDomainReview(review: DomainReview, siteOrigin: string): Plan {
   const { id, digest, command, target, teamId, installationId, expiresAt } = review;
-  const verb = command.action === 'attach' ? 'Add' : 'Remove';
+  const changes = command.action === 'attach' ? [`Add ${command.hostname} for ${target.name}.`]
+    : command.action === 'activate' ? [`Enable sign-in at ${command.hostname}.`, 'Apply the exact callback to Site and Keycloak using the installed images.']
+    : [`Remove ${command.hostname} from ${target.name}.`, ...(command.action === 'detach' && command.revokeIdentity
+      ? ['Revoke the custom callback before removing the hostname.'] : [])];
   return { id, digest, scope: { installationId, teamId, spokeId: target.id, environment: 'production' },
     action: domainAction(command), approval: 'human', expiresAt, blockers: [], targetConnection: review.hostingConnectionId,
-    changes: [`${verb} ${command.hostname} for ${target.name}.`, `Keep the workspace available at ${target.siteOrigin}.`],
+    changes: [...changes, `Keep the workspace available at ${target.siteOrigin}.`],
     review: { rel: 'review', href: new URL('/dashboard/changes/' + encodeURIComponent(id), siteOrigin).href } };
 }
 
 export function presentWorkspaceDomain(domain: InstallationDomainEvidence): Domain {
   const https = domain.certificateStatus === 'issued' ? 'ready' : domain.certificateStatus;
   return { id: domain.id, hostname: domain.host, service: 'site', dns: domain.dnsStatus, https, endpoint: domain.endpoint,
-    identityVerified: false, records: presentDnsRecords(domain.records),
+    identityVerified: domain.identityVerified === true, records: presentDnsRecords(domain.records),
     evidence: [
       { source: 'provider', freshness: 'current', observedAt: domain.observedAt, result: domain.dnsStatus, reference: 'DNS records' },
       { source: 'provider', freshness: 'current', observedAt: domain.observedAt, result: https === 'ready' ? 'verified' : https, reference: 'HTTPS certificate' },
       { source: 'application', freshness: 'current', observedAt: domain.observedAt, result: domain.endpoint, reference: 'Workspace version' },
+      { source: 'application', freshness: 'current', observedAt: domain.observedAt,
+        result: domain.identityConfigured ? 'verified' : 'pending', reference: 'Workspace sign-in configuration' },
     ] };
 }
 
 /** Check the custom TLS name and HTTP routing through the workspace's verified Railway ingress. */
-export function probeWorkspaceEndpoint(host: string, siteOrigin: string, revision: string): Promise<boolean> {
+type WorkspaceEndpoint = { reachable: boolean; signIn?: 'pending' | 'verified' };
+export function probeWorkspaceEndpoint(host: string, siteOrigin: string, revision: string, domainId: string): Promise<WorkspaceEndpoint> {
+  const unavailable = { reachable: false };
   const ingress = new URL(siteOrigin);
-  if (!/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(ingress.origin) || ingress.origin !== siteOrigin) return Promise.resolve(false);
+  if (!/^https:\/\/[a-z0-9-]+\.up\.railway\.app$/.test(ingress.origin) || ingress.origin !== siteOrigin ||
+      !/^[a-zA-Z0-9_-]{1,160}$/.test(domainId)) return Promise.resolve(unavailable);
   return new Promise((resolve) => {
-    get(new URL('/version.json', ingress), { servername: host, headers: { Host: host },
+    get(new URL('/version.json', ingress), { servername: host, headers: { Host: host, 'X-Platfolio-Workspace-Domain': domainId },
       signal: AbortSignal.timeout(5000), agent: false }, (response) => {
-      if (response.statusCode !== 200) { response.destroy(); resolve(false); return; }
+      if (response.statusCode !== 200) { response.destroy(); resolve(unavailable); return; }
       let body = '';
       response.setEncoding('utf8').on('data', (chunk: string) => {
         body += chunk;
-        if (body.length > 8192) { response.destroy(); resolve(false); }
-      }).once('error', () => resolve(false)).once('close', () => resolve(false)).once('end', () => {
-        try { resolve(JSON.parse(body)?.commit === revision); } catch { resolve(false); }
+        if (body.length > 8192) { response.destroy(); resolve(unavailable); }
+      }).once('error', () => resolve(unavailable)).once('close', () => resolve(unavailable)).once('end', () => {
+        try {
+          const signIn = response.headers['x-platfolio-workspace-domain-sign-in'];
+          resolve(JSON.parse(body)?.commit !== revision ? unavailable
+            : { reachable: true, ...(signIn === 'verified' || signIn === 'pending' ? { signIn } : {}) });
+        } catch { resolve(unavailable); }
       });
-    }).once('error', () => resolve(false));
+    }).once('error', () => resolve(unavailable));
   });
 }
 
 export async function observeWorkspaceDomains(domains: InstallationDomain[], target: InstallationDomainTarget, revision: string,
   probe: typeof probeWorkspaceEndpoint = probeWorkspaceEndpoint): Promise<InstallationDomainEvidence[]> {
   const observedAt = new Date().toISOString();
-  return Promise.all(domains.map(async (domain) => ({ ...domain, observedAt,
-    endpoint: domain.dnsStatus !== 'verified' || domain.certificateStatus !== 'issued' ? 'pending'
-      : await probe(domain.host, target.siteOrigin, revision) ? 'verified' : 'failed' })));
+  return Promise.all(domains.map(async (domain) => {
+    const observation = domain.dnsStatus === 'verified' && domain.certificateStatus === 'issued'
+      ? await probe(domain.host, target.siteOrigin, revision, domain.id) : undefined;
+    return { ...domain, observedAt, endpoint: !observation ? 'pending' : observation.reachable ? 'verified' : 'failed',
+      identityConfigured: observation?.reachable === true && Boolean(observation.signIn),
+      identityVerified: observation?.reachable === true && observation.signIn === 'verified' };
+  }));
 }

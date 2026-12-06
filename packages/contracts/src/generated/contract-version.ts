@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `8de707a074874948`.
- * MAJOR 25.0.0 -> 26.0.0 (surface diff: 2 removed, 1 widened, 14 added, 0 reordered); acknowledged: The internal app domain observation now carries the provider address with its certificate state as a structured value for the coordinated spoke API and worker rollout.
+ * Derived from the baseline digest `32e67507f0a2b00a`.
+ * MINOR 26.0.0 -> 26.1.0 (surface diff: 0 removed, 0 widened, 11 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '26.0.0';
+export const CONTRACT_VERSION: string = '26.1.0';

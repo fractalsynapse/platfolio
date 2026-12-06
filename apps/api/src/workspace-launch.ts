@@ -20,13 +20,13 @@ type Operation = components['schemas']['Operation'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined,
-  customDomainsEnabled: boolean) {
+  customDomainsEnabled: boolean, probeWorkspaceEndpoint?: Parameters<typeof workspaceDomainOperations>[3]) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
   const release = spokePackage(config.installation?.configuration, config.build);
   const active = new Set<() => void>();
-  const domains = workspaceDomainOperations(context, connections, active);
+  const domains = workspaceDomainOperations(context, connections, active, probeWorkspaceEndpoint);
 
   const reply = (review: WorkspaceReview | DomainReview, row: InstallationJournal) => {
     const status = presentSpoke(row);
@@ -145,5 +145,6 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
 
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
   return { routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply,
+    domainPreview: domainBindings.routePreview,
     close() { for (const stop of active) stop(); } };
 }
