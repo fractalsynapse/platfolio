@@ -131,6 +131,13 @@ export const DomainPlanSchema = z.object({
   verificationName: NameSchema,
 });
 
+export const ExistingVolumeSelectionSchema = z.strictObject({
+  resourceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+  service: NameSchema,
+  mountPath: z.string().startsWith('/'),
+});
+export type ExistingVolumeSelection = z.infer<typeof ExistingVolumeSelectionSchema>;
+
 /**
  * One environment of an instance, described completely: the provider provisions it from this declaration and
  * from nothing else.
@@ -164,7 +171,8 @@ export const EnvironmentPlanSchema = z.object({
   volumes: z.array(z.object({
     name: NameSchema,
     service: NameSchema,
-    mountPath: z.string().startsWith('/'),
+    mountPath: ExistingVolumeSelectionSchema.shape.mountPath,
+    existingVolumeId: ExistingVolumeSelectionSchema.shape.resourceId.optional(),
     sizeMB: z.number().int().positive().optional(),
     /**
      * Optional rather than defaulted: `InfraPlan` is the schema's *output* type, so a `.default()` here
@@ -174,6 +182,11 @@ export const EnvironmentPlanSchema = z.object({
     retention: z.enum(['instance', 'survive']).optional(),
   })).optional(),
 });
+
+export function existingVolumeSelections(environment: Pick<z.infer<typeof EnvironmentPlanSchema>, 'volumes'>): ExistingVolumeSelection[] {
+  return (environment.volumes ?? []).flatMap(({ existingVolumeId, service, mountPath }) =>
+    existingVolumeId ? [{ resourceId: existingVolumeId, service, mountPath }] : []);
+}
 
 export const InfraPlanSchema = z.object({
   instanceId: NameSchema,

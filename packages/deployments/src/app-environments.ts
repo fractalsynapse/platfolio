@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { Store } from '@platfolio/contracts';
+import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
 import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
@@ -13,7 +13,8 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence'>;
+  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findAppDraft'>;
+export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -70,13 +71,13 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
         return 'Map each volume once using its name in the Compose service.';
       }
       volumes.add(entry.volume);
-      if (entry.storage === 'existing') return 'Choose an existing volume after Platfolio verifies ownership in this environment.';
+      if (entry.storage === 'existing' && item.runtime !== 'container') return 'Select an existing disk on a container mount. Managed databases use their own storage.';
     }
   }
 }
 
 export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: CheckConnection) {
+  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes) {
   async function read(address: Address) {
     if (!(await store.getTeamMember(address.teamId, address.personId)).ok) return;
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
@@ -98,6 +99,33 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     if (id && !await hostingConnected(scope, id)) return 'Select a verified hosting connection for this team.';
   }
 
+  async function volumeIssue(scope: Address, source: Definition, mappings: Mappings) {
+    const selected = mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
+      volume.storage === 'existing' ? [{ service, volume: volume.volume, resourceId: volume.resourceId }] : []));
+    if (!selected.length) return;
+    const message = 'Select a disk already attached to this app, environment, service, and mount.';
+    const { teamId, appId, environment } = scope;
+    if (!checkVolumes || mappings.connectionId !== 'railway' || (environment !== 'production' && environment !== 'staging') ||
+      new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
+    const active = await store.latestAppDeployment(scope);
+    if (!active?.observed?.length) return message;
+    const [app, evidence] = await Promise.all([store.findAppDraft(teamId, { id: appId }),
+      store.readAppDeploymentEvidence({ ...scope, id: active.id })]);
+    const applied = evidence?.review as DeploymentReview | undefined;
+    const plan = applied?.providerPlan;
+    const placement = plan?.environments.find(({ name }) => name === environment);
+    if (!app || !applied?.providerTarget || plan?.instanceId !== appId || plan.teamId !== teamId ||
+      source.definitionDigest !== (app.compose?.digest ?? app.acquisition?.recipeDigest) || !placement) return message;
+    const selections = selected.flatMap(({ service, volume, resourceId }) => {
+      const declared = placement.volumes?.find(({ name, service: owner }) => name === volume && owner === service);
+      return declared ? [{ service, resourceId, mountPath: declared.mountPath }] : [];
+    });
+    if (selections.length !== selected.length || !await checkVolumes({
+      target: { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: applied.providerTarget },
+      environment, selections,
+    })) return message;
+  }
+
   async function write(address: AppAddress, input: Mappings | components['schemas']['EnvironmentCreate'], key: string,
     target?: { environment: string; revision: string }) {
     const member = await store.getTeamMember(address.teamId, address.personId);
@@ -110,7 +138,8 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const mappings: Mappings = creating ? { definitionDigest: source.definitionDigest, services: [],
       ...(input.hostingConnectionId ? { connectionId: input.hostingConnectionId } : {}) } : input;
     if (!creating && source.definitionDigest !== mappings.definitionDigest) return failure({ status: 'stale' });
-    const reason = mappingIssue(source, mappings) ?? await connectionIssue(address, mappings.connectionId);
+    const reason = mappingIssue(source, mappings) ?? await connectionIssue(address, mappings.connectionId) ??
+      await volumeIssue({ ...address, environment: name }, source, mappings);
     if (reason) return { status: 422, reason } as const;
     // Key order in the HTTP body is insignificant. Array order is retained.
     const canonical = JSON.stringify([name, target?.revision, input], (_name, value) =>

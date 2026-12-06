@@ -12,6 +12,7 @@ persistence:
   retry: The app, actor, action and request key identify a replay. Changed input conflicts.
   custody: Mapping names and managed output references are stored separately from Compose. Values are resolved at execution.
   deployment: An environment draft has no applied version or observed provider health.
+  existingStorage: An existing disk selection must match the current verified app placement, Compose mount and Railway attachment. This selection never moves or creates a disk.
 firstDeploymentReview:
   http: planEnvironmentChange
   mcp: platfolio_plan_deployment
@@ -24,7 +25,7 @@ firstDeploymentReview:
 firstDeploymentExecution:
   authority: The first-party owner can apply the approved digest while its saved mappings and workspace are current.
   queue: The spoke journals one first deployment per app and environment and serializes provider calls for each app.
-  worker: The reviewed workspace ID is checked against the grant that the spoke worker uses.
+  worker: The reviewed workspace ID is checked against the grant that the spoke worker uses. Any exact retained-volume bindings are checked again before deployment.
   sourceImages: Reopen the approved build record and verify its registry content before issuing an image-scoped pull credential. The worker supplies the tag and digest together to Railway.
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.

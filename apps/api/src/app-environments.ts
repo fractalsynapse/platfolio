@@ -10,8 +10,9 @@ import { bindRecordTool } from './record-tool.ts';
 
 export function bindDeploymentReviews(contract: ProductContract, context: KernelContext, siteOrigin: string, installationId: string,
   readConnection: Parameters<typeof deploymentReviews>[3], checkRedeploy?: Parameters<typeof deploymentReviews>[4],
-  checkRetained?: Parameters<typeof deploymentReviews>[5], checkPromotion?: Parameters<typeof deploymentReviews>[6]) {
-  const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained, checkPromotion);
+  checkRetained?: Parameters<typeof deploymentReviews>[5], checkPromotion?: Parameters<typeof deploymentReviews>[6],
+  checkVolumes?: Parameters<typeof deploymentReviews>[7]) {
+  const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained, checkPromotion, checkVolumes);
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),
@@ -26,8 +27,8 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
 
 export function bindAppEnvironments(contract: ProductContract, context: KernelContext,
   inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>) {
-  const environments = appEnvironments(context.store, inspect, hostingConnected);
+  hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3]) {
+  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
   const target = (personId: string, path: Record<string, unknown>) =>

@@ -1,11 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
-import { sameImageReleaseRecipe } from '@platfolio/manifest';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { compileAcquiredPlan } from './hosting-plan.ts';
+import { compileAcquiredPlan, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.ts';
 
 type Scope = Pick<DeploymentAddress, 'teamId' | 'personId'>;
@@ -45,7 +44,7 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
     { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release);
   const blockers: Issue[] = [...compiled.issues];
   const originalPlan = applied.providerPlan.environments.find(({ name }) => name === address.environment);
-  if (compiled.plan && !sameImageReleaseRecipe(originalPlan, compiled.plan.environments[0])) {
+  if (compiled.plan && !sameDeploymentRecipe(originalPlan, compiled.plan.environments[0])) {
     blockers.push({ code: 'unsupported_capability', message: 'This release changes the hosting recipe. Review its services, configuration and storage before upgrading.' });
   }
   const before = prior.manifest.spec;

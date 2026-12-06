@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "20.0.0";
+var CONTRACT_VERSION = "21.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25125,6 +25125,11 @@ var DomainPlanSchema = external_exports.object({
   /** TXT verification token expected at the tenant DNS, never a secret value. */
   verificationName: NameSchema
 });
+var ExistingVolumeSelectionSchema = external_exports.strictObject({
+  resourceId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+  service: NameSchema,
+  mountPath: external_exports.string().startsWith("/")
+});
 var EnvironmentPlanSchema = external_exports.object({
   name: NameSchema,
   services: external_exports.array(ServicePlanSchema).min(1),
@@ -25145,7 +25150,8 @@ var EnvironmentPlanSchema = external_exports.object({
   volumes: external_exports.array(external_exports.object({
     name: NameSchema,
     service: NameSchema,
-    mountPath: external_exports.string().startsWith("/"),
+    mountPath: ExistingVolumeSelectionSchema.shape.mountPath,
+    existingVolumeId: ExistingVolumeSelectionSchema.shape.resourceId.optional(),
     sizeMB: external_exports.number().int().positive().optional(),
     /**
      * Optional rather than defaulted: `InfraPlan` is the schema's *output* type, so a `.default()` here
@@ -25155,6 +25161,9 @@ var EnvironmentPlanSchema = external_exports.object({
     retention: external_exports.enum(["instance", "survive"]).optional()
   })).optional()
 });
+function existingVolumeSelections(environment2) {
+  return (environment2.volumes ?? []).flatMap(({ existingVolumeId, service, mountPath }) => existingVolumeId ? [{ resourceId: existingVolumeId, service, mountPath }] : []);
+}
 var InfraPlanSchema = external_exports.object({
   instanceId: NameSchema,
   teamId: NameSchema,
@@ -26419,6 +26428,7 @@ var StagingMarketplaceReleaseSchema = external_exports.object({
   }).strict().optional()
 }).strict();
 var releaseSwitchBlockers = {
+  "existing-volume-changed": "A selected disk no longer owns its reviewed mount. Check the original attachment before retrying.",
   "staging-unhealthy": "Staging has not passed the health check. Check the app and verify the saved operation again.",
   "staging-changed": "Staging no longer runs the verified deployment. Verify the release in staging again before promotion.",
   "production-changed": "The production deployment changed since its last verified pin. Review the running deployment before retrying.",
@@ -26543,6 +26553,10 @@ function registryPullHint(image) {
   return `"${image}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
 }
 var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
+function matchingVolume(inventory, serviceId, mountPath, resourceId) {
+  const matches = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
+  return matches.length === 1 && !matches[0].isPendingDeletion && (!resourceId || matches[0].volumeId === resourceId);
+}
 var RailwayInfraProvider = class {
   // Annotated with the literal type on purpose: `readonly contract = CONTRACT_VERSION` infers
   // `string`, which widens a public field consumers narrow on -- a tightening for them even though it reads
@@ -26641,15 +26655,23 @@ var RailwayInfraProvider = class {
     const domains = [];
     const name2 = this.projectName(plan);
     const existing = await this.findProject(name2);
+    const workspaceCredential = await this.credentials.workspace();
+    const pinned = plan.environments.flatMap((environment2) => {
+      const selections = existingVolumeSelections(environment2);
+      return selections.length ? [{ name: environment2.name, selections }] : [];
+    });
+    if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
+      throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
+    }
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0;
     const projectId = existing ? existing.id : await this.createProject(name2, plan.environments[0].name);
     this.lastProjectId = projectId;
-    const workspaceCredential = await this.credentials.workspace();
     await this.writeMarker(projectId, plan.planHash, workspaceCredential);
     if (this.markerOf(existing?.description) === plan.planHash) {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
       const healthy = state.services.length > 0 && state.services.every((s) => s.status === "live");
-      if (coverage.covered && (!this.deployAfterResources || healthy)) {
+      if (coverage.covered && (!deployAfterResources || healthy)) {
         return {
           instanceId: plan.instanceId,
           planHash: plan.planHash,
@@ -26748,10 +26770,10 @@ var RailwayInfraProvider = class {
             failures.push({ step: `services.${service.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
           }
         }
-        if (this.deployAfterResources && serviceId !== known?.id) {
+        if (deployAfterResources && serviceId !== known?.id) {
           await this.updateService(serviceId, environmentId, service, token);
         }
-        if (!this.deployAfterResources) await deployService(service, name3, serviceId);
+        if (!deployAfterResources) await deployService(service, name3, serviceId);
       }
       for (const database of environment2.databases) {
         await this.provisionDatabase(projectId, environmentId, environment2.name, database, environment2, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
@@ -26759,7 +26781,7 @@ var RailwayInfraProvider = class {
       for (const volume of environment2.volumes ?? []) {
         await this.provisionVolume(projectId, environmentId, volume, environment2.name, serviceIds, workspaceCredential, failures, notes);
       }
-      if (this.deployAfterResources) {
+      if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
         for (const service of environment2.services) {
           const serviceId = serviceIds.get(`${environment2.name}/${service.name}`);
@@ -28239,6 +28261,24 @@ var RailwayInfraProvider = class {
       });
     }
   }
+  async verifyExistingVolumes(instanceId, environment2, selections) {
+    if (!selections.length || this.project?.instanceId !== instanceId) return false;
+    const project = await this.findProject(this.projectName({ instanceId }));
+    return Boolean(project && this.ownsBoundProject(project) && await this.volumeSelectionsMatch(project.id, [{ name: environment2, selections }], await this.credentials.workspace()));
+  }
+  async volumeSelectionsMatch(projectId, requested, credential) {
+    const [environments, services] = await Promise.all([this.environments(projectId, credential), this.listServices(projectId, credential)]);
+    for (const { name: name2, selections } of requested) {
+      const environment2 = environments.find((row) => row.name === name2);
+      if (!environment2) return false;
+      const mounted = await this.volumeInstances(projectId, environment2.id, credential);
+      if (!selections.every(({ resourceId, service, mountPath }) => {
+        const owner2 = services.find((row) => row.name === physicalServiceName(service, name2));
+        return owner2 && matchingVolume(mounted, owner2.id, mountPath, resourceId);
+      })) return false;
+    }
+    return true;
+  }
   async provisionVolume(projectId, environmentId, volume, envName, serviceIds, credential, failures, notes) {
     const step2 = `volumes.${volume.name}`;
     const serviceId = serviceIds.get(`${envName}/${volume.service}`);
@@ -28251,9 +28291,13 @@ var RailwayInfraProvider = class {
       failures.push({ step: step2, code: "volume-inventory-unavailable", message: "Railway did not return the complete volume inventory. Check the workspace connection and retry." });
       return;
     }
+    if (matchingVolume(instances, serviceId, volume.mountPath, volume.existingVolumeId)) return;
+    if (volume.existingVolumeId) {
+      failures.push({ step: step2, code: "existing-volume-changed", message: "The selected volume no longer owns this mount. Check it before retrying." });
+      return;
+    }
     const atMount = instances.filter(({ mountPath }) => mountPath === volume.mountPath);
     const attached = atMount.filter((entry) => entry.serviceId === serviceId);
-    if (attached.length === 1 && !attached[0].isPendingDeletion) return;
     if (attached.length) {
       failures.push({ step: step2, code: "volume-attachment-conflict", message: "The mount has multiple volumes or a pending deletion. Resolve it in Railway before applying." });
       return;
@@ -28292,8 +28336,7 @@ var RailwayInfraProvider = class {
   }
   async confirmVolume(projectId, environmentId, volumeId, serviceId, mountPath, credential) {
     const inventory = await this.volumeInstances(projectId, environmentId, credential);
-    const matching = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
-    if (matching.length !== 1 || matching[0].volumeId !== volumeId || matching[0].isPendingDeletion) {
+    if (!matchingVolume(inventory, serviceId, mountPath, volumeId)) {
       throw new Error("Railway did not verify the exact volume attachment");
     }
   }
@@ -28423,8 +28466,9 @@ var RailwayInfraProvider = class {
         const attachments = await this.volumeInstances(projectId, env.id, workspaceCredential).catch(() => []);
         for (const volume of environment2.volumes) {
           const owner2 = projectServices.find(({ name: name2 }) => name2 === physical.get(volume.service));
-          const attached = owner2 && attachments.filter(({ serviceId, mountPath }) => serviceId === owner2.id && mountPath === volume.mountPath);
-          if (attached?.length !== 1 || attached[0].isPendingDeletion) missing.push(`volume "${volume.name}" in "${environment2.name}"`);
+          if (!owner2 || !matchingVolume(attachments, owner2.id, volume.mountPath, volume.existingVolumeId)) {
+            missing.push(`volume "${volume.name}" in "${environment2.name}"`);
+          }
         }
       }
       for (const domain4 of environment2.domains ?? []) {
@@ -28779,6 +28823,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
     "runtime",
     "pin_changed",
     "registry",
+    "volume_changed",
     "staging_changed",
     "staging_unhealthy",
     "production_configuration",
@@ -29506,6 +29551,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("domain-detach", domain3),
   command("brand-read", target),
   command("brand-apply", target.extend({ value: external_exports.string().max(60) })),
+  command("hosting-volume-check", external_exports.strictObject({
+    target: HostingTargetSchema,
+    environment: external_exports.enum(["production", "staging"]),
+    selections: external_exports.array(ExistingVolumeSelectionSchema).min(1).max(100)
+  })),
   command("hosting-apply", external_exports.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
   command("hosting-staging-release", external_exports.object({
     target: HostingTargetSchema,

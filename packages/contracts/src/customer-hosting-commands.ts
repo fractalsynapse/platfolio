@@ -4,7 +4,7 @@ import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSc
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
-import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
+import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 
@@ -153,6 +153,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('domain-detach', domain),
   command('brand-read', target),
   command('brand-apply', target.extend({ value: z.string().max(60) })),
+  command('hosting-volume-check', z.strictObject({
+    target: HostingTargetSchema,
+    environment: z.enum(['production', 'staging']),
+    selections: z.array(ExistingVolumeSelectionSchema).min(1).max(100),
+  })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
   command('hosting-staging-release', z.object({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: MarketplaceReleasePinSchema,

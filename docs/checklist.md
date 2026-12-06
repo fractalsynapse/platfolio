@@ -7,9 +7,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection before completing P4.4 hosted acceptance. |
-| Active branch or PR | [Draft PR #420](https://github.com/fractalsynapse/platfolio/pull/420) on `feat/288-private-workspace-launch`, based on staging `a0a9aec`. |
-| Latest verified local candidate | `f56c381` passed the full local gate with 748 tests and one optional GitHub probe skipped. Repeated source staging passed focused live HTTP, MCP, Compose and Playwright checks. |
+| Next task | P4.2 external registry attachment after contract review. Verify the owner’s existing-volume picker when approved. Continue P4.4 on the existing staging hub and the intended spoke. |
+| Active branch or PR | [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) merged into staging at `f9ddfb2`. The existing-volume backend follow-up is local. |
+| Latest verified local candidate | `d107820` passed the full local gate with 748 tests and one optional GitHub probe skipped. Exact volume selection passed focused provider, HTTP, and MCP checks. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. The existing-volume picker awaits approval to add scoped choices to the locked hosting mappings response. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) · [P4.3 deployment review evidence](#p43-deployment-review-evidence) |
@@ -205,7 +205,8 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Verify Shared Identity as a separate shared-service acquisition and first deployment. Local REST and MCP agreed on its exact pin. The spoke worker used the acquired release through the Railway fixture and verified one deployment.
   - [x] Hand off the reviewed starter and its CI workflow to a selected repository. Local MCP prepared the exact review, only the first-party owner could approve and apply it, and Playwright confirmed the copied source and Actions link. Running the workflow with registry access continues in P4.2 and P4.3.
   - [x] Compile the saved environment mappings into a provider plan beside the unchanged Compose source. [Review evidence](#p43-deployment-review-evidence)
-  - [ ] Verify ownership and safe reuse of existing storage during the P4.3 deployment exercise.
+  - [x] Verify ownership and safe reuse of an exact existing disk selection through HTTP, MCP, and the Railway adapter.
+  - [ ] Expose eligible disks in the browser picker after the scoped response field is approved.
 
 - [ ] **P4.2** Verify included and external registry flows, private CI pushes, scoped keys, upstream/retained pulls, resumable sync, revocation and immutable receipts.
   - [x] Sync acquired images into the spoke registry from the receipt. Local Playwright distinguished upstream delivery from offline availability and reopened the receipt after disconnecting the hub. Live REST and MCP shared the retention operation, returned the original pin, and recovered the operation after an API restart.
@@ -249,6 +250,8 @@ At the end of each work session, update this table and the relevant checklist li
 
 - The existing Starter Worker repository at `8d68d19` ran from its unchanged Compose and development overlay with Compose 5.6.0 and Engine 29.9.1. The worker became healthy, processed a job, and recovered the same job record from the same named volume after container recreation. Neither container published a host port. The local test project, volume, and image were removed after verification.
 
+- A hosting mapping can now name the exact disk at a previously verified app mount. Live local HTTP and MCP used the same authorized selection and refused another team or disk. The Railway adapter fixture blocked another environment, mount and disk, and refused a pending deletion before any deployment. It also halted when the provider changed the old attachment after preflight. The approved plan hash includes the exact disk ID. [Gateway acceptance](../apps/api/test/fixtures/shared-service-deployment.ts) · [Provider checks](../packages/contracts/test/railway-volumes.test.ts)
+
 ### P4.3 deployment review evidence
 
 - The Compose compiler used the saved port, exposure, named volume and managed PostgreSQL output reference to build a plan for the selected environment. Tests preserved the exact original Compose bytes and declared image digest. Missing inputs, stale source, and unverified storage reuse produced blockers. [Compiler tests](../packages/deployments/test/hosting-plan.test.ts)
@@ -291,6 +294,10 @@ At the end of each work session, update this table and the relevant checklist li
 
 - The local source staging update bound its prior applied deployment and selected build. HTTP and MCP returned the same review, refused a stale pin and changed hosting recipe, and recovered after an accepted provider update lost its response. Read-back verified the new pin without a second apply. The Railway adapter kept the existing storage and unchanged sidecar attached to staging and preserved production's deployed image. [Gateway acceptance](../apps/api/test/fixtures/source-promotion.ts) · [Provider checks](../apps/control-plane/test/private-source-promotion.test.ts)
 - Playwright reviewed and applied a second verified source build to the same app staging environment. It promoted the exact result to production, cold-redeployed it, and reopened both earlier deployment records. The separate Starter Web OCI 0.1.0 pull passed with the fixture hub offline. The rehearsal now runs child processes with its own temporary directory so their browser caches fit within the isolated run. [Browser acceptance](../apps/web/test/browser/source-deployment.ts)
+
+### P4.4 staging rollout
+
+- The full repository gate on `d107820` passed 748 tests and skipped one optional credentialed GitHub probe. Its project checks, image, PostgreSQL, and Compose runs passed on the same commit. PR #420 merged into staging at `f9ddfb2`. CI is applying that commit to the existing staging hub. [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) · [Image and deploy](https://github.com/fractalsynapse/platfolio/actions/runs/47599648407) · [Integration](https://github.com/fractalsynapse/platfolio/actions/runs/47599648415)
 
 ## P5 · Daily operations and recovery
 

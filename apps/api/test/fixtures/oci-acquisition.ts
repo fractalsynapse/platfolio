@@ -15,7 +15,7 @@ services:
   web:
     image: ${image}
     expose: ["${options.port ?? 8080}"]
-`;
+${options.shared ? '    volumes: [state:/var/lib/service]\nvolumes:\n  state:\n' : ''}`;
   const configuration = `platform:
   metadata: { name: ${name}, version: ${version}, title: ${title}, summary: Fixture app, kind: web, mode: ${options.staging ? 'development' : 'hosted'} }
   environments:

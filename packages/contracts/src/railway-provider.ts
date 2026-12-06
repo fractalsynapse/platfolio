@@ -2,7 +2,7 @@ import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.t
 import {
   HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
   CONTRACT_VERSION,
-  type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type InfraPlan, type InfraProvider,
+  existingVolumeSelections, type ApplyResult, type CapabilityInfo, type DeleteOptions, type DeleteResult, type InfraPlan, type ExistingVolumeSelection, type InfraProvider,
   type Issue, type RedeployResult, type SecretPresence, type SecretWriteResult, type ServicePlan, type StateSnapshot,
 } from './infra.ts';
 import {
@@ -152,6 +152,13 @@ type VolumeAttachment = {
   mountPath: string | null;
   isPendingDeletion: boolean;
 };
+type EnvironmentVolumePlan = NonNullable<InfraPlan['environments'][number]['volumes']>[number];
+
+function matchingVolume(inventory: VolumeAttachment[], serviceId: string, mountPath: string, resourceId?: string): boolean {
+  const matches = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
+  return matches.length === 1 && !matches[0]!.isPendingDeletion && (!resourceId || matches[0]!.volumeId === resourceId);
+}
+
 
 interface EnvironmentNode { id: string; name: string }
 interface ProjectNode { id: string; name: string; description?: string }
@@ -282,9 +289,18 @@ export class RailwayInfraProvider implements InfraProvider {
 
     const name = this.projectName(plan);
     const existing = await this.findProject(name);
+    const workspaceCredential = await this.credentials.workspace();
+    const pinned = plan.environments.flatMap((environment) => {
+      const selections = existingVolumeSelections(environment);
+      return selections.length ? [{ name: environment.name, selections }] : [];
+    });
+    if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) ||
+      !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
+      throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
+    }
+    const deployAfterResources = this.deployAfterResources || pinned.length > 0;
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
     this.lastProjectId = projectId;
-    const workspaceCredential = await this.credentials.workspace();
 
     // Record intent BEFORE mutating anything. An earlier version wrote this marker at the end of a
     // successful apply, so an apply that failed halfway left no marker and its own retry re-deployed
@@ -308,7 +324,7 @@ export class RailwayInfraProvider implements InfraProvider {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
       const healthy = state.services.length > 0 && state.services.every((s) => s.status === 'live');
-      if (coverage.covered && (!this.deployAfterResources || healthy)) {
+      if (coverage.covered && (!deployAfterResources || healthy)) {
         return {
           instanceId: plan.instanceId,
           planHash: plan.planHash,
@@ -442,10 +458,10 @@ export class RailwayInfraProvider implements InfraProvider {
           }
         }
 
-        if (this.deployAfterResources && serviceId !== known?.id) {
+        if (deployAfterResources && serviceId !== known?.id) {
           await this.updateService(serviceId, environmentId, service, token);
         }
-        if (!this.deployAfterResources) await deployService(service, name, serviceId);
+        if (!deployAfterResources) await deployService(service, name, serviceId);
       }
 
       for (const database of environment.databases) {
@@ -456,7 +472,7 @@ export class RailwayInfraProvider implements InfraProvider {
         await this.provisionVolume(projectId, environmentId, volume, environment.name, serviceIds, workspaceCredential, failures, notes);
       }
 
-      if (this.deployAfterResources) {
+      if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
         for (const service of environment.services) {
           const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
@@ -2218,7 +2234,30 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  private async provisionVolume(projectId: string, environmentId: string, volume: { name: string; service: string; mountPath: string }, envName: string, serviceIds: Map<string, string>, credential: RailwayCredential, failures: ApplyResult['failures'], notes: NonNullable<ApplyResult['notes']>): Promise<void> {
+  async verifyExistingVolumes(instanceId: string, environment: string, selections: readonly ExistingVolumeSelection[]): Promise<boolean> {
+    if (!selections.length || this.project?.instanceId !== instanceId) return false;
+    const project = await this.findProject(this.projectName({ instanceId }));
+    return Boolean(project && this.ownsBoundProject(project) &&
+      await this.volumeSelectionsMatch(project.id, [{ name: environment, selections }], await this.credentials.workspace()));
+  }
+
+  private async volumeSelectionsMatch(projectId: string, requested: readonly {
+    name: string; selections: readonly ExistingVolumeSelection[];
+  }[], credential: RailwayCredential): Promise<boolean> {
+    const [environments, services] = await Promise.all([this.environments(projectId, credential), this.listServices(projectId, credential)]);
+    for (const { name, selections } of requested) {
+      const environment = environments.find((row) => row.name === name);
+      if (!environment) return false;
+      const mounted = await this.volumeInstances(projectId, environment.id, credential);
+      if (!selections.every(({ resourceId, service, mountPath }) => {
+        const owner = services.find((row) => row.name === physicalServiceName(service, name));
+        return owner && matchingVolume(mounted, owner.id, mountPath, resourceId);
+      })) return false;
+    }
+    return true;
+  }
+
+  private async provisionVolume(projectId: string, environmentId: string, volume: EnvironmentVolumePlan, envName: string, serviceIds: Map<string, string>, credential: RailwayCredential, failures: ApplyResult['failures'], notes: NonNullable<ApplyResult['notes']>): Promise<void> {
     const step = `volumes.${volume.name}`;
     const serviceId = serviceIds.get(`${envName}/${volume.service}`);
     if (!serviceId) {
@@ -2230,9 +2269,13 @@ export class RailwayInfraProvider implements InfraProvider {
       failures.push({ step, code: 'volume-inventory-unavailable', message: 'Railway did not return the complete volume inventory. Check the workspace connection and retry.' });
       return;
     }
+    if (matchingVolume(instances, serviceId, volume.mountPath, volume.existingVolumeId)) return;
+    if (volume.existingVolumeId) {
+      failures.push({ step, code: 'existing-volume-changed', message: 'The selected volume no longer owns this mount. Check it before retrying.' });
+      return;
+    }
     const atMount = instances.filter(({ mountPath }) => mountPath === volume.mountPath);
     const attached = atMount.filter((entry) => entry.serviceId === serviceId);
-    if (attached.length === 1 && !attached[0]!.isPendingDeletion) return;
     if (attached.length) {
       failures.push({ step, code: 'volume-attachment-conflict', message: 'The mount has multiple volumes or a pending deletion. Resolve it in Railway before applying.' });
       return;
@@ -2274,8 +2317,7 @@ export class RailwayInfraProvider implements InfraProvider {
 
   private async confirmVolume(projectId: string, environmentId: string, volumeId: string, serviceId: string, mountPath: string, credential: RailwayCredential) {
     const inventory = await this.volumeInstances(projectId, environmentId, credential);
-    const matching = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
-    if (matching.length !== 1 || matching[0]!.volumeId !== volumeId || matching[0]!.isPendingDeletion) {
+    if (!matchingVolume(inventory, serviceId, mountPath, volumeId)) {
       throw new Error('Railway did not verify the exact volume attachment');
     }
   }
@@ -2421,8 +2463,9 @@ export class RailwayInfraProvider implements InfraProvider {
         const attachments = await this.volumeInstances(projectId, env.id, workspaceCredential).catch(() => []);
         for (const volume of environment.volumes) {
           const owner = projectServices.find(({ name }) => name === physical.get(volume.service));
-          const attached = owner && attachments.filter(({ serviceId, mountPath }) => serviceId === owner.id && mountPath === volume.mountPath);
-          if (attached?.length !== 1 || attached[0]!.isPendingDeletion) missing.push(`volume "${volume.name}" in "${environment.name}"`);
+          if (!owner || !matchingVolume(attachments, owner.id, volume.mountPath, volume.existingVolumeId)) {
+            missing.push(`volume "${volume.name}" in "${environment.name}"`);
+          }
         }
       }
       for (const domain of environment.domains ?? []) {

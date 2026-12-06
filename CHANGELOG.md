@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Verify exact existing volume selections (#288)
+
+A hosting mapping can keep a named disk attached to its existing app,
+environment, service, and mount. The deployment review records that exact
+disk. The Railway worker checks the attachment again before deploying.
+
 ### Added — Build a newer commit against the saved Compose definition (#288)
 
 Owners can select an exact commit from the app's existing GitHub repository.

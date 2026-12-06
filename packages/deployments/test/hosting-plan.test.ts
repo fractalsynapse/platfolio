@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileHostingPlan } from '../src/hosting-plan.ts';
+import { compileHostingPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -54,7 +54,7 @@ test('the provider plan uses the selected Compose port, exact image and scoped s
   assert.equal(app.compose?.text, source);
 });
 
-test('the planner refuses stale scope, missing inputs, and a volume whose ownership has not been verified', () => {
+test('the planner refuses stale scope and missing inputs', () => {
   const { app, environment } = fixture();
   for (const target of [
     { ...environment, teamId: 'other-team' },
@@ -62,13 +62,29 @@ test('the planner refuses stale scope, missing inputs, and a volume whose owners
     { ...environment, mappings: { ...environment.mappings, services: [
       { ...environment.mappings.services[0]!, inputs: [] }, environment.mappings.services[1]!,
     ] } },
-    { ...environment, mappings: { ...environment.mappings, services: [
-      { ...environment.mappings.services[0]!, volumes: [{ volume: 'assets', storage: 'existing' as const, resourceId: 'foreign-volume' }] },
-      environment.mappings.services[1]!,
-    ] } },
   ]) {
     const result = compileHostingPlan(app, target);
     assert.equal(result.plan, undefined);
     assert.ok(result.issues.length);
   }
+});
+
+test('a selected volume is pinned by ID beside the original Compose and changes the approved plan hash', () => {
+  const { app, environment } = fixture();
+  const compilation = (resourceId: string) => compileHostingPlan(app, { ...environment, mappings: {
+    ...environment.mappings, services: [
+      { ...environment.mappings.services[0]!, volumes: [{ volume: 'assets', storage: 'existing', resourceId }] },
+      environment.mappings.services[1]!,
+    ],
+  } });
+  const primary = compilation('volume-one');
+  const secondary = compilation('volume-two');
+  assert.deepEqual(primary.issues, []);
+  assert.deepEqual(primary.plan?.environments[0]?.volumes, [
+    { service: 'web', name: 'assets', mountPath: '/srv/assets', existingVolumeId: 'volume-one' },
+  ]);
+  assert.notEqual(primary.plan?.planHash, secondary.plan?.planHash);
+  assert.equal(sameDeploymentRecipe(compileHostingPlan(app, environment).plan?.environments[0], primary.plan?.environments[0]), true);
+  assert.equal(sameDeploymentRecipe(primary.plan?.environments[0], secondary.plan?.environments[0]), false);
+  assert.equal(app.compose?.text, source);
 });

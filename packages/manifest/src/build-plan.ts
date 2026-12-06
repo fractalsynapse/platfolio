@@ -36,6 +36,8 @@ export interface InstanceConfig {
   environment?: string;
   environments?: readonly string[];
   inventory?: readonly InventoryEntry[];
+  /** Exact existing mounts selected for one environment. */
+  existingVolumes?: readonly { name: string; service: string; resourceId: string }[];
 }
 
 // Template documentation values, e.g. sha256:1111... or sha2222...: a single repeated character is not what a
@@ -59,6 +61,13 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
   const database = manifest.spec.resources?.database;
   const storage = manifest.spec.resources?.storage;
   const declaredVolumes = manifest.spec.resources?.volumes ?? [];
+  const bindings = config.existingVolumes ?? [];
+  if (bindings.length && (config.environment === undefined || selected.length !== 1 ||
+    new Set(bindings.map(({ resourceId }) => resourceId)).size !== bindings.length ||
+    new Set(bindings.map(({ name, service }) => service + '/' + name)).size !== bindings.length ||
+    bindings.some((binding) => !declaredVolumes.some((volume) => volume.name === binding.name && volume.service === binding.service)))) {
+    throw new Error('Each selected volume must name a different declared mount in the chosen environment');
+  }
   const stagingPrefix = manifest.spec.dns?.stagingPrefix ?? DEFAULT_STAGING_PREFIX;
   const verificationName = `${platform}-verify`;
 
@@ -96,6 +105,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
       });
 
     const placedNames = new Set(services.map((s) => s.name));
+    if (bindings.some(({ service }) => !placedNames.has(service))) throw new Error('Selected volume service must be placed in the chosen environment');
     const domains = config.domains === 'omit' ? [] : services.flatMap((s) => {
       const svc = manifest.spec.services[s.name]!;
       if (config.domains === 'generated' || (config.domains === 'generated-public' && svc.public)) {
@@ -125,7 +135,12 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
       buckets: storage && placedNames.size ? [{ name: storage.name, ...(storage.region ? { region: storage.region } : {}) }] : [],
       volumes: declaredVolumes
         .filter((v) => placedNames.has(v.service))
-        .map((v) => ({ name: v.name, service: v.service, mountPath: v.mountPath, ...(v.sizeGB ? { sizeMB: v.sizeGB * 1024 } : {}), ...(v.retention ? { retention: v.retention } : {}) })),
+        .map((volume) => {
+          const { name, service, mountPath, sizeGB, retention } = volume;
+          const selected = bindings.find((binding) => binding.name === name && binding.service === service);
+          return { name, service, mountPath, ...(selected ? { existingVolumeId: selected.resourceId } : {}),
+            ...(sizeGB ? { sizeMB: sizeGB * 1024 } : {}), ...(retention ? { retention } : {}) };
+        }),
     };
   });
 

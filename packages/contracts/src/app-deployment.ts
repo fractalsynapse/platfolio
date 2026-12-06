@@ -19,7 +19,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   projectId: z.string().min(1).max(160).optional(),
   previous: z.uuid().optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
-  reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'pin_changed', 'registry',
+  reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'pin_changed', 'registry', 'volume_changed',
     'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy']).optional(),
 });
 export type AppDeploymentRecord = z.infer<typeof AppDeploymentRecordSchema>;
