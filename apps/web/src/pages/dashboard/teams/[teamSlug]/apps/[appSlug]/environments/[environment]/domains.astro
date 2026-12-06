@@ -4,6 +4,7 @@ import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
 import DomainRecords from '../../../../../../../../features/deployment/DomainRecords.astro';
+import AppDomainStatus from '../../../../../../../../features/deployment/AppDomainStatus.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
@@ -35,6 +36,7 @@ const domains = enabled ? await client.GET('/teams/{teamId}/apps/{appId}/environ
 }).catch(() => null) : null;
 const services = mapping?.data?.mappings.services.filter(({ exposure }) => exposure === 'https') ?? [];
 const addresses = domains?.data?.providerAddresses ?? [];
+const attached = domains?.data?.items ?? [];
 const canAdd = enabled && owner && Boolean(domains && domains.data && appEnvironment.data.applied && services.length);
 let adding = canAdd && Astro.url.searchParams.has('add');
 let hostname = '';
@@ -72,38 +74,19 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
     / <a href={environment}>{environmentName(name)}</a> / <span aria-current="page">Domains</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
   <EnvironmentNavigation path={environment} />
+  {!adding && attached.length === 1 && <AppDomainStatus domain={attached[0]!} {owner} />}
   <div class="workspace-launch-layout app-domain-layout">
     <section aria-labelledby="custom-domains">
-      <h2 id="custom-domains">Custom domains</h2>
+      <h2 id="custom-domains">{!adding && attached.length === 1 ? 'DNS records' : 'Custom domains'}</h2>
       {error && <p class="workspace-error" role="alert">{error}</p>}
       {!enabled && <p>Custom domains are disabled in this workspace.</p>}
       {enabled && (!domains || !domains.data) && <p class="workspace-error" role="status">The workspace couldn’t read the domains.
         <a href={page}>Check again</a> or <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections'}>check the Railway connection</a>.</p>}
-      {domains && domains.data?.items.map((domain) => {
-        const ready = domain.dns === 'verified' && domain.https === 'ready' && domain.endpoint === 'verified';
-        const at = domain.evidence?.find(({ observedAt }) => observedAt)?.observedAt;
-        return <section class="workspace-block">
-          <h3>{ready ? <a href={'https://' + domain.hostname}>{domain.hostname}</a> : domain.hostname}</h3>
-          <p>{domain.service}{at && <> · Checked <ObservationTime value={at} /></>}</p>
-          <WorkspaceFacts>
-            <div><dt>DNS records</dt><dd><StatusChip tone={stateTone[domain.dns]}>{stateLabel[domain.dns]}</StatusChip></dd></div>
-            <div><dt>HTTPS certificate</dt><dd><StatusChip tone={stateTone[domain.https]}>{domain.dns !== 'verified' && domain.https === 'pending' ? 'Waiting for DNS' : stateLabel[domain.https]}</StatusChip></dd></div>
-            <div><dt>App endpoint</dt><dd><StatusChip tone={stateTone[domain.endpoint]}>{domain.https !== 'ready' && domain.endpoint === 'pending' ? 'Waiting for HTTPS' : stateLabel[domain.endpoint]}</StatusChip></dd></div>
-          </WorkspaceFacts>
-          <h4>Required DNS records</h4>
+      {!adding && attached.map((domain) => <section class="workspace-block domain-records-block">
+          {attached.length > 1 && <AppDomainStatus {domain} {owner} />}
           <DomainRecords records={domain.records} prefix={domain.id} />
-          {owner && <form class="workspace-form" method="post">
-            <input type="hidden" name="key" value={randomUUID()} />
-            <input type="hidden" name="domainId" value={domain.id} />
-            <input type="hidden" name="hostname" value={domain.hostname} />
-            <input type="hidden" name="service" value={domain.service} />
-            <div class="workspace-actions">
-              <button type="submit" class="button secondary" name="action" value="probe">Check again</button>
-              <button type="submit" class="button secondary" name="action" value="detach">Review removal</button>
-            </div>
-          </form>}
-        </section>;
-      })}
+          {owner && <button form={'app-domain-action-' + domain.id} type="submit" class="button secondary" name="action" value="detach">Review removal</button>}
+        </section>)}
       {adding && <form class="panel workspace-form domain-form" method="post">
         <h3>Add custom domain</h3>
         <input type="hidden" name="key" value={randomUUID()} />
@@ -119,10 +102,11 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
           <a href={page}>Cancel</a>
         </div>
       </form>}
-      {canAdd && !adding && <section class="panel workspace-highlight">
-        {!domains?.data?.items.length && <><h3>Use your own hostname</h3><p>Platfolio will show the records to create at your DNS provider.</p></>}
-        <a class="button primary" href={page + '?add=1'}>Add custom domain</a>
-      </section>}
+      {canAdd && !adding && (attached.length ? <a href={page + '?add=1'}>Add custom domain</a> :
+        <section class="panel workspace-highlight">
+          <h3>Use your own hostname</h3><p>Platfolio will show the records to create at your DNS provider.</p>
+          <a class="button primary" href={page + '?add=1'}>Add custom domain</a>
+        </section>)}
       {enabled && domains && domains.data && !canAdd && !domains.data.items.length &&
         <p>{appEnvironment.data.applied ? 'An owner can add a hostname to a deployed public service.' : 'Deploy this environment before adding a custom domain.'}</p>}
       {domains && domains.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(domains.data.nextCursor)}>Next page</a>}
@@ -141,6 +125,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
 
 <style>
   .domain-form { padding: .9rem; }
+  .domain-records-block button { margin-top: .7rem; }
   @container (min-width: 46rem) {
     .app-domain-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .415fr); }
   }

@@ -10,7 +10,7 @@ const labels = { pending: 'Pending', verified: 'Verified', action_needed: 'Actio
 const tones = { pending: 'neutral', verified: 'success', action_needed: 'attention' } as const;
 ---
 {records.length ? <>
-  {zones.length === 1 && <p><strong>DNS zone</strong> <code>{zones[0]}</code></p>}
+  {zones.length === 1 && <p class="dns-zone"><strong>DNS zone</strong><code>{zones[0]}</code></p>}
   <p>Use Name for relative fields or Full name for complete hostnames. For a root hostname, use your provider’s CNAME flattening option.</p>
   <ul class="panel dns-records" aria-label="Required DNS records">
     {records.map(({ type, name, value, fullName, zone, status }, index) => {
@@ -36,6 +36,7 @@ const tones = { pending: 'neutral', verified: 'success', action_needed: 'attenti
 
 <style>
   .dns-records { list-style: none; margin: 0; padding: 0; }
+  .dns-zone { display: flex; flex-wrap: wrap; align-items: baseline; gap: .55rem; }
   .dns-records > li { padding: .75rem; }
   .dns-records > li + li { border-top: 1px solid var(--line); }
   .dns-record-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
@@ -43,4 +44,7 @@ const tones = { pending: 'neutral', verified: 'success', action_needed: 'attenti
   dt { color: var(--muted); font-size: .85rem; }
   dd { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .15rem 0 0; }
   dd code { min-width: 0; }
+  @container (min-width: 46rem) {
+    dl > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .8rem; align-items: center; }
+  }
 </style>

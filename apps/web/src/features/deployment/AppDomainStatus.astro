@@ -1,0 +1,68 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props { domain: components['schemas']['Domain']; owner: boolean }
+const { domain, owner } = Astro.props;
+const dnsIssue = domain.records.some(({ status }) => status === 'action_needed');
+const ready = domain.dns === 'verified' && domain.https === 'ready' && domain.endpoint === 'verified';
+const failed = [domain.dns, domain.https, domain.endpoint].includes('failed');
+const at = domain.evidence?.find(({ observedAt }) => observedAt)?.observedAt;
+const message = ready ? 'The custom hostname serves this app over HTTPS.' : domain.dns !== 'verified'
+  ? 'Set the required DNS records at your DNS provider, then check again.' : domain.https === 'failed'
+    ? 'Railway reported a certificate issue. Check the DNS records and try again.' : domain.https !== 'ready'
+      ? 'DNS is verified. Railway is issuing the HTTPS certificate.' : 'Check that the selected app is serving requests.';
+const checks = [
+  { label: 'DNS records', state: domain.dns, value: dnsIssue && domain.dns === 'pending' ? 'Action needed' : undefined },
+  { label: 'HTTPS certificate', state: domain.https, value: domain.dns !== 'verified' && domain.https === 'pending' ? 'Waiting for DNS' :
+    domain.https === 'pending' ? 'Issuing' : undefined },
+  { label: 'App endpoint', state: domain.endpoint, value: domain.https !== 'ready' && domain.endpoint === 'pending' ? 'Waiting for HTTPS' : undefined },
+];
+const labels = { pending: 'Pending', verified: 'Verified', ready: 'Ready', failed: 'Check failed' } as const;
+const tones = { pending: 'neutral', verified: 'success', ready: 'success', failed: 'danger' } as const;
+---
+<section class="domain-status" aria-label={'Verification for ' + domain.hostname}>
+  <div class:list={['domain-status-banner', { ready, failed }]}>
+    <div>
+      <h3>{ready ? <a href={'https://' + domain.hostname}>{domain.hostname}</a> : domain.hostname}</h3>
+      <p>{message}</p>
+      {at && <small>Railway checked <ObservationTime value={at} /></small>}
+    </div>
+    {owner && <form method="post" id={'app-domain-action-' + domain.id}>
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="domainId" value={domain.id} />
+      <input type="hidden" name="hostname" value={domain.hostname} />
+      <input type="hidden" name="service" value={domain.service} />
+      <button type="submit" class="button secondary" name="action" value="probe">Check again</button>
+    </form>}
+  </div>
+  <dl class="panel domain-checks">
+    {checks.map(({ label, state, value }) => <div><dt>{label}</dt><dd>
+      <StatusChip tone={value === 'Action needed' || value === 'Waiting for DNS' ? 'attention' : tones[state]}>{value ?? labels[state]}</StatusChip>
+    </dd></div>)}
+  </dl>
+</section>
+
+<style>
+  .domain-status { margin-bottom: 1.05rem; }
+  .domain-status-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem;
+    padding: .7rem .8rem; background: var(--attention-bg); color: var(--attention); border-radius: var(--radius); }
+  .domain-status-banner.ready { background: var(--success-bg); color: var(--success); }
+  .domain-status-banner.failed { background: var(--danger-bg); color: var(--danger); }
+  .domain-status-banner h3, .domain-status-banner p { margin: 0; }
+  .domain-status-banner h3 { font-size: 1rem; overflow-wrap: anywhere; }
+  .domain-status-banner small { display: inline-block; margin-top: .2rem; }
+  .domain-checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 1rem 0 0; }
+  .domain-checks > div { padding: .65rem .8rem; }
+  .domain-checks > div + div { border-inline-start: 1px solid var(--line); }
+  .domain-checks dt { font-weight: 650; font-size: .9rem; }
+  .domain-checks dd { margin: .25rem 0 0; }
+  @container (width < 36rem) {
+    .domain-checks { grid-template-columns: minmax(0, 1fr); }
+    .domain-checks > div { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
+    .domain-checks > div + div { border-inline-start: 0; border-top: 1px solid var(--line); }
+    .domain-checks dd { margin: 0; }
+  }
+</style>
