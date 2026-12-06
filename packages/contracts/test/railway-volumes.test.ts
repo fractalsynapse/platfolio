@@ -360,8 +360,9 @@ test('existing-volume verification reads later pages and refuses an incomplete o
     project: { instanceId: requested.instanceId, name: 'paged-volume-fixture' }, deployBudget: 30 });
   assert.equal((await provider.applyPlan(requested)).verified, true);
   const disk = mock.volumes[0]!;
-  mock.volumes.unshift(...Array.from({ length: 50 }, (_, index) => ({ ...disk, id: 'fixture-extra-' + index,
-    mountPath: '/fixture-data-' + index })));
+  const otherDisks = Array.from({ length: 50 }, (_, index) => ({ ...disk, id: 'fixture-extra-' + index,
+    mountPath: '/fixture-data-' + index }));
+  mock.volumes = [...otherDisks, disk];
 
   const selections = [{ resourceId: disk.id, service: 'api', mountPath: disk.mountPath }];
   const verify = () => provider.verifyExistingVolumes(requested.instanceId, 'production', selections);
@@ -370,9 +371,9 @@ test('existing-volume verification reads later pages and refuses an incomplete o
   assert.equal(mock.operations.slice(begin).filter((entry) => entry.startsWith('environment.volumeInstances:')).length, 2);
 
   // An earlier match cannot hide a conflict on a later page.
-  mock.volumes.unshift({ ...disk, id: 'fixture-conflicting-disk' });
+  mock.volumes = [disk, ...otherDisks, { ...disk, id: 'fixture-conflicting-disk' }];
   assert.equal(await verify(), false);
-  mock.volumes.shift();
+  mock.volumes = [...otherDisks, disk];
 
   const graph = mock.graphql.bind(mock);
   mock.graphql = async (request) => {
