@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Notification inbox and critical dashboard alerts (#288)
+
+Review scoped deployment updates and provider-observed incidents, filter the
+inbox, and return from an environment to the same view. Reading an outage
+updates the unread count. Provider recovery clears the open alert.
+
 ### Added — Manage personal notification settings and marketplace follows (#288)
 
 Set an email preference, add and edit scoped notification rules, and follow

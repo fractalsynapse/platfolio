@@ -1,0 +1,13 @@
+inbox:
+  scope: current installation and person
+  signals:
+    deployment: A persisted failed or verified application deployment transition.
+    incident: Consecutive provider observations of an applied workload with a confirmed outage or recovery.
+  delivery:
+    critical: Open incidents reach current authorized operators even without an email rule.
+    routine: A matching active rule creates one inbox entry per person and signal.
+    email: Independent of inbox visibility and read state.
+  readState: Durable per-person state. Replaying the same request does not undo a newer read state.
+  resolution: Independent of read state. A resolved incident leaves the critical view.
+  environment: Fresh provider checks describe current health. Deployment evidence still identifies the applied pin.
+  authorization: Recheck current team membership on reads and read-state writes.

@@ -11,6 +11,7 @@ import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './f
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
+import { prepareInboxRules, verifyNotificationInbox } from './fixtures/notification-inbox-acceptance.ts';
 import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyPlacedSecret } from './fixtures/configuration-acceptance.ts';
 import { verifyAppDomains } from './fixtures/app-domain-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
@@ -387,9 +388,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await checkReviewedVariable(running!.ctx.store, ociPreview.data!.id, owner.value.person.id);
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
     imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
+  const inboxScope = { ...ociPath, environment: 'production' };
+  await prepareInboxRules(client(), auth('draft-owner'), inboxScope);
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
     setWorkspace: (target) => { workspace = target; }, deploymentAttempts: delivery.deploymentAttempts, cold, delivery,
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });
+  await verifyNotificationInbox(running!.ctx.store, client(), auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
   await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.domainWrites);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,

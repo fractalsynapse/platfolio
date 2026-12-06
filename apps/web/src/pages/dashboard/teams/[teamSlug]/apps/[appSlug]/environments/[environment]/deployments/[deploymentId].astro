@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
+import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
 import { appRoutes, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
@@ -71,6 +72,7 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title={title} team={team} teams={teams}>
+  <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={routes.environment(environment)}>{environmentName(environment)}</a> / <a href={history}>Deployments</a> /
     <span aria-current="page">Deployment</span></nav>

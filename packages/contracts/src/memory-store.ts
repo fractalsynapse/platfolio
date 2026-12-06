@@ -1,3 +1,5 @@
+import { memoryNotificationInbox } from './memory-notification-inbox.ts';
+import { deploymentInboxSignal, type NotificationInbox } from './notification-inbox.ts';
 import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionRequestSchema,
   type SpokeAcquiredRelease, type SpokeAcquisitionRequest, type SpokeAcquisitionReservation, type SpokeRetentionOperation } from './spoke-acquisition.ts';
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
@@ -80,6 +82,8 @@ export interface MemoryStoreOptions {
 
 export class MemoryStore implements Store {
   readonly personalNotifications = memoryPersonalNotifications();
+  private readonly inbox = memoryNotificationInbox(this, this.personalNotifications);
+  readonly notificationInbox: NotificationInbox = this.inbox;
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
   private readonly appBuilds = new Map<string, AppBuild>();
 
@@ -206,6 +210,9 @@ export class MemoryStore implements Store {
       entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
     this.appDeployments.set(record.id, record);
     this.recordTeamWork(deploymentTeamActivity(record, current.state));
+    const app = this.appDrafts.get(record.appId);
+    const signal = app && deploymentInboxSignal(record, current.state, app.kind);
+    if (signal) await this.inbox.publish(signal);
     return copy(record);
   }
 
@@ -2544,6 +2551,7 @@ export class MemoryStore implements Store {
     this.hostedStarters.clear();
     this.hostedChecks.clear();
     this.notificationRules.clear();
+    this.inbox.clear();
     this.notificationEmail.clear();
     this.notificationDeliveries.clear();
     this.invitations.clear();

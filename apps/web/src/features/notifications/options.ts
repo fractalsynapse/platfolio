@@ -15,3 +15,4 @@ export const kindLabels: Record<components['schemas']['PlatformKind'], string> =
   starter_template: 'Starter templates', shared_service: 'Shared services', hosted_application: 'Hosted applications',
 };
 export const settingsHref = '/dashboard/account/notifications';
+export const inboxHref = '/dashboard/notifications';

@@ -13,7 +13,7 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findAppDraft'>;
+  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
@@ -92,12 +92,18 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const result = describe(draft);
     const current = await store.latestAppDeployment(address);
     if (!current?.observed?.length) return result;
-    const evidence = await store.readAppDeploymentEvidence({ ...address, id: current.id });
+    const [evidence, availability] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
+      store.notificationInbox.availability(address)]);
     const review = evidence?.review as DeploymentReview | undefined;
     if (review?.kind !== 'deployment' || !review.plan.proposed) return result;
-    return { ...result, state: 'unknown', applied: review.plan.proposed,
+    const age = availability ? Date.now() - Date.parse(availability.at) : Infinity;
+    const fresh = availability?.deploymentId === current.id && age >= -5000 && age <= 180_000 ? availability : undefined;
+    const state = !fresh ? 'unknown' : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
+    return { ...result, state, applied: review.plan.proposed,
       ...(review.plan.targetConnection ? { hostingConnectionId: review.plan.targetConnection } : {}),
-      evidence: [{ source: 'provider', freshness: 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id }] };
+      evidence: [{ source: 'provider', freshness: 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
+        ...(fresh ? [{ source: 'provider' as const, freshness: 'current' as const, observedAt: fresh.at,
+          result: state === 'healthy' ? 'verified' as const : state === 'degraded' ? 'failed' as const : 'pending' as const }] : [])] };
   }
 
   async function connectionIssue(scope: AppDraftScope, id: string | undefined) {

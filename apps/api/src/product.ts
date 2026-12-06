@@ -56,6 +56,8 @@ import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindNotificationSettings } from './notification-settings.ts';
+import { bindNotificationInbox } from './notification-inbox.ts';
+import { startAppAvailability } from './observe-app-availability.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -247,11 +249,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const notificationSettings = bindNotificationSettings(contract, context, config, publicOperations.getPlatform!, fetchKeys);
+      const notificationInbox = bindNotificationInbox(contract, context, id, siteOrigin);
+      const stopAvailability = customer && worker && startAppAvailability(context.store, customer.teamId, async (target) => {
+        const response = await worker.call('hosting-observe', { ...target, settledOnly: true });
+        return response.ok ? StateSnapshotSchema.safeParse(response.body).data : undefined;
+      }, () => context.logger.warn('Could not refresh app availability. Will retry.'));
       const search = bindSearch(contract, context, installation, siteOrigin, acquisitions?.browse ? config.customerLaunch?.teamId : undefined,
         publicOperations.listPlatforms!, acquisitions?.browse);
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, search, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
+        operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
@@ -313,7 +320,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
-        ...notificationSettings,
+        ...notificationSettings, notificationInbox.mark,
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
@@ -355,6 +362,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         for (const unmount of dispose) unmount();
         if (deploymentExecutor) await deploymentExecutor.close();
         if (builds) await builds.close();
+        if (stopAvailability) await stopAvailability();
         await mcp.close();
       };
     },

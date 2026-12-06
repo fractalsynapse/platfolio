@@ -41,6 +41,8 @@ import type { WorkspaceReviews } from './workspace-review.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import { postgresSetupOperations } from './postgres-setup-operations.ts';
 import { postgresPersonalNotifications } from './postgres-personal-notifications.ts';
+import { postgresNotificationInbox } from './postgres-notification-inbox.ts';
+import type { NotificationInbox } from './notification-inbox.ts';
 import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
@@ -113,6 +115,7 @@ interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
   readonly personalNotifications: PersonalNotifications;
+  readonly notificationInbox: NotificationInbox;
   readonly driver = 'postgres';
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
@@ -142,8 +145,14 @@ export class PostgresStore implements Store {
     this.personalNotifications = postgresPersonalNotifications(this.pool, {
       people: this.q('persons'), settings: this.q('personal_notification_settings'), requests: this.q('personal_notification_requests'),
     });
+    const inbox = postgresNotificationInbox(this.pool, {
+      signals: this.q('notification_signals'), items: this.q('notification_inbox_items'), requests: this.q('notification_inbox_requests'),
+      membership: this.q('team_members'), settings: this.q('personal_notification_settings'), app: this.q('app_drafts'),
+      environment: this.q('app_environments'), deployment: this.q('app_deployments'), availability: this.q('app_availability_checks'),
+    });
+    this.notificationInbox = inbox;
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
-      environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity);
+      environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity, inbox.publish);
     this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
       environments: this.q('app_environments'), membership: this.q('team_members') }, recordActivity);
     this.listAppWork = postgresAppWork(this.pool, { deployments: this.q('app_deployments'), builds: this.q('app_builds'),

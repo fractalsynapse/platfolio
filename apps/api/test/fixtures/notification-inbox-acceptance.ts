@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { physicalServiceName } from '@platfolio/contracts';
+import type { createProductClient } from '@platfolio/ui/sdk';
+import type { components } from '@platfolio/api-contract/product-types';
+import { observeAppliedAppAvailability } from '../../src/observe-app-availability.ts';
+
+type Actor = { Authorization: string };
+type SDK = ReturnType<typeof createProductClient>;
+type Scope = { teamId: string; appId: string; environment: string };
+
+export async function prepareInboxRules(client: SDK, headers: Actor, scope: Scope) {
+  for (const event of ['deployment_failed', 'release_applied', 'incident_resolved'] as const) {
+    const result = await client.POST('/account/notification-rules', { headers, params: { header: { 'Idempotency-Key': randomUUID() } },
+      body: { source: { kind: 'managed', ...scope }, event, frequency: 'immediate', recipient: { kind: 'primary' }, paused: false } });
+    assert.equal(result.response.status, 201, JSON.stringify(result.error));
+  }
+}
+
+export async function verifyNotificationInbox(store: Parameters<typeof observeAppliedAppAvailability>[0], client: SDK, owner: Actor, outsider: Actor, scope: Scope) {
+  const applied = await store.latestAppDeployment(scope);
+  assert.ok(applied?.projectId && applied.observed?.length);
+  const signals = (headers = owner, query: { view?: 'all' | 'unread' | 'critical'; limit?: number; cursor?: string;
+    event?: components['schemas']['NotificationEventKind'] } = {}) => client.GET('/account/notifications', { headers, params: { query } });
+  const environment = () => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers: owner, params: { path: scope } });
+  let at = Date.now() - 4000;
+  const sample = (status: 'live' | 'crashed' | 'deploying', project = applied.projectId!) => {
+    at += 1000;
+    return observeAppliedAppAvailability(store, scope.teamId, async ({ id }) => id === scope.appId ? {
+      instanceId: scope.appId, projectExternalId: project, capturedAt: new Date(at).toISOString(), domains: [], ceilings: [],
+      services: applied.observed!.map(({ service, deploymentId, digest }) => ({ name: physicalServiceName(service, scope.environment), environment: scope.environment,
+        externalId: service, status, deployedDigest: digest, deploymentId, image: 'fixture', numReplicas: status === 'live' ? 1 : 0 })),
+    } : undefined, () => new Date(at));
+  };
+  const routine = await signals(owner, { event: 'deployment_failed' });
+  assert.equal(routine.response.status, 200, JSON.stringify(routine.error));
+  assert.equal(routine.data?.items.length, 1);
+  assert.ok(routine.data?.items[0]?.event.link?.href.includes('/deployments/'));
+  await sample('crashed', 'unrelated-provider-project');
+  await sample('crashed');
+  assert.deepEqual((await signals(owner, { view: 'critical' })).data?.items, []);
+  await sample('crashed');
+  const critical = await signals(owner, { view: 'critical' });
+  assert.equal(critical.response.status, 200, JSON.stringify(critical.error));
+  const outage = critical.data?.items[0];
+  assert.ok(outage);
+  assert.equal(critical.data?.items.length, 1);
+  assert.equal(outage.alertState, 'open');
+  assert.equal(outage.event.target.environment, scope.environment);
+  assert.equal((await environment()).data?.state, 'degraded');
+  assert.deepEqual((await signals(outsider)).data, { items: [], totalUnread: 0 });
+
+  const notificationId = outage.id;
+  const request = randomUUID();
+  const mark = (read: boolean, headers = owner, requestKey = request) => client.PUT('/account/notifications/{notificationId}', {
+    headers, params: { path: { notificationId }, header: { 'Idempotency-Key': requestKey } }, body: { read },
+  });
+  assert.equal((await mark(true, outsider)).response.status, 404);
+  assert.equal((await mark(true)).data?.read, true);
+  assert.equal((await mark(false)).response.status, 409);
+  const stillCritical = await signals(owner, { view: 'critical' });
+  assert.equal(stillCritical.data?.items[0]?.id, notificationId);
+  assert.equal(stillCritical.data?.items[0]?.read, true);
+  assert.equal(stillCritical.data?.totalUnread, critical.data!.totalUnread - 1);
+  assert.equal((await mark(false, owner, randomUUID())).data?.read, false);
+  assert.equal((await mark(true)).data?.read, true);
+  assert.equal((await signals(owner, { view: 'critical' })).data?.items[0]?.read, false);
+  await sample('deploying');
+  assert.equal((await signals(owner, { view: 'critical' })).data?.items[0]?.id, notificationId);
+  await sample('live');
+  assert.deepEqual((await signals(owner, { view: 'critical' })).data?.items, []);
+  assert.equal((await environment()).data?.state, 'healthy');
+  const all = await signals();
+  assert.equal(all.data?.items.find(({ id }) => id === notificationId)?.alertState, 'resolved');
+  assert.equal(all.data?.items.filter(({ event }) => event.type === 'incident_resolved').length, 1);
+  const first = await signals(owner, { limit: 1 });
+  assert.ok(first.data?.nextCursor);
+  assert.equal((await signals(outsider, { cursor: first.data.nextCursor })).response.status, 400);
+}

@@ -1,12 +1,14 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { AppDeploymentRecordSchema, queuedAppDeployment, type AppDeployments } from './app-deployment.ts';
 import { deploymentTeamActivity } from './team-activity.ts';
 import { activityTransaction, type WriteTeamActivity } from './postgres-team-activity.ts';
+import { deploymentInboxSignal, type InboxSignal } from './notification-inbox.ts';
+import type { AppDraft } from './app-draft.ts';
 
 export function postgresAppDeployments(pool: Pool, tables: {
   deployments: string; reviews: string; environments: string; apps: string; membership: string;
-}, recordActivity: WriteTeamActivity): Omit<AppDeployments, 'withAppDeploymentExecution'> {
+}, recordActivity: WriteTeamActivity, publish: (client: PoolClient, signal: InboxSignal) => Promise<void>): Omit<AppDeployments, 'withAppDeploymentExecution'> {
   const select = async (where: string, values: unknown[], suffix = '') => {
     const { rows } = await pool.query<{ document: unknown }>(
       `SELECT document FROM ${tables.deployments} WHERE ${where} ${suffix}`, values);
@@ -85,6 +87,12 @@ export function postgresAppDeployments(pool: Pool, tables: {
           if (!row) return;
           const result = AppDeploymentRecordSchema.parse(row.document);
           await recordActivity(client, deploymentTeamActivity(result, prior.rows[0].state));
+          if (result.state !== prior.rows[0].state && (result.state === 'failed' || result.state === 'succeeded')) {
+            const { rows } = await client.query<{ kind: AppDraft['kind'] }>(`SELECT document ->> 'kind' AS kind FROM ${tables.apps}
+              WHERE id = $1 AND team_id = $2`, [result.appId, result.teamId]);
+            const signal = rows[0] && deploymentInboxSignal(result, prior.rows[0].state, rows[0].kind);
+            if (signal) await publish(client, signal);
+          }
           return result;
         });
       } catch (error) {

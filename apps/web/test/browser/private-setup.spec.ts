@@ -15,8 +15,8 @@ import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 import { verifyAppSecretPlacement } from './app-secret-placement.ts';
 import { verifyAppDomains } from './app-domains.ts';
 import { verifyWorkspaceDomainSignIn } from './workspace-domain-sign-in.ts';
+import { verifyNotificationInbox } from './notification-inbox.ts';
 import { verifyNotificationSettings } from './notification-settings.ts';
-
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(210_000);
@@ -31,7 +31,6 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(site + '/dashboard/setup');
   await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
   await verifyWorkspaceDomainSignIn(page.context().browser()!);
-
   const relayPort = page.getByRole('spinbutton', { name: 'Port', exact: true });
   await expect(relayPort).toHaveValue('465');
   await expect(page.getByText('Port 465 uses TLS automatically.')).toBeVisible();
@@ -354,6 +353,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
   await verifyAppSecretPlacement(page, info);
   await verifyAppDomains(page, info);
+  await verifyNotificationInbox(page, info);
   await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
   await page.getByText('Show exact pins').click();

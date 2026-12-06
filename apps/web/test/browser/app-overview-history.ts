@@ -14,8 +14,10 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await page.screenshot({ path: info.outputPath('app-overview-wide-light.jpg'), fullPage: true });
   await page.getByRole('link', { name: 'Production', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Starter Web OCI · Production' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Current health unconfirmed' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Hosting and evidence' })).toContainText('Applied pin');
+  await expect(page.getByText('Healthy', { exact: true })).toBeVisible();
+  const hosting = page.getByRole('region', { name: 'Hosting and evidence' });
+  await expect(hosting).toContainText('Availability checked');
+  await expect(hosting).toContainText('Applied pin');
   const environmentOverview = page.url();
   await page.getByRole('link', { name: 'View deployment' }).click();
   await expect(page).toHaveURL(currentDeployment);

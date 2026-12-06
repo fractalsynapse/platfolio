@@ -1,18 +1,24 @@
 ---
 import Workspace from '../../layouts/Workspace.astro';
 import SpokeList from '../../features/account/SpokeList.astro';
+import Bell from '../../features/notifications/Bell.astro';
+import NotificationRows from '../../features/notifications/NotificationRows.astro';
+import { inboxHref } from '../../features/notifications/options.ts';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { sessionUnavailable } from '../../server/session.ts';
 import { readWorkspaceTeams } from '../../server/team.ts';
+import { readCriticalNotifications } from '../../server/notification-inbox.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const role = installationRole();
 const sdk = productClient(Astro.request, identity.access);
-const [list, invites] = await Promise.all([
+const [list, invites, notices, critical] = await Promise.all([
   readWorkspaceTeams(sdk),
   sdk.GET('/account/invitations').catch(() => null),
+  sdk.GET('/account/notifications', { params: { query: { limit: 1 } } }).catch(() => null),
+  readCriticalNotifications(sdk),
 ]);
 const teams = list ?? [];
 const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
@@ -31,10 +37,20 @@ if (!list) Astro.response.status = 503;
 ---
 <Workspace title="Your workspaces" teams={teams}>
   <span class="workspace-kicker">{role === 'hub' ? 'Platfolio Hub' : 'Private Platfolio'}</span>
-  <header class="workspace-heading dashboard-heading">
-    <h1 class="workspace-title">Your workspaces</h1>
-    {list && <p>{teams.length ? (role === 'hub' ? 'Open a team or go straight to a private workspace.' : 'Open a team to pick up where you left off.') : 'Join a team or create one to get started.'}</p>}
+  <header class="workspace-heading workspace-heading-actions dashboard-heading">
+    <div><h1 class="workspace-title">Your workspaces</h1>
+      {list && <p>{teams.length ? (role === 'hub' ? 'Open a team or go straight to a private workspace.' : 'Open a team to pick up where you left off.') : 'Join a team or create one to get started.'}</p>}</div>
+    <a class="button primary inbox-heading-button" href={inboxHref}><Bell />Inbox
+      {notices?.data && <span class="dashboard-unread">{notices.data.totalUnread} unread</span>}
+    </a>
   </header>
+  {critical && critical.length > 0 && <section class="panel dashboard-critical" aria-labelledby="dashboard-critical">
+    <header class="workspace-heading-actions"><div><h2 id="dashboard-critical">Critical notifications</h2><p>Alerts stay here until resolved.</p></div>
+      <strong>{critical.length} open</strong></header>
+    <NotificationRows items={critical} {teams} dashboard />
+  </section>}
+  {!critical && Astro.locals.privateSetup?.currentStep !== 'verify_mail' &&
+    <p class="workspace-error" role="status">Platfolio couldn’t check critical alerts. <a href={inboxHref}>Open inbox</a></p>}
   {Astro.locals.privateSetup && Astro.locals.privateSetup.currentStep !== 'ready' && <section class="workspace-block panel workspace-highlight">
     <h2>Private workspace setup</h2><a href="/dashboard/setup" class="button primary">Continue setup</a>
   </section>}
@@ -93,6 +109,8 @@ if (!list) Astro.response.status = 503;
 <style>
   .dashboard-heading { margin-top: 1.2rem; }
   .dashboard-heading .workspace-title { font-size: clamp(1.7rem, 4cqi, 2.25rem); }
+  .dashboard-heading { align-items: end; }
+  .dashboard-unread { border-radius: .25rem; background: #ffffff29; padding: .16rem .35rem; font-size: .75rem; }
   .dashboard-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1.3rem; align-items: start; }
   .dashboard-sections header { min-height: 2.75rem; margin-bottom: .4rem; }
   .dashboard-sections h2 { margin: 0; }

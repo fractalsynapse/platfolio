@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import RuleEditor from '../../../features/notifications/RuleEditor.tsx';
-import { eventLabels, frequencyLabels, kindLabels, settingsHref } from '../../../features/notifications/options.ts';
+import { eventLabels, frequencyLabels, inboxHref, kindLabels, settingsHref } from '../../../features/notifications/options.ts';
 import Account from '../../../layouts/Account.astro';
 import { readProductCollection } from '../../../server/collection.ts';
 import { productClient } from '../../../server/product.ts';
@@ -74,7 +74,7 @@ function sourceLabel(source: components['schemas']['NotificationRule']['source']
         <noscript><button class="button secondary" type="submit">Save</button></noscript>
       </div>
     </form>
-    <div class="notification-delivery-links"><a href="/dashboard/account/emails">Manage email addresses</a></div>
+    <div class="notification-delivery-links"><a href="/dashboard/account/emails">Manage email addresses</a> <a href={inboxHref}>Open notification inbox</a></div>
   </section>}
   {rules && <section class="workspace-block workspace-full" aria-labelledby="notification-rules">
     <div class="notification-section-heading">

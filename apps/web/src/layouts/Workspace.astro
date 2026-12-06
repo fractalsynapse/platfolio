@@ -6,8 +6,11 @@ import { readWorkspaceTeams } from '../server/team.ts';
 import ScopeHeader from '../features/account/ScopeHeader.astro';
 import TeamNavigation from '../features/account/TeamNavigation.astro';
 import SearchControl from '../features/search/SearchControl.tsx';
+import Bell from '../features/notifications/Bell.astro';
+import { inboxHref } from '../features/notifications/options.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import '../features/account/workspace.css';
+import '../features/notifications/inbox.css';
 
 interface Props {
   title: string;
@@ -42,6 +45,8 @@ const teamHref = (item: components['schemas']['Team']) => {
   <Fragment slot="workspace-tools">
     {!setup && client && <SearchControl client:load installation={installation} teams={searchableTeams}
       {...(searchTeam ? { team: searchTeam } : {})} />}
+    {!setup && client && <a class="header-inbox" href={inboxHref} aria-label="Notifications" title="Notifications"
+      aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><Bell /></a>}
   </Fragment>
   <Fragment slot="workspace-menu">
     <div class="compact-team-links" role="group" aria-label="Switch team">

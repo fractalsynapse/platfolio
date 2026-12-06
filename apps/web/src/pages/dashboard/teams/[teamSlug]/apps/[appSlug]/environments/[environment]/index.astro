@@ -5,6 +5,7 @@ import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFa
 import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
 import { appKinds, appRoutes, deploymentPin, environmentLabels, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { sessionUnavailable } from '../../../../../../../../server/session.ts';
@@ -26,12 +27,14 @@ const label = environmentName(environment.name);
 const title = app.displayName + ' · ' + label;
 const status = environmentLabels[environment.state];
 const observed = lastProviderDeployment(environment);
+const currentHealth = environment.evidence.find(({ source, freshness }) => source === 'provider' && freshness === 'current');
 const deployment = observed?.reference && path + '/deployments/' + encodeURIComponent(observed.reference);
 const recordedAt = observed?.observedAt;
 const applied = environment.applied;
 const desired = environment.desired?.digest !== applied?.digest ? environment.desired : undefined;
 ---
 <Workspace title={title} team={team} teams={teams}>
+  <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> / <span aria-current="page">{label}</span></nav>
   <WorkspaceHeading {title} description={appKinds[app.kind]}>
     <StatusChip tone={status.tone}>{status.label}</StatusChip>
@@ -59,6 +62,7 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
         </details> : 'Awaiting verification'}</dd></div>
         {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}
         {environment.hostingConnectionId === 'railway' && <div><dt>Hosting</dt><dd>Railway</dd></div>}
+        {currentHealth?.observedAt && <div><dt>Availability checked</dt><dd><ObservationTime value={currentHealth.observedAt} /></dd></div>}
         {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl}>{new URL(environment.webUrl).host}</a></dd></div>}
       </WorkspaceFacts>
     </section>
