@@ -64,7 +64,8 @@ export function privateSetup(config?: PrivateSetupIdentity, request: typeof fetc
     id: 'private-setup', requires: ['identity', 'store'],
     routes: [
       { method: 'GET', path: '/api/v1/setup', operationId: 'getPrivateSetup', async handle() {
-        try { return send('getPrivateSetup', 200, await status()); } catch { return blocked; }
+        const response = await status().then((value) => send('getPrivateSetup', 200, value)).catch(() => blocked);
+        return { ...response, headers: { 'cache-control': 'no-store' } };
       } },
     ],
   };
