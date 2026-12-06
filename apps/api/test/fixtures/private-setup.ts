@@ -112,6 +112,7 @@ try {
     hubRegistryPort, hubRegistryBackendPort, registryProxyPort] = await ports(13) as
     [number, number, number, number, number, number, number, number, number, number, number, number, number];
   const origin = (port: number) => 'http://127.0.0.1:' + port;
+  const additionalSite = 'http://localhost:' + sitePort;
   const publish = (host: number, internal: number) => ['127.0.0.1:' + host + ':' + internal];
   const owner = randomUUID();
   const setupKey = randomSecret();
@@ -133,7 +134,8 @@ try {
       command: ['start-private', '--http-enabled=true', '--db=dev-file', '--hostname=' + origin(identityPort)],
       environment: { PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
         PLATFOLIO_INSTALL_OWNER_EMAIL: ownerAddress, PLATFOLIO_INSTALL_OWNER_PASSWORD: ownerPassword,
-        PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_SITE_ORIGIN: origin(sitePort), KC_TRUSTSTORE_PATHS: '/smtp-cert.pem' },
+        PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_SITE_ORIGIN: origin(sitePort),
+        PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, KC_TRUSTSTORE_PATHS: '/smtp-cert.pem' },
       volumes: [cert + ':/smtp-cert.pem:ro'] },
     mailpit: { image: 'axllent/mailpit:v1.24.0', ports: publish(mailPort, 8025),
       environment: { MP_SMTP_TLS_CERT: '/smtp-cert.pem', MP_SMTP_TLS_KEY: '/smtp-key.pem', MP_SMTP_REQUIRE_STARTTLS: 'true',
@@ -218,7 +220,7 @@ try {
   const env = { ...clean, HOST: '127.0.0.1', PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALLATION_ID: placement.spokeId,
     PLATFOLIO_DB_URL: database, PLATFOLIO_DB_MIGRATE: 'true',
     PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
-    PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
+    PLATFOLIO_SITE_ORIGIN: origin(sitePort), PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, PLATFOLIO_ALLOWED_ORIGINS: origin(sitePort),
     PLATFOLIO_API_ORIGIN: origin(apiPort), PLATFOLIO_URL: origin(apiPort), PLATFOLIO_IDENTITY_ISSUER: issuer,
     PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api', PLATFOLIO_IDENTITY_JWKS_URI: issuer + '/protocol/openid-connect/certs',
     PLATFOLIO_WEB_SESSION_KEY: randomSecret(), PLATFOLIO_WEB_CACHE_DIR: join(directory, 'cache'),

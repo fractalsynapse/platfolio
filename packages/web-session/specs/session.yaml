@@ -4,7 +4,7 @@ interfaces:
   sessionView: ../../../docs/openapi.yaml#/components/schemas/Session
   browserHandoff:
     owner: Installation-local web gateway
-    state: Single-use PKCE exchange bound to the initiating browser
+    state: Single-use PKCE exchange bound to the initiating browser and exact site origin
     lifetimeSeconds: 900
   browserSession:
     owner: Installation-local web gateway

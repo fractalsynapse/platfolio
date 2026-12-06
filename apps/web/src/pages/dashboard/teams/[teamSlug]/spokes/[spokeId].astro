@@ -27,7 +27,7 @@ const owner = team.role === 'owner';
 const firstSignInComplete = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'first-sign-in-password-retired' && result === 'verified');
 const setupKey = owner && spoke.site && spoke.state === 'succeeded' && !firstSignInComplete &&
-  firstSignInActionKey(Astro.cookies, spoke.id, Astro.url.pathname);
+  firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname);
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
 const [installed, available] = await Promise.all([
@@ -44,7 +44,7 @@ let error: string | undefined;
 let firstSignInError: string | undefined;
 let reconnect = false;
 let firstSignIn: components['schemas']['BootstrapCredential'] | undefined;
-const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.url, setupKey);
+const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, setupKey);
 if (owner && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
@@ -55,7 +55,7 @@ if (owner && Astro.request.method === 'POST') {
       status: 409, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
     });
   }
-  if (action === 'confirm-identity' && setupKey) return confirmFirstSignIn(Astro.cookies, Astro.url.pathname, setupKey);
+  if (action === 'confirm-identity' && setupKey) return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, setupKey);
   if (action === 'first-sign-in') {
     if (!setupKey) return sessionUnavailable();
     const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params: {
@@ -69,7 +69,7 @@ if (owner && Astro.request.method === 'POST') {
         status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
       });
     }
-    if (confirm) return confirmFirstSignIn(Astro.cookies, Astro.url.pathname, setupKey);
+    if (confirm) return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, setupKey);
     Astro.response.headers.set('Referrer-Policy', 'same-origin');
   } else if (action === 'reconnect') {
     const result = await client.POST('/teams/{teamId}/connections', { params,

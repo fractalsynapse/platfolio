@@ -24,6 +24,15 @@ The [workflow guide](../workflows.md#configure-secrets-and-domains) and
 [route mockups](mockups/README.md) describe the new UI surfaces. The domain
 status, application health, and last observation each have their own evidence.
 
+The spoke's web gateway and Keycloak can serve a second exact site origin
+alongside the Railway address. They share `PLATFOLIO_ADDITIONAL_SITE_ORIGIN`.
+The gateway uses that origin for callback, form, and cookie policy. Keycloak
+sets the browser client's allowed origins and exact callbacks at startup. The
+authorization attempt is bound to the initiating host and browser. Keep the
+Railway address available for sign-in while configuring or verifying the alias.
+The hosted domain workflow still needs to connect verified provider ownership
+to this configuration and record successful sign-in separately.
+
 For apps, use the public service and container port from the applied deployment
 review. Bind an owner’s domain change to the app, environment, Railway project,
 and verified service deployment. Keep provider records authoritative and verify

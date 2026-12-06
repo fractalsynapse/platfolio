@@ -14,6 +14,7 @@ import { captureLayout } from './capture-layout.ts';
 import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 import { verifyAppSecretPlacement } from './app-secret-placement.ts';
 import { verifyAppDomains } from './app-domains.ts';
+import { verifyWorkspaceDomainSignIn } from './workspace-domain-sign-in.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
@@ -28,6 +29,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.locator('form input[type="submit"], form button[type="submit"]').first().click();
   await expect(page).toHaveURL(site + '/dashboard/setup');
   await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
+  await verifyWorkspaceDomainSignIn(page.context().browser()!);
 
   const relayPort = page.getByRole('spinbutton', { name: 'Port', exact: true });
   await expect(relayPort).toHaveValue('465');

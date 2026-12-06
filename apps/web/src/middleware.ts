@@ -1,27 +1,31 @@
 import { defineMiddleware } from 'astro:middleware';
 import { installationRole } from './server/installation.ts';
-import { siteOrigin } from './server/oidc.ts';
+import { browserSiteOrigin } from './server/oidc.ts';
 import { productClient } from './server/product.ts';
 import { redirect, resolveRequestIdentity, safeDestination, sessionUnavailable, startSignIn } from './server/session.ts';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { method, headers } = context.request;
+  const path = context.url.pathname;
+  if (['/status', '/version.json'].includes(path) && ['GET', 'HEAD'].includes(method)) return next();
+  const origin = browserSiteOrigin(context.request);
+  if (!origin) return new Response('This address is unavailable.', { status: 421, headers: { 'Cache-Control': 'no-store' } });
+  context.locals.browserOrigin = origin;
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) &&
-      (headers.get('Origin') !== siteOrigin() || headers.get('Sec-Fetch-Site') === 'cross-site')) {
+      (headers.get('Origin') !== origin || headers.get('Sec-Fetch-Site') === 'cross-site')) {
     return new Response('Submit this form from your Platfolio site.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
-  const path = context.url.pathname;
-  if (['/status', '/version.json', '/callback', '/sign-out'].includes(path)) return next();
+  if (['/callback', '/sign-out'].includes(path)) return next();
   const hubOnly = /^(?:\/marketplace|\/run-private)(?:\/|$)/.test(path);
   if (hubOnly && installationRole() === 'spoke') return context.rewrite('/404');
 
-  context.locals.identity ??= await resolveRequestIdentity(context.request, context.cookies);
+  context.locals.identity ??= await resolveRequestIdentity(context.request, context.cookies, origin);
   const identity = context.locals.identity;
   if (path === '/' && identity.state === 'authenticated') return redirect('/dashboard');
   if (path === '/dashboard' || path.startsWith('/dashboard/')) {
     if (identity.state === 'unavailable') return sessionUnavailable();
     if (identity.state === 'anonymous') {
-      return startSignIn(context.cookies, safeDestination(path + context.url.search));
+      return startSignIn(context.cookies, origin, safeDestination(path + context.url.search));
     }
     if (identity.state === 'authenticated' && installationRole() === 'spoke' && !path.startsWith('/dashboard/operations/')) {
       const setup = await productClient(context.request, identity.access).GET('/setup').catch(() => null);

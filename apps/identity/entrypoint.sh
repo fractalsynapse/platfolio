@@ -64,7 +64,9 @@ if [ "${1:-}" = start-private ]; then
   fi
   mkdir -p /opt/keycloak/data/import
   cp "/opt/keycloak/platfolio-private/$realm.json" /opt/keycloak/data/import/platfolio-realm.json
-  exec /opt/keycloak/bin/kc.sh start --import-realm --spi-events-listener--platfolio-operator-profile-migration--migrate=true "$@"
+  exec /opt/keycloak/bin/kc.sh start --import-realm \
+    --spi-events-listener--platfolio-operator-profile-migration--migrate=true \
+    --spi-events-listener--platfolio-operator-profile-migration--private-installation=true "$@"
 fi
 
 exec /opt/keycloak/bin/kc.sh "$@"

@@ -8,19 +8,35 @@ function configuredUrl(raw: string | undefined): URL {
   return url;
 }
 
-export function siteOrigin(): string {
-  const url = configuredUrl(process.env.PLATFOLIO_SITE_ORIGIN);
+function webOrigin(raw: string | undefined): URL {
+  const url = configuredUrl(raw);
   if (url.pathname !== '/') throw new Error('Configure a web origin without a pathname');
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
     throw new Error('Use HTTPS or the local Compose browser origin');
   }
-  return url.origin;
+  return url;
 }
 
-export function operatorIdentity() {
+export function siteOrigin(): string {
+  return webOrigin(process.env.PLATFOLIO_SITE_ORIGIN).origin;
+}
+
+/** Railway terminates TLS before the Node server. The configured origin supplies the scheme. */
+export function browserSiteOrigin(request: Request): string | undefined {
+  const host = request.headers.get('Host')?.toLowerCase();
+  const canonical = webOrigin(process.env.PLATFOLIO_SITE_ORIGIN);
+  if (host === canonical.host) return canonical.origin;
+  const additional = process.env.PLATFOLIO_ADDITIONAL_SITE_ORIGIN;
+  if (process.env.PLATFOLIO_INSTALLATION_ROLE !== 'private' || !additional) return;
+  const alias = webOrigin(additional);
+  if (alias.origin !== additional || alias.protocol !== canonical.protocol) throw new Error('Configure an exact additional private site origin');
+  if (host === alias.host) return alias.origin;
+}
+
+export function operatorIdentity(origin: string) {
   const issuer = configuredUrl(process.env.PLATFOLIO_IDENTITY_ISSUER);
   if (!/^\/realms\/[A-Za-z0-9_-]+$/.test(issuer.pathname)) throw new Error('Configure a Keycloak realm issuer');
-  const redirect = siteOrigin() + CALLBACK_PATH;
+  const redirect = origin + CALLBACK_PATH;
   const internalOrigin = process.env.PLATFOLIO_INTERNAL_IDENTITY_ORIGIN;
   const keycloak = (route: string) => new URL(issuer.pathname + '/protocol/openid-connect/' + route, issuer);
 

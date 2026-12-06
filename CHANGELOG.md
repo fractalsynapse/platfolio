@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Private workspace sign-in on a configured custom address (#288)
+
+The private web gateway and Keycloak accept one configured extra origin alongside
+the Railway address. The browser returns to the address it opened and gets a
+session scoped to that hostname.
+
 ### Added — Review custom domains from an app environment (#288)
 
 Owners can attach and remove a hostname on a verified public app service.

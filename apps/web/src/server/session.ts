@@ -3,7 +3,7 @@ import type { AstroCookies } from 'astro';
 import { createSessionStore, isOpaqueCredential, opaqueCredential } from '@platfolio/web-session';
 import type { components } from '@platfolio/api-contract/product-types';
 import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
-import { operatorIdentity, siteOrigin } from './oidc.ts';
+import { operatorIdentity } from './oidc.ts';
 import { productClient } from './product.ts';
 
 const browserCookie = 'platfolio-authorization';
@@ -25,9 +25,12 @@ function sessions() {
   return store ??= createSessionStore({ connectionString, schema: process.env.PLATFOLIO_DB_SCHEMA ?? 'platfolio', key });
 }
 
-function cookieOptions() {
-  return { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: siteOrigin().startsWith('https:') };
+function cookieOptions(origin: string) {
+  return { path: '/', httpOnly: true, sameSite: 'lax' as const, secure: origin.startsWith('https:') };
 }
+
+const browserBinding = (browser: string, origin: string) =>
+  createHash('sha256').update(JSON.stringify([browser, origin])).digest('base64url');
 
 const acceptedPath = /^\/(?:dashboard|marketplace|docs|integrations|run-private|proposals|contributors|teams|people|invitations)(?:\/|$)/;
 export function safeDestination(candidate: string | null, fallback = '/dashboard'): string {
@@ -48,18 +51,18 @@ export function sessionUnavailable(): Response {
   });
 }
 
-export async function resolveRequestIdentity(request: Request, cookies: AstroCookies): Promise<RequestIdentity> {
+export async function resolveRequestIdentity(request: Request, cookies: AstroCookies, origin: string): Promise<RequestIdentity> {
   const handle = cookies.get(sessionCookie)?.value;
   if (!isOpaqueCredential(handle)) return { state: 'anonymous' };
   try {
-    const lease = await sessions().active(handle, (previous) => operatorIdentity().refresh(previous));
+    const lease = await sessions().active(handle, (previous) => operatorIdentity(origin).refresh(previous));
     if (lease) {
       const result = await productClient(request, lease.access).GET('/account/session');
       if (result.data) return { state: 'authenticated', session: result.data, access: lease.access };
       if (![401, 403].includes(result.response.status)) return { state: 'unavailable' };
       await sessions().revoke(handle);
     }
-    cookies.delete(sessionCookie, cookieOptions());
+    cookies.delete(sessionCookie, cookieOptions(origin));
     return { state: 'anonymous' };
   } catch {
     return { state: 'unavailable' };
@@ -72,56 +75,56 @@ export function sessionActionKey(cookies: AstroCookies, action: string): string 
   return createHash('sha256').update(JSON.stringify([action, handle])).digest('hex');
 }
 
-export function firstSignInActionKey(cookies: AstroCookies, spokeId: string, path: string): string | undefined {
+export function firstSignInActionKey(cookies: AstroCookies, origin: string, spokeId: string, path: string): string | undefined {
   const current = sessionActionKey(cookies, 'first-sign-in:' + spokeId);
   if (!current) return;
   const name = 'platfolio-first-sign-in';
   const original = cookies.get(name)?.value;
   if (original && /^[a-f0-9]{64}$/.test(original)) return original;
   // This is an idempotency key, not the web session handle. Its path binds it to this workspace.
-  cookies.set(name, current, { ...cookieOptions(), path, maxAge: operatorSessionSeconds });
+  cookies.set(name, current, { ...cookieOptions(origin), path, maxAge: operatorSessionSeconds });
   return current;
 }
 
-export function confirmFirstSignIn(cookies: AstroCookies, path: string, setupKey: string): Promise<Response> {
-  cookies.set(firstSignInResumeCookie, setupKey, { ...cookieOptions(), path, maxAge: handoffSeconds });
-  return startSignIn(cookies, path + '?resume=first-sign-in', true);
+export function confirmFirstSignIn(cookies: AstroCookies, origin: string, path: string, setupKey: string): Promise<Response> {
+  cookies.set(firstSignInResumeCookie, setupKey, { ...cookieOptions(origin), path, maxAge: handoffSeconds });
+  return startSignIn(cookies, origin, path + '?resume=first-sign-in', true);
 }
 
-export function resumeFirstSignIn(cookies: AstroCookies, url: URL, setupKey: string): boolean {
+export function resumeFirstSignIn(cookies: AstroCookies, origin: string, url: URL, setupKey: string): boolean {
   if (url.searchParams.get('resume') !== 'first-sign-in' || cookies.get(firstSignInResumeCookie)?.value !== setupKey) return false;
-  cookies.delete(firstSignInResumeCookie, { ...cookieOptions(), path: url.pathname });
+  cookies.delete(firstSignInResumeCookie, { ...cookieOptions(origin), path: url.pathname });
   return true;
 }
 
-export async function startSignIn(cookies: AstroCookies, destination: string, confirm = false): Promise<Response> {
+export async function startSignIn(cookies: AstroCookies, origin: string, destination: string, confirm = false): Promise<Response> {
   try {
     const previous = cookies.get(browserCookie)?.value;
     const browser = isOpaqueCredential(previous) ? previous : opaqueCredential();
     const state = opaqueCredential();
     const verifier = opaqueCredential();
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    await sessions().beginAuthorization(state, browser, { verifier, destination }, new Date(Date.now() + handoffSeconds * 1000));
-    cookies.set(browserCookie, browser, { ...cookieOptions(), maxAge: handoffSeconds });
+    await sessions().beginAuthorization(state, browserBinding(browser, origin), { verifier, destination }, new Date(Date.now() + handoffSeconds * 1000));
+    cookies.set(browserCookie, browser, { ...cookieOptions(origin), maxAge: handoffSeconds });
     const force = confirm || cookies.get('platfolio-confirm-sign-in')?.value === '1';
     const selectedTheme = cookies.get('platfolio.theme')?.value;
     const theme = selectedTheme === 'light' || selectedTheme === 'dark' ? selectedTheme : 'system';
-    return redirect(operatorIdentity().authorize({ state, challenge, theme, ...(force ? { prompt: 'login' } : {}) }));
+    return redirect(operatorIdentity(origin).authorize({ state, challenge, theme, ...(force ? { prompt: 'login' } : {}) }));
   } catch {
     return sessionUnavailable();
   }
 }
 
-export async function finishSignIn(request: Request, cookies: AstroCookies): Promise<Response> {
+export async function finishSignIn(request: Request, cookies: AstroCookies, origin: string): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const state = params.get('state') ?? undefined;
   const browser = cookies.get(browserCookie)?.value;
   // A completion opened in a new browser requires a fresh exchange in that browser.
   if (!isOpaqueCredential(state) || !isOpaqueCredential(browser)) return redirect('/sign-in');
-  const provider = operatorIdentity();
+  const provider = operatorIdentity(origin);
   if (!provider.acceptsIssuer(params.get('iss'))) return new Response('The identity provider could not be verified.', { status: 400, headers: noStore });
   try {
-    const flow = await sessions().takeAuthorization(state, browser);
+    const flow = await sessions().takeAuthorization(state, browserBinding(browser, origin));
     if (!flow) return redirect('/sign-in');
     const code = params.get('code');
     if (!code || code.length > 2048) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
@@ -136,8 +139,8 @@ export async function finishSignIn(request: Request, cookies: AstroCookies): Pro
     const previous = cookies.get(sessionCookie)?.value;
     if (isOpaqueCredential(previous)) await sessions().revoke(previous);
     const handle = await sessions().create(credentials, new Date(Date.now() + operatorSessionSeconds * 1000));
-    cookies.set(sessionCookie, handle, { ...cookieOptions(), maxAge: operatorSessionSeconds });
-    cookies.delete('platfolio-confirm-sign-in', cookieOptions());
+    cookies.set(sessionCookie, handle, { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
+    cookies.delete('platfolio-confirm-sign-in', cookieOptions(origin));
     return redirect(flow.destination);
   } catch (error) {
     console.warn('Unable to complete the operator sign-in handoff', { reason: error instanceof Error ? error.name : 'unknown' });
@@ -145,15 +148,15 @@ export async function finishSignIn(request: Request, cookies: AstroCookies): Pro
   }
 }
 
-export async function endSignIn(cookies: AstroCookies): Promise<Response> {
+export async function endSignIn(cookies: AstroCookies, origin: string): Promise<Response> {
   try {
     const handle = cookies.get(sessionCookie)?.value;
     const previous = isOpaqueCredential(handle) ? await sessions().revoke(handle) : undefined;
-    if (previous && !await operatorIdentity().logout(previous).catch(() => false)) {
-      cookies.set('platfolio-confirm-sign-in', '1', { ...cookieOptions(), maxAge: operatorSessionSeconds });
+    if (previous && !await operatorIdentity(origin).logout(previous).catch(() => false)) {
+      cookies.set('platfolio-confirm-sign-in', '1', { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
     }
-    cookies.delete(sessionCookie, cookieOptions());
-    cookies.delete(browserCookie, cookieOptions());
+    cookies.delete(sessionCookie, cookieOptions(origin));
+    cookies.delete(browserCookie, cookieOptions(origin));
     return redirect('/');
   } catch {
     return sessionUnavailable();
