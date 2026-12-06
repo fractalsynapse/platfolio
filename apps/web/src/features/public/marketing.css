@@ -1,5 +1,5 @@
 .home-hero { position: relative; overflow: clip; isolation: isolate; }
-.home-hero-inner { padding-block: clamp(3.25rem, 8.3vw, 8rem); z-index: 1; position: relative; }
+.home-hero-inner { padding-block: clamp(2.75rem, 5vw, 4.25rem); z-index: 1; position: relative; }
 .home-hero-inner > div { max-width: 42rem; }
 .home-hero-inner h1 span { display: block; color: var(--navy-accent); }
 .home-hero-inner p:not(.eyebrow), .launch-lead { margin-block: 1.15rem 1.5rem; font-size: clamp(1.04rem, 2vw, 1.35rem); color: var(--navy-muted); max-width: 36rem; }
@@ -33,8 +33,9 @@
 .final-action h2 { font-size: 1.6rem; margin-bottom: .35rem; }
 .final-action p { color: var(--navy-muted); }
 .launch-background, .unavailable-art { --panel-gradient: radial-gradient(ellipse at 76% 5%, #31557c, var(--navy) 73%); }
-.launch-hero { display: grid; grid-template-columns: 1fr .95fr; align-items: center; gap: clamp(1.7rem, 5cqi, 5rem); padding-block: clamp(3rem, 5.7vw, 5.9rem); }
-.launch-hero .public-title { font-size: clamp(2.6rem, 6.5vw, 5.7rem); }
+.launch-hero { display: grid; grid-template-columns: 1fr .95fr; align-items: center; gap: clamp(1.7rem, 5cqi, 5rem); padding-block: clamp(2.5rem, 4.5vw, 4rem); }
+.launch-hero .public-title { font-size: clamp(2.6rem, 5.6vw, 5rem); }
+.launch-hero .public-title span { display: block; }
 .launch-hero small { display: block; margin-top: .55rem; color: var(--navy-muted); }
 .launch-setup { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1.4rem; }
 .launch-setup section + section { border-inline-start: 1px solid var(--line); padding-inline-start: 1.5rem; }
@@ -50,9 +51,14 @@
   .hero-art { inset-inline-start: 23%; opacity: .75; }
 }
 @container (width < 42rem) {
-  .hero-art { position: relative; height: 13rem; inset: auto; opacity: 1; z-index: 0; }
-  .hero-art::after { background: linear-gradient(0deg, var(--navy), transparent 46%); }
-  .home-hero-inner { padding-top: .5rem; }
+  .hero-art { inset: auto 0 0; height: 17rem; opacity: .88; }
+  .hero-art::after { background: linear-gradient(180deg, var(--navy), transparent 85%), linear-gradient(90deg, var(--navy), transparent 90%); }
+  .home-hero-inner { padding-block: 1.65rem clamp(7rem, 29cqi, 10rem); }
+  .home-hero-inner .public-title { max-inline-size: 11ch; }
+  .home-hero-inner .button-row { gap: .45rem; }
+  .home-hero-inner .button { min-height: 2.75rem; padding-inline: .6rem; font-size: .8125rem; gap: .35rem; }
+  .launch-hero { padding-block: 2rem; gap: .9rem; }
+  .launch-lead { margin-block: .65rem .9rem; }
   .trust-strip .wrap, .hosting-sides, .faq, .launch-hero, .launch-setup { grid-template-columns: 1fr; }
   .trust-strip .wrap > div { border-inline: 0; border-bottom: 1px solid var(--line); }
   .trust-strip .wrap > div:last-child { border: 0; }

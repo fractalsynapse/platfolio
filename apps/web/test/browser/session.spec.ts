@@ -39,6 +39,7 @@ test('registration verification opened in another browser can proceed to sign-in
       await verification.locator('#kc-login').click();
     }
     await expect(verification).toHaveURL(site + '/docs');
+    await verification.getByLabel('Account menu', { exact: true }).click();
     await verification.getByRole('button', { name: 'Sign out' }).click();
     await expect(verification).toHaveURL(site + '/');
     await verification.goto(site + '/sign-in?next=%2Fdocs');
@@ -59,7 +60,7 @@ test('registration verification opened in another browser can proceed to sign-in
       await verification.locator('#kc-login').click();
     }
     await expect(verification).toHaveURL(site + '/docs');
-    await expect(verification.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(verification.getByLabel('Account menu', { exact: true })).toBeVisible();
   } finally {
     await separate.close();
   }
@@ -90,6 +91,7 @@ test('sign-in opens Keycloak directly and resumes the protected page', async ({ 
   await expect(page).toHaveURL(site + '/docs');
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
 
+  await page.getByLabel('Account menu', { exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(site + '/');
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();

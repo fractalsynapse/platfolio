@@ -29,15 +29,28 @@
 .integration-intro .workspace-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .integration-detail { display: grid; grid-template-columns: minmax(0, 3fr) minmax(12rem, 1fr); align-items: start; gap: 2rem; padding-block: 1.5rem 2.5rem; }
 .integration-detail h2 { font-size: 1.27rem; }
-.integration-article section + section { margin-top: 1.65rem; padding-top: 1.15rem; border-top: 1px solid var(--line); }
+.integration-article section + section { margin-top: 2rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
+.integration-scenarios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-top: .85rem; }
+.integration-scenarios span { display: block; margin-bottom: .2rem; color: var(--muted); font-size: .8125rem; font-weight: 650; }
+.integration-scenarios > div + div { border-inline-start: 1px solid var(--line); padding-inline-start: .85rem; }
 .integration-article p { color: var(--muted); max-width: 68ch; margin-block: .4rem .7rem; }
 .integration-metadata > div { border-top: 1px solid var(--line); padding-block: .55rem; }
 .integration-metadata dt { color: var(--muted); font-size: .82rem; }
 .integration-metadata dd { margin: 0; }
 @media (max-width: 48rem) {
   .integration-layout, .integration-detail { grid-template-columns: 1fr; gap: 1rem; }
-  .integration-categories { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
-  .integration-categories h2 { grid-column: 1 / -1; }
-  .integration-intro { grid-template-columns: auto minmax(0, 1fr); }
+  .integration-categories { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .integration-categories h2 { flex-basis: 100%; }
+  .integration-categories a { border: 1px solid var(--line); font-size: .8125rem; }
+  .integration-intro { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .integration-intro .workspace-actions { grid-column: 1 / -1; }
+  .integration-intro .button { padding-inline: .65rem; font-size: .8125rem; }
+  .integration-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .55rem; }
+  .integration-card { padding: .65rem; }
+  .integration-card h3 { font-size: 1.04rem; }
+  .integration-card p { font-size: .875rem; }
+  .integration-card-top { flex-wrap: wrap; gap: .25rem; }
+  .integration-card-top .kind-tag { padding-inline: .3rem; }
+  .integration-scenarios { grid-template-columns: minmax(0, 1fr); }
+  .integration-scenarios > div + div { border-inline-start: 0; padding-inline-start: 0; border-block-start: 1px solid var(--line); padding-block-start: .75rem; }
 }

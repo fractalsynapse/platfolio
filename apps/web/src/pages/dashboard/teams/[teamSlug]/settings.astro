@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
 
@@ -36,7 +35,6 @@ if (Astro.request.method === 'POST') {
 <Workspace title="Team settings" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Settings</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Team settings</h1></header>
-  <TeamNavigation slug={team.slug} owner />
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {!error && Astro.url.searchParams.get('saved') === '1' && <p role="status">Team settings saved.</p>}

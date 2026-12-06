@@ -65,8 +65,9 @@ const saved = Astro.url.searchParams.get('saved');
     <input type="hidden" name="idempotency" value={randomUUID()} />
     <div class="profile-fields">
       <div class="profile-details">
-        <label>Display name <input name="displayName" required maxlength="120" value={profile.displayName} /></label>
-        <label>Username
+        <label><span>Display name <span class="required-mark" aria-hidden="true">*</span></span>
+          <input name="displayName" required maxlength="120" value={profile.displayName} /></label>
+        <label><span>Username <span class="required-mark" aria-hidden="true">*</span></span>
           <input name="handle" required maxlength="63" pattern={String.raw`[a-z0-9][a-z0-9\-]{0,62}`}
             autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore value={profile.handle} aria-label="Username" />
           <small>Used in your public profile link. Sign in with your email address.</small>
@@ -76,22 +77,35 @@ const saved = Astro.url.searchParams.get('saved');
         <label class="workspace-checkbox"><input type="checkbox" name="public" value="yes" checked={profile.public} /> Show my public profile</label>
         <p>Your public profile shows the name, username, avatar, bio, and website you enter.</p>
       </div>
+      <section class="panel profile-avatar-card" aria-labelledby="avatar-heading">
+        <header class="profile-avatar-heading">
+          {profile.avatarUrl ? <img class="profile-avatar" src={profile.avatarUrl} alt="" width="48" height="48" referrerpolicy="no-referrer" /> :
+            <span class="workspace-glyph profile-avatar" aria-hidden="true">{profile.displayName.slice(0, 2).toUpperCase()}</span>}
+          <div><h2 id="avatar-heading">Avatar</h2><p class="muted">Used across Platfolio.</p></div>
+        </header>
+        <div class="profile-avatar-actions">
+          <details name="avatar-choice" open={saved === 'avatar' || Boolean(error && Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data'))}>
+            <summary class="button secondary compact">Upload image</summary>
+            <label>Choose an image <input type="file" accept="image/png,image/jpeg,image/webp" form="upload-avatar" name="avatar" required /></label>
+            <button class="button secondary" form="upload-avatar">Upload avatar</button>
+          </details>
+          <details name="avatar-choice" open={Boolean(error && !Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data'))}>
+            <summary class="button secondary compact">Use image link</summary>
+            <label>Avatar image URL <input name="avatarUrl" type="url" value={profile.avatarUrl} /></label>
+            {profile.avatarUrl && <small class="muted">Clear this field and save your profile to remove the avatar.</small>}
+          </details>
+        </div>
+      </section>
+      <div class="workspace-actions profile-save">
+        <button class="button primary" type="submit">Save profile</button>
+        {loaded.data.public && <a href={'/people/' + encodeURIComponent(loaded.data.handle)}>View public profile <span aria-hidden="true">↗</span></a>}
+      </div>
       <aside class="panel profile-preview">
-        <h2>Avatar</h2>
-        {profile.avatarUrl && <img class="profile-avatar" src={profile.avatarUrl} alt="" width="72" height="72" referrerpolicy="no-referrer" />}
-        <label>Choose an image <input type="file" accept="image/png,image/jpeg,image/webp" form="upload-avatar" name="avatar" required /></label>
-        <button class="button secondary" form="upload-avatar">Upload avatar</button>
-        <label>Avatar image URL <input name="avatarUrl" type="url" value={profile.avatarUrl} /></label>
-        <hr />
         <h2>Public preview</h2>
         <strong>{profile.displayName}</strong>
         <p>@{profile.handle}</p>
         {profile.bio && <p>{profile.bio}</p>}
       </aside>
-    </div>
-    <div class="workspace-actions">
-      <button class="button primary" type="submit">Save profile</button>
-      {loaded.data.public && <a href={'/people/' + encodeURIComponent(loaded.data.handle)}>View public profile <span aria-hidden="true">↗</span></a>}
     </div>
   </form>
   <form method="post" enctype="multipart/form-data" id="upload-avatar">
@@ -101,3 +115,11 @@ const saved = Astro.url.searchParams.get('saved');
     <div class="workspace-actions"><h2>Appearance</h2><ThemeControl client:load /></div>
   </section>
 </Account>
+
+<script>
+  const imageLink = document.querySelector<HTMLInputElement>('input[name="avatarUrl"]');
+  imageLink?.addEventListener('invalid', () => {
+    const editor = imageLink.closest('details');
+    if (editor) editor.open = true;
+  });
+</script>

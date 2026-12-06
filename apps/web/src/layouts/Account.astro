@@ -2,6 +2,8 @@
 import Workspace from './Workspace.astro';
 import { installationRole } from '../server/installation.ts';
 import { productClient } from '../server/product.ts';
+import ScopeHeader from '../features/account/ScopeHeader.astro';
+import SectionNavigation from '../features/account/SectionNavigation.astro';
 import '../features/account/account.css';
 interface Props { title: string; name?: string; avatar?: string }
 const { title } = Astro.props;
@@ -18,17 +20,9 @@ const destinations = [
   { name: 'Appearance', href: '/dashboard/account#appearance' },
 ];
 ---
-<Workspace title={title}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Workspace</a> / <span aria-current="page">Account</span></nav>
-  <div class="account-banner panel">
-    {avatar ? <img class="account-banner-avatar" src={avatar} alt="" width="40" height="40" referrerpolicy="no-referrer" /> :
-      <span class="workspace-glyph personal-glyph" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>}
-    <div><strong>{name}</strong><span>{role}</span></div>
-  </div>
-  <div class="account-grid">
-    <nav class="account-nav" aria-label="Account settings">
-      {destinations.map(({ name, href }) => <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>{name}</a>)}
-    </nav>
-    <section class="account-main"><slot /></section>
-  </div>
+<Workspace title={title} account={{ name, avatar }}>
+  <ScopeHeader slot="scope" parent="Workspace" back="/dashboard" label="Account" {name} {avatar} personal
+    description={'Personal account · ' + role} />
+  <SectionNavigation slot="section-navigation" label="Account settings" selector="Account section" {destinations} />
+  <slot />
 </Workspace>

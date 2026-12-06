@@ -1,0 +1,29 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Entry {
+  team: Pick<components['schemas']['Team'], 'slug' | 'displayName'>;
+  spoke: components['schemas']['Spoke'];
+}
+interface Props { entries: Entry[]; showTeam?: boolean }
+const { entries, showTeam } = Astro.props;
+const stateLabels: Partial<Record<components['schemas']['Spoke']['state'], string>> = {
+  succeeded: 'Production ready', failed: 'Launch failed', uncertain: 'Launch needs attention', cancelled: 'Launch cancelled',
+};
+---
+<ul class="panel workspace-list spoke-list">
+  {entries.map(({ team, spoke }) => <li>
+    <span class="workspace-glyph" aria-hidden="true">{spoke.name.slice(0, 2).toUpperCase()}</span>
+    <div class="spoke-summary">
+      <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/' + encodeURIComponent(spoke.id)}>{spoke.name}</a>
+      <span class="muted">{showTeam ? team.displayName : stateLabels[spoke.state] ?? 'Launch in progress'}</span>
+    </div>
+    {spoke.state === 'succeeded' && spoke.site && <a class="button secondary compact spoke-open" href={spoke.site}>Open workspace <span aria-hidden="true">↗</span></a>}
+  </li>)}
+</ul>
+
+<style>
+  .spoke-list li { flex-wrap: wrap; }
+  .spoke-summary { flex: 1; min-inline-size: min(13ch, 100%); overflow-wrap: anywhere; }
+  .spoke-open { margin-inline-start: auto; }
+</style>

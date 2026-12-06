@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
-import TeamNavigation from '../../../features/account/TeamNavigation.astro';
 import VerificationList from '../../../features/deployment/VerificationList.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import Workspace from '../../../layouts/Workspace.astro';
@@ -121,10 +120,11 @@ const reviewed = disconnect && operation.planId && await client.GET('/plans/{pla
   params: { path: { planId: operation.planId } },
 }).catch(() => null);
 const connectionId = reviewed && reviewed.data?.targetConnection;
+const navigationPath = deploymentPage ?? draftPage ?? workspacePage ??
+  (connectionId || registrySetup || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
-<Workspace title={registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []}>
-  {(deployment || build) && team && <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />}
+<Workspace title={registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> / <span aria-current="page">{registrySetup ? 'Registry endpoint' : progress}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>

@@ -1,14 +1,18 @@
 ---
 import { installationRole } from '../../server/installation.ts';
+import SectionNavigation from './SectionNavigation.astro';
 
-interface Props { slug: string; owner?: boolean }
+interface Props { slug: string; owner?: boolean; path?: string | undefined }
 const base = '/dashboard/teams/' + encodeURIComponent(Astro.props.slug);
-const links = [{ title: 'Overview', url: base },
-  ...(installationRole() === 'spoke' ? [{ title: 'Apps', url: base + '/apps' }, { title: 'Marketplace', url: base + '/marketplace' }] : []),
-  { title: 'Members', url: base + '/members' },
-  ...(Astro.props.owner ? [{ title: 'Connections', url: base + '/connections' }, { title: 'Settings', url: base + '/settings' }] : [])];
+const pathname = Astro.props.path ?? Astro.url.pathname;
+const workspace = [{ name: 'Overview', href: base, group: 'Workspace' }];
+const team = [{ name: 'Members', href: base + '/members', group: 'Team' },
+  ...(Astro.props.owner ? [{ name: 'Connections', href: base + '/connections', group: 'Team' },
+    { name: 'Settings', href: base + '/settings', group: 'Team' }] : [])];
+const spoke = [{ name: 'Apps', href: base + '/apps', group: 'Workspace' },
+  { name: 'Marketplace', href: base + '/marketplace', group: 'Workspace' }];
+const destinations = [...workspace, ...(installationRole() === 'spoke' ? spoke : []), ...team].map((item) => ({
+  ...item, match: pathname === item.href || (item.href === base ? pathname.startsWith(base + '/spokes/') : pathname.startsWith(item.href + '/')),
+}));
 ---
-<nav class="workspace-tabs" aria-label="Team navigation">
-  {links.map(({ title, url }) => <a href={url}
-    aria-current={Astro.url.pathname === url || [base + '/connections', base + '/apps', base + '/marketplace'].includes(url) && Astro.url.pathname.startsWith(url + '/') ? 'page' : undefined}>{title}</a>)}
-</nav>
+<SectionNavigation label="Team navigation" selector="Team section" {destinations} />

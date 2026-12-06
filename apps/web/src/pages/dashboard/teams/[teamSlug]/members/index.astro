@@ -1,7 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 
@@ -41,7 +40,6 @@ const rows = await Promise.all((members?.data?.items ?? []).map(async (item) => 
     <h1 class="workspace-title">Members</h1>
     {team.role === 'owner' && <a class="button primary compact" href={base + '/members/invitations'}>Manage invitations</a>}
   </header>
-  <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {members?.data ? (
     <ul class="panel workspace-list workspace-block">

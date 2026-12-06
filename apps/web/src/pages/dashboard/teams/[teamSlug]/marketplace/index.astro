@@ -1,6 +1,5 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
-import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../server/installation.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
@@ -35,7 +34,6 @@ if (search) next.set('q', search);
 if (nextCursor) next.set('cursor', nextCursor);
 ---
 <Workspace title={listing?.data?.title ?? 'Marketplace'} team={team} teams={teams}>
-  <TeamNavigation slug={team.slug} owner={owner} />
   {selected && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> /
     <span aria-current="page">{listing?.data?.title ?? 'Platform'}</span></nav>}
   <header class="workspace-heading">

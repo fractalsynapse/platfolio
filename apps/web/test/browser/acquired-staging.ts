@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { openSection } from './section-link.ts';
 
 export async function verifyAcquiredStaging(page: Page) {
   const production = page.url();
@@ -53,7 +54,7 @@ export async function verifyProductionPromotion(page: Page, originalPin: string)
 
 async function verifyNewerRelease(page: Page, originalPin: string) {
   const staging = page.url();
-  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Marketplace', exact: true }).click();
+  await openSection(page, 'Team', 'Marketplace');
   await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
   await page.getByRole('link', { name: 'Select release 0.1.1', exact: true }).click();
   await page.getByRole('button', { name: 'Acquire release' }).click();

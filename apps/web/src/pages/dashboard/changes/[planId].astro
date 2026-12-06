@@ -1,12 +1,12 @@
 ---
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
-import TeamNavigation from '../../../features/account/TeamNavigation.astro';
 import Workspace from '../../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
-import { installationRole } from '../../../server/installation.ts';
+import { installationRole, spokePackageLabel } from '../../../server/installation.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -31,6 +31,7 @@ const app = deployment && await client.GET('/teams/{teamId}/apps/{appId}', {
 if (deployment && app?.response.status === 404) return Astro.rewrite('/404');
 if (deployment && !app?.data) return sessionUnavailable();
 const starter = plan.action === 'prepare_starter';
+const launch = plan.action === 'launch_private_workspace';
 const update = plan.action === 'update_private_workspace';
 const domain = plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
@@ -48,6 +49,10 @@ const back = environmentPath ? environmentPath + (previousDeploymentId ? '/deplo
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
 const expired = Date.parse(plan.expiresAt) <= Date.now();
+const installer = launch && plan.proposed?.releaseId ? (await client.GET('/spoke-packages/{releaseId}', {
+  params: { path: { releaseId: plan.proposed.releaseId } },
+}).catch(() => null))?.data : undefined;
+const installerLabel = spokePackageLabel(installer?.version, plan.proposed?.sourceCommit);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
@@ -62,9 +67,8 @@ if (Astro.request.method === 'POST') {
   } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
 }
 ---
-<Workspace title={title} team={team} teams={teams ?? [team]}>
-  {deployment && <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />}
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>
+<Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={back}>
+  {!launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> / <span aria-current="page">{title}</span></nav>}
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
     <p>{deployment ? app?.data?.displayName + ' · ' + deployment.environment : starter ? 'Check the source commit, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
@@ -72,7 +76,7 @@ if (Astro.request.method === 'POST') {
       : 'Review which apps use this Railway connection and which actions require fresh access.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
-  <section class="workspace-block">
+  <section class:list={['workspace-block', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
     {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
@@ -82,19 +86,44 @@ if (Astro.request.method === 'POST') {
       <h2>Before you can deploy</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
-    <h2>{deployment ? 'Hosting plan' : starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
-    <ul class:list={['workspace-wrap-code', disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+    {launch ? <>
+      <p class="workspace-kicker">Configure <span aria-hidden="true">›</span> <strong>Review</strong> <span aria-hidden="true">›</span> Launch</p>
+      <h2>Launch target</h2>
+      <WorkspaceFacts>
+        <div><dt>Team</dt><dd>{team.displayName}</dd></div>
+        <div><dt>Railway deployment</dt><dd>{plan.changes.map((change) => <p>{change}</p>)}</dd></div>
+        <div><dt>Installer</dt><dd>{installerLabel}</dd></div>
+      </WorkspaceFacts>
+      <div class="workspace-launch-layout launch-review-panels">
+        <section class="panel workspace-highlight">
+          <h2>Planned resources</h2>
+          <p>Site, API, background worker, identity, vault, and persistent storage.</p>
+        </section>
+        <section class="panel workspace-highlight">
+          <h2>Immutable installer</h2><p><strong>{installerLabel}</strong></p>
+          <details>
+            <summary>Show exact pins</summary>
+            <p class="workspace-wrap-code"><code>{plan.proposed?.recipeDigest ?? plan.proposed?.digest}</code></p>
+            <ul class="workspace-wrap-code">{plan.services?.map(({ service, imageDigest }) => <li>{service} <code>{imageDigest}</code></li>)}</ul>
+          </details>
+        </section>
+      </div>
+      <p class="workspace-notice">Railway requires workspace administrator access to create the approved project.</p>
+    </> : <>
+      <h2>{deployment ? 'Hosting plan' : starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
+      <ul class:list={['workspace-wrap-code', disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+    </>}
     {plan.expected && <><h2>{promotion ? 'Current production pin' : staging ? 'Current staging pin' : redeploy ? 'Current pin' : 'Installed package'}</h2>
       {imageUpdate && <p class="workspace-wrap-code">{plan.expected.releaseId ?? plan.expected.sourceCommit}</p>}
       <p class="workspace-wrap-code"><code>{redeploy || imageUpdate ? plan.expected.digest : plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
-    {!redeploy && plan.proposed && <><h2>{deployment ? 'Proposed source or release' : starter ? 'Proposed starter commit' : update ? 'Proposed package' : 'Installer pin'}</h2>
+    {!launch && !redeploy && plan.proposed && <><h2>{deployment ? 'Proposed source or release' : starter ? 'Proposed starter commit' : update ? 'Proposed package' : 'Installer pin'}</h2>
     {deployment && (plan.proposed.releaseId || promotion && plan.proposed.sourceCommit) &&
       <p class="workspace-wrap-code">{plan.proposed.releaseId ?? plan.proposed.sourceCommit}</p>}
     <p class="workspace-wrap-code"><code>{imageUpdate ? plan.proposed.digest : plan.proposed.sourceCommit ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
     {receipt && <p><a href={new URL(receipt.href).pathname}>{receipt.label ?? 'Open acquired release'}</a></p>}
     {stagingEvidence?.link && <p><a href={new URL(stagingEvidence.link.href).pathname}>View verified staging deployment</a></p>}
     {productionEvidence?.link && <p><a href={new URL(productionEvidence.link.href).pathname}>View previous production deployment</a></p>}
-    {!!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, public: exposed, kind }) => <li>
+    {!launch && !!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, public: exposed, kind }) => <li>
       <div><strong>{service}</strong>
         {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
         {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
@@ -110,3 +139,10 @@ if (Astro.request.method === 'POST') {
     </form>
   </section>
 </Workspace>
+
+<style>
+  .launch-review { max-width: none; }
+  .launch-review > h2, .launch-review > .workspace-kicker { margin-bottom: .7rem; }
+  .launch-review-panels, .launch-review > .workspace-notice, .launch-review > form { margin-top: 1rem; }
+  .launch-review-panels .workspace-highlight > p { margin-bottom: .35rem; }
+</style>

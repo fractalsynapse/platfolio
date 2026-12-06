@@ -19,9 +19,9 @@ const { definition, source, expanded = false } = Astro.props;
 </section>
 
 <style>
-.compose-source { padding: var(--space-4, 1rem); min-width: 0; }
+.compose-source { padding: 1rem; min-width: 0; }
 .compose-source summary { cursor: pointer; }
 .compose-source h2 { margin-block: 0 .45rem; }
-.compose-source pre { background: var(--surface-subtle, var(--surface)); border: 1px solid var(--border); border-radius: .4rem;
+.compose-source pre { background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius);
   padding: .8rem; max-block-size: 32rem; overflow: auto; font-size: .85rem; }
 </style>
