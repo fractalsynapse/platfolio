@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
-import { buildPlan, inspectComposeSource, parseCompose, validateManifest, type Manifest } from '@platfolio/manifest';
+import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, validateManifest, type Manifest } from '@platfolio/manifest';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
@@ -36,8 +36,8 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
     app.acquisition.releaseId !== release.definition.releaseId || environment.mappings.definitionDigest !== app.acquisition.recipeDigest) {
     return { issues: [issue('Open the saved receipt and confirm the release recipe before deployment.', 'definitionDigest', 'precondition_failed')] };
   }
-  if (environment.name !== 'production') {
-    return { issues: [issue('Use the production environment for this hosted release recipe.', 'environment', 'unsupported_capability')] };
+  if (!enabledEnvironments(release.manifest).some((name) => name === environment.name)) {
+    return { issues: [issue('Choose an environment enabled in the acquired release recipe.', 'environment', 'unsupported_capability')] };
   }
   const manifest = structuredClone(release.manifest);
   const issues: Issue[] = [];

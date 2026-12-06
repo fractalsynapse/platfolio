@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
+import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 import { saveDisposableRetainedPullKey, verifyPrivateRegistryKeys } from './private-registry.ts';
@@ -386,6 +387,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
   await verifyColdRedeployFromEvidence(page);
+  await verifyAcquiredStaging(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
   await page.reload();

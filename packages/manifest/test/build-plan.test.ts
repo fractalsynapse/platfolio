@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { EnvironmentPlanSchema, InfraPlanSchema, planIssues } from '@platfolio/contracts';
 import { RailwayInfraProvider } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
-import { buildPlan, parse, validateManifest } from '../src/index.ts';
+import { buildPlan, parse, sameImageReleaseRecipe, validateManifest } from '../src/index.ts';
 
 // Tests run from the repository root (pnpm test); the fixtures live under this package's test tree, and they are
 // fixtures -- not the published templates, which are repositories read through the source-control seam
@@ -37,6 +37,23 @@ test('a manifest becomes a plan the contract accepts', () => {
   assert.equal(plan.provider, 'railway');
   assert.equal(plan.manifestRef.template, 'example-web-app');
   assert.match(plan.planHash, /^[a-f0-9]{16,64}$/, 'planHash is a real digest, so re-applies are idempotent');
+});
+
+test('image-only release comparison accepts new pins and refuses changes to deployment behavior', () => {
+  const config = { instanceId: 'inst-release', teamId: 'team-a1', environment: 'production' };
+  const current = buildPlan(webApp, { ...config, images: pinned(['api', 'worker']) }).environments[0]!;
+  const candidate = buildPlan(webApp, { ...config, images: pinned(['api', 'worker'], '1.5.0') }).environments[0]!;
+  assert.notEqual(candidate.services[0]!.digest, current.services[0]!.digest);
+  assert.equal(sameImageReleaseRecipe(current, candidate), true);
+  assert.equal(sameImageReleaseRecipe(current, undefined), false);
+  for (const incompatible of [
+    { ...candidate, services: candidate.services.slice(1) },
+    { ...candidate, volumes: [{ name: 'new-volume', service: 'api', mountPath: '/new' }] },
+    { ...candidate, services: candidate.services.map((service) => ({ ...service, replicas: service.replicas + 1 })) },
+    { ...candidate, services: candidate.services.map((service) => ({ ...service, preDeployCommand: 'run-migrations' })) },
+  ]) {
+    assert.equal(sameImageReleaseRecipe(current, incompatible), false);
+  }
 });
 
 test('placement and replicas follow the environment model, and no environment is declared as a copy of another', () => {

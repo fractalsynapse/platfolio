@@ -22,7 +22,8 @@ export function coldDeploymentFixture() {
     observe(snapshot: object | undefined) {
       if (!snapshot) return new Response(null, { status: 204 });
       const state = snapshot as StateSnapshot;
-      return Response.json(visible ? { ...state, services: state.services.map((row) => ({ ...row, deploymentId: 'fixture-redeploy' })) } : state);
+      return Response.json(visible ? { ...state, services: state.services.map((row) =>
+        row.environment === 'production' ? { ...row, deploymentId: 'fixture-redeploy' } : row) } : state);
     },
     reveal() { visible = true; },
     restoreRegistry() { available = true; },

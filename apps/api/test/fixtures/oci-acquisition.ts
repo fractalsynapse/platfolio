@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { marketplacePlatformDescriptorDigest } from '@platfolio/contracts';
 import type { SpokeAcquiredRelease } from '../../../../packages/contracts/src/spoke-acquisition.ts';
 
-export function fixtureOciAcquisition(options: { image?: string; platformId?: string; shared?: boolean } = {}): SpokeAcquiredRelease {
+export function fixtureOciAcquisition(options: { image?: string; platformId?: string; shared?: boolean; staging?: boolean } = {}): SpokeAcquiredRelease {
   const name = options.shared ? 'shared-identity' : 'starter-web';
   const title = options.shared ? 'Shared Identity' : 'Starter Web';
   const image = options.image ?? 'ghcr.io/platfolio-fixtures/' + name + ':0.1.0@sha256:' + 'cafe'.repeat(16);
@@ -14,11 +14,14 @@ services:
     expose: ["8080"]
 `;
   const configuration = `platform:
-  metadata: { name: ${name}, version: 0.1.0, title: ${title}, summary: Fixture app, kind: web, mode: hosted }
-  environments: { production: { enabled: true }, staging: { enabled: false }, preview: { enabled: false } }
+  metadata: { name: ${name}, version: 0.1.0, title: ${title}, summary: Fixture app, kind: web, mode: ${options.staging ? 'development' : 'hosted'} }
+  environments:
+    production: { enabled: true }
+    staging: ${options.staging ? '{ enabled: true, branch: staging }' : '{ enabled: false }'}
+    preview: { enabled: false }
 services:
   web:
-    hosting: { public: ${!options.shared} }
+    hosting: { public: ${!options.shared}${options.staging ? ', environments: [production, staging]' : ''} }
 `;
   const inventory = 'variables: []';
   const descriptor = { platformId: options.platformId ?? 'fixture-hosted-' + name, version: '0.1.0', installer: 'compose-bundle@1' as const,

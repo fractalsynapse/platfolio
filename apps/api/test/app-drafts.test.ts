@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, physicalServiceName, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, physicalServiceName, signToken, type StateSnapshot } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -39,7 +39,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const productReceipt: components['schemas']['Receipt'] = { ...evidence, releaseId,
     pin: { kind: 'source', digest: 'sha256:' + descriptorDigest, composeDigest: 'sha256:' + createHash('sha256').update(draftCompose).digest('hex'),
       sourceCommit: descriptor.source.revision } };
-  const oci = fixtureOciAcquisition();
+  const oci = fixtureOciAcquisition({ staging: true });
   const shared = fixtureOciAcquisition({ shared: true });
   const image = oci.acquisition.release.images[0]!;
   const retained = { state: 'ready', registry: 'https://registry.fixture.test', verifiedAt: new Date().toISOString(),
@@ -55,7 +55,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const verifyBuildRegistry = fixtureBuildRegistry();
   let confirmPush = false;
   let deploymentAttempts = 0;
-  let deploymentSnapshot: object | undefined;
+  let deploymentSnapshot: StateSnapshot | undefined;
   const cold = coldDeploymentFixture();
   let workspace = 'fixture-hosting-target';
   const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
@@ -90,12 +90,13 @@ test('Compose drafts and independent hosting settings survive restart and share 
       assert.equal(target.artifact.receiptId, oci.receipt.id);
       assert.equal(plan.instanceId, target.id);
       assert.equal(plan.teamId, teamId);
-      const service = plan.environments[0].services[0];
+      const { name: environment, services: [service] } = plan.environments[0];
       assert.equal(service.image + '@' + service.digest, image);
-      const observed = { name: physicalServiceName('web', 'production'), environment: 'production',
-        externalId: 'fixture-web', status: 'live', numReplicas: 1, image, deploymentId: 'fixture-deployment' };
+      const observed = { name: physicalServiceName('web', environment), environment,
+        externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image, deploymentId: environment === 'production' ? 'fixture-deployment' : 'fixture-staging' };
       deploymentSnapshot = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), domains: [], ceilings: [],
-        services: [{ ...observed, deployedDigest: deploymentAttempts === 1 ? 'sha256:' + 'dead'.repeat(16) : service.digest }] };
+        services: [...(deploymentSnapshot?.services.filter((row) => row.environment !== environment) ?? []),
+          { ...observed, deployedDigest: deploymentAttempts === 1 ? 'sha256:' + 'dead'.repeat(16) : service.digest }] };
       return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });
     }
     if (command.action === 'github-starter-inspect') {
@@ -398,7 +399,6 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(toolMapping.isError, false);
   assert.deepEqual((await readMappings()).data?.mappings.services, []);
   assert.equal((await preview()).response.status, 409);
-
   const starterKey = randomUUID();
   const starterInput = { slug: 'my-starter-web', displayName: 'My Starter Web',
     source: { kind: 'starter' as const, connectionId: 'github', repository: starterTarget.repository, releaseId } };

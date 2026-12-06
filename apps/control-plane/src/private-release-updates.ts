@@ -8,7 +8,7 @@ import {
   type StateSnapshot, type Store, type VerifiedMarketplaceInstall,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
-import { marketplaceBundleManifest } from '@platfolio/manifest';
+import { marketplaceBundleManifest, sameImageReleaseRecipe } from '@platfolio/manifest';
 import type { scoped as scopedRoute } from './capabilities.ts';
 import type { customerLaunch } from './customer-launch.ts';
 import { privateOperationTimeoutMs } from './customer-launch.ts';
@@ -65,17 +65,11 @@ function planMatchesBundle({ plan, receipt }: VerifiedMarketplaceInstall): boole
   return images.size === receipt.release.images.length && receipt.release.images.every((image) => images.has(image));
 }
 
-function imageOnlyRecipe(install: VerifiedMarketplaceInstall, environment: MarketplaceReleasePin['environment']) {
-  const recipe = install.plan?.environments.find(({ name }) => name === environment);
-  if (!recipe || recipe.services.some(({ preDeployCommand }) => preDeployCommand)) return;
-  return { ...recipe, services: recipe.services.map(({ image, digest, ...configuration }) => configuration) };
-}
-
 function compatibleImageRelease(current: VerifiedMarketplaceInstall | undefined, candidate: VerifiedMarketplaceInstall,
   previous: MarketplaceReleasePin) {
   if (!current || current.plan?.planHash !== previous.planHash) return false;
-  const recipe = imageOnlyRecipe(current, previous.environment);
-  return recipe && isDeepStrictEqual(recipe, imageOnlyRecipe(candidate, previous.environment));
+  return sameImageReleaseRecipe(current.plan.environments.find(({ name }) => name === previous.environment),
+    candidate.plan?.environments.find(({ name }) => name === previous.environment));
 }
 
 function rollbackRelease(latest: MarketplaceReleaseUpdateRecord | undefined, active: MarketplaceReleasePin | undefined) {

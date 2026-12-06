@@ -69,5 +69,54 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
     { ok: true, result: verified.data });
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
+  await verifyInitialStaging({ plan, pin, client, auth, mcp });
   return completed;
+}
+
+/** Staging uses an independent environment for the original acquired pin. */
+async function verifyInitialStaging({ plan, pin, client, auth, mcp }: Pick<Parameters<typeof verifyFirstDeployment>[0], 'plan' | 'pin' | 'client' | 'auth' | 'mcp'>) {
+  const headers = auth('draft-owner');
+  const app = { teamId: plan.scope.teamId!, appId: plan.scope.appId! };
+  const scope = { ...app, environment: 'staging' };
+  const newKey = () => ({ 'Idempotency-Key': randomUUID() });
+  const settings = await client().POST('/teams/{teamId}/apps/{appId}/environments', {
+    headers, params: { path: app, header: newKey() }, body: { name: scope.environment },
+  });
+  assert.equal(settings.response.status, 201, JSON.stringify(settings.error));
+  const input = { action: 'deploy' as const, hostingConnectionId: 'railway' };
+  const header = newKey();
+  const staging = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    headers, params: { path: scope, header }, body: input,
+  });
+  assert.equal(staging.response.status, 201, JSON.stringify(staging.error));
+  assert.deepEqual(staging.data?.blockers, []);
+  assert.deepEqual(staging.data?.proposed, pin);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: {
+    ...scope, requestKey: header['Idempotency-Key'], input,
+  } })).structuredContent, { ok: true, result: staging.data });
+  const path = { planId: staging.data!.id };
+  const digest = staging.data!.digest;
+  const accepted = await client().POST('/plans/{planId}/approvals', {
+    headers, params: { path, header: newKey() }, body: { digest },
+  });
+  assert.equal(accepted.response.status, 200, JSON.stringify(accepted.error));
+  const apply = await client().POST('/plans/{planId}/applications', {
+    headers, params: { path, header: newKey() }, body: { digest, approvalId: accepted.data!.id },
+  });
+  assert.equal(apply.response.status, 202, JSON.stringify(apply.error));
+  const deadline = Date.now() + 5_000;
+  do {
+    const result = (await mcp.callTool({ name: 'platfolio_get_deployment', arguments: { ...scope, deploymentId: path.planId } }))
+      .structuredContent as { result?: components['schemas']['Deployment'] } | undefined;
+    if (result?.result?.state === 'succeeded') {
+      assert.deepEqual(result.result.applied, pin);
+      const production = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+        headers, params: { path: { ...app, environment: 'production', deploymentId: plan.id } },
+      });
+      assert.deepEqual(production.data?.applied, pin);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  assert.fail('The approved staging deployment never reached the verified pin.');
 }
