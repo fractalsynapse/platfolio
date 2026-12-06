@@ -30,7 +30,7 @@ export async function proveRegistryReport({ client, mcp, teamId, appId, buildId,
   });
   const key = randomUUID();
   const data = { connectionId: 'included', observedAt: new Date().toISOString(), artifacts: [{
-    service: 'web', digest: 'sha256:' + 'a'.repeat(64), repository: registryTeamNamespace(teamId) + '/projects/' + slug + '/web',
+    service: 'web', digest: 'sha256:' + 'a1'.repeat(32), repository: registryTeamNamespace(teamId) + '/projects/' + slug + '/web',
   }] };
   const record = (bearer: string, body = data) => client().POST(path, {
     params: { header: { 'Idempotency-Key': key } }, headers: { authorization: 'Bearer ' + bearer }, body,
@@ -70,7 +70,34 @@ export async function proveRegistryReport({ client, mcp, teamId, appId, buildId,
   assert.deepEqual(deployment?.desired, verified.observed);
   assert.equal(deployment?.applied, undefined);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: address })).structuredContent, { ok: true, result: deployment });
+  await proveBuildReview(client, mcp, operator(), { teamId, appId, environment: address.environment }, verified.observed!);
   return async () => assert.deepEqual((await record(token())).data, accepted.data);
+}
+
+async function proveBuildReview(client: () => ReturnType<typeof createProductClient>, mcp: Client, headers: { Authorization: string },
+  path: { teamId: string; appId: string; environment: string }, expected: components['schemas']['Pin']) {
+  const settings = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+  const before = await client().GET(settings, { headers, params: { path } });
+  assert.ok(before.data);
+  const saved = await client().PUT(settings, { headers, params: { path,
+    header: { 'If-Match': before.data.revision, 'Idempotency-Key': randomUUID() } }, body: {
+    definitionDigest: before.data.mappings.definitionDigest, connectionId: 'railway', services: [
+      { service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, volumes: [],
+        inputs: [{ input: 'DATABASE_URL', source: 'resource', service: 'db', output: 'connection_url' }] },
+      { service: 'db', runtime: 'managed_postgres', exposure: 'private', inputs: [], volumes: [{ volume: 'data', storage: 'new' }] },
+    ],
+  } });
+  assert.equal(saved.response.status, 200, JSON.stringify(saved.error));
+  const requestKey = randomUUID();
+  const input = { action: 'deploy' } as const;
+  const reviewed = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    headers, params: { path, header: { 'Idempotency-Key': requestKey } }, body: input,
+  });
+  assert.deepEqual(reviewed.data?.blockers, [], JSON.stringify(reviewed.error ?? reviewed.data));
+  assert.deepEqual(reviewed.data?.proposed, expected);
+  assert.equal(reviewed.data?.services?.find(({ service }) => service === 'web')?.imageDigest, expected.images?.[0]?.digest);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...path, requestKey, input } })).structuredContent,
+    { ok: true, result: reviewed.data });
 }
 
 export async function verifySourceBuild({ client, auth, mcp, teamId, appId, commit, dispatches }: {

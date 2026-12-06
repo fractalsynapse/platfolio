@@ -3,12 +3,14 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
   type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
+import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
 type RegistryCredential = { username: string; password: string };
 type RetainedSource = { images: ReadonlyMap<string, string>; credential(): Promise<RegistryCredential> };
 type ReleaseSources = {
+  built?(target: HostingTarget): Promise<RegistryCredential>;
   retained(artifact: Artifact): Promise<RetainedSource | undefined>;
   published(artifact: Artifact): Promise<RegistryCredential>;
 };
@@ -47,7 +49,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       transport, workspaceId: grant.workspaceId,
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project: { instanceId: target.id, name: target.name },
-      deployAfterResources: Boolean(target.artifact),
+      deployAfterResources: Boolean(target.artifact || target.build),
       ...(credentials ? { registryCredentials: (image: string) => credentials.get(image) } : {}),
       deployTimeoutMs: 600_000,
     });
@@ -58,7 +60,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     operations.add(target.id);
     try {
       const credentials = new Map<string, RegistryCredential>();
-      return await operation(await provider(target, target.artifact ? credentials : undefined), credentials);
+      return await operation(await provider(target, target.artifact || target.build ? credentials : undefined), credentials);
     }
     finally { operations.delete(target.id); }
   }
@@ -232,7 +234,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       });
     },
     bindInstance(target) {
-      if (target.provider !== 'railway' || target.teamId !== team) return undefined;
+      if (target.provider !== 'railway' || target.teamId !== team || target.artifact && target.build) return undefined;
       return {
         describe, validatePlan: planIssues,
         applyPlan(plan) {
@@ -245,7 +247,16 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
               return Promise.reject(new Error('The plan images do not match this acquisition'));
             }
           }
+          const build = target.build;
+          if (build && (!sources.built || !buildImagesMatchPlan(plan, build.environment, build.images))) {
+            return Promise.reject(new Error('The approved plan must use the verified build images in the selected environment'));
+          }
           return perform(target, async (driver, credentials) => {
+            if (build) {
+              const credential = await sources.built!(target);
+              for (const image of build.images) credentials.set(buildImageName(image) + '@' + image.digest, credential);
+              return driver.applyPlan(plan);
+            }
             const artifact = target.artifact;
             if (!artifact) return driver.applyPlan(plan);
             const retained = await sources.retained(artifact);

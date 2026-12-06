@@ -4,13 +4,15 @@ import type { InfraPlan, Store } from '@platfolio/contracts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan } from './hosting-plan.ts';
+import { verifiedBuildPin } from './verified-build.ts';
+import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 
 type Plan = components['schemas']['Plan'];
 type Connection = components['schemas']['Connection'];
 type Intent = components['schemas']['LifecyclePlanInput'];
 type Address = AppDraftScope & { appId: string; environment: string };
 type ReviewStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
-  'readSpokeAcquisition' | 'listArtifacts' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview'>;
+  'readSpokeAcquisition' | 'findVerifiedAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview'>;
 export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
 
 export type DeploymentReview = {
@@ -18,6 +20,7 @@ export type DeploymentReview = {
   plan: Plan;
   providerPlan?: InfraPlan;
   providerTarget?: string;
+  buildId?: string;
   mappingRevision: string;
 };
 
@@ -51,7 +54,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return { status: 422, reason: 'Choose the first deployment of the saved app and environment.' } as const;
     }
     const connection = input.hostingConnectionId ?? settings.mappings.connectionId;
-    const intentDigest = hash(['deployment', address, settings.revision, connection]);
+    const source = appSourcePin(app.compose);
+    const build = source && await store.findVerifiedAppBuild({ teamId, appId, environment, pinDigest: source.digest });
+    const verified = verifiedBuildPin(build);
+    const intentDigest = hash(['deployment', address, settings.revision, connection, verified?.digest]);
     const requestKey = hash(key);
     const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
     if (previous) return previous.intentDigest === intentDigest ? response(previous.document as DeploymentReview)
@@ -63,12 +69,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     let release: ReturnType<typeof acquiredDeployment>;
     try { release = packageRecord ? acquiredDeployment(packageRecord) : undefined; }
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
-    const git = app.compose?.repositorySource;
-    const images = git ? new Map((await store.listArtifacts(app.id)).filter(({ sourceRef }) => sourceRef === git.commit)
-      .map(({ service, image, version, digest }) =>
-        [service, image + ':' + (version && /^[\w][\w.-]{0,127}$/.test(version) ? version : git.commit) + '@' + digest])) : undefined;
+    const images = new Map(verified?.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
     const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release) : compileHostingPlan(app, settings, (name) => images?.get(name));
     const blockers = [...compiled.issues];
+    if (verified && compiled.plan && !buildImagesMatchPlan(compiled.plan, environment, verified.images)) {
+      blockers.push({ code: 'artifact_verification_failed', message: 'Match each verified build image to a container in this environment.' });
+    }
     if (!target || settings.mappings.connectionId && connection !== settings.mappings.connectionId) {
       blockers.unshift({ code: 'provider_authorization_required', message: 'Verify the selected Railway connection and save it in the environment settings.' });
     }
@@ -80,7 +86,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const href = new URL('/dashboard/changes/' + id, siteOrigin).href;
     const changes = [`Review the exact saved definition ${settings.mappings.definitionDigest} for ${environment}.`];
     if (target && observed?.label) changes.unshift(`Use the verified Railway connection ${observed.label}.`);
-    const proposed = release?.source ?? appSourcePin(app.compose);
+    const proposed = release?.source ?? verified ?? source;
     const providerPlan = compiled.plan;
     if (providerPlan) {
       for (const service of providerPlan.environments[0]!.services) {
@@ -95,6 +101,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       ...(proposed ? { proposed } : {}), review: { rel: 'review', href },
     };
     const review: DeploymentReview = { kind: 'deployment', plan, mappingRevision: settings.revision,
+      ...(build && verified ? { buildId: build.id } : {}),
       ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) };
     const saved = await store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey, intentDigest, digest: plan.digest, expiresAt, document: review });
     return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;

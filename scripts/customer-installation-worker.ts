@@ -12,7 +12,7 @@ import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketpla
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
-import { verifyBuildImages } from './customer-build-images.ts';
+import { buildDeploymentImages, verifyBuildImages } from './customer-build-images.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
@@ -107,6 +107,11 @@ const hosting = privateRailwayExecution(team, async () => {
   if (await bao.status() !== 'ready') throw new Error('Unlock OpenBao before managing a project');
   return oauth.credential();
 }, {
+  async built(target) {
+    if (!registryBackend || !gatewayOrigin || !registryKeys || !target.build) throw new Error('The private build registry is unavailable');
+    const { namespace, images } = await buildDeploymentImages(team!, registryBackend, gatewayOrigin, target);
+    return registryKeys.buildDeployment(target.build.id, namespace, images);
+  },
   async retained(artifact) {
     if (!gatewayOrigin || !registryRetention || !registryKeys) return;
     const copy = await registryRetention.deploymentCopy(artifact);

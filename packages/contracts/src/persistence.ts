@@ -567,6 +567,7 @@ export interface Store {
   withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];
   reserveAppBuild: AppBuilds['reserveAppBuild'];
   readAppBuild: AppBuilds['readAppBuild'];
+  findVerifiedAppBuild: AppBuilds['findVerifiedAppBuild'];
   pendingAppBuilds: AppBuilds['pendingAppBuilds'];
   writeAppBuild: AppBuilds['writeAppBuild'];
   reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];

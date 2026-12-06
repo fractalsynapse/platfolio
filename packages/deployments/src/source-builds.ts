@@ -8,6 +8,7 @@ import type { SpokeBuildImages, SpokeVerifiedBuild } from '../../contracts/src/s
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { buildArtifactReport, sameBuildArtifactReport } from './build-artifact-report.ts';
 import { operationQueue } from './operation-queue.ts';
+import { buildSourcePin, verifiedBuildPin } from './verified-build.ts';
 
 type Inputs = components['schemas']['BuildDispatch'];
 type Operation = components['schemas']['Operation'];
@@ -41,23 +42,15 @@ function operationState({ state }: AppBuild): Operation['state'] {
 export function sourceBuilds(store: BuildStore, siteOrigin: string, installationId: string, teamId: string, worker: SourceBuildWorker) {
   const now = () => new Date().toISOString();
   const scope = (build: AppBuild) => ({ installationId, teamId, appId: build.appId, environment: build.environment });
-  const pin = (build: AppBuild) => ({ kind: 'source' as const, digest: build.pinDigest, sourceCommit: build.source.commit, composeDigest: build.composeDigest });
-  function verifiedPin(build: AppBuild) {
-    if (!build.verifiedArtifacts) return;
-    const images = build.verifiedArtifacts.artifacts;
-    const digest = createHash('sha256').update(JSON.stringify([build.pinDigest,
-      images.map(({ service, repository, digest }) => [service, repository, digest])])).digest('hex');
-    return { ...pin(build), digest: 'sha256:' + digest, images };
-  }
   function operation(build: AppBuild) {
     const { id, reason, createdAt, updatedAt, state, source } = build;
     const href = new URL('/dashboard/operations/' + id, siteOrigin).href;
     const github = publicRun(build);
-    const observed = verifiedPin(build);
+    const observed = verifiedBuildPin(build);
     const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
       : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
     const body: Operation = { id, scope: scope(build), action: 'build_source', state: operationState(build), createdAt, updatedAt,
-      link: { rel: 'operation', href }, before: pin(build), retryable: (state === 'failed' || state === 'uncertain') && reason !== 'source',
+      link: { rel: 'operation', href }, before: buildSourcePin(build), retryable: (state === 'failed' || state === 'uncertain') && reason !== 'source',
       ...(observed ? { observed } : {}),
       evidence: [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
         ...(github ? { link: { rel: 'github-run', href: github } } : {}) }, ...(build.artifactReport ? [{ source: 'registry' as const,
@@ -193,7 +186,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       const record = await store.readAppBuild(address.id);
       if (!record || record.teamId !== teamId || record.appId !== address.appId || record.environment !== address.environment) return;
       const github = publicRun(record);
-      return { id: record.id, scope: scope(record), desired: verifiedPin(record) ?? pin(record), state: operationState(record),
+      return { id: record.id, scope: scope(record), desired: verifiedBuildPin(record) ?? buildSourcePin(record), state: operationState(record),
         evidence: operation(record).body.evidence, ...(github ? { buildRun: github } : {}),
         ...(record.actorId === address.personId ? { operationId: record.id } : {}) };
     },

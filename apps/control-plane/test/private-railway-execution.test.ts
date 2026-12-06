@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type MarketplaceReleasePin,
   type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../src/private-railway-execution.ts';
+import { buildImageName } from '../../../packages/contracts/src/spoke-registry-key.ts';
 
 test('a reviewed workspace must match the grant at execution time', async () => {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
@@ -15,6 +17,48 @@ test('a reviewed workspace must match the grant at execution time', async () => 
   assert.ok(instance);
   await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
   assert.deepEqual(mock.operations, []);
+});
+
+test('source deployment sends scoped credentials only for the exact verified images', async () => {
+  const driver = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
+  const plan = samplePlan({ provider: 'railway' });
+  const production = plan.environments.find(({ name }) => name === 'production')!;
+  plan.environments = [production];
+  production.buckets = [];
+  production.databases = [];
+  const service = production.services[0]!;
+  service.secrets = [];
+  const repository = 'registry.fixture.test/platfolio/team-fixture/projects/app-fixture/' + service.name;
+  service.image = buildImageName({ repository, digest: service.digest });
+  const privatePin = service.image + '@' + service.digest;
+  let available = false;
+  const credentials: { image?: string; username: string }[] = [];
+  const execute = driver.graphql.bind(driver);
+  driver.graphql = async (input) => {
+    const body = input.variables?.input as { registryCredentials?: { username: string }; source?: { image?: string } } | undefined;
+    if (body?.registryCredentials) credentials.push({ username: body.registryCredentials.username,
+      ...(body.source?.image ? { image: body.source.image } : {}) });
+    return execute(input);
+  };
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture', workspaceId: 'ws-1' }), {
+    built: async () => {
+      if (!available) throw new Error('Pinned content is unavailable');
+      return { username: 'build-pull-fixture', password: 'fixture-password' };
+    },
+    retained: async () => assert.fail('a source build uses the spoke registry'),
+    published: async () => assert.fail('a source build needs no hub credential'),
+  }, driver);
+  const instance = execution.bindInstance!({ id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'app-fixture',
+    build: { id: randomUUID(), environment: 'production', images: [{ repository, digest: service.digest, service: service.name,
+      mediaType: 'application/vnd.oci.image.manifest.v1+json' }] } })!;
+  await assert.rejects(instance.applyPlan({ ...plan, environments: [{ ...production, services: [{ ...service, image: 'other.fixture.test/web' }] }] }),
+    /verified build images/);
+  await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
+  assert.deepEqual(driver.operations, []);
+  available = true;
+  assert.equal((await instance.applyPlan(plan)).verified, true);
+  assert.ok(credentials.some(({ image, username }) => image === privatePin && username === 'build-pull-fixture'));
+  assert.equal((await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin)?.deployedDigest, service.digest);
 });
 
 test('retained pulls use the exact copy on first apply and redeploy while existing hub pulls keep their source', async () => {

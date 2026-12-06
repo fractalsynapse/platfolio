@@ -1,13 +1,14 @@
-import { registryBuildNamespace, type SpokeBuildImages } from '../packages/contracts/src/spoke-registry-key.ts';
+import { buildImageName, registryBuildNamespace, type SpokeBuildImages } from '../packages/contracts/src/spoke-registry-key.ts';
 import { artifactImages } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { customerRegistryOrigin, verifyCustomerCopy, type Registry } from './customer-marketplace-retention.ts';
+import type { HostingTarget } from '../packages/contracts/src/customer-hosting-commands.ts';
 
 export async function verifyBuildImages(team: string, backend: Registry, gateway: URL, selection: SpokeBuildImages) {
   const origin = customerRegistryOrigin(backend.origin, true);
   const namespace = registryBuildNamespace(team, selection.app);
   const references = selection.artifacts.map(({ service, repository, digest }) => {
     if (repository !== namespace + '/' + service) throw new Error('Use the build repository assigned to this service');
-    return origin.host + '/' + repository + ':sha-' + digest.slice(7) + '@' + digest;
+    return origin.host + '/' + buildImageName({ repository, digest }) + '@' + digest;
   });
   const images = artifactImages(origin, namespace, references);
   const timeout = AbortSignal.timeout(120_000);
@@ -20,4 +21,17 @@ export async function verifyBuildImages(team: string, backend: Registry, gateway
     verified.push({ service, digest: image.digest, repository: gateway.host + '/' + image.repo, mediaType: actualType });
   }
   return { verifiedAt: new Date().toISOString(), artifacts: verified };
+}
+
+export async function buildDeploymentImages(team: string, backend: Registry, gateway: URL, target: HostingTarget) {
+  if (target.teamId !== team || !target.build) throw new Error('The build target must be in this private workspace');
+  const namespace = registryBuildNamespace(team, target.name);
+  const prefix = gateway.host + '/';
+  const artifacts = target.build.images.map((artifact) => {
+    if (!artifact.repository.startsWith(prefix)) throw new Error('Use the private workspace registry');
+    return { ...artifact, repository: artifact.repository.slice(prefix.length) };
+  });
+  await verifyBuildImages(team, backend, gateway, { app: target.name, artifacts });
+  const images = artifactImages(gateway, namespace, target.build.images.map((image) => buildImageName(image) + '@' + image.digest));
+  return { namespace, images };
 }

@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2 external registry attachment after contract review. For P4.3, use the verified build images in deployment review and worker provisioning, then exercise cold redeploy and promotion from verified pins. |
+| Next task | P4.2 external registry attachment after contract review. For P4.3, exercise cold redeploy and promotion from verified applied pins. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `c5e0e41` passed the full local repository gate and Compose browser rehearsal. The follow-up OCI byte verification passed focused PostgreSQL, HTTP, MCP, registry and Compose browser checks. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -221,7 +221,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Dispatch a source build through the selected GitHub connection, reconcile an uncertain dispatch, and retry a confirmed failed run. Local Playwright, live HTTP and MCP checked the exact commit and the build’s separate evidence.
   - [x] Record one signed artifact report per GitHub dispatch. Live local HTTP checked the exact repository, workflow, attempt and spoke audience with a local signing-key fixture. It replayed the same report and refused changed digests or another registry namespace.
   - [x] Verify OCI images from the completed GitHub build. The worker checks registry bytes and the operation exposes the exact digests. Local HTTP and MCP separate verified build evidence from an applied deployment.
-  - [ ] Use the verified build images in deployment review and provision with pull credentials scoped to the private registry images.
+  - [x] Use the verified build images in deployment review and provision with pull credentials scoped to the private registry images.
   - [ ] Exercise cold redeploy and promotion from verified app deployments.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
 
@@ -252,6 +252,7 @@ At the end of each work session, update this table and the relevant checklist li
 - The local gate on `412c6b9` passed 739 tests with the optional credentialed GitHub probe skipped. The first pass caught a direct Zod import in the worker script. Moving its runtime schemas to the contracts package resolved the dependency guard. One browser rehearsal timed out during the Railway fixture reconnect. A fresh run completed the reconnect, CI workflow and offline pull on the same candidate.
 - On `c5e0e41`, live HTTP and PostgreSQL accepted a signed OCI report, replayed it after gateway restart, and rejected a different digest under the same request key. The signed fixtures covered another spoke, repository, and GitHub run attempt. The build stayed in verification after the report was recorded. The repository gate passed 740 tests with one optional GitHub probe skipped, and the Compose browser rehearsal passed. [Gateway acceptance](../apps/api/test/fixtures/source-build-acceptance.ts) · [Identity tests](../apps/control-plane/test/github-actions-identity.test.ts)
 - The local Compose and Playwright rehearsal submitted a signed report to the spoke, verified its manifest and blob through the included registry, and showed the exact digest on the build evidence page. Live HTTP rejected mismatched worker evidence and retried the same report without dispatching another run. The worker check refused a foreign repository before reading the registry and detected a same-size corrupted blob. The independent Starter Web OCI 0.1.0 pin still cold-pulled with the fixture hub offline. [Browser acceptance](../apps/web/test/browser/private-setup.spec.ts) · [Registry check](../apps/control-plane/test/customer-build-images.test.ts)
+- Live local HTTP and MCP selected the verified build in the same environment review. The browser submitted that review, applied it through the spoke worker, and showed the running digest. The first test caught a tagless image reference. The review now uses the registry’s deterministic tag alongside the immutable digest, as the Railway adapter requires. The provider fixture checked that a moved image or missing registry content caused zero provider operations. The acquired Starter Web OCI 0.1.0 deployment still used its own receipt. [Source review acceptance](../apps/api/test/fixtures/source-build-acceptance.ts) · [Provider checks](../apps/control-plane/test/private-railway-execution.test.ts)
 
 ## P5 · Daily operations and recovery
 

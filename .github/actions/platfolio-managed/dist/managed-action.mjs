@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "14.0.0";
+var CONTRACT_VERSION = "14.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29307,7 +29307,12 @@ var HostingTargetSchema = external_exports.object({
   teamId: external_exports.string().min(1).max(128),
   provider: HostingProviderIdSchema,
   workspaceId: external_exports.string().min(1).max(128).optional(),
-  artifact: artifact3.optional()
+  artifact: artifact3.optional(),
+  build: external_exports.strictObject({
+    id: external_exports.uuid(),
+    environment: external_exports.enum(["staging", "production"]),
+    images: SpokeVerifiedBuildSchema.shape.artifacts
+  }).optional()
 }).strict();
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();

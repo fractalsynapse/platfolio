@@ -5,13 +5,15 @@ import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 import { operationQueue } from './operation-queue.ts';
+import { appSourcePin } from './app-drafts.ts';
+import { verifiedBuildPin } from './verified-build.ts';
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
 type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts'>;
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
-  'listAppEnvironments' | 'readSpokeAcquisition'>;
+  'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember'>;
 export type DeploymentWorker = {
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
@@ -67,6 +69,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length || !plan ||
       plan.teamId !== teamId || plan.instanceId !== scope.appId || plan.provider !== 'railway' ||
       plan.environments.length !== 1 || plan.environments[0]?.name !== scope.environment) return 'settings_changed';
+    const owner = await store.getTeamMember(teamId, actorId);
+    if (!owner.ok || owner.value.role !== 'owner') return 'settings_changed';
     const app = await store.findAppDraft(teamId, { id: scope.appId });
     const settings = (await store.listAppEnvironments(teamId, scope.appId)).find(({ name }) => name === scope.environment);
     if (!app || settings?.revision !== review.mappingRevision) return 'settings_changed';
@@ -75,6 +79,14 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (!workspace || targetConnection !== 'railway' || connection?.id !== targetConnection || connection.status !== 'verified' ||
       !connection.allowedResources?.includes(workspace)) return 'connection_changed';
     const target: HostingTarget = { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: workspace };
+    if (review.buildId) {
+      const build = await store.readAppBuild(review.buildId);
+      const verified = verifiedBuildPin(build);
+      if (build?.teamId !== teamId || build.appId !== scope.appId || build.environment !== scope.environment ||
+        build.pinDigest !== appSourcePin(app.compose)?.digest || verified?.digest !== review.plan.proposed?.digest ||
+        !verified || (build.environment !== 'staging' && build.environment !== 'production') || app.acquisition) return 'settings_changed';
+      target.build = { id: build.id, environment: build.environment, images: verified.images };
+    }
     if (app.acquisition) {
       const acquired = await store.readSpokeAcquisition(teamId, app.acquisition.receiptId);
       const receipt = acquired && acquiredDeployment(acquired);

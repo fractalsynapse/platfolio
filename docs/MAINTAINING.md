@@ -195,6 +195,10 @@ Platfolio verifies the GitHub repository, workflow, commit and run before
 recording the report. The worker then checks each manifest and blob by digest
 through the included registry. Use **Verify images again** after resolving a
 registry failure. The build evidence page lists the verified digests.
+From Configuration, review the deployment to select these images for the
+saved source commit. The worker verifies the approved images again before
+provisioning and supplies a pull credential limited to their repositories and
+digests. GitHub and the hub are outside this pull path.
 [GitHub Actions OIDC claims](https://docs.github.com/en/actions/reference/security/oidc)
 
 ### Browser session storage

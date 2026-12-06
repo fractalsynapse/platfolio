@@ -256,6 +256,20 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureRepo + '/actions/runs/2');
   await page.getByText('Show exact pins', { exact: true }).click();
   await expect(page.getByText(new RegExp(buildDigest))).toBeVisible();
+  await page.getByRole('link', { name: 'Open configuration' }).click();
+  await page.getByLabel('Hosting connection').selectOption('railway');
+  await page.getByLabel('Public access').selectOption('https');
+  await page.getByLabel('Container port').selectOption('8080');
+  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await expect(page.getByText(buildDigest, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and deploy' }).click();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 45_000 }).toBe('Deployment verified');
+  await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(buildDigest);
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();

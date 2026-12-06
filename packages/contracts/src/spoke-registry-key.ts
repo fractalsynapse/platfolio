@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import type { InfraPlan } from './infra.ts';
 
 export const RegistryRepositorySchema = z.string().min(1).max(255)
   .regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
 
 export const registryTeamNamespace = (team: string) => 'platfolio/' + createHash('sha256').update(team).digest('hex');
 export const registryBuildNamespace = (team: string, app: string) => registryTeamNamespace(team) + '/projects/' + app;
+export const buildImageName = ({ repository, digest }: { repository: string; digest: string }) => repository + ':sha-' + digest.slice(7);
 
 export const SpokeBuildArtifactSchema = z.strictObject({
   service: z.string().min(1).max(80), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/), repository: RegistryRepositorySchema,
@@ -21,6 +23,12 @@ export const SpokeVerifiedBuildSchema = z.strictObject({
     .array().min(1).max(100),
 });
 export type SpokeVerifiedBuild = z.infer<typeof SpokeVerifiedBuildSchema>;
+
+export function buildImagesMatchPlan(plan: InfraPlan, environment: string, images: SpokeVerifiedBuild['artifacts']) {
+  const selected = plan.environments[0];
+  return plan.environments.length === 1 && selected?.name === environment && images.every((image) =>
+    selected.services.some((service) => service.name === image.service && service.image === buildImageName(image) && service.digest === image.digest));
+}
 
 export const ManagedRegistryKeyInputSchema = z.strictObject({
   repository: RegistryRepositorySchema,

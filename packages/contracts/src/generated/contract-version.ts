@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `d5d2562badd0d539`.
- * MAJOR 13.3.0 -> 14.0.0 (surface diff: 4 removed, 0 widened, 30 added, 0 reordered); acknowledged: The new pre-staging app build journal adds a verified terminal state and a registry failure reason. This is an internal package surface change. Public product contracts remain locked.
+ * Derived from the baseline digest `05bc969ecd1a60c7`.
+ * MINOR 14.0.0 -> 14.1.0 (surface diff: 0 removed, 0 widened, 17 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '14.0.0';
+export const CONTRACT_VERSION: string = '14.1.0';

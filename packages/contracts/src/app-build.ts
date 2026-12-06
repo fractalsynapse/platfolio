@@ -39,6 +39,7 @@ export const sameBuild = (record: AppBuild, intent: AppBuildIntent) => record.ap
 export interface AppBuilds {
   reserveAppBuild(intent: AppBuildIntent): Promise<AppBuild | undefined>;
   readAppBuild(id: string): Promise<AppBuild | undefined>;
+  findVerifiedAppBuild(scope: Pick<AppBuild, 'teamId' | 'appId' | 'environment' | 'pinDigest'>): Promise<AppBuild | undefined>;
   pendingAppBuilds(teamId: string, at: string): Promise<AppBuild[]>;
   writeAppBuild(next: AppBuild): Promise<AppBuild | undefined>;
 }

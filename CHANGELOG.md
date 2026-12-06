@@ -12,7 +12,9 @@ run, and retry from the same operation. The operation distinguishes a successful
 GitHub run from the image verification required before deployment.
 The spoke accepts a signed image report from that workflow and stores it with
 the matching build attempt. It checks each reported manifest and blob in the
-included registry. Owners can retry that check from the same operation.
+included registry. Owners can retry that check from the same operation and
+review the verified images before deploying them. The worker gives Railway
+pull access to those images from the spoke registry.
 
 ### Added — Review first app deployments (#288)
 

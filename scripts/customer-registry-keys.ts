@@ -174,9 +174,7 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     return readFile(seedPath);
   }
 
-  async function deployment(receipt: Release) {
-    const access = await pullScope(receipt);
-    if (!access) throw new Error('Verify the retained release before granting deployment access');
+  async function deploymentCredential(access: { scope: string; namespace: string; images: ArtifactImage[] }) {
     const seed = await deploymentSeed();
     if (seed.length !== 32) throw new Error('The spoke registry deployment seed is invalid');
     const key = createHmac('sha256', seed).update(access.namespace).update('\0').update(access.scope).digest();
@@ -184,6 +182,19 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     const password = key.toString('base64url');
     await persist(username, { ...access, verifier: digest(password) });
     return { username, password };
+  }
+
+  async function deployment(receipt: Release) {
+    const access = await pullScope(receipt);
+    if (!access) throw new Error('Verify the retained release before granting deployment access');
+    return deploymentCredential(access);
+  }
+
+  async function buildDeployment(buildId: string, namespace: string, images: ArtifactImage[]) {
+    if (!namespace.startsWith(projects) || images.some(({ repo }) => !repo.startsWith(namespace + '/'))) {
+      throw new Error('The source images must be in the app registry namespace');
+    }
+    return deploymentCredential({ scope: 'source-build:' + buildId, namespace, images });
   }
 
   async function revoke(receipt: Release, id: string) {
@@ -221,5 +232,5 @@ export function customerRegistryKeys(directory: string, team: string, status: (r
     return { operation: 'pull' as const, namespace: record.namespace, images: record.images };
   }
 
-  return { list, create, revoke, authorize, deployment, ci, managed };
+  return { list, create, revoke, authorize, deployment, buildDeployment, ci, managed };
 }

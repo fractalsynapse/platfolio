@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ManagedRegistryKeyInputSchema, SpokeBuildImagesSchema } from './spoke-registry-key.ts';
+import { ManagedRegistryKeyInputSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
 import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
@@ -21,6 +21,8 @@ export const HostingTargetSchema = z.object({
   provider: HostingProviderIdSchema,
   workspaceId: z.string().min(1).max(128).optional(),
   artifact: artifact.optional(),
+  build: z.strictObject({ id: z.uuid(), environment: z.enum(['staging', 'production']),
+    images: SpokeVerifiedBuildSchema.shape.artifacts }).optional(),
 }).strict();
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;
 

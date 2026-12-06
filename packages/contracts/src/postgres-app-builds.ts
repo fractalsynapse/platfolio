@@ -30,6 +30,12 @@ export function postgresAppBuilds(pool: Pool, tables: { builds: string; apps: st
       if (!z.uuid().safeParse(id).success) return;
       return (await records(`SELECT document FROM ${builds} WHERE id = $1`, [id]))[0];
     },
+    async findVerifiedAppBuild({ teamId, appId, environment, pinDigest }) {
+      const [found] = await records(`SELECT document FROM ${builds} WHERE team_id = $1 AND app_id = $2::uuid AND environment = $3
+        AND state = 'succeeded' AND document->>'pinDigest' = $4 ORDER BY document->>'updatedAt' DESC, id DESC LIMIT 1`,
+        [teamId, appId, environment, pinDigest]);
+      return found;
+    },
     pendingAppBuilds(teamId, at) {
       return records(`SELECT document FROM ${builds} WHERE team_id = $1 AND next_check <= $2::timestamptz
         AND (state IN ('queued', 'dispatching', 'running') OR (state = 'awaiting_artifacts' AND document ? 'artifactReport'))
