@@ -1,4 +1,5 @@
 import { customerGithubStarters } from './customer-github-starters.ts';
+import { customerGithubBuilds } from './customer-github-builds.ts';
 import { createHash } from 'node:crypto';
 import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeSourceSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeSource, type GithubComposeFile,
@@ -99,17 +100,24 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     } catch { return { status: 'failed', ...(slug ? { slug } : {}) }; }
   }
 
-  const starters = customerGithubStarters(async (name) => {
-    const { grant } = await vault.readGithubGrant();
+  async function selectedRepository(name: string) {
+    const { grant, version } = await vault.readGithubGrant();
     if (!grant || 'disconnectedBy' in grant) return;
     const result = await inspect(grant);
     if (result.state !== 'available' || !result.selected || result.selected.suspended_at ||
       result.selected.repository_selection !== 'selected') return;
     const repository = (await listRepositories(grant, result.selected.id))
       .find(({ full_name }) => full_name.toLowerCase() === name.toLowerCase());
-    if (repository) return { id: repository.id, fullName: repository.full_name,
-      app: { appId: grant.appId, installationId: result.selected.id, privateKeyPem: grant.privateKeyPem } };
+    if (repository) return { id: repository.id, fullName: repository.full_name, version,
+      appId: grant.appId, installationId: result.selected.id, privateKeyPem: grant.privateKeyPem };
+  }
+  const starters = customerGithubStarters(async (name) => {
+    const selected = await selectedRepository(name);
+    if (selected) return { id: selected.id, fullName: selected.fullName, app: selected };
   }, createInstallationAccessToken, github);
+  const buildProvider = customerGithubBuilds(selectedRepository, github);
+  const builds = { observe: buildProvider.observe, dispatch: (input: Parameters<typeof buildProvider.dispatch>[0]) =>
+    exclusive(() => buildProvider.dispatch(input), { state: 'blocked', reason: 'connection' }) };
   const inspectStarter = (input: GithubStarterSource) => starters.inspect(input).catch(() => undefined);
   const publishStarter = (input: GithubStarterPublish) => exclusive(() => starters.publish(input), undefined);
 
@@ -117,18 +125,12 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     const source = GithubComposeSourceSchema.safeParse(input);
     if (!source.success) return;
     try {
-      const { grant, version } = await vault.readGithubGrant();
-      if (!grant || 'disconnectedBy' in grant) return;
-      const result = await inspect(grant);
-      if (result.state !== 'available' || !result.selected || result.selected.suspended_at ||
-        result.selected.repository_selection !== 'selected') return;
-      const repository = (await listRepositories(grant, result.selected.id))
-        .find(({ full_name }) => full_name.toLowerCase() === source.data.repository.toLowerCase());
+      const repository = await selectedRepository(source.data.repository);
       if (!repository) return;
-      const file = await readRepositoryFile({ ...grant, installationId: result.selected.id, repo: repository.full_name,
+      const file = await readRepositoryFile({ ...repository, repo: repository.fullName,
         ref: source.data.commit, path: source.data.composePath, verifiedRepositoryId: repository.id, fetch: github });
       const current = await vault.readGithubGrant();
-      if (current.version !== version || !current.grant || 'disconnectedBy' in current.grant) return;
+      if (current.version !== repository.version || !current.grant || 'disconnectedBy' in current.grant) return;
       return { repository: file.repo, commit: file.ref, composePath: file.path, text: file.content };
     } catch { return undefined; }
   }
@@ -171,5 +173,5 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, 'unavailable');
   }
 
-  return { register, status, disconnectTarget, disconnect, readCompose, inspectStarter, publishStarter };
+  return { register, status, disconnectTarget, disconnect, readCompose, inspectStarter, publishStarter, builds };
 }

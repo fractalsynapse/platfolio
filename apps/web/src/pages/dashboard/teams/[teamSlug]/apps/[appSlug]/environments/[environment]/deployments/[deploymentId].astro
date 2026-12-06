@@ -23,10 +23,13 @@ const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{envi
 }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
-const { desired, applied, evidence, operationId, state } = result.data;
+const { desired, applied, evidence, operationId, state, buildRun } = result.data;
+const build = evidence.some(({ source }) => source === 'ci');
 const apps = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
-const title = state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
-const status = state === 'succeeded' ? 'The provider reported the reviewed images running.'
+const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
+const status = build ? state === 'failed' || state === 'uncertain' ? 'The GitHub run needs attention.'
+  : state === 'verifying' ? 'Waiting for verified registry images.' : 'Checking the GitHub run.'
+  : state === 'succeeded' ? 'The provider reported the reviewed images running.'
   : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
   : 'The provider is still checking the selected environment.';
 const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
@@ -40,15 +43,15 @@ const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + e
   <p class:list={[state === 'failed' || state === 'uncertain' ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>
   <div class="workspace-launch-layout">
     <section>
-      <h2>Service checks</h2>
-      {evidence.length ? <VerificationList observations={evidence} label="Service checks" showTime /> : <p>Waiting for verified service evidence.</p>}
+      <h2>{build ? 'Build checks' : 'Service checks'}</h2>
+      {evidence.length ? <VerificationList observations={evidence} label={build ? 'Build checks' : 'Service checks'} showTime /> : <p>Waiting for verified service evidence.</p>}
     </section>
     <section class="panel">
       <h2>Deployment evidence</h2>
       <dl class="workspace-wrap-code">
         <dt>Environment</dt><dd>{environment}</dd>
         <dt>Requested pin</dt><dd>{pinLabel(desired)}</dd>
-        <dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd>
+        {!build && <><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></>}
       </dl>
       {(desired || applied) && <details class="workspace-wrap-code">
         <summary>Show exact pins</summary>
@@ -59,6 +62,7 @@ const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + e
   </div>
   <div class="workspace-actions">
     {operationId && <a class="button primary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>}
+    {buildRun && <a href={buildRun}>Open GitHub run</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}
     <a href={apps}>Back to apps</a>
   </div>

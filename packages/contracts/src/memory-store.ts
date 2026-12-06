@@ -4,6 +4,7 @@ import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCre
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
 import { AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress, type AppDeploymentIntent, type AppDeploymentRecord } from './app-deployment.ts';
+import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
@@ -74,6 +75,45 @@ export interface MemoryStoreOptions {
 
 export class MemoryStore implements Store {
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
+  private readonly appBuilds = new Map<string, AppBuild>();
+
+  async reserveAppBuild(intent: AppBuildIntent) {
+    const { teamId, actorId, appId, environment, requestKey, source, composeDigest } = intent;
+    const [app, environments] = await Promise.all([this.findAppDraft(teamId, { id: appId }), this.listAppEnvironments(teamId, appId)]);
+    if (this.members.get(`${teamId}\u0000${actorId}`)?.role !== 'owner') return;
+    const previous = [...this.appBuilds.values()].find((entry) => entry.teamId === teamId && entry.actorId === actorId && entry.requestKey === requestKey);
+    if (previous) return sameBuild(previous, intent) ? copy(previous) : undefined;
+    if (!environments.some(({ name }) => name === environment) || app?.compose?.digest !== composeDigest ||
+      app.compose.repositorySource?.repository !== source.repository || app.compose.repositorySource.commit !== source.commit ||
+      this.activeAppBuild(intent)) return;
+    const record = queuedBuild(intent);
+    this.appBuilds.set(record.id, record);
+    return copy(record);
+  }
+
+  private activeAppBuild({ id, appId, environment }: Pick<AppBuild, 'id' | 'appId' | 'environment'>) {
+    return [...this.appBuilds.values()].some((entry) => entry.id !== id && entry.appId === appId &&
+      entry.environment === environment && activeBuild(entry.state));
+  }
+
+  async readAppBuild(id: string) {
+    const row = this.appBuilds.get(id);
+    return row && copy(row);
+  }
+
+  async pendingAppBuilds(teamId: string, at: string) {
+    return [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.state !== 'uncertain' &&
+      activeBuild(entry.state) && entry.nextCheck <= at)
+      .sort((a, b) => a.nextCheck.localeCompare(b.nextCheck) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
+  }
+
+  async writeAppBuild(next: AppBuild) {
+    const record = AppBuildSchema.parse(next);
+    const current = this.appBuilds.get(record.id);
+    if (!current || current.revision + 1 !== record.revision || activeBuild(record.state) && this.activeAppBuild(record)) return;
+    this.appBuilds.set(record.id, record);
+    return copy(record);
+  }
 
   async reserveAppDeployment(intent: AppDeploymentIntent) {
     const { id, teamId, actorId, appId, environment, approvalId, mappingRevision } = intent;

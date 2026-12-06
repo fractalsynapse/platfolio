@@ -35,6 +35,8 @@ import { bindReviewApplications } from './review-applications.ts';
 import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
 import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
+import { sourceBuilds } from '@platfolio/deployments/builds';
+import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
 import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
@@ -111,6 +113,19 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;
       const worker = customer && customerLaunch(customer, fetchKeys);
+      const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, {
+        async dispatch(input) {
+          const response = await worker.call('github-build-dispatch', input);
+          if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
+        },
+        async observe(input) {
+          const response = await worker.call('github-build-observe', input);
+          if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
+        },
+      });
+      const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
+        builds.request({ personId: operator.person.id, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
+          body as components['schemas']['BuildDispatch'], headers.get('Idempotency-Key')!));
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         async apply(target, plan) {
           const response = await worker.call('hosting-apply', { target, plan });
@@ -125,7 +140,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       });
       const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor));
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
-      const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined);
+      const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
+        builds || undefined);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
@@ -149,12 +165,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
-        return await setupJournal.read(personId, operationId) ?? await applications.readOperation(personId, operationId) ??
+        return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
+          await applications.readOperation(personId, operationId) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const deploymentReader = deploymentExecutor && bindOperatorReader(contract, context, 'getDeployment', async (personId, { path }) => {
-        const body = await deploymentExecutor.deployment({ personId, id: String(path.deploymentId), teamId: String(path.teamId),
-          appId: String(path.appId), environment: String(path.environment) });
+        const address = { personId, id: String(path.deploymentId), teamId: String(path.teamId),
+          appId: String(path.appId), environment: String(path.environment) };
+        const body = (builds ? await builds.deployment(address) : undefined) ?? await deploymentExecutor.deployment(address);
         return body ? { status: 200, body } : { status: 404 };
       });
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin),
@@ -222,6 +240,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry] : []),
+        ...(buildRoute ? [buildRoute] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
@@ -259,6 +278,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         providerFlow?.close();
         for (const unmount of dispose) unmount();
         if (deploymentExecutor) await deploymentExecutor.close();
+        if (builds) await builds.close();
         await mcp.close();
       };
     },

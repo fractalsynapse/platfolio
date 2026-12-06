@@ -8,11 +8,17 @@ export const githubFixtureSlug = 'platfolio-spoke-fixture';
 export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
 export const githubFixtureCommit = 'a'.repeat(40);
 export const githubFixtureCompose = 'services:\r\n  web:\r\n    build: .\r\n    ports: [8080:8080]\r\n# Selected GitHub file\r\n';
+const workflow = [
+  'name: Build', 'run-name: Platfolio build ${{ inputs.build_id }}', 'on:', '  workflow_dispatch:', '    inputs:',
+  '      build_id: { type: string, required: true }', '      source_commit: { type: string, required: true }', 'jobs: {}',
+].join('\n');
 
 export function githubConnectionFixture(siteOrigin: string, getState: () => string) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const calls = { conversions: 0, tokens: 0, revoked: 0, removals: 0 };
+  const builds = new Map<number, string>();
+  const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false };
   const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount, removalDelayed: false, updatedAt: '2026-12-05T00:00:00Z' };
   const account = () => ({ login: scope.owner, type: 'Organization' });
   const fetcher: typeof fetch = async (input, init) => {
@@ -43,6 +49,9 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       const body = JSON.parse(String(init?.body)) as { permissions: Record<string, string> };
       if (body.permissions.contents === 'write') {
         assert.deepEqual(body, { repository_ids: [123], permissions: { contents: 'write', workflows: 'write' } });
+      } else if (body.permissions.actions) {
+        assert.ok(['read', 'write'].includes(body.permissions.actions));
+        assert.deepEqual(body, { repository_ids: [123], permissions: { actions: body.permissions.actions, contents: 'read' } });
       } else if (body.permissions.contents) assert.deepEqual(body, { repository_ids: [123], permissions: { contents: 'read' } });
       else assert.deepEqual(body, { permissions: { metadata: 'read' } });
       calls.tokens++;
@@ -57,11 +66,36 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       return url.pathname.endsWith('/' + githubFixtureCommit) ? Response.json({ sha: githubFixtureCommit })
         : Response.json({ message: 'Not Found' }, { status: 404 });
     }
-    if (url.pathname === contentPath + '/contents/infra/compose.yaml') {
+    if (url.pathname === contentPath + '/commits/main') return Response.json({ sha: buildBehavior.head });
+    if (url.pathname.startsWith(contentPath + '/actions/')) {
+      assert.equal(new Headers(init?.headers).get('x-github-api-version'), '2026-03-10');
+      const begin = contentPath + '/actions/workflows/build.yaml/';
+      const run = (id: number) => ({ id, head_sha: buildBehavior.wrongHead ? 'b'.repeat(40) : githubFixtureCommit,
+        repository: { id: 123 }, head_repository: { id: 123 }, event: 'workflow_dispatch', path: '.github/workflows/build.yaml@main',
+        display_title: 'Platfolio build ' + builds.get(id), status: 'completed', conclusion: id === 1 ? 'failure' : 'success' });
+      if (url.pathname === begin + 'dispatches') {
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.ref, 'main');
+        assert.equal(body.inputs.source_commit, githubFixtureCommit);
+        assert.match(body.inputs.build_id, /^[a-f0-9-]{36}-\d+$/);
+        const id = builds.size + 1;
+        builds.set(id, body.inputs.build_id);
+        if (buildBehavior.dropDispatchResponse) return new Response(null, { status: 502 });
+        return Response.json({ workflow_run_id: id });
+      }
+      if (url.pathname === begin + 'runs') {
+        assert.equal(url.searchParams.get('head_sha'), githubFixtureCommit);
+        return Response.json({ total_count: builds.size, workflow_runs: [...builds.keys()].map(run) });
+      }
+      const id = Number(url.pathname.split('/').at(-1));
+      return builds.has(id) ? Response.json(run(id)) : new Response(null, { status: 404 });
+    }
+    if ([contentPath + '/contents/infra/compose.yaml', contentPath + '/contents/.github/workflows/build.yaml'].includes(url.pathname)) {
       assert.equal(url.searchParams.get('ref'), githubFixtureCommit);
-      const bytes = Buffer.from(githubFixtureCompose);
+      const path = url.pathname.slice((contentPath + '/contents/').length);
+      const bytes = Buffer.from(path === 'infra/compose.yaml' ? githubFixtureCompose : workflow);
       const sha = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
-      return Response.json({ path: 'infra/compose.yaml', type: 'file', encoding: 'base64', sha,
+      return Response.json({ path, type: 'file', encoding: 'base64', sha,
         size: bytes.length, content: bytes.toString('base64') });
     }
     assert.equal(url.pathname, '/installation/token');
@@ -69,5 +103,5 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     calls.revoked++;
     return new Response(null, { status: 204 });
   };
-  return { fetcher, calls, scope, pem };
+  return { fetcher, calls, scope, pem, builds, buildBehavior };
 }

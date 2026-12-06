@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./drafts": "./src/app-drafts.ts",
+    "./builds": "./src/source-builds.ts",
     "./execution": "./src/deployment-execution.ts",
     "./environments": "./src/app-environments.ts",
     "./reviews": "./src/deployment-reviews.ts",

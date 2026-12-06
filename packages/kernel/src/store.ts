@@ -106,6 +106,10 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   readTeamSpokeJournals(...args: Parameters<Store['readTeamSpokeJournals']>) { return this.inner.readTeamSpokeJournals(...args); }
   reserveAppDeployment(...args: Parameters<Store['reserveAppDeployment']>) { return this.inner.reserveAppDeployment(...args); }
   readAppDeployment(id: string) { return this.inner.readAppDeployment(id); }
+  reserveAppBuild(...args: Parameters<Store['reserveAppBuild']>) { return this.inner.reserveAppBuild(...args); }
+  readAppBuild(id: string) { return this.inner.readAppBuild(id); }
+  pendingAppBuilds(...args: Parameters<Store['pendingAppBuilds']>) { return this.inner.pendingAppBuilds(...args); }
+  writeAppBuild(...args: Parameters<Store['writeAppBuild']>) { return this.inner.writeAppBuild(...args); }
   readAppDeploymentEvidence(...args: Parameters<Store['readAppDeploymentEvidence']>) { return this.inner.readAppDeploymentEvidence(...args); }
   pendingAppDeployments(teamId: string) { return this.inner.pendingAppDeployments(teamId); }
   writeAppDeployment(...args: Parameters<Store['writeAppDeployment']>) { return this.inner.writeAppDeployment(...args); }

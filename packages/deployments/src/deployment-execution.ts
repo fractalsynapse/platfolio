@@ -4,6 +4,7 @@ import type { AppDeploymentAddress, AppDeploymentRecord } from '../../contracts/
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
+import { operationQueue } from './operation-queue.ts';
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
@@ -40,8 +41,6 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
 
 export function deploymentExecution(store: DeploymentStore, siteOrigin: string, teamId: string,
   readConnection: ReadConnection, worker: DeploymentWorker) {
-  let running: Promise<void> | undefined;
-  let closed = false;
   const now = () => new Date().toISOString();
   const write = (record: Record, update: Result) => store.writeAppDeployment({
     ...record, ...update, updatedAt: now(), revision: record.revision + 1,
@@ -123,18 +122,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason: refused ? 'runtime' : 'unconfirmed' });
   }
 
-  function kick() {
-    if (running || closed) return;
-    running = (async () => {
-      for (const entry of await store.pendingAppDeployments(teamId)) {
-        if (closed) return;
-        await store.withAppDeploymentExecution(entry.appId, () => execute(entry.id));
-      }
-    })().catch(() => console.warn('The spoke could not reconcile a queued deployment.'))
-      .finally(() => { running = undefined; });
-  }
-  const timer = setInterval(kick, 1000);
-  timer.unref();
+  const { kick, close } = operationQueue({
+    pending: () => store.pendingAppDeployments(teamId),
+    run: (entry) => store.withAppDeploymentExecution(entry.appId, () => execute(entry.id)),
+    reportFailure: () => console.warn('The spoke could not reconcile a queued deployment.'),
+  });
 
   return {
     async apply(review: DeploymentReview, saved: StoredWorkspaceReview, approvalId: string) {
@@ -176,6 +168,6 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       kick();
       return operation(queued, review);
     },
-    async close() { closed = true; clearInterval(timer); await running; },
+    close,
   };
 }

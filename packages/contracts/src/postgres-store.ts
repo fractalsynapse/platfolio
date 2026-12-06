@@ -5,6 +5,8 @@ import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCre
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import type { AppDeployments } from './app-deployment.ts';
+import type { AppBuilds } from './app-build.ts';
+import { postgresAppBuilds } from './postgres-app-builds.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
 import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
@@ -112,6 +114,7 @@ export class PostgresStore implements Store {
   private readonly workspaceReviews: WorkspaceReviews;
   private readonly setupOperations: SetupOperations;
   private readonly appDeployments: Omit<AppDeployments, 'withAppDeploymentExecution'>;
+  private readonly appBuilds: AppBuilds;
   private closed = false;
   private closing: Promise<void> | undefined;
 
@@ -127,6 +130,8 @@ export class PostgresStore implements Store {
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
       environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') });
+    this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
+      environments: this.q('app_environments'), membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.
     // Keep these lock connections separate from the Store's request pool.
     this.releaseExecutionPool = new Pool({ max: 4, connectionTimeoutMillis: 3_000,
@@ -2132,6 +2137,10 @@ export class PostgresStore implements Store {
 
   reserveAppDeployment(...args: Parameters<AppDeployments['reserveAppDeployment']>) { return this.appDeployments.reserveAppDeployment(...args); }
   readAppDeployment(id: string) { return this.appDeployments.readAppDeployment(id); }
+  reserveAppBuild(...args: Parameters<AppBuilds['reserveAppBuild']>) { return this.appBuilds.reserveAppBuild(...args); }
+  readAppBuild(id: string) { return this.appBuilds.readAppBuild(id); }
+  pendingAppBuilds(...args: Parameters<AppBuilds['pendingAppBuilds']>) { return this.appBuilds.pendingAppBuilds(...args); }
+  writeAppBuild(...args: Parameters<AppBuilds['writeAppBuild']>) { return this.appBuilds.writeAppBuild(...args); }
   readAppDeploymentEvidence(...args: Parameters<AppDeployments['readAppDeploymentEvidence']>) {
     return this.appDeployments.readAppDeploymentEvidence(...args);
   }

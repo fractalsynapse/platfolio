@@ -153,6 +153,37 @@ sends a notification email and restarts OpenBao. The worker reads the original
 secret using local credentials and still reports the revocation. The fixture
 then stops registry storage and verifies that the worker reports degraded health.
 
+### Dispatch a source build from a spoke
+
+Choose **Build from GitHub** on the app environment’s Configuration page.
+The spoke uses the selected repository and full commit saved with the Compose
+source. That commit must be the default branch head when the spoke checks it.
+The GitHub App needs Actions write on the selected repository. Approve the
+updated permission in GitHub if the installation predates build dispatch.
+
+Use this trigger and run name in the selected workflow, alongside its jobs.
+Each job that builds or publishes must check that `github.sha` equals
+`inputs.source_commit` before doing that work. The spoke independently checks
+the run’s commit, workflow and attempt before showing the result.
+
+```yaml
+run-name: Platfolio build ${{ inputs.build_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        required: true
+        type: string
+      source_commit:
+        required: true
+        type: string
+```
+
+Open the recorded GitHub run to inspect a failure. Retry checks for the same
+run when GitHub did not confirm the request. A confirmed failure permits a new
+run for the same commit. A successful run waits for verified image evidence.
+[GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows?apiVersion=2026-03-10#create-a-workflow-dispatch-event)
+
 ### Browser session storage
 
 The site and API use the same migration schema within an installation.

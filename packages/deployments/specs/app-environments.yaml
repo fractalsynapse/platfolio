@@ -28,3 +28,10 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+sourceBuild:
+  http: requestBuild, retryOperation, getOperation, getDeployment
+  mcp: platfolio_get_operation, platfolio_get_deployment
+  authority: The spoke owner dispatches a workflow in the selected GitHub repository for the saved Compose commit.
+  queue: Reserve one active build per app environment and journal the operation and attempt before dispatch.
+  recovery: Look up the same attempt after an uncertain dispatch. A confirmed failed run can start a new attempt with a fresh retry key. Replaying a recorded retry key reads the resulting operation.
+  evidence: Check the repository, workflow, attempt and exact commit in the GitHub run. A successful run waits for verified OCI artifacts.

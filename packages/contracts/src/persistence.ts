@@ -11,6 +11,7 @@ import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
 import type { AppDeployments } from './app-deployment.ts';
+import type { AppBuilds } from './app-build.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
@@ -564,6 +565,10 @@ export interface Store {
   pendingAppDeployments: AppDeployments['pendingAppDeployments'];
   writeAppDeployment: AppDeployments['writeAppDeployment'];
   withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];
+  reserveAppBuild: AppBuilds['reserveAppBuild'];
+  readAppBuild: AppBuilds['readAppBuild'];
+  pendingAppBuilds: AppBuilds['pendingAppBuilds'];
+  writeAppBuild: AppBuilds['writeAppBuild'];
   reserveWorkspaceReview: WorkspaceReviews['reserveWorkspaceReview'];
   findWorkspaceReviewByRequest: WorkspaceReviews['findWorkspaceReviewByRequest'];
   workspaceReviewCompleted: WorkspaceReviews['workspaceReviewCompleted'];

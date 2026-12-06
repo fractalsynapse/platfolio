@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "13.1.0";
+var CONTRACT_VERSION = "13.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28725,6 +28725,65 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   reason: external_exports.enum(["settings_changed", "connection_changed", "unconfirmed", "runtime"]).optional()
 });
 
+// packages/contracts/src/github-build.ts
+var GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true, commit: true }).extend({
+  workflow: external_exports.string().max(120).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/),
+  buildId: external_exports.uuid(),
+  attempt: external_exports.number().int().positive().max(1e3)
+});
+var GithubBuildObservationSchema = GithubBuildRequestSchema.extend({
+  runId: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
+});
+var GithubBuildResultSchema = external_exports.discriminatedUnion("state", [
+  external_exports.strictObject({ state: external_exports.literal("blocked"), reason: external_exports.enum(["connection", "source", "workflow"]) }),
+  external_exports.strictObject({ state: external_exports.literal("unconfirmed") }),
+  external_exports.strictObject({ state: external_exports.enum(["running", "failed", "built"]), runId: GithubBuildObservationSchema.shape.runId.unwrap() })
+]);
+var repositoryId = external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+var repositoryIdentity = external_exports.object({ id: repositoryId });
+var GithubBuildRepositorySchema = repositoryIdentity.extend({ default_branch: external_exports.string().min(1).max(200) });
+var GithubBuildHeadSchema = external_exports.object({ sha: external_exports.string() });
+var GithubBuildRunSchema = external_exports.object({
+  id: GithubBuildObservationSchema.shape.runId.unwrap(),
+  head_sha: external_exports.string(),
+  path: external_exports.string(),
+  event: external_exports.string(),
+  display_title: external_exports.string(),
+  status: external_exports.string(),
+  conclusion: external_exports.string().nullable(),
+  repository: repositoryIdentity,
+  head_repository: repositoryIdentity
+});
+var GithubBuildRunListSchema = external_exports.object({ total_count: external_exports.number().int().nonnegative(), workflow_runs: external_exports.array(GithubBuildRunSchema).max(100) });
+var GithubBuildDispatchSchema = external_exports.object({ workflow_run_id: GithubBuildRunSchema.shape.id });
+var workflowInput = external_exports.object({ required: external_exports.literal(true), type: external_exports.literal("string") });
+var GithubBuildWorkflowSchema = external_exports.object({
+  "run-name": external_exports.literal("Platfolio build ${{ inputs.build_id }}"),
+  on: external_exports.object({ workflow_dispatch: external_exports.object({ inputs: external_exports.object({ build_id: workflowInput, source_commit: workflowInput }) }) })
+});
+
+// packages/contracts/src/app-build.ts
+var AppBuildSchema = external_exports.strictObject({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1).max(160),
+  actorId: external_exports.string().min(1).max(160),
+  appId: external_exports.uuid(),
+  environment: external_exports.string().min(1).max(63),
+  requestKey: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  source: GithubBuildRequestSchema.omit({ buildId: true, attempt: true }),
+  composeDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  pinDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  state: external_exports.enum(["queued", "dispatching", "running", "failed", "uncertain", "awaiting_artifacts"]),
+  reason: external_exports.enum(["connection", "source", "workflow", "run_failed", "unconfirmed"]).optional(),
+  createdAt: external_exports.iso.datetime(),
+  updatedAt: external_exports.iso.datetime(),
+  nextCheck: external_exports.iso.datetime(),
+  revision: external_exports.number().int().nonnegative(),
+  attempt: external_exports.number().int().positive().max(1e3),
+  runId: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  retryKeys: external_exports.array(external_exports.string().regex(/^[0-9a-f]{64}$/)).max(1e3).optional()
+});
+
 // packages/contracts/src/proposal-delivery.ts
 var positive = external_exports.number().int().positive().max(2147483647);
 var httpsLink = external_exports.url().max(500).refine((value) => {
@@ -29332,6 +29391,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("github-connection-status", empty),
   command("github-starter-inspect", GithubStarterSourceSchema),
   command("github-starter-publish", GithubStarterPublishSchema),
+  command("github-build-dispatch", GithubBuildRequestSchema),
+  command("github-build-observe", GithubBuildObservationSchema),
   command("github-compose-source", GithubComposeSourceSchema),
   command("github-register", GithubRegistrationSchema),
   command("github-disconnect-target", empty),

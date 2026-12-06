@@ -95,7 +95,7 @@ export function githubConnectionConfig(owner: GithubConnectionOwner, state: stri
     name: githubConnectionName(siteOrigin, state), url: siteOrigin, callbackUrl, setupUrl,
     ...(owner.kind === 'organization' ? { org: owner.account } : {}),
     description: 'Connect approved source repositories to your private Platfolio workspace',
-    permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'read' },
+    permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'write' },
   };
 }
 

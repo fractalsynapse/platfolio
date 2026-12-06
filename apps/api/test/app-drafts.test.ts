@@ -10,6 +10,7 @@ import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
+import { verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -48,6 +49,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let marketplaceCalls = 0;
   let starterInspections = 0;
   let starterPushes = 0;
+  let buildDispatches = 0;
   let confirmPush = false;
   let deploymentAttempts = 0;
   let deploymentSnapshot: object | undefined;
@@ -61,6 +63,15 @@ test('Compose drafts and independent hosting settings survive restart and share 
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
+    if (command.action === 'github-build-dispatch') {
+      assert.equal(command.body.repository, starterTarget.repository);
+      assert.equal(command.body.commit, starterCommit);
+      buildDispatches++;
+      return Response.json(command.body.attempt === 1 ? { state: 'unconfirmed' } : { state: 'running', runId: 2 });
+    }
+    if (command.action === 'github-build-observe') {
+      return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1 } : { state: 'built', runId: 2 });
+    }
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
@@ -427,6 +438,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(startedApp.data?.kind, 'starter_template');
   assert.equal(startedApp.data?.state, 'ready');
   assert.equal(startedApp.data?.source?.sourceCommit, starterCommit);
+  const built = await verifySourceBuild({ client, auth, mcp, teamId, appId: published.data.scope.appId, commit: starterCommit,
+    dispatches: () => buildDispatches });
   const changedReview = await client().POST('/teams/{teamId}/apps', {
     headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },
     body: { ...starterInput, source: { ...starterInput.source, repository: 'platfolio-fixtures/other-destination' } },
@@ -463,6 +476,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await mcp.close();
   await running.stop();
   running = await start();
+  assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
+    params: { path: { operationId: built.id } } })).data, built);
   assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
     params: { path: { operationId: deployed.id } } })).data, deployed);
   const recovered = await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),

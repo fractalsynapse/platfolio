@@ -171,6 +171,8 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
     const command = parsed.data;
     switch (command.action) {
       case 'github-connection-status': reply(200, await github.status()); return;
+      case 'github-build-dispatch': reply(200, await github.builds.dispatch(command.body)); return;
+      case 'github-build-observe': reply(200, await github.builds.observe(command.body)); return;
       case 'github-starter-inspect':
       case 'github-starter-publish': {
         const result = command.action === 'github-starter-inspect'

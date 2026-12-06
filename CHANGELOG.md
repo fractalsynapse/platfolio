@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Request and retry GitHub builds from a spoke (#288)
+
+Spoke owners can start a build from the saved Compose commit, follow the GitHub
+run, and retry from the same operation. The operation distinguishes a successful
+GitHub run from the image verification required before deployment.
+
 ### Added — Review first app deployments (#288)
 
 Spoke owners can save hosting settings and inspect the planned services,

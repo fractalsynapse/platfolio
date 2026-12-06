@@ -185,7 +185,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
     const form = new URLSearchParams(route.request().postData() ?? '');
     const manifest = JSON.parse(form.get('manifest') ?? '{}');
     expect(manifest).toMatchObject({ url: site, public: false, setup_url: github,
-      default_permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'read' } });
+      default_permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'write' } });
     const callback = new URL(manifest.redirect_url);
     expect(callback.hostname).toBe('127.0.0.1');
     expect(callback.pathname).toBe('/api/v2/callbacks/integrations/github');
@@ -229,6 +229,24 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Selected GitHub file');
   const importedDraft = page.url();
+  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await page.getByRole('button', { name: 'Request build' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  const buildOperation = page.url();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 15_000 }).toBe('Source build failed');
+  await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureRepo + '/actions/runs/1');
+  await page.getByRole('button', { name: 'Retry build' }).click();
+  await expect(page).toHaveURL(buildOperation);
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 15_000 }).toBe('Waiting for verified images');
+  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await expect(page.getByRole('heading', { name: 'Build evidence' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureRepo + '/actions/runs/2');
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
