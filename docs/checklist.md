@@ -7,7 +7,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection and the remaining app variants locally before P4.4 hosted acceptance. |
+| Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection before P4.4 hosted acceptance. |
 | Active branch or PR | `feat/288-private-workspace-launch`, based on staging `a0a9aec` after [PR #419](https://github.com/fractalsynapse/platfolio/pull/419). |
 | Latest verified local candidate | `89a77a8` passed the full repository gate for acquired-release promotion. Source-built promotion passed the local Compose browser, live HTTP and MCP, and provider adapter checks below. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
@@ -202,7 +202,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Import an unchanged Compose file at a full GitHub commit from a spoke-approved repository. Local Playwright used the repository selector, reopened the saved file after disconnecting GitHub, and found the app in the disconnection review. Live REST and MCP returned the same draft on retry.
   - [x] Issue a spoke-scoped receipt for an exact release and read the receipt back locally. Live HTTP and MCP verified the public projection, same receipt after restart with the hub offline, changed-key rejection, and grant revocation on the private artifact path.
   - [x] Browse the hub catalog from the spoke and prepare an exact acquired OCI release. Local Playwright selected Starter Web OCI 0.1.0, opened its saved receipt, and verified the release images through the private worker before the app became ready.
-  - [x] Verify Shared Identity as a separate shared-service acquisition. The live REST gateway recorded its receipt, MCP prepared its exact OCI release, and the app read-back preserved the shared-service kind and pin.
+  - [x] Verify Shared Identity as a separate shared-service acquisition and first deployment. Local REST and MCP agreed on its exact pin. The spoke worker used the acquired release through the Railway fixture and verified one deployment.
   - [x] Hand off the reviewed starter and its CI workflow to a selected repository. Local MCP prepared the exact review, only the first-party owner could approve and apply it, and Playwright confirmed the copied source and Actions link. Running the workflow with registry access continues in P4.2 and P4.3.
   - [x] Compile the saved environment mappings into a provider plan beside the unchanged Compose source. [Review evidence](#p43-deployment-review-evidence)
   - [ ] Verify ownership and safe reuse of existing storage during the P4.3 deployment exercise.
@@ -242,6 +242,8 @@ At the end of each work session, update this table and the relevant checklist li
 - The full gate on `c8cef69` passed 733 tests with one optional GitHub probe skipped. The starter handoff rehearsal verified the exact branch tree, byte-identical Compose source, and shipped workflow with local Git repositories. Live MCP created the review. Live HTTP denied outside access and machine application, then verified replay after a retriable publish failure. The hosted GitHub workflow execution remains part of P4.4. [Starter handoff tests](../packages/deployments/test/starter-git.test.ts) · [Review and approval acceptance](../apps/api/test/app-drafts.test.ts)
 
 - The Railway fixture reproduced a single volume being moved between two services declaring the same mount path. The adapter now checks the exact environment and service attachment, verifies newly attached disks, and includes declared mounts in same-plan retry coverage. The focused suite preserved the two owners across reapply and refused unreadable inventory, pending deletion, and an unidentified retained disk without creating or moving one. Explicit selection by resource ID in the hosting settings remains open. [Volume adapter tests](../packages/contracts/test/railway-volumes.test.ts) · [Railway volume API](https://docs.railway.com/integrations/api/manage-volumes)
+
+- The local HTTP and MCP rehearsal acquired a separate Shared Identity fixture release, reviewed its HTTPS target, and applied it twice with one resulting deployment. The real spoke worker adapter used the exact receipt and verified the running digest against the Railway fixture. A different team could not read its deployment. This covers the installation path. Shared Identity runtime and consumer binding are exercised by P4.4 and P6. [Shared-service acceptance](../apps/api/test/fixtures/shared-service-deployment.ts)
 
 ### P4.3 deployment review evidence
 

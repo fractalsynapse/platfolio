@@ -12,6 +12,7 @@ import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
+import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 import { sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
 
@@ -58,6 +59,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const sourceProvider = sourcePromotionProvider();
   let productionBuild = false;
   let confirmPush = false;
+  const sharedWorker = sharedServiceWorker(teamId, shared);
   const cold = coldDeploymentFixture();
   const delivery = stagedReleaseWorker(oci, cold);
   let workspace = 'fixture-hosting-target';
@@ -86,7 +88,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
-    const delivered = sourceProvider.reply(command) ?? delivery.reply(command, teamId);
+    const delivered = sourceProvider.reply(command) ?? await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
     if (delivered) return delivered;
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
@@ -382,6 +384,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   });
   assert.equal(sharedApp.data?.kind, 'shared_service');
   assert.deepEqual(sharedApp.data?.source, shared.receipt.pin);
+  await verifySharedServiceDeployment({ client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
+    path: { teamId, appId: sharedOperation.scope.appId! }, pin: shared.receipt.pin, provider: sharedWorker.provider });
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
     input: { ...mapping, services: [] },

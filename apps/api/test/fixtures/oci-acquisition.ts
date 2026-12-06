@@ -24,7 +24,7 @@ services:
     preview: { enabled: false }
 services:
   web:
-    hosting: { public: ${!options.shared}${options.staging ? ', environments: [production, staging]' : ''} }
+    hosting: { public: true${options.staging ? ', environments: [production, staging]' : ''} }
 `;
   const inventory = 'variables: []';
   const descriptor = { platformId: options.platformId ?? 'fixture-hosted-' + name, version, installer: 'compose-bundle@1' as const,
