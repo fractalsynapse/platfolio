@@ -507,7 +507,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         return { project: { services: { edges: nodes } } } as T;
       }
       case 'serviceCreate': {
-        const input = v.input as { projectId: string; environmentId: string; name: string; source: { image: string } };
+        const input = v.input as { projectId: string; environmentId: string; name: string; source?: { image: string } };
         // Measured against the live API: a name the project already holds is REFUSED, whatever environment the
         // call names -- `A service named "api" already exists in this project`. The double used to accept the
         // call and hand back the existing service, which is how a provider could "place" a second environment's
@@ -521,7 +521,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         this.instances.set(`${input.environmentId}:${id}`, {
           instanceId: `inst-${this.sequence++}`,
           status: null,
-          image: input.source.image,
+          image: input.source?.image ?? '',
           numReplicas: 1,
           domains: [],
           polls: 0,

@@ -26715,6 +26715,7 @@ var RailwayInfraProvider = class {
     for (const environment3 of parsed.data.environments) {
       const environmentId = await this.ensureEnvironment(projectId, environment3.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment3.name);
+      const deferSource = Boolean(this.project && environment3.services.some(({ secrets }) => secrets.length > 0));
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
       const physical = physicalNames(
@@ -26770,7 +26771,7 @@ var RailwayInfraProvider = class {
             continue;
           }
         }
-        const serviceId = await this.ensureService(projectId, environmentId, service, name3, known, placedHere, token, notes);
+        const serviceId = await this.ensureService(projectId, environmentId, service, name3, known, placedHere, token, notes, deferSource);
         serviceIds.set(`${environment3.name}/${service.name}`, serviceId);
         for (const entry of service.env) {
           if (entry.literal === void 0) continue;
@@ -26792,7 +26793,7 @@ var RailwayInfraProvider = class {
             failures.push({ step: `services.${service.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
           }
         }
-        if (deployAfterResources && serviceId !== known?.id) {
+        if (deployAfterResources && !deferSource && serviceId !== known?.id) {
           await this.updateService(serviceId, environmentId, service, token);
         }
         if (!deployAfterResources) await deployService(service, name3, serviceId);
@@ -26805,6 +26806,11 @@ var RailwayInfraProvider = class {
       }
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
+        if (deferSource) {
+          for (const service of environment3.services) {
+            await this.updateService(serviceIds.get(`${environment3.name}/${service.name}`), environmentId, service, token);
+          }
+        }
         for (const service of environment3.services) {
           const serviceId = serviceIds.get(`${environment3.name}/${service.name}`);
           if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
@@ -27793,8 +27799,9 @@ var RailwayInfraProvider = class {
    * against an environment with no instance there returns true and changes nothing (measured in E25), so an
    * update is never a way to place one.
    */
-  async ensureService(projectId, environmentId, service, physicalName, known, placedHere, token, notes) {
-    if (!known || !placedHere) return this.createService(projectId, environmentId, service, physicalName, token);
+  async ensureService(projectId, environmentId, service, physicalName, known, placedHere, token, notes, deferSource) {
+    if (!known || !placedHere) return this.createService(projectId, environmentId, deferSource ? void 0 : service, physicalName, token);
+    if (deferSource) return known.id;
     try {
       await this.updateService(known.id, environmentId, service, token);
       return known.id;
@@ -27810,8 +27817,8 @@ var RailwayInfraProvider = class {
     }
   }
   async createService(projectId, environmentId, service, physicalName, credential) {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
+    const image = service && `${service.image}@${service.digest}`;
+    const registryCredentials = image && this.registryCredentials?.(image);
     const data = await this.transport.graphql({
       operation: "serviceCreate",
       credential,
@@ -27824,7 +27831,7 @@ var RailwayInfraProvider = class {
           // Measured: a workspace grant is refused here. The environment-scoped token is required. Measured
           // differently, and just as load-bearing: a name the project already holds is refused outright, which
           // is why this call gets the resolved name and never the plan's (D57).
-          source: { image },
+          ...image ? { source: { image } } : {},
           ...registryCredentials ? { registryCredentials } : {}
         }
       }

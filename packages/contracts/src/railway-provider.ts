@@ -354,6 +354,8 @@ export class RailwayInfraProvider implements InfraProvider {
     for (const environment of parsed.data.environments) {
       const environmentId = await this.ensureEnvironment(projectId, environment.name, workspaceCredential);
       const token = await this.credentials.forEnvironment(projectId, environment.name);
+      // An empty service can receive variables without a source that Railway could start automatically.
+      const deferSource = Boolean(this.project && environment.services.some(({ secrets }) => secrets.length > 0));
 
       const placed = await this.environmentInstances(projectId, environmentId, token);
       const projectServices = await this.listServices(projectId, workspaceCredential);
@@ -427,7 +429,7 @@ export class RailwayInfraProvider implements InfraProvider {
             continue;
           }
         }
-        const serviceId = await this.ensureService(projectId, environmentId, service, name, known, placedHere, token, notes);
+        const serviceId = await this.ensureService(projectId, environmentId, service, name, known, placedHere, token, notes, deferSource);
         // Domain and instance placement take the *service* id; readState reports the *instance* id,
         // because the instance is the per-environment thing that exists. Passing one where the other
         // belongs silently drops the domain, which is what an earlier revision of this line did.
@@ -464,7 +466,7 @@ export class RailwayInfraProvider implements InfraProvider {
           }
         }
 
-        if (deployAfterResources && serviceId !== known?.id) {
+        if (deployAfterResources && !deferSource && serviceId !== known?.id) {
           await this.updateService(serviceId, environmentId, service, token);
         }
         if (!deployAfterResources) await deployService(service, name, serviceId);
@@ -480,6 +482,11 @@ export class RailwayInfraProvider implements InfraProvider {
 
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
+        if (deferSource) {
+          for (const service of environment.services) {
+            await this.updateService(serviceIds.get(`${environment.name}/${service.name}`)!, environmentId, service, token);
+          }
+        }
         for (const service of environment.services) {
           const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
           if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
@@ -1647,8 +1654,10 @@ export class RailwayInfraProvider implements InfraProvider {
     placedHere: boolean,
     token: RailwayCredential,
     notes: NonNullable<ApplyResult['notes']>,
+    deferSource: boolean,
   ): Promise<string> {
-    if (!known || !placedHere) return this.createService(projectId, environmentId, service, physicalName, token);
+    if (!known || !placedHere) return this.createService(projectId, environmentId, deferSource ? undefined : service, physicalName, token);
+    if (deferSource) return known.id;
     try {
       await this.updateService(known.id, environmentId, service, token);
       return known.id;
@@ -1668,9 +1677,9 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  private async createService(projectId: string, environmentId: string, service: ServicePlan, physicalName: string, credential: RailwayCredential): Promise<string> {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
+  private async createService(projectId: string, environmentId: string, service: ServicePlan | undefined, physicalName: string, credential: RailwayCredential): Promise<string> {
+    const image = service && `${service.image}@${service.digest}`;
+    const registryCredentials = image && this.registryCredentials?.(image);
     const data = await this.transport.graphql<{ serviceCreate: { id: string } }>({
       operation: 'serviceCreate',
       credential,
@@ -1683,7 +1692,7 @@ export class RailwayInfraProvider implements InfraProvider {
           // Measured: a workspace grant is refused here. The environment-scoped token is required. Measured
           // differently, and just as load-bearing: a name the project already holds is refused outright, which
           // is why this call gets the resolved name and never the plan's (D57).
-          source: { image },
+          ...(image ? { source: { image } } : {}),
           ...(registryCredentials ? { registryCredentials } : {}),
         },
       },

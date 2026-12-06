@@ -21,6 +21,7 @@ test('app secret placement checks the approved Railway destination and reads onl
   const incomplete = await adapter.applyPlan(plan);
   assert.ok(incomplete.failures.some(({ code }) => code === 'secret-unavailable'));
   assert.equal(railway.deploys, 0);
+  assert.ok([...railway.instances.values()].every(({ image }) => !image));
   assert.equal(await adapter.appSecretConfiguration({ ...request, planHash: '0'.repeat(64) }), undefined);
   assert.equal(await adapter.appSecretConfiguration({ ...request, projectId: 'foreign', value: 'fixture' }), undefined);
   assert.deepEqual(await adapter.appSecretConfiguration(request), [{ name: 'SESSION_KEY', status: 'missing' }]);

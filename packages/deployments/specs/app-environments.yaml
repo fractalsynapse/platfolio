@@ -89,7 +89,7 @@ secretPlacement:
   authority: An interactive owner submits a worker-encrypted envelope for a declared name.
     The envelope binds the team, app, environment, secret name, and idempotency key.
   destination: Resolve only services that declare the name in both the environment definition and its approved
-    provider plan. An initial approved apply can create the target services before their first successful deployment.
+    provider plan. An initial approved apply can create empty services while a required secret is missing.
   custody: Decrypt inside the private installation worker and write only to the reviewed Railway service.
     Use the measured redacted provider configuration to verify presence by name.
   retry: Serialize placement with app deployment operations. Journal a pending or confirmed receipt, envelope digest,
