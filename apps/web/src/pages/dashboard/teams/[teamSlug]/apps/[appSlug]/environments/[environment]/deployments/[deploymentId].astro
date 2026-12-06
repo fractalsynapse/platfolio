@@ -24,6 +24,7 @@ const collection = routes.environment(environment) + '/deployments';
 const cursor = Astro.url.searchParams.get('cursor');
 const teamHistory = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/deployments';
 const from = safeDestination(Astro.url.searchParams.get('from'));
+const activityReturn = from.split('?')[0] === '/dashboard/teams/' + encodeURIComponent(team.slug) + '/activity' ? from : undefined;
 const history = from.split('?')[0] === teamHistory ? from : collection + (cursor ? '?' + new URLSearchParams({ cursor }) : '');
 const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
 const imageCheckFailed = build && evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
@@ -73,6 +74,7 @@ if (Astro.request.method === 'POST') {
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={routes.environment(environment)}>{environmentName(environment)}</a> / <a href={history}>Deployments</a> /
     <span aria-current="page">Deployment</span></nav>
+  {activityReturn && <p><a href={activityReturn}>Return to activity</a></p>}
   <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.displayName} · {environment}</p></header>
   <p class:list={[state === 'failed' || state === 'uncertain' ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>
   {error && <p class="workspace-error" role="alert">{error}</p>}

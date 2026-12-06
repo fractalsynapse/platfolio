@@ -1,0 +1,20 @@
+---
+interface Props { action: string; label: string }
+const { action, label } = Astro.props;
+---
+<form class="panel collection-filters workspace-form" method="get" {action} data-collection-filters aria-label={label}>
+  <slot />
+  <noscript><button class="button" type="submit">Apply filters</button></noscript>
+</form>
+
+<style>
+  .collection-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); max-inline-size: none;
+    background: var(--subtle); padding: .75rem; gap: .65rem; }
+  .collection-filters :global(label) { font-size: .875rem; }
+</style>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-collection-filters]')) {
+    form.addEventListener('change', () => form.requestSubmit());
+  }
+</script>

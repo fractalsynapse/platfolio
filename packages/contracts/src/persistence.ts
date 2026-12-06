@@ -10,6 +10,7 @@ import type {
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
+import type { TeamActivityQuery } from './team-activity.ts';
 import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import type { SetupOperations } from './setup-operation.ts';
@@ -854,6 +855,7 @@ export interface Store {
   recentAudit(limit?: number): Promise<AuditEntry[]>;
   /** Filter by authorized targets before limiting the result. */
   recentAuditForTargets(targets: readonly string[], limit: number): Promise<AuditEntry[]>;
+  listTeamActivity(query: TeamActivityQuery): Promise<AuditEntry[]>;
   saveNotificationRule(personId: string, input: NewNotificationRule): Promise<StoreResult<NotificationRule>>;
   listNotificationRules(personId: string): Promise<NotificationRule[]>;
   removeNotificationRule(personId: string, instanceId: string, id: string): Promise<boolean>;

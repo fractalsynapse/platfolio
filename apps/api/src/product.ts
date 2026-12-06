@@ -89,7 +89,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
     id: 'product-gateways',
     requires: ['store', 'identity', 'email'],
     onBoot(context) {
-      const teamBindings = bindTeamOperations(contract, context);
+      const teamBindings = bindTeamOperations(contract, context, id, siteOrigin);
       const workspace = bindWorkspaceConnections(contract, context, config, siteOrigin, fetchKeys);
       const spokeRailway = bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys);
       const spokeGithub = bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys);

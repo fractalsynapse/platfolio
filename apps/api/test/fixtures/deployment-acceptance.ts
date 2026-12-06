@@ -24,6 +24,10 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
     headers: auth('draft-owner'), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
   });
   assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+  const replayedApproval = await client().POST('/plans/{planId}/approvals', {
+    headers: auth('draft-owner'), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
+  });
+  assert.equal(replayedApproval.data?.id, approval.data?.id);
   const apply = (actor = 'draft-owner', app = 'platfolio-web') => client().POST('/plans/{planId}/applications', {
     headers: auth(actor, app), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } },
     body: { digest: plan.digest, approvalId: approval.data!.id },
@@ -97,6 +101,21 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.equal((await history('draft-owner', 'missing-environment')).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_deployments', arguments: { ...target, limit: 1 } })).structuredContent,
     { ok: true, result: listed.data });
+  const activity = (actor: string, query: { limit?: number; cursor?: string; type?: string } = {}) =>
+    client().GET('/teams/{teamId}/activity', { headers: auth(actor), params: { path: { teamId }, query } });
+  const events = await activity('draft-owner');
+  assert.equal(events.response.status, 200, JSON.stringify(events.error));
+  assert.deepEqual(events.data?.items.map(({ type }) => type),
+    ['deployment_verified', 'deployment_blocked', 'deployment_requested', 'plan_approved']);
+  assert.deepEqual(events.data?.items.map(({ target }) => [target.appId, target.environment]), Array(4).fill([appId, environment]));
+  assert.equal((await activity('outside-team')).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_activity', arguments: { teamId } })).structuredContent,
+    { ok: true, result: events.data });
+  const firstEvent = await activity('draft-owner', { type: 'deployment', limit: 1 });
+  assert.ok(firstEvent.data?.nextCursor);
+  const secondEvent = await activity('draft-owner', { type: 'deployment', limit: 1, cursor: firstEvent.data.nextCursor });
+  assert.equal(secondEvent.data?.items[0]?.type, 'deployment_blocked');
+  assert.equal((await activity('draft-owner', { type: 'approval', cursor: firstEvent.data.nextCursor })).response.status, 400);
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
   const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
   const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });

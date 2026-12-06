@@ -220,6 +220,11 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const approval = await approve(plan.data.digest);
     assert.ok(approval.data?.id);
     assert.deepEqual((await approve(plan.data.digest)).data, approval.data);
+    const activity = await rest.GET('/teams/{teamId}/activity', { headers: interactive, params: { path, query: { type: 'approval' } } });
+    assert.equal(activity.response.status, 200, JSON.stringify(activity.error));
+    const launchApprovals = activity.data?.items.filter(({ link }) => link?.href.endsWith('/dashboard/changes/' + plan.data!.id));
+    assert.equal(launchApprovals?.length, 1);
+    assert.equal(launchApprovals[0]?.type, 'plan_approved');
     assert.equal(deployments, 0, 'checking and approving a plan does not deploy');
     const apply = (approvalId: string) => rest.POST('/plans/{planId}/applications', { headers: interactive,
       params: { path: reviewPath, header: { 'Idempotency-Key': 'fixture-launch-application' } }, body: { digest: plan.data!.digest, approvalId } });

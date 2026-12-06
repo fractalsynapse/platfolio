@@ -32,6 +32,8 @@ import {
 import { MarketplaceInstallRecordSchema, matchesMarketplaceRelease, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
 import type { StoredWorkspaceReview, WorkspaceReviewRef } from './workspace-review.ts';
+import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
+  type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
@@ -89,6 +91,7 @@ export class MemoryStore implements Store {
       this.activeAppBuild(intent)) return;
     const record = queuedBuild(intent);
     this.appBuilds.set(record.id, record);
+    this.recordTeamWork(buildTeamActivity(record));
     return copy(record);
   }
 
@@ -121,6 +124,7 @@ export class MemoryStore implements Store {
     const current = this.appBuilds.get(record.id);
     if (!current || current.revision + 1 !== record.revision || activeBuild(record.state) && this.activeAppBuild(record)) return;
     this.appBuilds.set(record.id, record);
+    this.recordTeamWork(buildTeamActivity(record, current.state));
     return copy(record);
   }
 
@@ -144,6 +148,7 @@ export class MemoryStore implements Store {
       (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous && entry.state !== 'cancelled'))) return;
     const record = queuedAppDeployment(intent);
     this.appDeployments.set(id, record);
+    this.recordTeamWork(deploymentTeamActivity(record));
     return copy(record);
   }
 
@@ -196,6 +201,7 @@ export class MemoryStore implements Store {
     if (appDeploymentInProgress(record) && [...this.appDeployments.values()].some((entry) => entry.id !== record.id &&
       entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
     this.appDeployments.set(record.id, record);
+    this.recordTeamWork(deploymentTeamActivity(record, current.state));
     return copy(record);
   }
 
@@ -667,7 +673,10 @@ export class MemoryStore implements Store {
     const row = this.workspaceReviews.get(id);
     if (!row || row.actorId !== actorId || row.digest !== digest || Date.parse(row.expiresAt) <= Date.parse(now) ||
         this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
-    row.approvalId ??= approvalId;
+    if (!row.approvalId) {
+      row.approvalId = approvalId;
+      this.recordTeamWork(reviewTeamActivity(row, 'plan_approved', now));
+    }
     return copy(row);
   }
 
@@ -675,7 +684,10 @@ export class MemoryStore implements Store {
     const row = this.workspaceReviews.get(id);
     if (!row || row.actorId !== actorId || row.approvalId !== approvalId || row.operation ||
         this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
-    row.completedAt ??= now;
+    if (!row.completedAt) {
+      row.completedAt = now;
+      this.recordTeamWork(reviewTeamActivity(row, 'connection_completed', now));
+    }
     return copy(row);
   }
 
@@ -2407,6 +2419,19 @@ export class MemoryStore implements Store {
   async recentAuditForTargets(targets: readonly string[], limit: number) {
     const scoped = new Set(targets);
     return limit > 0 ? this.auditLog.filter(({ target }) => scoped.has(target)).slice(-limit).reverse().map(copy) : [];
+  }
+
+  private recordTeamWork(activity: TeamActivityWrite | undefined) {
+    if (activity) this.recordAudit(activity);
+  }
+
+  async listTeamActivity({ teamId, personId, types, limit, before }: TeamActivityQuery) {
+    if (!this.members.has(`${teamId}\u0000${personId}`)) return [];
+    const actions = new Set(types.map(teamActivityAction));
+    const rows = this.auditLog.filter(({ action, target }) => target === teamId && actions.has(action)).reverse();
+    const start = before ? rows.findIndex(({ id }) => id === before) : -1;
+    if (before && start < 0) return [];
+    return rows.slice(start + 1, start + 1 + limit).map(copy);
   }
 
   async saveNotificationRule(personId: string, input: NewNotificationRule): Promise<StoreResult<NotificationRule>> {

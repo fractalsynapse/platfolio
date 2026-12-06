@@ -2,6 +2,8 @@
 import Workspace from '../../../../layouts/Workspace.astro';
 import StatusChip from '../../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceCollectionFilters from '../../../../features/account/WorkspaceCollectionFilters.astro';
+import WorkspaceCollectionTable from '../../../../features/account/WorkspaceCollectionTable.astro';
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
 import { appRoutes, deploymentLabels, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
 import { readProductCollection } from '../../../../server/collection.ts';
@@ -43,18 +45,16 @@ const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, c
   <WorkspaceHeading title="Deployments" description="Track work across the team’s apps and environments.">
     <a class="button" href={base + '/apps'}>Open team apps</a>
   </WorkspaceHeading>
-  <form class="panel deployment-filters workspace-form" method="get" action={collection} data-deployment-filters aria-label="Deployment filters">
+  <WorkspaceCollectionFilters action={collection} label="Deployment filters">
     <label>App<select name="appId"><option value="">All apps</option>
       {apps.map((app) => <option value={app.id} selected={app.id === appId}>{app.displayName}</option>)}
     </select></label>
     <label>Environment<select name="environment"><option value="">All environments</option>
       {environments.map((name) => <option value={name} selected={name === environment}>{environmentName(name)}</option>)}
     </select></label>
-    <noscript><button class="button" type="submit">Apply filters</button></noscript>
-  </form>
+  </WorkspaceCollectionFilters>
   <p class="deployment-count">{items.length} {items.length === 1 ? 'deployment' : 'deployments'}{nextCursor ? ' on this page' : ''}</p>
-  {items.length ? <div class="panel deployment-records">
-    <table aria-label="Team deployments">
+  {items.length ? <WorkspaceCollectionTable label="Team deployments">
       <thead><tr><th scope="col">App and change</th><th scope="col">Environment</th><th scope="col">Result</th>
         <th scope="col">Release or source</th><th scope="col">Updated</th></tr></thead>
       <tbody>{items.map(({ id, scope, state, desired, applied, evidence }) => {
@@ -75,39 +75,16 @@ const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, c
           <td><span class="compact-label">Updated</span>{at ? <ObservationTime value={at} /> : '—'}</td>
         </tr>;
       })}</tbody>
-    </table>
-  </div> : <section class="panel panel-body"><h2>No matching deployments</h2><p>Choose another app or environment to review its history.</p>
+  </WorkspaceCollectionTable> : <section class="panel panel-body"><h2>No matching deployments</h2><p>Choose another app or environment to review its history.</p>
     {Object.keys(filters).length > 0 && <a href={collection}>Clear filters</a>}</section>}
   {(cursor || nextCursor) && <nav class="workspace-actions deployment-count" aria-label="Deployment pages">
     {cursor && <a href={filtersHref}>First page</a>}
     {nextCursor && <a href={collection + '?' + new URLSearchParams({ ...filters, cursor: nextCursor })}>Next page</a>}
   </nav>}
+  <p class="deployment-count"><a href={base + '/activity?' + new URLSearchParams({ from: returnTo, ...filters, type: 'deployment' })}>View deployment activity</a></p>
 </Workspace>
 
 <style>
-  .deployment-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); max-inline-size: none; background: var(--subtle); padding: .75rem; gap: .65rem; }
-  .deployment-filters label { font-size: .875rem; }
   .deployment-count { margin-block: .7rem; font-size: .875rem; }
-  .deployment-records { overflow: hidden; }
-  table { inline-size: 100%; border-collapse: collapse; text-align: start; font-size: .875rem; }
-  th, td { text-align: start; vertical-align: top; padding: .75rem; }
-  thead th { color: var(--muted); background: var(--subtle); font-size: .75rem; }
-  tbody tr { border-block-start: 1px solid var(--line); }
-  tbody small { display: block; margin-block-start: .2rem; font-weight: 400; color: var(--muted); }
   .evidence-link { display: block; margin-block-start: .25rem; }
-  .compact-label { display: none; }
-  @container (width < 40rem) {
-    table, tbody { display: block; }
-    thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-    tr { display: grid; padding: .65rem; }
-    th, td { padding: .2rem 0; }
-    td { display: grid; grid-template-columns: 5.65rem minmax(0, 1fr); }
-    .compact-label { display: inline; color: var(--muted); font-size: .75rem; }
-  }
 </style>
-
-<script>
-  for (const form of document.querySelectorAll<HTMLFormElement>('[data-deployment-filters]')) {
-    form.addEventListener('change', () => form.requestSubmit());
-  }
-</script>

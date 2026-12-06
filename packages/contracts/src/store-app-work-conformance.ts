@@ -21,4 +21,10 @@ export async function proveAppWorkHistory(store: Store, draft: AppDraft, outside
   assert.deepEqual((await store.listAppWork({ ...scope, before: page[0]! })).map(({ id }) => id), [first.id]);
   assert.deepEqual(await store.listAppWork({ ...scope, environment: 'staging' }), []);
   assert.deepEqual(await store.listAppWork({ ...scope, teamId: outsiderTeam }), []);
+  const activity = { teamId, personId, types: ['build_requested', 'build_blocked'] as const, limit: 3 };
+  const events = await store.listTeamActivity(activity);
+  assert.deepEqual(events.map(({ action }) => action), ['activity.build_requested', 'activity.build_blocked', 'activity.build_requested']);
+  assert.deepEqual((await store.listTeamActivity({ ...activity, types: ['build_blocked'], before: events[1]!.id })).map(({ id }) => id), []);
+  assert.deepEqual((await store.listTeamActivity({ ...activity, before: events[0]!.id })).map(({ id }) => id), events.slice(1).map(({ id }) => id));
+  assert.deepEqual(await store.listTeamActivity({ ...activity, teamId: outsiderTeam }), []);
 }

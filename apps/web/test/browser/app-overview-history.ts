@@ -46,6 +46,24 @@ export async function verifyAppOverviewAndHistory(page: Page, info: TestInfo) {
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Deployments' }).click();
   await expect(page).toHaveURL(filteredDeployments);
   await expect(environmentFilter).toHaveValue('production');
+  await page.getByRole('link', { name: 'View deployment activity' }).click();
+  const activity = page.url();
+  await expect(page.getByRole('heading', { name: 'Activity', exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Activity type' })).toHaveValue('deployment');
+  await expect(environmentFilter).toHaveValue('production');
+  const rows = page.getByRole('table', { name: 'Team activity' });
+  await expect(rows).toContainText('Starter Web OCI · Production');
+  await expect(rows).toContainText('Deployment requested');
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.screenshot({ path: info.outputPath('team-activity-compact.jpg'), fullPage: true });
+  await rows.getByRole('link', { name: 'Deployment verified', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
+  await page.getByRole('link', { name: 'Return to activity', exact: true }).click();
+  await expect(page).toHaveURL(activity);
+  await page.getByRole('link', { name: 'Return to deployments', exact: true }).click();
+  await expect(page).toHaveURL(filteredDeployments);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(deploymentHistory);
   await page.getByRole('link', { name: 'View deployment' }).click();
 }
