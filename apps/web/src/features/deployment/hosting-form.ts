@@ -37,6 +37,7 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       const entry = saved?.volumes.find((value) => value.volume === volume);
       if (storage === 'new') volumes.push({ volume, storage });
       else if (storage === 'existing' && entry?.storage === 'existing') volumes.push(entry);
+      else if (storage.startsWith('disk:')) volumes.push({ volume, storage: 'existing', resourceId: storage.slice(5) });
       else if (storage !== '' || entry?.storage === 'existing') return;
     }
     services.push({ service: source.name, runtime, exposure, ...(containerPort ? { containerPort } : {}), inputs, volumes });

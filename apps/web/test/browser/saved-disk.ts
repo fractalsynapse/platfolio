@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
@@ -21,16 +20,14 @@ export async function verifySavedDisk(page: Page) {
       name === 'web-production-volume' && mountPath === '/srv/assets');
     assert.ok(disk);
     const selected = { volume: 'assets', storage: 'existing' as const, resourceId: disk.id };
-    const revision = '"' + randomUUID() + '"';
-    const saved = await store.writeAppEnvironment({ actorId: app.authorId, key: randomUUID(), requestHash: randomUUID(),
-      previousRevision: current.revision, draft: { ...current, revision, mappings: { ...current.mappings,
-        services: current.mappings.services.map((service) => service.service === 'web'
-          ? { ...service, volumes: [selected] } : service) } } });
-    assert.equal(saved.status, 'saved');
     await page.getByRole('link', { name: 'Open configuration' }).click();
     const storage = page.getByLabel('Storage for assets');
+    await expect(storage.getByRole('option', { name: 'Use web-production-volume · /srv/assets' })).toHaveAttribute('value', 'disk:' + disk.id);
+    await storage.selectOption('disk:' + disk.id);
+    await page.getByRole('button', { name: 'Save hosting settings' }).click();
+    await expect(page.getByRole('status')).toContainText('Hosting settings saved for production.');
     await expect(storage).toHaveValue('existing');
-    await expect(storage.locator('option:checked')).toHaveText('Keep saved volume');
+    await expect(storage.locator('option:checked')).toHaveText('Keep web-production-volume');
     const viewport = page.viewportSize();
     const theme = await page.evaluate(() => localStorage.getItem('platfolio.theme'));
     await page.setViewportSize({ width: 360, height: 800 });

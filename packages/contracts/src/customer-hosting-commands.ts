@@ -39,6 +39,10 @@ const boundEnvironment = z.object({
   environment: z.string().min(1).max(64),
   service: z.string().min(1).max(64).optional(),
 }).strict();
+const volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
+export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
+  displayName: z.string().min(1).max(120).optional(),
+}).array().max(100);
 export const ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   checkOnly: z.literal(true).optional(),
@@ -157,6 +161,11 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     target: HostingTargetSchema,
     environment: z.enum(['production', 'staging']),
     selections: z.array(ExistingVolumeSelectionSchema).min(1).max(100),
+  })),
+  command('hosting-volume-choices', z.strictObject({
+    target: HostingTargetSchema,
+    environment: z.enum(['production', 'staging']),
+    mounts: volumeMount.array().min(1).max(100),
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
   command('hosting-staging-release', z.object({

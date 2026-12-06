@@ -37,7 +37,7 @@ import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
-import { ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { SpokeVerifiedBuildSchema } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
@@ -120,6 +120,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
         const response = await worker.call('hosting-volume-check', input);
         return response.ok && response.body === true;
+      };
+      const listVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[5]> = async (input) => {
+        if (!worker || !customer || customer.teamId !== input.target.teamId) return;
+        const response = await worker.call('hosting-volume-choices', input);
+        if (response.ok) return HostingVolumeChoicesSchema.safeParse(response.body).data?.map(({ displayName, ...choice }) =>
+          ({ ...choice, ...(displayName ? { displayName } : {}) }));
       };
       const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, {
         readCompose: spokeGithub?.readCompose,
@@ -212,7 +218,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
-        }, checkVolumes);
+        }, checkVolumes, listVolumes);
       const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);

@@ -3430,6 +3430,8 @@ The maintainer approved the OpenBao recovery contract update on December 5, 2026
 
 The maintainer approved the Compose and hosting contract update on December 5, 2026. OpenAPI `0.1.3` adds spoke app inspection, interactive owner access to the original file, and revisioned environment mappings. MCP `0.1.1` lets authorized callers inspect source metadata and read or edit the mappings. Those tools carry only the detected resources and named input references. Saving mappings requires the inspected digest and the current revision. Applying them still requires a separate deployment review. [`getAppDeploymentDefinition`](openapi.yaml#L3067) · [`getAppComposeSource`](openapi.yaml#L3093) · [`platfolio_set_hosting_mappings`](mcp.yaml#L962)
 
+The maintainer approved the attached volume picker on December 6, 2026. OpenAPI `0.1.4` and MCP `0.1.2` expose eligible disks to owners in the existing hosting mapping read. Resolve choices from the applied app, environment, service, and exact mount. Saving and applying must still verify ownership and attachment. [Configuration](#configuration) · [Compose import workflow](#32-bring-an-existing-compose-project) · [Hosting mapping read](openapi.yaml#L3360)
+
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |
 | Sign-in and verification | Existing sessions continue directly. Open a verification link in a different browser and show confirmed verification with direct sign-in, preserving the invitation or safe destination. Expired links offer a fresh request. Compact Keycloak edge states still need a design pass. [Sign in](#sign-in) · [Complete sign-in](#auth-callback) · [Keycloak error](#keycloak-auth-error) |

@@ -369,10 +369,15 @@ test('existing-volume verification reads later pages and refuses an incomplete o
   const begin = mock.operations.length;
   assert.equal(await verify(), true);
   assert.equal(mock.operations.slice(begin).filter((entry) => entry.startsWith('environment.volumeInstances:')).length, 2);
+  const choices = () => provider.listExistingVolumes(requested.instanceId, 'production', [
+    { service: 'api', mountPath: disk.mountPath }, { service: 'another-service', mountPath: disk.mountPath },
+  ]);
+  assert.deepEqual((await choices())?.map(({ resourceId }) => resourceId), [disk.id]);
 
   // An earlier match cannot hide a conflict on a later page.
   mock.volumes = [disk, ...otherDisks, { ...disk, id: 'fixture-conflicting-disk' }];
   assert.equal(await verify(), false);
+  assert.deepEqual(await choices(), []);
   mock.volumes = [...otherDisks, disk];
 
   const graph = mock.graphql.bind(mock);

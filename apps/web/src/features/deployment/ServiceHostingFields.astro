@@ -5,8 +5,9 @@ import { inputOutputs, inputValue } from './hosting-form.ts';
 interface Props {
   services: components['schemas']['DetectedComposeService'][];
   mappings: components['schemas']['ServiceHostingMapping'][];
+  eligibleVolumes: components['schemas']['EligibleHostingVolume'][] | undefined;
 }
-const { services, mappings } = Astro.props;
+const { services, mappings, eligibleVolumes } = Astro.props;
 ---
 {services.map((service, index) => {
   const saved = mappings.find(({ service: name }) => name === service.name);
@@ -43,12 +44,17 @@ const { services, mappings } = Astro.props;
       </div>;
     })}
     {service.volumes.map((volume, item) => {
-      const storage = saved?.volumes.find((entry) => entry.volume === volume)?.storage;
+      const selected = saved?.volumes.find((entry) => entry.volume === volume);
+      const storage = selected?.storage;
+      const options = eligibleVolumes?.filter((entry) => entry.volume === volume && entry.service === service.name) ?? [];
+      const current = selected?.storage === 'existing' ? options.find(({ resourceId }) => resourceId === selected.resourceId) : undefined;
       return <label>Storage for {volume} <select name={index + '-volume-' + item}>
-        {storage === 'existing' ? <option value="existing" selected>Keep saved volume</option>
+        {storage === 'existing' ? <option value="existing" selected>{current ? `Keep ${current.displayName ?? current.resourceId}` : 'Keep saved volume'}</option>
           : <option value="">Choose storage</option>}
         <option value="new" selected={storage === 'new'}>New persistent volume</option>
-      </select></label>;
+        {options.filter(({ resourceId }) => resourceId !== current?.resourceId).map((entry) =>
+          <option value={'disk:' + entry.resourceId}>Use {entry.displayName ?? entry.resourceId} · {entry.mountPath}</option>)}
+      </select>{storage === 'existing' && !current && <small>Confirm the saved volume in Railway before deploying.</small>}</label>;
     })}
   </fieldset>;
 })}
