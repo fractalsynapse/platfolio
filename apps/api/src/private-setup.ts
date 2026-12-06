@@ -48,7 +48,7 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     return result.body as MarketplaceConnection;
   }
 
-  async function readiness(actorId: string): Promise<Setup> {
+  async function readiness(actorId: string) {
     const status = await identity.status();
     const [storage, choice] = await Promise.all([vault(), context.store.readSetupPreference(actorId)]);
     const [connection, registryStatus] = storage.state === 'ready' ? await Promise.all([marketplace(), registry?.()]) : [];
@@ -62,29 +62,31 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     const chosen = revoked || choice?.marketplace === false || (choice?.marketplace === true && market === 'connected');
     const currentStep = status.temporaryPasswordActive ? 'change_password' : !status.smtpConfigured ? 'verify_mail'
       : storage.state !== 'ready' ? 'prepare_vault' : chosen ? 'ready' : 'connect_services';
-    return { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
+    const setup: Setup = { required: currentStep === 'change_password' || currentStep === 'verify_mail', currentStep,
       marketplace: market, vault: storage.state, mail: status.smtpConfigured ? 'ready' : 'unconfigured',
       ...(storage.state === 'ready' ? { registry: registryStorageState(registryStatus) } : {}),
       next: currentStep === 'connect_services' || currentStep === 'ready' ? { rel: 'marketplace-connection', href: marketplaceHref }
         : { rel: 'setup', href: new URL('/dashboard/setup', siteOrigin).href } };
+    return { setup, registryMode: registryStatus?.mode ?? 'included' };
   }
   const setup = bindProtectedOperation(contract, context, 'getSetup', async ({ operator }) => {
     if (!await localOwner(operator)) return { status: 403 };
-    return { status: 200, body: await readiness(operator.person.id) };
+    return { status: 200, body: (await readiness(operator.person.id)).setup };
   });
   const choice = bindProtectedOperation(contract, context, 'setSetupChoice', async ({ operator, headers, body }) => {
     if (!await localOwner(operator)) return { status: 403 };
     const actorId = operator.person.id;
     const selected = body as components['schemas']['SetupChoice'];
-    if (selected.registry === 'existing' || selected.registryConnectionId) {
+    if (selected.registryConnectionId) {
       return { status: 422, reason: 'Choose a registry connection after completing workspace setup.' };
     }
     const current = await readiness(actorId);
-    if (current.required || current.vault !== 'ready') return { status: 409, reason: 'Finish mail and secret storage setup first.' };
+    if (current.setup.required || current.setup.vault !== 'ready') return { status: 409, reason: 'Finish mail and secret storage setup first.' };
+    if (selected.registry !== current.registryMode) return { status: 422, reason: 'Refresh setup and use the registry configured in this workspace.' };
     if (!await context.store.saveSetupPreference(actorId, setupDigest(headers.get('Idempotency-Key')!), selected)) {
       return { status: 409, reason: 'This request key was used for a different setup choice.' };
     }
-    return { status: 200, body: await readiness(actorId) };
+    return { status: 200, body: (await readiness(actorId)).setup };
   });
   const getConnection = bindOperatorReader(contract, context, 'getMarketplaceConnection', async (personId, { path }) => {
     if (path.teamId !== teamId || !(await context.store.getTeamMember(teamId, personId)).ok) return { status: 404 };

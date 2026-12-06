@@ -239,17 +239,15 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'registry-status': {
-        if (!gatewayOrigin || !registryBackend) {
-          reply(200, { mode: 'included', status: 'pending' });
-          return;
-        }
+        const mode = retainedUser ? 'existing' : 'included';
+        if (!gatewayOrigin || !registryBackend) { reply(200, { mode, status: 'pending' }); return; }
         const reachable = await fetch(`http://${localGatewayHost}:${gatewayPort}/status`, {
           redirect: 'error', signal: AbortSignal.timeout(4000),
         }).then(async (response) => {
           await response.body?.cancel();
           return response.ok;
         }).catch(() => false);
-        reply(200, { mode: 'included', status: reachable ? 'pending' : 'degraded', origin: gatewayOrigin.origin,
+        reply(200, { mode, status: reachable ? 'pending' : 'degraded', origin: gatewayOrigin.origin,
           dnsName: gatewayOrigin.hostname, evidence: [
             { source: 'registry', freshness: 'current', result: reachable ? 'verified' : 'failed',
               observedAt: new Date().toISOString(), reference: 'Registry storage endpoint' },

@@ -12,6 +12,7 @@ test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the is
 
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(150_000);
+  const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
   await page.locator('#password').fill('fixture-temporary-owner-password-0123456789');
@@ -84,6 +85,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   }, { timeout: 45_000 }).toBe(1);
   await page.getByRole('link', { name: 'Return to setup' }).click();
   await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
+  await expect(page.getByText(`The ${external ? 'existing' : 'included'} private registry is configured for this workspace.`)).toBeVisible();
   await expect(page.getByText('Hub team Fixture team')).toBeVisible();
   await page.getByRole('button', { name: 'Finish setup and connect later' }).click();
   await expect(page.getByRole('heading', { name: 'Your workspace is ready' })).toBeVisible();
@@ -236,15 +238,19 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
-  await expect(page.getByText('Included private registry', { exact: true })).toBeVisible();
+  await expect(page.getByText(external ? 'Connected registry' : 'Included private registry', { exact: true })).toBeVisible();
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
-  await page.getByRole('button', { name: 'Verify included registry' }).click();
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Registry endpoint verified' }).count();
-  }).toBe(1);
-  await page.getByRole('link', { name: 'Back to container registry' }).click();
+  const verifyIncludedRegistry = page.getByRole('button', { name: 'Verify included registry' });
+  if (external) await expect(verifyIncludedRegistry).toHaveCount(0);
+  else {
+    await verifyIncludedRegistry.click();
+    await expect.poll(async () => {
+      await page.reload();
+      return page.getByRole('heading', { name: 'Registry endpoint verified' }).count();
+    }).toBe(1);
+    await page.getByRole('link', { name: 'Back to container registry' }).click();
+  }
   await verifyPrivateRegistryKeys(page, request);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Connections' }).click();
   await page.getByRole('link', { name: 'Fixture team', exact: true }).click();

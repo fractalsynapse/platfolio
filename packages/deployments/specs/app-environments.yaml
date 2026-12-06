@@ -1,5 +1,5 @@
 name: App environment drafts
-version: 0.1.0
+version: 0.1.1
 owner: private workspace
 interfaces:
   environment: ../../../docs/openapi.yaml#/components/schemas/Environment
@@ -63,6 +63,6 @@ sourceBuild:
   queue: Reserve one active build per app environment and journal the operation and attempt before dispatch.
   recovery: Look up the same attempt after an uncertain dispatch. A confirmed failed run can start a new attempt with a fresh retry key. Replaying a recorded retry key reads the resulting operation.
   evidence: Check the repository, workflow, attempt and exact commit in the GitHub run. A successful run waits for verified OCI artifacts.
-  report: The spoke records one signed report for the current run and attempt. The GitHub token names the spoke endpoint and operation, and the report supplies each built service in the app's included registry namespace.
-  verification: The private worker reads the exact manifest and blob bytes from the included registry. It records the verified digests and media types separately from CI evidence.
+  report: The spoke records one signed report for the current run and attempt. The GitHub token names the spoke endpoint and operation, and the report supplies each built service in the app's spoke registry namespace.
+  verification: The private worker reads the exact manifest and blob bytes from the configured registry. It records the verified digests and media types separately from CI evidence.
   verificationRetry: Recheck the same report after a registry failure. A verified build is evidence for deployment review. Applied pins come from provider read-back.
