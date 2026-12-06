@@ -10,6 +10,7 @@ import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
+import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
@@ -55,6 +56,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let confirmPush = false;
   let deploymentAttempts = 0;
   let deploymentSnapshot: object | undefined;
+  const cold = coldDeploymentFixture();
   let workspace = 'fixture-hosting-target';
   const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
   const starterCommit = 'a1'.repeat(20);
@@ -79,9 +81,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
-    if (command.action === 'hosting-observe') {
-      return deploymentSnapshot ? Response.json(deploymentSnapshot) : new Response(null, { status: 204 });
-    }
+    if (command.action === 'hosting-observe') return cold.observe(deploymentSnapshot);
+    if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
     if (command.action === 'hosting-apply') {
       const { target, plan } = command.body;
       deploymentAttempts++;
@@ -366,7 +367,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
     imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
-    setWorkspace: (target) => { workspace = target; }, deploymentAttempts: () => deploymentAttempts });
+    setWorkspace: (target) => { workspace = target; }, deploymentAttempts: () => deploymentAttempts, cold });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);

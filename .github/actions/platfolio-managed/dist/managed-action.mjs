@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "14.1.0";
+var CONTRACT_VERSION = "15.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -27319,7 +27319,7 @@ var RailwayInfraProvider = class {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input2, expectedImage) {
+  async redeploy(input2, expectedImage, expectedDeploymentId) {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!project) {
       return {
@@ -27377,10 +27377,11 @@ var RailwayInfraProvider = class {
         budgetSkipped.push(label);
         continue;
       }
-      if (this.registryCredentials) {
+      if (expectedDeploymentId && before.get(serviceId) !== expectedDeploymentId) throw new Error("The deployed service changed after review");
+      if (this.registryCredentials || expectedImage) {
         const info = await this.instanceStatus(project.id, env.id, serviceId, token);
-        if (expectedImage && info?.image !== expectedImage) throw new Error("The web image changed during identity delivery");
-        const registryCredentials = info && this.registryCredentials(info.image);
+        if (expectedImage && info?.image !== expectedImage) throw new Error("The configured image changed after review");
+        const registryCredentials = info && this.registryCredentials?.(info.image);
         if (registryCredentials) {
           await configureRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId }, { registryCredentials }).catch(() => {
             throw new Error("Railway refused the renewed private registry grant. Check private registry access on this workspace.");
@@ -28706,23 +28707,25 @@ var AppDraftSchema = external_exports.object({
 }).strict().refine((draft) => Boolean(draft.compose) !== Boolean(draft.acquisition), "Provide one source definition");
 
 // packages/contracts/src/app-deployment.ts
+var AppDeploymentServiceSchema = external_exports.strictObject({
+  service: external_exports.string().min(1),
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  deploymentId: external_exports.string().min(1).max(160)
+});
 var AppDeploymentRecordSchema = external_exports.strictObject({
   id: external_exports.uuid(),
   teamId: external_exports.string().min(1).max(160),
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
+  action: external_exports.enum(["deploy", "redeploy"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
   revision: external_exports.number().int().min(0),
   attempts: external_exports.number().int().min(0),
-  observed: external_exports.array(external_exports.strictObject({
-    service: external_exports.string().min(1),
-    digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
-    deploymentId: external_exports.string().min(1).max(160)
-  })).max(100).optional(),
-  reason: external_exports.enum(["settings_changed", "connection_changed", "unconfirmed", "runtime"]).optional()
+  observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  reason: external_exports.enum(["settings_changed", "connection_changed", "unconfirmed", "runtime", "pin_changed", "registry"]).optional()
 });
 
 // packages/contracts/src/github-build.ts
@@ -29325,6 +29328,11 @@ var boundEnvironment = external_exports.object({
   environment: external_exports.string().min(1).max(64),
   service: external_exports.string().min(1).max(64).optional()
 }).strict();
+var ReviewedRedeploySchema = boundEnvironment.extend({
+  previous: AppDeploymentServiceSchema.array().min(1).max(100),
+  checkOnly: external_exports.literal(true).optional()
+});
+var ReviewedRedeployResultSchema = external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]);
 var command = (action, body) => external_exports.object({ action: external_exports.literal(action), body }).strict();
 var PrivateRegistryKeyInputSchema = external_exports.object({ label: external_exports.string().trim().min(1).max(80) }).strict();
 var PrivateRegistryKeySchema = PrivateRegistryKeyInputSchema.extend({ id: external_exports.uuid(), createdAt: external_exports.iso.datetime() });
@@ -29473,7 +29481,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     sourceVolumeInstanceId: MarketplaceRecoveryCheckpointSchema.shape.target.shape.volumeInstanceId.optional()
   }).strict()),
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
-  command("hosting-redeploy", boundEnvironment)
+  command("hosting-redeploy", boundEnvironment),
+  command("hosting-redeploy-reviewed", ReviewedRedeploySchema)
 ]);
 var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
   external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),

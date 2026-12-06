@@ -1103,7 +1103,7 @@ export class RailwayInfraProvider implements InfraProvider {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string): Promise<RedeployResult> {
+  async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string, expectedDeploymentId?: string): Promise<RedeployResult> {
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!project) {
       return {
@@ -1169,10 +1169,11 @@ export class RailwayInfraProvider implements InfraProvider {
         budgetSkipped.push(label);
         continue;
       }
-      if (this.registryCredentials) {
+      if (expectedDeploymentId && before.get(serviceId) !== expectedDeploymentId) throw new Error('The deployed service changed after review');
+      if (this.registryCredentials || expectedImage) {
         const info = await this.instanceStatus(project.id, env.id, serviceId, token);
-        if (expectedImage && info?.image !== expectedImage) throw new Error('The web image changed during identity delivery');
-        const registryCredentials = info && this.registryCredentials(info.image);
+        if (expectedImage && info?.image !== expectedImage) throw new Error('The configured image changed after review');
+        const registryCredentials = info && this.registryCredentials?.(info.image);
         if (registryCredentials) {
           await configureRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId }, { registryCredentials })
             .catch(() => { throw new Error('Railway refused the renewed private registry grant. Check private registry access on this workspace.'); });

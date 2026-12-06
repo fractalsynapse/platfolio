@@ -2137,6 +2137,7 @@ export class PostgresStore implements Store {
 
   reserveAppDeployment(...args: Parameters<AppDeployments['reserveAppDeployment']>) { return this.appDeployments.reserveAppDeployment(...args); }
   readAppDeployment(id: string) { return this.appDeployments.readAppDeployment(id); }
+  latestAppDeployment(...args: Parameters<AppDeployments['latestAppDeployment']>) { return this.appDeployments.latestAppDeployment(...args); }
   reserveAppBuild(...args: Parameters<AppBuilds['reserveAppBuild']>) { return this.appBuilds.reserveAppBuild(...args); }
   readAppBuild(id: string) { return this.appBuilds.readAppBuild(id); }
   findVerifiedAppBuild(...args: Parameters<AppBuilds['findVerifiedAppBuild']>) { return this.appBuilds.findVerifiedAppBuild(...args); }

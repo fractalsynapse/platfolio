@@ -561,6 +561,7 @@ export interface Store {
   forgetInstallationJournal(teamId: string, personId: string, id: string, version: number): Promise<boolean>;
   reserveAppDeployment: AppDeployments['reserveAppDeployment'];
   readAppDeployment: AppDeployments['readAppDeployment'];
+  latestAppDeployment: AppDeployments['latestAppDeployment'];
   readAppDeploymentEvidence: AppDeployments['readAppDeploymentEvidence'];
   pendingAppDeployments: AppDeployments['pendingAppDeployments'];
   writeAppDeployment: AppDeployments['writeAppDeployment'];

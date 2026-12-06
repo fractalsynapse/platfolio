@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 import { saveDisposableRetainedPullKey, verifyPrivateRegistryKeys } from './private-registry.ts';
@@ -270,6 +271,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
     return page.getByRole('heading', { level: 1 }).textContent();
   }, { timeout: 45_000 }).toBe('Deployment verified');
   await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(buildDigest);
+  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await page.getByText('Show exact pins').click();
+  await verifyColdRedeployFromEvidence(page);
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();
@@ -381,6 +385,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
+  await verifyColdRedeployFromEvidence(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
   await page.reload();

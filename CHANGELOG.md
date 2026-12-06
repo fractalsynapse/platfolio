@@ -16,6 +16,13 @@ included registry. Owners can retry that check from the same operation and
 review the verified images before deploying them. The worker gives Railway
 pull access to those images from the spoke registry.
 
+### Added — Cold redeploy an applied pin (#288)
+
+The deployment evidence page opens a review of the running pin and the
+services the worker will redeploy. The worker checks image availability and
+placement before renewing pull access. The operation verifies newly observed
+deployments on the same images and keeps the prior record in history.
+
 ### Added — Review first app deployments (#288)
 
 Spoke owners can save hosting settings and inspect the planned services,

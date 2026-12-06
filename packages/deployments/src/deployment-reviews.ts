@@ -12,7 +12,8 @@ type Connection = components['schemas']['Connection'];
 type Intent = components['schemas']['LifecyclePlanInput'];
 type Address = AppDraftScope & { appId: string; environment: string };
 type ReviewStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
-  'readSpokeAcquisition' | 'findVerifiedAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview'>;
+  'readSpokeAcquisition' | 'findVerifiedAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
+  'latestAppDeployment' | 'readAppDeploymentEvidence'>;
 export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
 
 export type DeploymentReview = {
@@ -21,6 +22,8 @@ export type DeploymentReview = {
   providerPlan?: InfraPlan;
   providerTarget?: string;
   buildId?: string;
+  previousDeploymentId?: string;
+  redeployService?: string;
   mappingRevision: string;
 };
 
@@ -37,9 +40,60 @@ function projection(plan: InfraPlan): NonNullable<Plan['services']> {
   ];
 }
 
-export function deploymentReviews(store: ReviewStore, siteOrigin: string, installationId: string, readConnection: ReadConnection) {
+export function deploymentReviews(store: ReviewStore, siteOrigin: string, installationId: string, readConnection: ReadConnection,
+  checkRedeploy?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
+
+  async function reserve(review: DeploymentReview, address: Address, requestKey: string, intentDigest: string) {
+    const { id, digest, expiresAt } = review.plan;
+    const { teamId, personId: actorId } = address;
+    const saved = await store.reserveWorkspaceReview({ id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document: review });
+    return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
+  }
+
+  async function redeploy(address: Address, input: Intent, requestKey: string, mappingRevision: string) {
+    const current = await store.latestAppDeployment(address);
+    const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
+    const applied = found?.review as DeploymentReview | undefined;
+    const pin = applied?.plan.proposed;
+    const plan = applied?.providerPlan;
+    if (!current?.observed || applied?.kind !== 'deployment' || !pin || !plan) {
+      return { status: 422, reason: 'Deploy this environment and verify it before requesting a cold redeploy.' } as const;
+    }
+    if (input.expectedAppliedDigest && input.expectedAppliedDigest !== pin.digest) {
+      return { status: 412, reason: 'The applied pin changed. Open the current deployment and review it again.' } as const;
+    }
+    const selected = projection(plan).filter(({ service, kind }) => kind !== 'storage' && (!input.service || input.service === service));
+    if (!selected.length) return { status: 422, reason: 'Choose a deployed container in this environment.' } as const;
+    const { teamId, personId } = address;
+    const intentDigest = hash(['redeploy', address, mappingRevision, current.id, input.service, input.hostingConnectionId]);
+    const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
+    if (previous) return previous.intentDigest === intentDigest ? response(previous.document as DeploymentReview)
+      : { status: 409, reason: 'The applied deployment changed. Start a fresh review.' } as const;
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const connection = await readConnection(address);
+    const target = applied.providerTarget;
+    const sameConnection = target && connection && connection.id === applied.plan.targetConnection && connection.status === 'verified' &&
+      connection.allowedResources?.includes(target) && (!input.hostingConnectionId || input.hostingConnectionId === connection.id);
+    const { redeployService: _previousService, ...appliedReview } = applied;
+    const review: DeploymentReview = { ...appliedReview, mappingRevision, previousDeploymentId: current.id, ...(input.service ? { redeployService: input.service } : {}),
+      plan: { ...applied.plan, id, action: 'redeploy', expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, pin.digest, plan.planHash]),
+        review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
+        expected: pin, proposed: pin, services: selected.map((service) => ({ ...service, change: 'reuse' })),
+        evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id }],
+        changes: ['Pull the applied images again for ' + selected.map(({ service }) => service).join(', ') + '.',
+          'Keep the environment configuration, domains, bindings, and attached storage.'],
+        blockers: sameConnection ? [] : [{ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by this deployment.' }],
+      },
+    };
+    if (sameConnection && checkRedeploy) {
+      const blocker = await checkRedeploy(review, personId);
+      if (blocker) review.plan.blockers.push(blocker);
+    }
+    return reserve(review, address, requestKey, intentDigest);
+  }
 
   return async function preview(address: Address, input: Intent, key: string) {
     const { teamId, personId, appId, environment } = address;
@@ -49,6 +103,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const app = await store.findAppDraft(teamId, { id: appId });
     const settings = (await store.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment);
     if (!app || !settings) return { status: 404 } as const;
+    if (input.action === 'redeploy' && !input.candidateReleaseId && !input.stagingDeploymentId &&
+      !input.previousDeploymentId && !input.restorePointId && !input.destination) {
+      return redeploy(address, input, hash(key), settings.revision);
+    }
     if (input.action !== 'deploy' || input.candidateReleaseId || input.expectedAppliedDigest || input.stagingDeploymentId ||
       input.previousDeploymentId || input.restorePointId || input.service || input.destination) {
       return { status: 422, reason: 'Choose the first deployment of the saved app and environment.' } as const;
@@ -103,7 +161,6 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const review: DeploymentReview = { kind: 'deployment', plan, mappingRevision: settings.revision,
       ...(build && verified ? { buildId: build.id } : {}),
       ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) };
-    const saved = await store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey, intentDigest, digest: plan.digest, expiresAt, document: review });
-    return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
+    return reserve(review, address, requestKey, intentDigest);
   };
 }

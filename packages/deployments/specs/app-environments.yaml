@@ -29,6 +29,13 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+coldRedeploy:
+  authority: A spoke owner reviews the latest applied pin. HTTP and MCP share the same review. The interactive owner applies it.
+  placement: The journal binds the previous verified deployment and the provider workspace to the submitted review.
+  preflight: Read the selected deployment IDs and exact image digests and check that pinned content remains available.
+  apply: Verify the same IDs again before renewing scoped pull credentials and redeploying only the reviewed services.
+  evidence: Confirm new live deployment IDs on the original pin. Preserve reports for earlier deployments and the attached storage.
+  retry: Retry a registry failure after restoring access. Reconcile an uncertain provider result using read-back without reissuing the deploy.
 sourceBuild:
   http: requestBuild, retryOperation, getOperation, getDeployment
   mcp: platfolio_get_operation, platfolio_get_deployment

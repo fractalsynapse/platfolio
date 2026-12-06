@@ -27,6 +27,7 @@ test('source deployment sends scoped credentials only for the exact verified ima
   production.buckets = [];
   production.databases = [];
   const service = production.services[0]!;
+  production.volumes = [{ name: 'app-data', service: service.name, mountPath: '/data' }];
   service.secrets = [];
   const repository = 'registry.fixture.test/platfolio/team-fixture/projects/app-fixture/' + service.name;
   service.image = buildImageName({ repository, digest: service.digest });
@@ -41,6 +42,7 @@ test('source deployment sends scoped credentials only for the exact verified ima
     return execute(input);
   };
   const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture', workspaceId: 'ws-1' }), {
+    verifyBuild: async () => { if (!available) throw new Error('Pinned content is unavailable'); },
     built: async () => {
       if (!available) throw new Error('Pinned content is unavailable');
       return { username: 'build-pull-fixture', password: 'fixture-password' };
@@ -48,9 +50,10 @@ test('source deployment sends scoped credentials only for the exact verified ima
     retained: async () => assert.fail('a source build uses the spoke registry'),
     published: async () => assert.fail('a source build needs no hub credential'),
   }, driver);
-  const instance = execution.bindInstance!({ id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'app-fixture',
+  const target: HostingTarget = { id: plan.instanceId, teamId: plan.teamId, provider: 'railway', name: 'app-fixture',
     build: { id: randomUUID(), environment: 'production', images: [{ repository, digest: service.digest, service: service.name,
-      mediaType: 'application/vnd.oci.image.manifest.v1+json' }] } })!;
+      mediaType: 'application/vnd.oci.image.manifest.v1+json' }] } };
+  const instance = execution.bindInstance!(target)!;
   await assert.rejects(instance.applyPlan({ ...plan, environments: [{ ...production, services: [{ ...service, image: 'other.fixture.test/web' }] }] }),
     /verified build images/);
   await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
@@ -58,7 +61,31 @@ test('source deployment sends scoped credentials only for the exact verified ima
   available = true;
   assert.equal((await instance.applyPlan(plan)).verified, true);
   assert.ok(credentials.some(({ image, username }) => image === privatePin && username === 'build-pull-fixture'));
-  assert.equal((await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin)?.deployedDigest, service.digest);
+  const before = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
+  const storage = structuredClone(driver.volumes);
+  assert.equal(storage.length, 1);
+  assert.equal(before?.deployedDigest, service.digest);
+  const checked = { target, environment: 'production', previous: [{ service: service.name, digest: service.digest, deploymentId: before!.deploymentId! }] };
+  const deploymentCount = () => driver.operations.filter((entry) => entry.startsWith('serviceInstanceDeploy:')).length;
+  const calls = deploymentCount();
+  const operationStart = driver.operations.length;
+  assert.equal(await execution.redeployReviewed({ ...checked, previous: [{ ...checked.previous[0]!, deploymentId: 'stale' }] }), 'stale');
+  available = false;
+  assert.equal(await execution.redeployReviewed({ ...checked, checkOnly: true }), 'registry');
+  assert.equal(await execution.redeployReviewed(checked), 'registry');
+  assert.equal(deploymentCount(), calls);
+  available = true;
+  assert.equal(await execution.redeployReviewed({ ...checked, checkOnly: true }), 'ready');
+  assert.equal(deploymentCount(), calls);
+  assert.equal(await execution.redeployReviewed(checked), 'submitted');
+  const after = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
+  assert.equal(after?.deployedDigest, service.digest);
+  assert.notEqual(after?.deploymentId, before?.deploymentId);
+  assert.equal(await execution.redeployReviewed(checked), 'stale');
+  assert.equal(deploymentCount(), calls + 1);
+  assert.deepEqual(driver.volumes, storage);
+  assert.ok(driver.operations.slice(operationStart).every((entry) =>
+    !/^(?:projectCreate|environmentCreate|serviceCreate|volumeCreate|volumeInstanceUpdate|variableUpsert):/.test(entry)));
 });
 
 test('retained pulls use the exact copy on first apply and redeploy while existing hub pulls keep their source', async () => {

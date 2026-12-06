@@ -11,8 +11,8 @@ import { customerMarketplaceConnection, privateMarketplaceOrigin } from './custo
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
-import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
-import { buildDeploymentImages, verifyBuildImages } from './customer-build-images.ts';
+import { customerMarketplaceRetention, customerRegistryOrigin, verifyCustomerCopy } from './customer-marketplace-retention.ts';
+import { customerBuildDeployments, verifyBuildImages } from './customer-build-images.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
@@ -28,7 +28,7 @@ import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-rele
 import { MarketplaceRecoveryBlocked } from '../packages/contracts/src/marketplace-recovery.ts';
 import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
-import { artifactImages, artifactNamespace } from '../apps/control-plane/src/marketplace-artifacts.ts';
+import { artifactImages, artifactNamespace, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { createRegistryGateway } from '../apps/control-plane/src/artifact-gateway.ts';
 
 const directory = process.env.PLATFOLIO_LAUNCH_STATE_DIR;
@@ -107,25 +107,25 @@ const hosting = privateRailwayExecution(team, async () => {
   if (await bao.status() !== 'ready') throw new Error('Unlock OpenBao before managing a project');
   return oauth.credential();
 }, {
-  async built(target) {
-    if (!registryBackend || !gatewayOrigin || !registryKeys || !target.build) throw new Error('The private build registry is unavailable');
-    const { namespace, images } = await buildDeploymentImages(team!, registryBackend, gatewayOrigin, target);
-    return registryKeys.buildDeployment(target.build.id, namespace, images);
-  },
-  async retained(artifact) {
+  ...customerBuildDeployments(team, registryBackend || undefined, gatewayOrigin, registryKeys || undefined),
+  async retained(artifact, verify) {
     if (!gatewayOrigin || !registryRetention || !registryKeys) return;
-    const copy = await registryRetention.deploymentCopy(artifact);
+    const copy = await (verify ? registryRetention.recoveryCopy(artifact) : registryRetention.deploymentCopy(artifact));
     if (!copy) return;
     return {
       images: new Map(copy.images.map(({ published, retained }) => [published, registryAlias(gatewayOrigin, retained)])),
       credential: () => registryKeys.deployment(copy.receipt),
     };
   },
-  async published({ selection, images }) {
+  async published({ selection, images }, verify) {
     const ticket = await marketplace.pullGrant(selection);
     const namespace = artifactNamespace(selection.platformId, selection.version);
     if (namespace !== ticket.namespace) throw new Error('Registry grant did not match this release');
-    artifactImages({ origin: ticket.registry }, namespace, images);
+    const scoped = artifactImages({ origin: ticket.registry }, namespace, images);
+    if (verify) {
+      const deadline = AbortSignal.timeout(120_000);
+      for (const image of scoped) await verifyCustomerCopy({ origin: ticket.registry, authorization: registryAuthorization(ticket) }, image, deadline);
+    }
     return { username: ticket.username, password: ticket.password };
   },
 });
@@ -453,6 +453,9 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
           if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
           reply(409, { code: error.code });
         }
+        return;
+      case 'hosting-redeploy-reviewed':
+        reply(200, await hosting.redeployReviewed(command.body));
         return;
       case 'hosting-apply':
       case 'hosting-observe':

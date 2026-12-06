@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ManagedRegistryKeyInputSchema, SpokeBuildImagesSchema, SpokeVerifiedBuildSchema } from './spoke-registry-key.ts';
 import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
+import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
 import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
@@ -38,6 +39,13 @@ const boundEnvironment = z.object({
   environment: z.string().min(1).max(64),
   service: z.string().min(1).max(64).optional(),
 }).strict();
+export const ReviewedRedeploySchema = boundEnvironment.extend({
+  previous: AppDeploymentServiceSchema.array().min(1).max(100),
+  checkOnly: z.literal(true).optional(),
+});
+export const ReviewedRedeployResultSchema = z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']);
+export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
+export type ReviewedRedeployResult = z.infer<typeof ReviewedRedeployResultSchema>;
 
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
@@ -173,6 +181,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   }).strict()),
   command('hosting-remove', z.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command('hosting-redeploy', boundEnvironment),
+  command('hosting-redeploy-reviewed', ReviewedRedeploySchema),
 ]);
 
 export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [

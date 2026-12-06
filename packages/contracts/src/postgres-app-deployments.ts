@@ -12,7 +12,7 @@ export function postgresAppDeployments(pool: Pool, tables: {
   };
   return {
     async reserveAppDeployment(intent) {
-      const { id, teamId, appId, environment, actorId, approvalId, mappingRevision, createdAt } = intent;
+      const { id, teamId, appId, environment, actorId, approvalId, mappingRevision, createdAt, action, previous } = intent;
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -25,13 +25,18 @@ export function postgresAppDeployments(pool: Pool, tables: {
                AND r.expires_at > clock_timestamp() AND m.role = 'owner' AND e.revision = $7
                AND r.document ->> 'kind' = 'deployment' AND r.document ->> 'mappingRevision' = e.revision
                AND r.document #>> '{plan,scope,appId}' = a.id::text AND r.document #>> '{plan,scope,environment}' = e.name
-             FOR UPDATE OF a, e, m`, [id, teamId, appId, environment, actorId, approvalId, mappingRevision]);
+               AND r.document #>> '{plan,action}' = $8 AND r.document ->> 'previousDeploymentId' IS NOT DISTINCT FROM $9
+             FOR UPDATE OF a, e, m`, [id, teamId, appId, environment, actorId, approvalId, mappingRevision, action, previous ?? null]);
         let recorded;
         if (approval.rowCount) {
           const { rows } = await client.query<{ document: unknown }>(
-            `INSERT INTO ${tables.deployments} (id, team_id, app_id, environment, created_at, state, document)
-               VALUES ($1, $2, $3, $4, $5, 'queued', $6)
-               ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, appId, environment, createdAt, queuedAppDeployment(intent)]);
+            `INSERT INTO ${tables.deployments} (id, team_id, app_id, environment, created_at, state, document, action)
+               SELECT $1, $2, $3, $4, $5, 'queued', $6, $7
+               WHERE $7 = 'deploy' OR $8::uuid = (
+                 SELECT id FROM ${tables.deployments} WHERE app_id = $3 AND environment = $4 AND state = 'succeeded'
+                 ORDER BY created_at DESC, id DESC LIMIT 1
+               )
+               ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, appId, environment, createdAt, queuedAppDeployment(intent), action, previous ?? null]);
           recorded = rows[0] && AppDeploymentRecordSchema.parse(rows[0].document);
         }
         await client.query('COMMIT');
@@ -44,6 +49,10 @@ export function postgresAppDeployments(pool: Pool, tables: {
     async readAppDeployment(id) {
       if (!z.uuid().safeParse(id).success) return;
       return (await select('id = $1', [id]))[0];
+    },
+    async latestAppDeployment({ teamId, appId, environment }) {
+      return (await select("team_id = $1 AND app_id = $2 AND environment = $3 AND state = 'succeeded'", [teamId, appId, environment],
+        'ORDER BY created_at DESC, id DESC LIMIT 1'))[0];
     },
     async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }) {
       if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(appId).success) return;
@@ -60,11 +69,15 @@ export function postgresAppDeployments(pool: Pool, tables: {
     },
     async writeAppDeployment(next) {
       const record = AppDeploymentRecordSchema.parse(next);
-      const { rows } = await pool.query<{ document: unknown }>(
+      const updated = await pool.query<{ document: unknown }>(
         `UPDATE ${tables.deployments} SET state = $5, revision = $6, document = $7
-           WHERE id = $1 AND team_id = $2 AND app_id = $3 AND environment = $4 AND revision = $6::int - 1
-           RETURNING document`, [record.id, record.teamId, record.appId, record.environment, record.state, record.revision, record]);
-      return rows[0] && AppDeploymentRecordSchema.parse(rows[0].document);
+           WHERE id = $1 AND team_id = $2 AND app_id = $3 AND environment = $4 AND revision = $6::int - 1 AND action = $8
+           RETURNING document`, [record.id, record.teamId, record.appId, record.environment, record.state, record.revision, record, record.action])
+        .catch((error: unknown) => {
+          if ((error as { code?: string }).code !== '23505') throw error;
+        });
+      const row = updated?.rows[0];
+      return row && AppDeploymentRecordSchema.parse(row.document);
     },
   };
 }

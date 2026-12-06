@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `05bc969ecd1a60c7`.
- * MINOR 14.0.0 -> 14.1.0 (surface diff: 0 removed, 0 widened, 17 added, 0 reordered)
+ * Derived from the baseline digest `b9f5607dd6b53d8e`.
+ * MAJOR 14.1.0 -> 15.0.0 (surface diff: 3 removed, 1 widened, 31 added, 0 reordered); acknowledged: The internal deployment journal now records an action, retains separate cold redeploy history, and distinguishes stale pins and registry failures. Migration 028 updates original deployment rows; the locked product contracts are unchanged.
  */
-export const CONTRACT_VERSION: string = '14.1.0';
+export const CONTRACT_VERSION: string = '15.0.0';

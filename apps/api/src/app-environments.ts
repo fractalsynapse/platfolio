@@ -9,8 +9,8 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
 
 export function bindDeploymentReviews(contract: ProductContract, context: KernelContext, siteOrigin: string, installationId: string,
-  readConnection: Parameters<typeof deploymentReviews>[3]) {
-  const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection);
+  readConnection: Parameters<typeof deploymentReviews>[3], checkRedeploy?: Parameters<typeof deploymentReviews>[4]) {
+  const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy);
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),

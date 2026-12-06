@@ -60,7 +60,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         const recovery = command.data.action === 'hosting-recovery-inventory';
         const verifyRecoveryImages = command.data.action === 'hosting-recovery-inventory' && command.data.body.verifyImages;
         const response = await request(config.workerUrl + '/launch', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
             : verifyRecoveryImages ? privateOperationTimeoutMs
             : action === 'registry-verify-build' ? 150_000
             : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000

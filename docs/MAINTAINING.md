@@ -201,6 +201,17 @@ provisioning and supplies a pull credential limited to their repositories and
 digests. GitHub and the hub are outside this pull path.
 [GitHub Actions OIDC claims](https://docs.github.com/en/actions/reference/security/oidc)
 
+### Cold redeploy a verified environment
+
+Open the deployment evidence and select **Review cold redeploy**. Confirm the
+applied pin and services. A missing digest or changed provider deployment
+blocks review. The worker checks the same placement again before redeploying
+and keeps the existing environment configuration and volume attachments.
+When Railway's response is uncertain, **Check redeploy** reads deployment
+IDs and image digests for the same operation. It can verify the result
+without submitting another deploy.
+[Railway deployment actions](https://docs.railway.com/deployments/deployment-actions)
+
 ### Browser session storage
 
 The site and API use the same migration schema within an installation.

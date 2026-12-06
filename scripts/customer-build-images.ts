@@ -2,6 +2,7 @@ import { buildImageName, registryBuildNamespace, type SpokeBuildImages } from '.
 import { artifactImages } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { customerRegistryOrigin, verifyCustomerCopy, type Registry } from './customer-marketplace-retention.ts';
 import type { HostingTarget } from '../packages/contracts/src/customer-hosting-commands.ts';
+import type { customerRegistryKeys } from './customer-registry-keys.ts';
 
 export async function verifyBuildImages(team: string, backend: Registry, gateway: URL, selection: SpokeBuildImages) {
   const origin = customerRegistryOrigin(backend.origin, true);
@@ -34,4 +35,20 @@ export async function buildDeploymentImages(team: string, backend: Registry, gat
   await verifyBuildImages(team, backend, gateway, { app: target.name, artifacts });
   const images = artifactImages(gateway, namespace, target.build.images.map((image) => buildImageName(image) + '@' + image.digest));
   return { namespace, images };
+}
+
+export function customerBuildDeployments(team: string, backend: Registry | undefined, gateway: URL | undefined,
+  keys: Pick<ReturnType<typeof customerRegistryKeys>, 'buildDeployment'> | undefined) {
+  async function verify(target: HostingTarget) {
+    if (!backend || !gateway || !target.build) throw new Error('The private build registry is unavailable');
+    return buildDeploymentImages(team, backend, gateway, target);
+  }
+  return {
+    async built(target: HostingTarget) {
+      if (!keys || !target.build) throw new Error('The private build registry is unavailable');
+      const { namespace, images } = await verify(target);
+      return keys.buildDeployment(target.build.id, namespace, images);
+    },
+    async verifyBuild(target: HostingTarget) { await verify(target); },
+  };
 }

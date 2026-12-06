@@ -3,7 +3,8 @@ import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionReq
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
-import { AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress, type AppDeploymentIntent, type AppDeploymentRecord } from './app-deployment.ts';
+import { appDeploymentInProgress, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
+  type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope } from './app-deployment.ts';
 import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
@@ -124,19 +125,23 @@ export class MemoryStore implements Store {
   }
 
   async reserveAppDeployment(intent: AppDeploymentIntent) {
-    const { id, teamId, actorId, appId, environment, approvalId, mappingRevision } = intent;
+    const { id, teamId, actorId, appId, environment, approvalId, mappingRevision, action, previous } = intent;
     const approval = await this.readWorkspaceReview(id, actorId);
     if (!approval || approval.teamId !== teamId || approval.approvalId !== approvalId) return;
     const saved = this.appDeployments.get(id);
     if (saved) return copy(saved);
     const current = (await this.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment);
-    const review = approval.document as { kind?: string; mappingRevision?: string; plan?: { scope: { appId?: string; environment?: string } } };
+    const review = approval.document as { kind?: string; mappingRevision?: string; previousDeploymentId?: string;
+      plan?: { action: string; scope: { appId?: string; environment?: string } } };
     if (Date.parse(approval.expiresAt) <= Date.parse(this.clock()) || current?.revision !== mappingRevision ||
-      review.kind !== 'deployment' || review.mappingRevision !== mappingRevision ||
+      review.kind !== 'deployment' || review.mappingRevision !== mappingRevision || review.plan?.action !== action ||
+      review.previousDeploymentId !== previous || this.members.get(teamId + '\u0000' + actorId)?.role !== 'owner' ||
       review.plan?.scope.appId !== appId || review.plan.scope.environment !== environment) return;
     const existing = this.appDeployments.get(id);
     if (existing) return copy(existing);
-    if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment && entry.state !== 'cancelled')) return;
+    if (action === 'redeploy' && (!previous || this.currentAppDeployment(intent)?.id !== previous)) return;
+    if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment &&
+      (appDeploymentInProgress(entry) || action === 'deploy' && entry.action === 'deploy' && entry.state !== 'cancelled'))) return;
     const record = queuedAppDeployment(intent);
     this.appDeployments.set(id, record);
     return copy(record);
@@ -145,6 +150,17 @@ export class MemoryStore implements Store {
   async readAppDeployment(id: string) {
     const record = this.appDeployments.get(id);
     return record && copy(record);
+  }
+
+  private currentAppDeployment({ teamId, appId, environment }: AppDeploymentScope) {
+    return [...this.appDeployments.values()].filter((entry) => entry.teamId === teamId && entry.appId === appId &&
+      entry.environment === environment && entry.state === 'succeeded')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
+  }
+
+  async latestAppDeployment(scope: AppDeploymentScope) {
+    const current = this.currentAppDeployment(scope);
+    return current && copy(current);
   }
 
   async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }: AppDeploymentAddress) {
@@ -164,8 +180,10 @@ export class MemoryStore implements Store {
   async writeAppDeployment(next: AppDeploymentRecord) {
     const record = AppDeploymentRecordSchema.parse(next);
     const current = this.appDeployments.get(record.id);
-    if (!current || current.teamId !== record.teamId || current.appId !== record.appId ||
+    if (!current || current.teamId !== record.teamId || current.appId !== record.appId || current.action !== record.action ||
       current.environment !== record.environment || record.revision !== current.revision + 1) return;
+    if (appDeploymentInProgress(record) && [...this.appDeployments.values()].some((entry) => entry.id !== record.id &&
+      entry.appId === record.appId && entry.environment === record.environment && appDeploymentInProgress(entry))) return;
     this.appDeployments.set(record.id, record);
     return copy(record);
   }

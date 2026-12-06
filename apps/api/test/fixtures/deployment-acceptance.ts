@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type { Client } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { createProductClient } from '@platfolio/ui/sdk';
+import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deployment-acceptance.ts';
 
-export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts }: {
+export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold }: {
   plan: components['schemas']['Plan'];
   pin: components['schemas']['Pin'];
   client: () => ReturnType<typeof createProductClient>;
@@ -12,6 +13,7 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   mcp: Client;
   setWorkspace: (workspace: string) => void;
   deploymentAttempts: () => number;
+  cold: ReturnType<typeof coldDeploymentFixture>;
 }) {
   const approval = await client().POST('/plans/{planId}/approvals', {
     headers: auth('draft-owner'), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
@@ -66,5 +68,6 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.equal((await readDeployment('draft-owner', 'staging')).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
     { ok: true, result: verified.data });
+  await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
   return completed;
 }

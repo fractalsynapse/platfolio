@@ -37,6 +37,7 @@ import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
+import { ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { SpokeVerifiedBuildSchema } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
@@ -138,6 +139,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const response = await worker.call('hosting-apply', { target, plan });
           if (response.ok) return ApplyResultSchema.safeParse(response.body).data;
         },
+        async redeploy(input) {
+          const response = await worker.call('hosting-redeploy-reviewed', input);
+          if (response.ok) return ReviewedRedeployResultSchema.safeParse(response.body).data;
+        },
         async observe(target) {
           const response = await worker.call('hosting-observe', target);
           if (!response.ok) return false;
@@ -164,7 +169,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
         });
-      const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting);
+      const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
+        deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
