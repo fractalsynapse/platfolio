@@ -5,6 +5,7 @@ import { activeBuild, type AppBuild } from '../../contracts/src/app-build.ts';
 import type { AppDeploymentAddress } from '../../contracts/src/app-deployment.ts';
 import { GithubBuildRequestSchema, type GithubBuildObservation, type GithubBuildRequest, type GithubBuildResult } from '../../contracts/src/github-build.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
+import { buildArtifactReport, sameBuildArtifactReport } from './build-artifact-report.ts';
 import { operationQueue } from './operation-queue.ts';
 
 type Inputs = components['schemas']['BuildDispatch'];
@@ -12,6 +13,7 @@ type Operation = components['schemas']['Operation'];
 type Address = AppDraftScope & { appId: string; environment: string };
 type BuildStore = Pick<Store, 'reserveAppBuild' | 'readAppBuild' | 'pendingAppBuilds' | 'writeAppBuild' |
   'withAppDeploymentExecution' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted'>;
+type ReportAssignment = { buildId: string; attempt: number };
 export type SourceBuildWorker = {
   dispatch(input: GithubBuildRequest): Promise<GithubBuildResult | undefined>;
   observe(input: GithubBuildObservation): Promise<GithubBuildResult | undefined>;
@@ -52,14 +54,14 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
     return { status: 202, body, location: href } as const;
   }
 
-  async function authorized(build: AppBuild) {
+  async function authorizedApp(build: AppBuild) {
     const { actorId, appId, environment, source, composeDigest } = build;
     const member = await store.getTeamMember(teamId, actorId);
     if (!member.ok || member.value.role !== 'owner') return false;
     const app = await store.findAppDraft(teamId, { id: appId });
-    return app?.compose?.digest === composeDigest && app.compose.repositorySource?.repository === source.repository &&
+    if (app?.compose?.digest === composeDigest && app.compose.repositorySource?.repository === source.repository &&
       app.compose.repositorySource.commit === source.commit &&
-      (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment);
+      (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return { ...app, compose: app.compose };
   }
 
   function write(record: AppBuild, patch: Partial<AppBuild>, delay = 0) {
@@ -71,7 +73,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
     const current = await store.readAppBuild(id);
     if (!current || current.teamId !== teamId || !activeBuild(current.state) ||
       current.state === 'uncertain' || current.nextCheck > now()) return;
-    if (!await authorized(current)) {
+    if (!await authorizedApp(current)) {
       await write(current, { state: 'failed', reason: 'source' });
       return;
     }
@@ -91,8 +93,13 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       await write(row, { state: first || result.reason === 'source' ? 'failed' : 'uncertain', reason: result.reason });
       return;
     }
+    if (row.repositoryId && result.repositoryId !== row.repositoryId) {
+      await write(row, { state: 'failed', reason: 'source' });
+      return;
+    }
     const state = result.state === 'built' ? 'awaiting_artifacts' : result.state;
-    await write(row, { state, runId: result.runId, reason: state === 'failed' ? 'run_failed' : undefined }, 5000);
+    await write(row, { state, runId: result.runId, repositoryId: result.repositoryId,
+      reason: state === 'failed' ? 'run_failed' : undefined }, 5000);
   }
 
   const queue = operationQueue({
@@ -101,6 +108,25 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
     reportFailure: () => console.warn('The spoke could not reconcile a GitHub build.'),
   });
   return {
+    async recordArtifacts(assignment: ReportAssignment, accept: (record: AppBuild) => boolean,
+      input: components['schemas']['RegistryPushEvidence'], key: string): Promise<200 | 404 | 409 | 422 | 503> {
+      const record = await store.readAppBuild(assignment.buildId);
+      if (record?.teamId !== teamId || record.attempt !== assignment.attempt) return 404;
+      return await store.withAppDeploymentExecution(record.appId, async () => {
+        const current = await store.readAppBuild(record.id);
+        if (current?.teamId !== teamId || current.attempt !== assignment.attempt) return 404;
+        if (!current.runId || !current.repositoryId) return 503;
+        if (!accept(current)) return 404;
+        if (current.state === 'failed') return 409;
+        const app = await authorizedApp(current);
+        if (!app) return 404;
+        const report = buildArtifactReport(input, { slug: app.slug, teamId, compose: app.compose.text }, key,
+          current.createdAt, Date.now());
+        if (!report) return 422;
+        if (current.artifactReport) return sameBuildArtifactReport(current.artifactReport, report) ? 200 : 409;
+        return await write(current, { artifactReport: report }) ? 200 : 503;
+      }) ?? 503;
+    },
     async request(address: Address, input: Inputs, key: string) {
       if (address.teamId !== teamId) return { status: 404 } as const;
       const { personId: actorId, appId, environment } = address;
@@ -144,7 +170,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       const record = await store.readAppBuild(id);
       if (!record || record.teamId !== teamId || record.actorId !== personId ||
         !(await store.getTeamMember(teamId, personId)).ok) return;
-      if (!await authorized(record)) return { status: 409, reason: 'Review the current source and request a fresh build.' } as const;
+      if (!await authorizedApp(record)) return { status: 409, reason: 'Review the current source and request a fresh build.' } as const;
       const retryKey = createHash('sha256').update(key).digest('hex');
       const retryKeys = record.retryKeys ?? [];
       if (retryKeys.includes(retryKey)) return operation(record);
@@ -153,7 +179,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       }
       if (record.state !== 'failed' && record.state !== 'uncertain') return { status: 409, reason: 'This build has no failure to retry.' } as const;
       const next = record.state === 'uncertain' ? { state: record.runId ? 'running' as const : 'dispatching' as const }
-        : { state: 'queued' as const, attempt: record.attempt + 1, runId: undefined };
+        : { state: 'queued' as const, attempt: record.attempt + 1, runId: undefined, artifactReport: undefined };
       const saved = await write(record, { ...next, reason: undefined, retryKeys: [...retryKeys, retryKey] });
       if (!saved) {
         const updated = await store.readAppBuild(id);

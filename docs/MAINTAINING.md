@@ -184,6 +184,17 @@ run when GitHub did not confirm the request. A confirmed failure permits a new
 run for the same commit. A successful run waits for verified image evidence.
 [GitHub workflow dispatch](https://docs.github.com/en/rest/actions/workflows?apiVersion=2026-03-10#create-a-workflow-dispatch-event)
 
+The build can submit one image report to `POST /api/v2/worker/release-artifacts`
+using a GitHub OIDC token. Grant `id-token: write` to the reporting job and
+request the audience formed by the full spoke endpoint followed by `#` and
+the value of `inputs.build_id`. The report uses `connectionId` set to `included`
+and lists one digest per built Compose service. Use the path issued by the
+included registry for that team’s `projects/<app-slug>/<service>` repository.
+Replay the same request body and idempotency key if the response is lost.
+Platfolio verifies the GitHub repository, workflow, commit and run before
+recording the report. Registry verification is a separate step.
+[GitHub Actions OIDC claims](https://docs.github.com/en/actions/reference/security/oidc)
+
 ### Browser session storage
 
 The site and API use the same migration schema within an installation.

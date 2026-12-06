@@ -35,3 +35,5 @@ sourceBuild:
   queue: Reserve one active build per app environment and journal the operation and attempt before dispatch.
   recovery: Look up the same attempt after an uncertain dispatch. A confirmed failed run can start a new attempt with a fresh retry key. Replaying a recorded retry key reads the resulting operation.
   evidence: Check the repository, workflow, attempt and exact commit in the GitHub run. A successful run waits for verified OCI artifacts.
+  report: The spoke records one signed report for the current run and attempt. The GitHub token names the spoke endpoint and operation, and the report supplies each built service in the app's included registry namespace.
+  verification: An accepted report is evidence from CI. The image digests still require independent registry verification before deployment.

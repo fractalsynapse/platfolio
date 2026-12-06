@@ -219,6 +219,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Verify first-deployment review for a Compose app and an acquired release through the local browser, HTTP, and MCP. Record the connection, exact pin, provider placement and actionable blockers without provider mutations.
   - [x] Apply an approved Starter Web OCI review through the spoke worker against the local Railway fixture. Read back the exact running image and persist the verified pin. Exercise a mismatched read-back and retry through the live HTTP gateway.
   - [x] Dispatch a source build through the selected GitHub connection, reconcile an uncertain dispatch, and retry a confirmed failed run. Local Playwright, live HTTP and MCP checked the exact commit and the build’s separate evidence.
+  - [x] Record one signed artifact report per GitHub dispatch. Live local HTTP checked the exact repository, workflow, attempt and spoke audience with a local signing-key fixture. It replayed the same report and refused changed digests or another registry namespace.
   - [ ] Verify OCI images from the completed GitHub build before making the source deployment ready. Exercise cold redeploy and promotion from the verified app deployment.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
 

@@ -14,11 +14,11 @@ function correlation({ buildId, attempt }: GithubBuildRequest) {
 }
 
 function observed(value: GithubBuildRun, input: GithubBuildRequest, repositoryId: number): GithubBuildResult | undefined {
-  if (value.event !== 'workflow_dispatch' || value.head_sha !== input.commit ||
+  if (value.event !== 'workflow_dispatch' || value.head_sha !== input.commit || value.run_attempt !== 1 ||
     value.path.split('@')[0] !== '.github/workflows/' + input.workflow ||
     value.display_title !== 'Platfolio build ' + correlation(input) ||
     value.repository.id !== repositoryId || value.head_repository.id !== repositoryId) return;
-  return { state: value.status === 'completed' ? value.conclusion === 'success' ? 'built' : 'failed' : 'running', runId: value.id };
+  return { state: value.status === 'completed' ? value.conclusion === 'success' ? 'built' : 'failed' : 'running', runId: value.id, repositoryId };
 }
 
 export function customerGithubBuilds(select: (repo: string) => Promise<BuildRepository | undefined>, github: typeof fetch) {
@@ -64,7 +64,7 @@ export function customerGithubBuilds(select: (repo: string) => Promise<BuildRepo
           if (reply.status === 404 || reply.status === 422) return { state: 'blocked', reason: 'workflow' };
           if (reply.status !== 200) return unconfirmed;
           const accepted = GithubBuildDispatchSchema.safeParse(await reply.json());
-          return accepted.success ? { state: 'running', runId: accepted.data.workflow_run_id } : unconfirmed;
+          return accepted.success ? { state: 'running', runId: accepted.data.workflow_run_id, repositoryId: repository.id } : unconfirmed;
         } catch { return unconfirmed; }
       });
     },

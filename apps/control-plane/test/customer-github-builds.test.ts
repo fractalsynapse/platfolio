@@ -18,13 +18,13 @@ test('source builds scope GitHub tokens, reject a moving branch, and recover a l
   fixture.buildBehavior.dropDispatchResponse = true;
   assert.deepEqual(await conn.dispatch(build), { state: 'unconfirmed' });
   assert.deepEqual(await conn.observe({ ...build, buildId: randomUUID() }), { state: 'unconfirmed' });
-  assert.deepEqual(await conn.observe(build), { state: 'failed', runId: 1 });
+  assert.deepEqual(await conn.observe(build), { state: 'failed', runId: 1, repositoryId: 123 });
   fixture.buildBehavior.dropDispatchResponse = false;
   const retry = { ...build, attempt: 2 };
-  assert.deepEqual(await conn.dispatch(retry), { state: 'running', runId: 2 });
+  assert.deepEqual(await conn.dispatch(retry), { state: 'running', runId: 2, repositoryId: 123 });
   fixture.buildBehavior.wrongHead = true;
   assert.deepEqual(await conn.observe({ ...retry, runId: 2 }), { state: 'blocked', reason: 'source' });
   fixture.buildBehavior.wrongHead = false;
-  assert.deepEqual(await conn.observe({ ...retry, runId: 2 }), { state: 'built', runId: 2 });
+  assert.deepEqual(await conn.observe({ ...retry, runId: 2 }), { state: 'built', runId: 2, repositoryId: 123 });
   assert.equal(fixture.calls.revoked, fixture.calls.tokens);
 });

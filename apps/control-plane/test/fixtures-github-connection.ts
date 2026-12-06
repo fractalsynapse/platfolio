@@ -70,7 +70,7 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     if (url.pathname.startsWith(contentPath + '/actions/')) {
       assert.equal(new Headers(init?.headers).get('x-github-api-version'), '2026-03-10');
       const begin = contentPath + '/actions/workflows/build.yaml/';
-      const run = (id: number) => ({ id, head_sha: buildBehavior.wrongHead ? 'b'.repeat(40) : githubFixtureCommit,
+      const run = (id: number) => ({ id, run_attempt: 1, head_sha: buildBehavior.wrongHead ? 'b'.repeat(40) : githubFixtureCommit,
         repository: { id: 123 }, head_repository: { id: 123 }, event: 'workflow_dispatch', path: '.github/workflows/build.yaml@main',
         display_title: 'Platfolio build ' + builds.get(id), status: 'completed', conclusion: id === 1 ? 'failure' : 'success' });
       if (url.pathname === begin + 'dispatches') {

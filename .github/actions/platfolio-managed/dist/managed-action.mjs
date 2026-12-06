@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "13.2.0";
+var CONTRACT_VERSION = "13.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25838,8 +25838,8 @@ function attestationFromApply(input2) {
     finishedAt: input2.finishedAt
   });
 }
-function normalizeHash(digest4) {
-  return digest4.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
+function normalizeHash(digest5) {
+  return digest5.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
 }
 function redactCredentialShaped(text2) {
   return text2.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
@@ -26879,9 +26879,9 @@ var RailwayInfraProvider = class {
   async readStagingRecoveryInventory(instanceId, pin2, database, images) {
     if (pin2.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin2.projectId, database);
-    if (!pin2.services.every(({ name: name2, digest: digest4, deploymentId }) => {
+    if (!pin2.services.every(({ name: name2, digest: digest5, deploymentId }) => {
       const service = stages.get(physicalServiceName(name2, "staging"));
-      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest4 && service.observedDeployment.id === deploymentId;
+      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest5 && service.observedDeployment.id === deploymentId;
     })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
   }
@@ -26944,7 +26944,7 @@ var RailwayInfraProvider = class {
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, true);
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}) {
-    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest4 }) => staged.services.some((service) => service.name === name2 && service.digest === digest4))) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest5 }) => staged.services.some((service) => service.name === name2 && service.digest === digest5))) {
       throw new ReleaseSwitchBlocked("staging-changed");
     }
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables });
@@ -27014,11 +27014,11 @@ var RailwayInfraProvider = class {
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
       const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
       const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
-      for (const { name: name2, digest: digest4, deploymentId } of staging.pin.services) {
+      for (const { name: name2, digest: digest5, deploymentId } of staging.pin.services) {
         const id4 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
         const observed = id4 && observations.get(id4);
         const definition = staging.services.find((service) => service.name === name2);
-        if (!observed || !definition || observed.image !== definition.image + "@" + digest4 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest4 || !await this.releaseHealthy(observed, definition.healthPath)) {
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest5 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest5 || !await this.releaseHealthy(observed, definition.healthPath)) {
           throw new ReleaseSwitchBlocked("staging-changed");
         }
         if (Object.hasOwn(staging.bindingVariables, name2)) {
@@ -28734,12 +28734,12 @@ var GithubBuildRequestSchema = GithubComposeSourceSchema.pick({ repository: true
 var GithubBuildObservationSchema = GithubBuildRequestSchema.extend({
   runId: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
 });
+var repositoryId = external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 var GithubBuildResultSchema = external_exports.discriminatedUnion("state", [
   external_exports.strictObject({ state: external_exports.literal("blocked"), reason: external_exports.enum(["connection", "source", "workflow"]) }),
   external_exports.strictObject({ state: external_exports.literal("unconfirmed") }),
-  external_exports.strictObject({ state: external_exports.enum(["running", "failed", "built"]), runId: GithubBuildObservationSchema.shape.runId.unwrap() })
+  external_exports.strictObject({ state: external_exports.enum(["running", "failed", "built"]), runId: GithubBuildObservationSchema.shape.runId.unwrap(), repositoryId })
 ]);
-var repositoryId = external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 var repositoryIdentity = external_exports.object({ id: repositoryId });
 var GithubBuildRepositorySchema = repositoryIdentity.extend({ default_branch: external_exports.string().min(1).max(200) });
 var GithubBuildHeadSchema = external_exports.object({ sha: external_exports.string() });
@@ -28751,6 +28751,7 @@ var GithubBuildRunSchema = external_exports.object({
   display_title: external_exports.string(),
   status: external_exports.string(),
   conclusion: external_exports.string().nullable(),
+  run_attempt: external_exports.number().int().positive(),
   repository: repositoryIdentity,
   head_repository: repositoryIdentity
 });
@@ -28762,7 +28763,35 @@ var GithubBuildWorkflowSchema = external_exports.object({
   on: external_exports.object({ workflow_dispatch: external_exports.object({ inputs: external_exports.object({ build_id: workflowInput, source_commit: workflowInput }) }) })
 });
 
+// packages/contracts/src/spoke-registry-key.ts
+var RegistryRepositorySchema = external_exports.string().min(1).max(255).regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
+var ManagedRegistryKeyInputSchema = external_exports.strictObject({
+  repository: RegistryRepositorySchema,
+  access: external_exports.enum(["pull", "push_pull"]),
+  expiresAt: external_exports.iso.datetime({ offset: true })
+});
+var ManagedRegistryKeySchema = ManagedRegistryKeyInputSchema.extend({
+  id: external_exports.uuid(),
+  revokedAt: external_exports.iso.datetime().optional()
+});
+var ManagedRegistryCredentialSchema = external_exports.strictObject({
+  key: ManagedRegistryKeySchema,
+  username: external_exports.uuid(),
+  token: external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/)
+});
+
 // packages/contracts/src/app-build.ts
+var digest4 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var report = external_exports.strictObject({
+  requestKey: external_exports.string().regex(/^[0-9a-f]{64}$/),
+  observedAt: external_exports.iso.datetime({ offset: true }),
+  artifacts: external_exports.array(external_exports.strictObject({
+    service: external_exports.string().min(1).max(80),
+    digest: digest4,
+    repository: RegistryRepositorySchema,
+    mediaType: external_exports.string().min(1).max(160).optional()
+  })).min(1).max(100)
+});
 var AppBuildSchema = external_exports.strictObject({
   id: external_exports.uuid(),
   teamId: external_exports.string().min(1).max(160),
@@ -28771,8 +28800,8 @@ var AppBuildSchema = external_exports.strictObject({
   environment: external_exports.string().min(1).max(63),
   requestKey: external_exports.string().regex(/^[0-9a-f]{64}$/),
   source: GithubBuildRequestSchema.omit({ buildId: true, attempt: true }),
-  composeDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
-  pinDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  composeDigest: digest4,
+  pinDigest: digest4,
   state: external_exports.enum(["queued", "dispatching", "running", "failed", "uncertain", "awaiting_artifacts"]),
   reason: external_exports.enum(["connection", "source", "workflow", "run_failed", "unconfirmed"]).optional(),
   createdAt: external_exports.iso.datetime(),
@@ -28781,7 +28810,9 @@ var AppBuildSchema = external_exports.strictObject({
   revision: external_exports.number().int().nonnegative(),
   attempt: external_exports.number().int().positive().max(1e3),
   runId: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
-  retryKeys: external_exports.array(external_exports.string().regex(/^[0-9a-f]{64}$/)).max(1e3).optional()
+  repositoryId: GithubBuildRepositorySchema.shape.id.optional(),
+  retryKeys: external_exports.array(external_exports.string().regex(/^[0-9a-f]{64}$/)).max(1e3).optional(),
+  artifactReport: report.optional()
 });
 
 // packages/contracts/src/proposal-delivery.ts
@@ -29253,23 +29284,6 @@ var InstallationJournalSchema = external_exports.object({
   version: external_exports.number().int().min(0),
   leaseUntil: external_exports.iso.datetime()
 }).strict().refine(({ packageReleaseId, requested }) => !packageReleaseId || requested.length === 1 && requested[0] === "production", { message: "A product workspace has one production environment" });
-
-// packages/contracts/src/spoke-registry-key.ts
-var RegistryRepositorySchema = external_exports.string().min(1).max(255).regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
-var ManagedRegistryKeyInputSchema = external_exports.strictObject({
-  repository: RegistryRepositorySchema,
-  access: external_exports.enum(["pull", "push_pull"]),
-  expiresAt: external_exports.iso.datetime({ offset: true })
-});
-var ManagedRegistryKeySchema = ManagedRegistryKeyInputSchema.extend({
-  id: external_exports.uuid(),
-  revokedAt: external_exports.iso.datetime().optional()
-});
-var ManagedRegistryCredentialSchema = external_exports.strictObject({
-  key: ManagedRegistryKeySchema,
-  username: external_exports.uuid(),
-  token: external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/)
-});
 
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact3 = external_exports.object({

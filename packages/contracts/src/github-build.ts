@@ -11,21 +11,21 @@ export const GithubBuildObservationSchema = GithubBuildRequestSchema.extend({
   runId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
 });
 export type GithubBuildObservation = z.infer<typeof GithubBuildObservationSchema>;
+const repositoryId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 export const GithubBuildResultSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('blocked'), reason: z.enum(['connection', 'source', 'workflow']) }),
   z.strictObject({ state: z.literal('unconfirmed') }),
-  z.strictObject({ state: z.enum(['running', 'failed', 'built']), runId: GithubBuildObservationSchema.shape.runId.unwrap() }),
+  z.strictObject({ state: z.enum(['running', 'failed', 'built']), runId: GithubBuildObservationSchema.shape.runId.unwrap(), repositoryId }),
 ]);
 export type GithubBuildResult = z.infer<typeof GithubBuildResultSchema>;
 
-const repositoryId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const repositoryIdentity = z.object({ id: repositoryId });
 export const GithubBuildRepositorySchema = repositoryIdentity.extend({ default_branch: z.string().min(1).max(200) });
 export const GithubBuildHeadSchema = z.object({ sha: z.string() });
 export const GithubBuildRunSchema = z.object({
   id: GithubBuildObservationSchema.shape.runId.unwrap(),
   head_sha: z.string(), path: z.string(), event: z.string(), display_title: z.string(),
-  status: z.string(), conclusion: z.string().nullable(),
+  status: z.string(), conclusion: z.string().nullable(), run_attempt: z.number().int().positive(),
   repository: repositoryIdentity, head_repository: repositoryIdentity,
 });
 export type GithubBuildRun = z.infer<typeof GithubBuildRunSchema>;

@@ -48,6 +48,7 @@ import { bindSpokeGithubReviews } from './spoke-github-reviews.ts';
 import { connectionReviewRoutes } from './connection-reviews.ts';
 import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
+import { bindBuildArtifacts } from './build-artifacts.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -126,6 +127,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         builds.request({ personId: operator.person.id, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) },
           body as components['schemas']['BuildDispatch'], headers.get('Idempotency-Key')!));
+      const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         async apply(target, plan) {
           const response = await worker.call('hosting-apply', { target, plan });
@@ -240,7 +242,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry] : []),
-        ...(buildRoute ? [buildRoute] : []),
+        ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {

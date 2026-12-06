@@ -10,11 +10,12 @@ import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
-import { verifySourceBuild } from './fixtures/source-build-acceptance.ts';
+import { proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
   const identity = createIdentityFixture();
+  const buildIdentity = createIdentityFixture();
   const schema = 'app_drafts_' + randomUUID().replaceAll('-', '');
   process.env.PLATFOLIO_DB_SCHEMA = schema;
   process.env.PLATFOLIO_DB_MIGRATE = 'true';
@@ -60,6 +61,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let marketplaceOnline = true;
   const keys: typeof fetch = async (input, init) => {
     if (String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
+    if (String(input) === 'https://token.actions.githubusercontent.com/.well-known/jwks') return Response.json({ keys: [buildIdentity.jwk] });
     assert.equal(String(input), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = JSON.parse(String(init?.body));
@@ -67,10 +69,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
       assert.equal(command.body.repository, starterTarget.repository);
       assert.equal(command.body.commit, starterCommit);
       buildDispatches++;
-      return Response.json(command.body.attempt === 1 ? { state: 'unconfirmed' } : { state: 'running', runId: 2 });
+      return Response.json(command.body.attempt === 1 ? { state: 'unconfirmed' } : { state: 'running', runId: 2, repositoryId: 123 });
     }
     if (command.action === 'github-build-observe') {
-      return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1 } : { state: 'built', runId: 2 });
+      return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1, repositoryId: 123 } : { state: 'built', runId: 2, repositoryId: 123 });
     }
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
@@ -440,6 +442,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(startedApp.data?.source?.sourceCommit, starterCommit);
   const built = await verifySourceBuild({ client, auth, mcp, teamId, appId: published.data.scope.appId, commit: starterCommit,
     dispatches: () => buildDispatches });
+  const replayReport = await proveRegistryReport({ client, teamId, buildId: built.id, repo: starterTarget.repository, commit: starterCommit,
+    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity });
+  const readBuild = () => client().GET('/operations/{operationId}', { headers: auth('draft-owner'), params: { path: { operationId: built.id } } });
+  const recordedBuild = (await readBuild()).data;
+  assert.equal(recordedBuild?.state, 'verifying');
+  assert.equal(recordedBuild.observed, undefined);
   const changedReview = await client().POST('/teams/{teamId}/apps', {
     headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },
     body: { ...starterInput, source: { ...starterInput.source, repository: 'platfolio-fixtures/other-destination' } },
@@ -476,8 +484,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await mcp.close();
   await running.stop();
   running = await start();
-  assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
-    params: { path: { operationId: built.id } } })).data, built);
+  await replayReport();
+  assert.deepEqual((await readBuild()).data, recordedBuild);
   assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
     params: { path: { operationId: deployed.id } } })).data, deployed);
   const recovered = await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
