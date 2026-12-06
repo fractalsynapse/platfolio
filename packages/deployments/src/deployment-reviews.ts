@@ -6,13 +6,15 @@ import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan } from './hosting-plan.ts';
 import { verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
+import { stageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
 
 type Plan = components['schemas']['Plan'];
 type Connection = components['schemas']['Connection'];
 type Intent = components['schemas']['LifecyclePlanInput'];
-type Address = AppDraftScope & { appId: string; environment: string };
-type ReviewStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
-  'readSpokeAcquisition' | 'findVerifiedAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
+export type DeploymentAddress = AppDraftScope & { appId: string; environment: string };
+type Address = DeploymentAddress;
+type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
+  'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
   'latestAppDeployment' | 'readAppDeploymentEvidence'>;
 export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
 
@@ -22,6 +24,7 @@ export type DeploymentReview = {
   providerPlan?: InfraPlan;
   providerTarget?: string;
   buildId?: string;
+  artifactReceiptId?: string;
   previousDeploymentId?: string;
   redeployService?: string;
   mappingRevision: string;
@@ -41,7 +44,8 @@ function projection(plan: InfraPlan): NonNullable<Plan['services']> {
 }
 
 export function deploymentReviews(store: ReviewStore, siteOrigin: string, installationId: string, readConnection: ReadConnection,
-  checkRedeploy?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>) {
+  checkRedeploy?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>,
+  checkRetained?: CheckRetainedRelease) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
 
@@ -95,6 +99,62 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     return reserve(review, address, requestKey, intentDigest);
   }
 
+  async function stage(address: Address, input: Intent, requestKey: string,
+    app: NonNullable<Awaited<ReturnType<Store['findAppDraft']>>>, settings: Awaited<ReturnType<Store['listAppEnvironments']>>[number]) {
+    const { teamId, personId, appId, environment } = address;
+    if (environment !== 'staging' || !input.candidateReleaseId || !input.expectedAppliedDigest || !app.acquisition ||
+      input.stagingDeploymentId || input.previousDeploymentId || input.restorePointId || input.service || input.destination) {
+      return { status: 422, reason: 'Choose an acquired OCI release for this app’s staging environment.' } as const;
+    }
+    const intentDigest = hash(['stage_release', address, settings.revision, input.candidateReleaseId, input.expectedAppliedDigest, input.hostingConnectionId]);
+    const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
+    if (previous) return previous.intentDigest === intentDigest ? response(previous.document as DeploymentReview)
+      : { status: 409, reason: 'This request key already identifies another release review.' } as const;
+    const current = await store.latestAppDeployment(address);
+    const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
+    const applied = found?.review as DeploymentReview | undefined;
+    if (!current?.observed?.length || applied?.kind !== 'deployment' || !applied.plan.proposed) {
+      return { status: 422, reason: 'Deploy the acquired app into staging and verify its initial release first.' } as const;
+    }
+    if (applied.plan.proposed.digest !== input.expectedAppliedDigest) {
+      return { status: 412, reason: 'The staging pin changed. Open the current deployment and review it again.' } as const;
+    }
+    const candidate = await stageReleaseCandidate(store, address, app, settings, applied, current, input.candidateReleaseId);
+    if (candidate.status !== undefined) return candidate;
+    const { acquisition, blockers, providerPlan, release } = candidate;
+    const connection = await readConnection(address);
+    const target = applied.providerTarget;
+    if (!target || connection?.id !== applied.plan.targetConnection || connection?.status !== 'verified' ||
+      !connection.allowedResources?.includes(target) || (input.hostingConnectionId ?? settings.mappings.connectionId ?? connection.id) !== connection.id) {
+      blockers.unshift({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by the staging deployment.' });
+    }
+    const retained = !blockers.length && await checkRetained?.(address, acquisition.receiptId);
+    if (!blockers.length && !retained) {
+      blockers.push({ code: 'artifact_verification_failed', message: 'Sync the acquired release to your spoke registry before staging it.' });
+    }
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const team = await store.getTeam(teamId);
+    if (!team.ok) return { status: 404 } as const;
+    const receipt = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/marketplace/acquisitions/' + encodeURIComponent(acquisition.receiptId);
+    const plan: Plan = {
+      id, expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, current.id, release.source.digest, providerPlan?.planHash]),
+      action: 'stage_release', approval: 'human', scope: { installationId, teamId, appId, environment },
+      ...(applied.plan.targetConnection ? { targetConnection: applied.plan.targetConnection } : {}),
+      expected: applied.plan.proposed, proposed: release.source, blockers: blockers.slice(0, 100),
+      review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
+      evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id },
+        { source: 'registry', freshness: retained ? 'current' : 'unknown', result: retained ? 'verified' : 'pending',
+          link: { rel: 'receipt', href: new URL(receipt, siteOrigin).href, label: 'Open release ' + release.manifest.metadata.version + ' acquisition' } }],
+      changes: ['Switch the staging containers to the acquired ' + release.manifest.metadata.version + ' image digests.',
+        'Keep the staging settings, bindings, domains, and attached data.', 'Production keeps its current release.'],
+      ...(providerPlan ? { services: projection(providerPlan).map((service) => ({ ...service, change: service.kind === 'storage' ? 'reuse' as const : 'update' as const })).slice(0, 100) } : {}),
+    };
+    return reserve({ kind: 'deployment', plan, mappingRevision: settings.revision, previousDeploymentId: current.id,
+      artifactReceiptId: acquisition.receiptId, ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) },
+    address, requestKey, intentDigest);
+  }
+
   return async function preview(address: Address, input: Intent, key: string) {
     const { teamId, personId, appId, environment } = address;
     const member = await store.getTeamMember(teamId, personId);
@@ -103,6 +163,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const app = await store.findAppDraft(teamId, { id: appId });
     const settings = (await store.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment);
     if (!app || !settings) return { status: 404 } as const;
+    if (input.action === 'stage_release') return stage(address, input, hash(key), app, settings);
     if (input.action === 'redeploy' && !input.candidateReleaseId && !input.stagingDeploymentId &&
       !input.previousDeploymentId && !input.restorePointId && !input.destination) {
       return redeploy(address, input, hash(key), settings.revision);

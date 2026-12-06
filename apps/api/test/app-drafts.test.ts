@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, physicalServiceName, signToken, type StateSnapshot } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
@@ -11,6 +11,7 @@ import { draftCompose } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
+import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
@@ -54,9 +55,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let buildDispatches = 0;
   const verifyBuildRegistry = fixtureBuildRegistry();
   let confirmPush = false;
-  let deploymentAttempts = 0;
-  let deploymentSnapshot: StateSnapshot | undefined;
   const cold = coldDeploymentFixture();
+  const delivery = stagedReleaseWorker(oci, cold);
   let workspace = 'fixture-hosting-target';
   const starterTarget = { repository: 'platfolio-fixtures/approved-destination', repositoryId: 96, branch: 'main' };
   const starterCommit = 'a1'.repeat(20);
@@ -81,24 +81,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
-    if (command.action === 'hosting-observe') return cold.observe(deploymentSnapshot);
-    if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
-    if (command.action === 'hosting-apply') {
-      const { target, plan } = command.body;
-      deploymentAttempts++;
-      assert.equal(target.workspaceId, 'fixture-hosting-target');
-      assert.equal(target.artifact.receiptId, oci.receipt.id);
-      assert.equal(plan.instanceId, target.id);
-      assert.equal(plan.teamId, teamId);
-      const { name: environment, services: [service] } = plan.environments[0];
-      assert.equal(service.image + '@' + service.digest, image);
-      const observed = { name: physicalServiceName('web', environment), environment,
-        externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image, deploymentId: environment === 'production' ? 'fixture-deployment' : 'fixture-staging' };
-      deploymentSnapshot = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), domains: [], ceilings: [],
-        services: [...(deploymentSnapshot?.services.filter((row) => row.environment !== environment) ?? []),
-          { ...observed, deployedDigest: deploymentAttempts === 1 ? 'sha256:' + 'dead'.repeat(16) : service.digest }] };
-      return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });
-    }
+    const delivered = delivery.reply(command, teamId);
+    if (delivered) return delivered;
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
       assert.equal(command.body.repository, starterTarget.repository);
@@ -368,7 +352,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
     imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,
-    setWorkspace: (target) => { workspace = target; }, deploymentAttempts: () => deploymentAttempts, cold });
+    setWorkspace: (target) => { workspace = target; }, deploymentAttempts: delivery.deploymentAttempts, cold, delivery });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,
     { ok: true, result: acquired.data });
   assert.doesNotMatch(JSON.stringify((await readReceipt()).data), /fixture-hub-team|source-fixture/);

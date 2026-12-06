@@ -38,16 +38,25 @@ const status = build ? state === 'succeeded' ? 'The spoke registry verified the 
 const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
 const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + encodeURIComponent(environment) + '/configuration';
 const canRedeploy = team.role === 'owner' && state === 'succeeded' && applied;
+const canStage = environment === 'staging' && canRedeploy && applied?.kind === 'release';
+const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
+const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
+  params: { path: { teamId: team.id }, query: { limit: 100 } },
+}).catch(() => null);
+const candidates = (acquisitions && acquisitions.data?.items || []).filter(({ pin }) => pin.kind === 'release' && pin.digest !== applied?.digest);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   if (!canRedeploy) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
+  const staging = form?.get('action') === 'stage_release';
+  if (staging && !canStage) return Astro.rewrite('/404');
+  const candidateReleaseId = String(form?.get('releaseId') ?? '');
   const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
-    body: { action: 'redeploy', expectedAppliedDigest: canRedeploy.digest },
+    body: { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release', candidateReleaseId } : { action: 'redeploy' }) },
     params: { path: { teamId: team.id, appId: app.data.id, environment }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
   }).catch(() => null);
   if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
-  error = reviewed?.error?.title ?? 'Platfolio couldn’t prepare a redeploy review.';
+  error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the deployment review.';
 }
 ---
 <Workspace title={title} team={team} teams={teams}>
@@ -78,6 +87,19 @@ if (Astro.request.method === 'POST') {
       </details>}
     </section>
   </div>
+  {canStage && <section class="workspace-block">
+    <h2>Stage an acquired release</h2>
+    {candidates.length ? <form class="workspace-form" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Candidate release
+        <select name="releaseId" required><option value="">Select an acquired release</option>
+          {candidates.map(({ releaseId }) => <option value={releaseId}>{releaseId}</option>)}
+        </select>
+      </label>
+      <button name="action" value="stage_release" type="submit" class="button primary">Review staging update</button>
+    </form> : <p>Acquire a newer release to prepare a staging update.</p>}
+    <a href={acquisitionPath}>Open acquisitions</a>
+  </section>}
   <div class="workspace-actions">
     {canRedeploy && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />

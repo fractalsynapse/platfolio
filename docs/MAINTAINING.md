@@ -212,6 +212,17 @@ IDs and image digests for the same operation. It can verify the result
 without submitting another deploy.
 [Railway deployment actions](https://docs.railway.com/deployments/deployment-actions)
 
+### Stage a newer acquired release
+
+Acquire the candidate from the marketplace. Open the current staging deployment
+evidence and choose it under **Stage an acquired release**. If the review asks
+for a registry copy, open the acquisition, sync it to the spoke registry, and
+open a fresh review. A matching image-only recipe keeps the existing staging
+configuration and data. A changed hosting or data declaration needs its own
+review. After approval, check deployment evidence for the exact staging digests
+and new deployment IDs. **Check staging update** reads back an uncertain result
+using the same operation. Open the production evidence to compare its pin.
+
 ### Browser session storage
 
 The site and API use the same migration schema within an installation.

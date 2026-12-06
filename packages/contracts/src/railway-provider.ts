@@ -658,9 +658,9 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   async switchBoundStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
-    bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
+    bindingVariables: Readonly<Record<string, string[]>>, strictPrevious = false): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new Error('The verified staging project no longer matches.');
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, false, strictPrevious);
   }
 
   async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
@@ -697,14 +697,14 @@ export class RailwayInfraProvider implements InfraProvider {
   private async switchReleaseImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
     staging?: { pin: MarketplaceReleasePin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
-    recovery = false): Promise<StateSnapshot> {
+    recovery = false, strictPrevious = false): Promise<StateSnapshot> {
     const environmentName = previous.environment;
     const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
-      : new Error('The staging deployment changed since the last verified pin.');
+      : strictPrevious ? new ReleaseSwitchBlocked('staging-changed') : new Error('The staging deployment changed since the last verified pin.');
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) ||
         previous.services.length !== candidate.length) {
-      throw staging ? changed() : new Error('The verified staging project no longer matches.');
+      throw staging || strictPrevious ? changed() : new Error('The verified staging project no longer matches.');
     }
     const workspace = await this.credentials.workspace();
     const environments = await this.environments(project.id, workspace);
@@ -730,7 +730,7 @@ export class RailwayInfraProvider implements InfraProvider {
       if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith('@' + old.digest) || observed.image === image))) {
         throw new MarketplaceRecoveryBlocked('recovery-writers-running');
       }
-      if (!recovery && !expected && observed.image !== image) throw changed();
+      if (!recovery && !expected && (strictPrevious || observed.image !== image)) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];

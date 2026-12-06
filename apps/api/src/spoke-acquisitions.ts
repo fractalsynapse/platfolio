@@ -37,7 +37,7 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     throw new Error('The hub catalog is unavailable');
   });
   return {
-    browse, verify, readOperation: retention.readOperation,
+    browse, verify, readOperation: retention.readOperation, readRetention: retention.read,
     readers: [
       bindOperatorReader(contract, context, 'listReceipts', async (personId, { path, query }) => {
         const body = await receipts.list(scope(personId, path.teamId), typeof query.limit === 'number' ? query.limit : 30,

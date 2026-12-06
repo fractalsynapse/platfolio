@@ -4,8 +4,10 @@ import type { Client } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deployment-acceptance.ts';
+import type { stagedReleaseWorker } from './staged-release-worker.ts';
+import { verifyStageRelease } from './stage-release-acceptance.ts';
 
-export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold }: {
+export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery }: {
   plan: components['schemas']['Plan'];
   pin: components['schemas']['Pin'];
   client: () => ReturnType<typeof createProductClient>;
@@ -14,6 +16,7 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   setWorkspace: (workspace: string) => void;
   deploymentAttempts: () => number;
   cold: ReturnType<typeof coldDeploymentFixture>;
+  delivery: ReturnType<typeof stagedReleaseWorker>;
 }) {
   const approval = await client().POST('/plans/{planId}/approvals', {
     headers: auth('draft-owner'), params: { path: { planId: plan.id }, header: { 'Idempotency-Key': randomUUID() } }, body: { digest: plan.digest },
@@ -69,7 +72,8 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deploymentPath })).structuredContent,
     { ok: true, result: verified.data });
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
-  await verifyInitialStaging({ plan, pin, client, auth, mcp });
+  const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
+  await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
   return completed;
 }
 
@@ -114,7 +118,7 @@ async function verifyInitialStaging({ plan, pin, client, auth, mcp }: Pick<Param
         headers, params: { path: { ...app, environment: 'production', deploymentId: plan.id } },
       });
       assert.deepEqual(production.data?.applied, pin);
-      return;
+      return staging.data!;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   } while (Date.now() < deadline);

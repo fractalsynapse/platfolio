@@ -362,7 +362,17 @@ test('production promotion rechecks live staging and production, and reconciles 
   const previousProduction = pin(stable, 'production', 'a');
   const candidate = { ...plan.environments[0]!.services[0]!, image: 'spoke.example.test/releases/portal:1.5.0',
     digest: 'sha256:' + 'b'.repeat(64) };
-  const updated = await driver.switchStagingImages(plan.instanceId, pin(stable, 'staging', 'a'), [candidate]);
+  const previousStaging = pin(stable, 'staging', 'a');
+  const beforeStagingWrites = mock.deploys;
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId,
+    { ...previousStaging, projectId: 'wrong-project' }, [candidate], {}, true), { code: 'staging-changed' });
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId,
+    { ...previousStaging, services: [{ ...previousStaging.services[0]!, deploymentId: 'outdated' }] },
+    [candidate], {}, true), { code: 'staging-changed' });
+  assert.equal(mock.deploys, beforeStagingWrites);
+  const updated = await driver.switchBoundStagingImages(plan.instanceId, previousStaging, [candidate], {}, true);
+  assert.deepEqual(pin(updated, 'production', 'a').services, previousProduction.services);
+  await assert.rejects(driver.switchBoundStagingImages(plan.instanceId, previousStaging, [candidate], {}, true), { code: 'staging-changed' });
   const staged = pin(updated, 'staging', 'b');
   const prod = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === previousProduction.services[0]!.deploymentId)!;
   const stage = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === staged.services[0]!.deploymentId)!;

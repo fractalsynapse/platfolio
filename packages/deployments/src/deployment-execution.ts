@@ -1,4 +1,5 @@
-import { physicalServiceName, type ApplyResult, type HostingTarget, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
+import { MarketplaceReleasePinSchema, physicalServiceName, type ApplyResult, type HostingTarget, type InfraPlan,
+  type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentAddress, AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
@@ -11,7 +12,7 @@ import { verifiedBuildPin } from './verified-build.ts';
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
-type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts'>;
+type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId'>;
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment'>;
@@ -19,6 +20,7 @@ export type DeploymentWorker = {
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
+  stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | undefined>;
 };
 
 const messages = {
@@ -26,7 +28,7 @@ const messages = {
   connection_changed: 'Reconnect the reviewed Railway workspace before resuming this deployment.',
   unconfirmed: 'Railway has not confirmed the result. Refresh or retry the saved operation to check provider state.',
   runtime: 'Railway did not confirm every planned service running on its exact image. Check the services and retry.',
-  pin_changed: 'The applied deployment changed. Review the current pin before requesting another redeploy.',
+  pin_changed: 'The applied deployment changed. Review the current pin before requesting another change.',
   registry: 'The registry could not supply the pinned images. Restore access to those digests and retry.',
 };
 const evidence = (record: Record): Operation['evidence'] => (record.observed ?? []).map(({ service, digest }) => ({
@@ -70,8 +72,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
   }
 
   async function resolve(review: DeploymentReview, actorId: string): Promise<
-    { target: HostingTarget; previous?: NonNullable<Record['observed']> } | 'settings_changed' | 'connection_changed' | 'pin_changed'> {
-    const { scope, targetConnection, blockers } = review.plan;
+    { target: HostingTarget; prior?: Record; previousRelease?: MarketplaceReleasePin } | 'settings_changed' | 'connection_changed' | 'pin_changed'> {
+    const { action, scope, targetConnection, blockers } = review.plan;
     const plan = review.providerPlan;
     if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length || !plan ||
       plan.teamId !== teamId || plan.instanceId !== scope.appId || plan.provider !== 'railway' ||
@@ -81,8 +83,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const app = await store.findAppDraft(teamId, { id: scope.appId });
     const settings = (await store.listAppEnvironments(teamId, scope.appId)).find(({ name }) => name === scope.environment);
     if (!app || settings?.revision !== review.mappingRevision) return 'settings_changed';
-    const prior = review.plan.action === 'redeploy' ? await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment }) : undefined;
-    if (review.plan.action === 'redeploy' && (!prior?.observed || prior.id !== review.previousDeploymentId)) return 'pin_changed';
+    const prior = action !== 'deploy' ? await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment }) : undefined;
+    if (action !== 'deploy' && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
     const connection = await readConnection({ teamId, personId: actorId });
     const workspace = review.providerTarget;
     if (!workspace || targetConnection !== 'railway' || connection?.id !== targetConnection || connection.status !== 'verified' ||
@@ -96,29 +98,49 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         !verified || (build.environment !== 'staging' && build.environment !== 'production') || app.acquisition) return 'settings_changed';
       target.build = { id: build.id, environment: build.environment, images: verified.images };
     }
+    let previousRelease: MarketplaceReleasePin | undefined;
     if (app.acquisition) {
-      const acquired = await store.readSpokeAcquisition(teamId, app.acquisition.receiptId);
+      const acquired = await store.readSpokeAcquisition(teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
       const receipt = acquired && acquiredDeployment(acquired);
       if (!acquired || receipt?.source.digest !== review.plan.proposed?.digest ||
-        receipt?.source.recipeDigest !== app.acquisition.recipeDigest ||
+        receipt?.source.recipeDigest !== review.plan.proposed?.recipeDigest ||
         receipt?.source.releaseId !== review.plan.proposed?.releaseId) return 'settings_changed';
       const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
       target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };
+      if (action === 'stage_release') {
+        if (scope.environment !== 'staging' || !prior?.projectId || !review.artifactReceiptId) return 'pin_changed';
+        const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment: 'staging', id: prior.id, personId: actorId });
+        const applied = found?.review as DeploymentReview | undefined;
+        const earlier = await store.readSpokeAcquisition(teamId, applied?.artifactReceiptId ?? app.acquisition.receiptId);
+        if (!earlier || earlier.receipt.pin.digest !== review.plan.expected?.digest ||
+          earlier.acquisition.release.platformId !== platformId || earlier.acquisition.variant !== acquired.acquisition.variant) return 'pin_changed';
+        const release = earlier.acquisition.release;
+        previousRelease = MarketplaceReleasePinSchema.safeParse({
+          environment: 'staging', projectId: prior.projectId, planHash: applied?.providerPlan?.planHash,
+          release: { platformId, version: release.version, descriptorDigest: release.descriptorDigest },
+          receiptId: earlier.receipt.id, verifiedAt: prior.updatedAt,
+          services: prior.observed?.map(({ service: name, digest, deploymentId }) => ({ name, digest, deploymentId })),
+        }).data;
+        if (!previousRelease) return 'pin_changed';
+      }
     }
-    return { target, ...(prior?.observed ? { previous: prior.observed } : {}) };
+    if (action === 'stage_release' && !previousRelease) return 'settings_changed';
+    return { target, ...(prior ? { prior } : {}), ...(previousRelease ? { previousRelease } : {}) };
   }
 
-  async function redeploy(current: Record, review: DeploymentReview, target: HostingTarget, previous: NonNullable<Record['observed']>) {
+  async function redeploy(current: Record, review: DeploymentReview, target: HostingTarget, prior: Record) {
+    const previous = prior.observed!;
     const service = review.redeployService;
     const reconcile = async (record: Record) => {
       const snapshot = await worker.observe(target);
       const observed = snapshot ? serviceEvidence(review.providerPlan!, snapshot) : undefined;
-      const ready = observed?.length === previous.length && previous.every((before) => {
+      const ready = snapshot && (!prior.projectId || snapshot.projectExternalId === prior.projectId) &&
+        observed?.length === previous.length && previous.every((before) => {
         const after = observed.find(({ service: name }) => name === before.service);
         return after?.digest === before.digest &&
           (service && service !== before.service ? after.deploymentId === before.deploymentId : after.deploymentId !== before.deploymentId);
       });
-      await write(record, ready ? { state: 'succeeded', attempts: record.attempts, observed }
+      await write(record, ready ? { state: 'succeeded', attempts: record.attempts, observed, projectId: snapshot.projectExternalId }
         : { state: 'uncertain', attempts: record.attempts, reason: 'unconfirmed' });
     };
     if (current.attempts) { await reconcile(current); return; }
@@ -132,6 +154,22 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     await reconcile(applying);
   }
 
+  async function stage(current: Record, plan: InfraPlan, target: HostingTarget, previous: MarketplaceReleasePin) {
+    const applying = current.attempts ? current : await write(current, { state: 'applying', attempts: 1 });
+    if (!applying) return;
+    const switched = current.attempts ? undefined : await worker.stage(target, plan, previous);
+    if (switched === 'stale' || switched === 'registry') {
+      await write(applying, { state: 'failed', attempts: 0, reason: switched === 'stale' ? 'pin_changed' : 'registry' });
+      return;
+    }
+    const snapshot = switched ?? await worker.observe(target);
+    const observed = snapshot && snapshot.projectExternalId === previous.projectId ? serviceEvidence(plan, snapshot) : undefined;
+    const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId }) =>
+      observed.some((service) => service.service === name && service.deploymentId !== deploymentId));
+    await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, projectId: previous.projectId, observed }
+      : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
+  }
+
   async function execute(id: string) {
     const current = await store.readAppDeployment(id);
     if (!current || (current.state !== 'queued' && current.state !== 'applying')) return;
@@ -143,13 +181,15 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const resolved = await resolve(review, current.actorId);
     if (typeof resolved === 'string') {
-      await write(current, { state: current.attempts && current.action === 'redeploy' ? 'uncertain'
+      await write(current, { state: current.attempts && current.action !== 'deploy' ? 'uncertain'
         : resolved === 'settings_changed' && !current.attempts ? 'cancelled' : 'failed',
         attempts: current.attempts, reason: resolved });
       return;
     }
-    const { target, previous } = resolved;
-    if (current.action === 'redeploy' && previous) { await redeploy(current, review, target, previous); return; }
+    const { target, prior, previousRelease } = resolved;
+    const plan = review.providerPlan!;
+    if (current.action === 'redeploy' && prior) { await redeploy(current, review, target, prior); return; }
+    if (current.action === 'stage_release' && previousRelease) { await stage(current, plan, target, previousRelease); return; }
     if (current.attempts) {
       const resumed = await worker.observe(target);
       if (resumed === false || resumed?.services.some(({ environment, status }) => environment === current.environment &&
@@ -160,13 +200,12 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
     if (!applying) return;
-    const plan = review.providerPlan!;
     const result = await worker.apply(target, plan);
     const accepted = result?.verified && !result.failures.length && result.instanceId === target.id && result.planHash === plan.planHash;
     const snapshot = accepted ? await worker.observe(target) : undefined;
     const observed = snapshot ? serviceEvidence(plan, snapshot) : undefined;
     const refused = result && (!accepted || snapshot);
-    await write(applying, observed ? { state: 'succeeded', attempts: applying.attempts, observed }
+    await write(applying, observed && snapshot ? { state: 'succeeded', attempts: applying.attempts, observed, projectId: snapshot.projectExternalId }
       : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason: refused ? 'runtime' : 'unconfirmed' });
   }
 
@@ -181,9 +220,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { code: 'precondition_failed', message: messages[resolved] };
       const environment = review.plan.scope.environment;
-      if (!environment || !resolved.previous) return { code: 'precondition_failed', message: messages.pin_changed };
+      if (!environment || !resolved.prior?.observed) return { code: 'precondition_failed', message: messages.pin_changed };
       const service = review.redeployService;
-      const status = await worker.redeploy({ target: resolved.target, environment, previous: resolved.previous,
+      const status = await worker.redeploy({ target: resolved.target, environment, previous: resolved.prior.observed,
         ...(service ? { service } : {}), checkOnly: true });
       if (status === 'ready') return;
       return status === 'registry' ? { code: 'artifact_verification_failed', message: messages.registry }
@@ -199,7 +238,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const resolved = await resolve(review, saved.actorId);
       if (typeof resolved === 'string') return { status: 412, reason: messages[resolved] } as const;
       const action = review.plan.action;
-      if (action !== 'deploy' && action !== 'redeploy') return { status: 422, reason: 'Choose a supported deployment action.' } as const;
+      if (action !== 'deploy' && action !== 'redeploy' && action !== 'stage_release') return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
         appId: resolved.target.id, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,
         ...(review.previousDeploymentId ? { previous: review.previousDeploymentId } : {}) });

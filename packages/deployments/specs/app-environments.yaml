@@ -36,6 +36,14 @@ coldRedeploy:
   apply: Verify the same IDs again before renewing scoped pull credentials and redeploying only the reviewed services.
   evidence: Confirm new live deployment IDs on the original pin. Preserve reports for earlier deployments and the attached storage.
   retry: Retry a registry failure after restoring access. Reconcile an uncertain provider result using read-back without reissuing the deploy.
+stageRelease:
+  http: planEnvironmentChange
+  mcp: platfolio_plan_deployment
+  authority: The owner approves an acquired newer release for the existing staging environment.
+  preflight: Bind the current verified staging deployment and mapping revision. Compare the candidate recipe, runtime inputs, dependencies, and data declaration. Require a verified spoke registry copy before apply.
+  placement: Use the exact recorded Railway project and verify the previous service deployment IDs before switching images. The reviewed staging action cannot change production.
+  evidence: Report the acquired pin after every staged service is healthy on the reviewed image digest and a new deployment ID.
+  retry: Read back the same target after an uncertain response. Preserve the previous verified history and avoid reissuing an unconfirmed deploy.
 sourceBuild:
   http: requestBuild, retryOperation, getOperation, getDeployment
   mcp: platfolio_get_operation, platfolio_get_deployment

@@ -114,8 +114,9 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       throw new Error('The release does not match the authorized instance and environment.');
     }
     return perform(target, async (driver, credentials) => {
-      const retained = await sources.retained(artifact);
-      if (!retained) throw new Error('Sync the release to the spoke registry.');
+      const reviewedStage = Boolean(target.workspaceId && !promotion && !recovery);
+      const retained = await sources.retained(artifact, reviewedStage ? true : undefined);
+      if (!retained) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
       const aliases = aliasServices(artifact, retained, services);
       await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
       if (promotion) {
@@ -129,7 +130,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           previous.recovery.volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, recovery.checkpoint))) {
         throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
       }
-      const snapshot = await driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables);
+      const snapshot = await driver.switchBoundStagingImages(target.id, previous, aliases, bindingVariables, reviewedStage);
       if (recovery && (await driver.readStagingRecoveryProbe(snapshot, recovery.probe)).recordDigest !== recovery.checkpoint.data?.recordDigest) {
         throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
       }

@@ -22,7 +22,54 @@ export async function verifyAcquiredStaging(page: Page) {
   await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+  await verifyNewerRelease(page, pin!);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+}
+
+async function verifyNewerRelease(page: Page, originalPin: string) {
+  const staging = page.url();
+  await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Marketplace', exact: true }).click();
+  await page.getByRole('link', { name: 'Starter Web OCI', exact: true }).click();
+  await page.getByRole('link', { name: 'Select release 0.1.1', exact: true }).click();
+  await page.getByRole('button', { name: 'Acquire release' }).click();
+  const receipt = page.url();
+  await expect(page.getByText('Pulls from upstream', { exact: true })).toBeVisible();
+  const candidate = 'fixture-oci-starter-web-0.1.1';
+  const requestReview = async () => {
+    await page.goto(staging);
+    await page.getByLabel('Candidate release').selectOption(candidate);
+    await page.getByRole('button', { name: 'Review staging update' }).click();
+    await expect(page.getByRole('heading', { name: 'Review staging deployment' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to deployment' })).toHaveAttribute('href', new URL(staging).pathname);
+  };
+  await requestReview();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toContainText('Sync the acquired release');
+  await expect(page.getByRole('button', { name: 'Approve staging update' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Open release 0.1.1 acquisition' }).click();
+  await expect(page).toHaveURL(receipt);
+  await page.getByRole('button', { name: 'Sync to spoke registry' }).click();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 20_000 }).toBe('Release available offline');
+  await requestReview();
+  await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
+  await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Approve staging update' }).click();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 45_000 }).toBe('Staging release verified');
+  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await expect(page).toHaveURL(/\/environments\/staging\/deployments\//);
+  await expect(page.getByText(candidate, { exact: true }).first()).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => localStorage.setItem('platfolio.theme', 'light'));
 }

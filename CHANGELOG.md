@@ -5,6 +5,15 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review and stage an acquired release (#288)
+
+A spoke owner can stage a newer acquired OCI release from the current staging
+deployment. The review shows the old and proposed pins, requires a verified
+registry copy, and blocks changes that need a different hosting or recovery
+procedure. Railway switches only the reviewed staging images. The operation
+checks an uncertain response against the running deployment before it reports
+the new pin.
+
 ### Added — Request and retry GitHub builds from a spoke (#288)
 
 Spoke owners can start a build from the saved Compose commit, follow the GitHub

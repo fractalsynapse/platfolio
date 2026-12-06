@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "15.0.0";
+var CONTRACT_VERSION = "16.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26935,9 +26935,9 @@ var RailwayInfraProvider = class {
       throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
     }
   }
-  async switchBoundStagingImages(instanceId, previous, candidate, bindingVariables) {
+  async switchBoundStagingImages(instanceId, previous, candidate, bindingVariables, strictPrevious = false) {
     if (previous.environment !== "staging") throw new Error("The verified staging project no longer matches.");
-    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables);
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, false, strictPrevious);
   }
   async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables) {
     if (previous.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
@@ -26963,12 +26963,12 @@ var RailwayInfraProvider = class {
       return false;
     }
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, recovery = false) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, recovery = false, strictPrevious = false) {
     const environmentName = previous.environment;
-    const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : new Error("The staging deployment changed since the last verified pin.");
+    const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
-      throw staging ? changed() : new Error("The verified staging project no longer matches.");
+      throw staging || strictPrevious ? changed() : new Error("The verified staging project no longer matches.");
     }
     const workspace = await this.credentials.workspace();
     const environments = await this.environments(project.id, workspace);
@@ -26990,7 +26990,7 @@ var RailwayInfraProvider = class {
       if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
         throw new MarketplaceRecoveryBlocked("recovery-writers-running");
       }
-      if (!recovery && !expected && observed.image !== image) throw changed();
+      if (!recovery && !expected && (strictPrevious || observed.image !== image)) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
       const required2 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
@@ -28718,12 +28718,13 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy"]),
+  action: external_exports.enum(["deploy", "redeploy", "stage_release"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
   revision: external_exports.number().int().min(0),
   attempts: external_exports.number().int().min(0),
+  projectId: external_exports.string().min(1).max(160).optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: external_exports.enum(["settings_changed", "connection_changed", "unconfirmed", "runtime", "pin_changed", "registry"]).optional()
 });

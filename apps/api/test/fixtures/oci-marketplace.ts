@@ -34,29 +34,33 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
         slug: 'fixture-oci-starter-web', title: 'Starter Web OCI', variant: 'hosted-application',
       });
       assert.ok(platform.ok);
-      const version = '0.1.0';
-      const repository = artifactNamespace(platform.value.id, version) + '/web';
-      const configType = 'application/vnd.oci.image.config.v1+json';
-      const imageType = 'application/vnd.oci.image.manifest.v1+json';
-      const json = (body: object) => Buffer.from(JSON.stringify(body));
-      const digest = (body: Buffer) => 'sha256:' + createHash('sha256').update(body).digest('hex');
-      const blob = json({ architecture: 'amd64', os: 'linux', rootfs: { type: 'layers', diff_ids: [] } });
-      const manifest = json({ schemaVersion: 2, mediaType: imageType,
-        config: { mediaType: configType, digest: digest(blob), size: blob.length }, layers: [] });
-      content.set('/v2/' + repository + '/blobs/' + digest(blob), { body: blob, type: configType });
-      content.set('/v2/' + repository + '/manifests/' + digest(manifest), { body: manifest, type: imageType });
-      const image = new URL(origin).host + '/' + repository + ':release@' + digest(manifest);
-      const { receipt, acquisition } = fixtureOciAcquisition({ image, platformId: platform.value.id, staging: true });
-      const { descriptorDigest: _, ...descriptor } = acquisition.release;
-      assert.equal(await store.publishMarketplacePlatformRelease(publisherTeamId, descriptor), 'created');
-      const now = new Date().toISOString();
-      const record: MarketplaceCatalogPublication = {
-        platform: platform.value, descriptor, publisher: 'fixture', visibility: 'published',
-        summary: 'The Starter Web release from the fixture hub.', firstPublishedAt: now, releaseId: receipt.releaseId,
-        publishedAt: now, delivery: 'hub_registry', acquisitions: 0,
-      };
-      store.readMarketplaceCatalogPublications = async () => [record];
-      return { image, platformId: platform.value.id, version };
+      const records: MarketplaceCatalogPublication[] = [];
+      async function publishVersion(version: string, platform: typeof records[number]['platform']) {
+        const repository = artifactNamespace(platform.id, version) + '/web';
+        const configType = 'application/vnd.oci.image.config.v1+json';
+        const imageType = 'application/vnd.oci.image.manifest.v1+json';
+        const json = (body: object) => Buffer.from(JSON.stringify(body));
+        const digest = (body: Buffer) => 'sha256:' + createHash('sha256').update(body).digest('hex');
+        const blob = json({ architecture: 'amd64', os: 'linux', rootfs: { type: 'layers', diff_ids: [] },
+          config: { Labels: { 'org.opencontainers.image.version': version } } });
+        const manifest = json({ schemaVersion: 2, mediaType: imageType,
+          config: { mediaType: configType, digest: digest(blob), size: blob.length }, layers: [] });
+        content.set('/v2/' + repository + '/blobs/' + digest(blob), { body: blob, type: configType });
+        content.set('/v2/' + repository + '/manifests/' + digest(manifest), { body: manifest, type: imageType });
+        const image = new URL(origin).host + '/' + repository + ':release@' + digest(manifest);
+        const { receipt, acquisition } = fixtureOciAcquisition({ image, platformId: platform.id, staging: true, ...(version === '0.1.0' ? {} : { version }) });
+        const { descriptorDigest: _, ...descriptor } = acquisition.release;
+        assert.equal(await store.publishMarketplacePlatformRelease(publisherTeamId, descriptor), 'created');
+        const now = new Date().toISOString();
+        records.push({ platform, descriptor, publisher: 'fixture', visibility: 'published',
+          summary: 'The Starter Web release from the fixture hub.', firstPublishedAt: now, releaseId: receipt.releaseId,
+          publishedAt: now, delivery: 'hub_registry', acquisitions: 0 });
+        return { image, platformId: platform.id, version };
+      }
+      const original = await publishVersion('0.1.0', platform.value);
+      await publishVersion('0.1.1', platform.value);
+      store.readMarketplaceCatalogPublications = async () => records;
+      return original;
     },
   };
 }
