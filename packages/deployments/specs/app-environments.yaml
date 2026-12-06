@@ -50,6 +50,7 @@ promoteRelease:
   authority: Review the current production pin and the exact verified staging deployment under the same app. An interactive owner approves production separately.
   preflight: Confirm the staging and production deployment IDs together with the registry copy and required production configuration names.
   placement: Switch only production images in the verified Railway project. Keep the production recipe, configuration, bindings, and storage.
+  sourceBuild: Reuse the verified staging build and its app-scoped digest delivery. Containers with an unchanged image reference and pin keep their deployment IDs.
   cancel: An owner can cancel the queued operation before a worker claims it for apply.
   evidence: Record new production deployment IDs on the same digests and keep both the former production deployment and the staging evidence.
   retry: Check the running deployment and readiness after an uncertain response without another deploy.

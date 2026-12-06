@@ -29,7 +29,7 @@ export async function verifyAcquiredStaging(page: Page) {
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
 }
 
-async function verifyProductionPromotion(page: Page, originalPin: string) {
+export async function verifyProductionPromotion(page: Page, originalPin: string) {
   const staging = page.url();
   await page.getByText('Show exact pins').click();
   const candidatePin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();

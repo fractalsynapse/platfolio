@@ -150,9 +150,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.status === 409 && code === 'staging-changed') return 'stale';
           if (response.status === 409 && code === 'recovery-image-unavailable') return 'registry';
         },
-        async promote(target, plan, previous, promotion, readOnly) {
-          const response = await worker.call('hosting-promote-release', { target, plan, previous, ...promotion,
-            bindingVariables: {}, stagedBindingVariables: {}, ...(readOnly ? { readOnly } : {}) });
+        async promote(target, plan, promotion, readOnly) {
+          const mode = readOnly ? { readOnly } : {};
+          const response = promotion.origin === 'build'
+            ? await worker.call('hosting-promote-build', { target, plan, previous: promotion.previous, staged: promotion.staged,
+              reviewedStagingPlan: promotion.reviewedStagingPlan, ...mode })
+            : await worker.call('hosting-promote-release', { target, plan, previous: promotion.previous, staged: promotion.staged,
+              reviewedStagingPlan: promotion.reviewedStagingPlan, bindingVariables: {}, stagedBindingVariables: {}, ...mode });
           if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
           if (response.status !== 409) return;
           switch ((response.detail as { code?: unknown } | undefined)?.code) {

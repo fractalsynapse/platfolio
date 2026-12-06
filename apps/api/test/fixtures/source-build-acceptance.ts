@@ -70,11 +70,11 @@ export async function proveRegistryReport({ client, mcp, teamId, appId, buildId,
   assert.deepEqual(deployment?.desired, verified.observed);
   assert.equal(deployment?.applied, undefined);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: address })).structuredContent, { ok: true, result: deployment });
-  await proveBuildReview(client, mcp, operator(), { teamId, appId, environment: address.environment }, verified.observed!);
-  return async () => assert.deepEqual((await record(token())).data, accepted.data);
+  const stage = await proveBuildReview(client, mcp, operator(), { teamId, appId, environment: address.environment }, verified.observed!);
+  return { stage, replay: async () => assert.deepEqual((await record(token())).data, accepted.data) };
 }
 
-async function proveBuildReview(client: () => ReturnType<typeof createProductClient>, mcp: Client, headers: { Authorization: string },
+export async function proveBuildReview(client: () => ReturnType<typeof createProductClient>, mcp: Client, headers: { Authorization: string },
   path: { teamId: string; appId: string; environment: string }, expected: components['schemas']['Pin']) {
   const settings = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
   const before = await client().GET(settings, { headers, params: { path } });
@@ -98,6 +98,7 @@ async function proveBuildReview(client: () => ReturnType<typeof createProductCli
   assert.equal(reviewed.data?.services?.find(({ service }) => service === 'web')?.imageDigest, expected.images?.[0]?.digest);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...path, requestKey, input } })).structuredContent,
     { ok: true, result: reviewed.data });
+  return reviewed.data!;
 }
 
 export async function verifySourceBuild({ client, auth, mcp, teamId, appId, commit, dispatches }: {

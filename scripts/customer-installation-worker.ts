@@ -26,7 +26,7 @@ import { CustomerHostingCommandSchema, type PrivateLaunchTemplate, type PrivateR
 import { HostingProjectNotFound } from '../packages/contracts/src/infra.ts';
 import { ReleaseSwitchBlocked } from '../packages/contracts/src/marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked } from '../packages/contracts/src/marketplace-recovery.ts';
-import { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
+import { privateRailwayExecution, runPrivatePromotion } from '../apps/control-plane/src/private-railway-execution.ts';
 import { createKernel } from '../packages/kernel/src/index.ts';
 import { artifactImages, artifactNamespace, registryAuthorization } from '../apps/control-plane/src/marketplace-artifacts.ts';
 import { createRegistryGateway } from '../apps/control-plane/src/artifact-gateway.ts';
@@ -422,9 +422,9 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         }
         return;
       }
+      case 'hosting-promote-build':
       case 'hosting-promote-release': {
-        const { target, plan, previous, staged, bindingVariables, stagedBindingVariables, ...review } = command.body;
-        try { reply(200, await hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review)); }
+        try { reply(200, await runPrivatePromotion(hosting, command)); }
         catch (error) {
           if (!(error instanceof ReleaseSwitchBlocked || error instanceof MarketplaceRecoveryBlocked)) throw error;
           reply(409, { code: error.code });

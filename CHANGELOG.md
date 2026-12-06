@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Promote verified source builds to production (#288)
+
+Spoke owners can promote the exact images from a verified staging build of the
+saved Compose commit. The worker checks the staging deployment and production
+placement, reuses existing storage, and leaves unchanged containers running.
+Production can cold redeploy the promoted images from the spoke registry.
+
 ### Added — Promote the verified staging release to production (#288)
 
 A spoke owner can review the exact acquired OCI images already verified in

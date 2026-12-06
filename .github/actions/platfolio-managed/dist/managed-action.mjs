@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "17.0.0";
+var CONTRACT_VERSION = "18.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26368,10 +26368,8 @@ var MarketplaceRestoreReleaseInputSchema = request.extend({
   environment,
   checkpointId: external_exports.uuid()
 });
-var MarketplaceReleasePinSchema = external_exports.object({
+var ImageSwitchPinSchema = external_exports.object({
   environment,
-  release: selection,
-  receiptId: external_exports.string().min(1),
   planHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
   projectId: external_exports.string().min(1),
   verifiedAt: external_exports.iso.datetime(),
@@ -26379,7 +26377,11 @@ var MarketplaceReleasePinSchema = external_exports.object({
     name: ServicePlanSchema.shape.name,
     digest: ServicePlanSchema.shape.digest,
     deploymentId: external_exports.string().min(1)
-  }).strict()).min(1),
+  }).strict()).min(1)
+}).strict();
+var MarketplaceReleasePinSchema = ImageSwitchPinSchema.extend({
+  release: selection,
+  receiptId: external_exports.string().min(1),
   recovery: external_exports.object({ checkpointId: external_exports.uuid(), volumeInstanceId: external_exports.string().min(1).max(128) }).strict().optional()
 }).strict();
 var MarketplaceReleaseUpdateSchema = external_exports.object({
@@ -26970,7 +26972,7 @@ var RailwayInfraProvider = class {
       return false;
     }
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly } = {}) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false } = {}) {
     const environmentName = previous.environment;
     const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
@@ -26990,8 +26992,10 @@ var RailwayInfraProvider = class {
       const image = service && service.image + "@" + service.digest;
       const observed = id4 && placed.get(id4);
       const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id4 || !image || !service || !observed || !registryCredentials && !readOnly) throw changed();
+      if (!id4 || !image || !service || !observed) throw changed();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
+      const unchanged = reuseUnchanged && expected && service.digest === old.digest && observed.image === image;
+      if (!registryCredentials && !readOnly && !unchanged) throw changed();
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
       const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
       if (recovery && !replay && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || observed.image === image))) {
@@ -27005,7 +27009,7 @@ var RailwayInfraProvider = class {
         ...(service.references ?? []).map(({ variable }) => variable),
         ...bound
       ];
-      return { id: id4, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, registryCredentials, required: required2 };
+      return { id: id4, image, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
@@ -27015,7 +27019,7 @@ var RailwayInfraProvider = class {
       }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
-    const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && seen.observedDeployment.id !== job.oldDeployment;
+    const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
     if (staging) {
       const stagedEnvironment = environments.find(({ name: name2 }) => name2 === "staging");
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
@@ -29493,6 +29497,14 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command("hosting-promote-build", external_exports.strictObject({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: ImageSwitchPinSchema,
+    staged: ImageSwitchPinSchema,
+    reviewedStagingPlan: InfraPlanSchema,
+    readOnly: external_exports.enum(["check", "verify"]).optional()
+  })),
   command("hosting-observe", HostingTargetSchema.extend({ settledOnly: external_exports.literal(true).optional() })),
   command("hosting-recovery-inventory", external_exports.object({
     target: HostingTargetSchema,

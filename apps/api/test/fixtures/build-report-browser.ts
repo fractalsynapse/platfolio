@@ -7,22 +7,27 @@ import { copyImage } from '../../../../scripts/customer-marketplace-retention.ts
 
 export async function browserBuildReport(options: {
   api: string; team: string; source: string; registry: string; image: string; platformId: string; version: string;
+  candidate: { image: string; platformId: string; version: string };
 }) {
   const identity = createIdentityFixture();
   const endpoint = options.api + '/api/v2/worker/release-artifacts';
-  const source = artifactImages({ origin: 'http://' + options.image.split('/')[0] },
-    artifactNamespace(options.platformId, options.version), [options.image])[0]!;
-  const repo = registryBuildNamespace(options.team, 'compose-from-github') + '/web';
-  const target = { repo, digest: source.digest, tag: 'sha-' + source.digest.slice(7) };
-  await copyImage({ origin: options.source }, { origin: options.registry }, source, target);
+  async function retainImage({ image, platformId, version }: typeof options.candidate) {
+    const source = artifactImages({ origin: 'http://' + image.split('/')[0] }, artifactNamespace(platformId, version), [image])[0]!;
+    const repo = registryBuildNamespace(options.team, 'compose-from-github') + '/web';
+    const target = { repo, digest: source.digest, tag: 'sha-' + source.digest.slice(7) };
+    await copyImage({ origin: options.source }, { origin: options.registry }, source, target);
+    return target;
+  }
+  const [production, staging] = await Promise.all([retainImage(options), retainImage(options.candidate)]);
   return {
     jwk: identity.jwk,
-    async publish(buildId: string) {
+    async publish(buildId: string, staged = false) {
+      const target = staged ? staging : production;
       const ref = 'refs/heads/main';
-      const token = signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: endpoint + '#' + buildId + '-2',
+      const token = signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: endpoint + '#' + buildId + (staged ? '-1' : '-2'),
         extra: { iat: Math.floor(Date.now() / 1000), repository: githubFixtureRepo, repository_id: '123', sha: githubFixtureCommit,
           workflow_sha: githubFixtureCommit, workflow_ref: githubFixtureRepo + '/.github/workflows/build.yaml@' + ref,
-          ref, event_name: 'workflow_dispatch', run_id: '2', run_attempt: '1' } });
+          ref, event_name: 'workflow_dispatch', run_id: staged ? '3' : '2', run_attempt: '1' } });
       const reply = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json',
         authorization: 'Bearer ' + token, 'Idempotency-Key': randomUUID() }, body: JSON.stringify({ connectionId: 'included',
         observedAt: new Date().toISOString(), artifacts: [{ service: 'web', digest: target.digest, repository: target.repo }] }) });

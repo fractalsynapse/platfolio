@@ -5,7 +5,7 @@ import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
 import { HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema } from './infra.ts';
-import { MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
+import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
@@ -167,6 +167,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command('hosting-promote-build', z.strictObject({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema, staged: ImageSwitchPinSchema,
+    reviewedStagingPlan: InfraPlanSchema, readOnly: z.enum(['check', 'verify']).optional(),
+  })),
   command('hosting-observe', HostingTargetSchema.extend({ settledOnly: z.literal(true).optional() })),
   command('hosting-recovery-inventory', z.object({
     target: HostingTargetSchema,

@@ -14,10 +14,8 @@ export const MarketplaceRestoreReleaseInputSchema = request.extend({
   release: selection, environment, checkpointId: z.uuid(),
 });
 
-export const MarketplaceReleasePinSchema = z.object({
+export const ImageSwitchPinSchema = z.object({
   environment,
-  release: selection,
-  receiptId: z.string().min(1),
   planHash: z.string().regex(/^[a-f0-9]{64}$/),
   projectId: z.string().min(1),
   verifiedAt: z.iso.datetime(),
@@ -26,6 +24,12 @@ export const MarketplaceReleasePinSchema = z.object({
     digest: ServicePlanSchema.shape.digest,
     deploymentId: z.string().min(1),
   }).strict()).min(1),
+}).strict();
+export type ImageSwitchPin = z.infer<typeof ImageSwitchPinSchema>;
+
+export const MarketplaceReleasePinSchema = ImageSwitchPinSchema.extend({
+  release: selection,
+  receiptId: z.string().min(1),
   recovery: z.object({ checkpointId: z.uuid(), volumeInstanceId: z.string().min(1).max(128) }).strict().optional(),
 }).strict();
 export type MarketplaceReleasePin = z.infer<typeof MarketplaceReleasePinSchema>;

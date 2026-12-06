@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { InfraPlan, Store } from '@platfolio/contracts';
+import { sameImageReleaseRecipe } from '@platfolio/manifest';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan } from './hosting-plan.ts';
-import { verifiedBuildPin } from './verified-build.ts';
+import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
 
@@ -14,7 +15,7 @@ type Intent = components['schemas']['LifecyclePlanInput'];
 export type DeploymentAddress = AppDraftScope & { appId: string; environment: string };
 type Address = DeploymentAddress;
 type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
-  'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
+  'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'readAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
   'latestAppDeployment' | 'readAppDeploymentEvidence'>;
 export type ReadConnection = (scope: AppDraftScope) => Promise<Connection | undefined>;
 
@@ -162,7 +163,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     app: NonNullable<Awaited<ReturnType<Store['findAppDraft']>>>, settings: Awaited<ReturnType<Store['listAppEnvironments']>>[number],
     stagingSettings: Awaited<ReturnType<Store['listAppEnvironments']>>[number] | undefined) {
     const { teamId, personId, appId, environment } = address;
-    if (environment !== 'production' || !input.stagingDeploymentId || !input.expectedAppliedDigest || !app.acquisition ||
+    if (environment !== 'production' || !input.stagingDeploymentId || !input.expectedAppliedDigest ||
       input.candidateReleaseId || input.previousDeploymentId || input.restorePointId || input.service || input.destination) {
       return { status: 422, reason: 'Open this app’s verified staging deployment to prepare production promotion.' } as const;
     }
@@ -179,7 +180,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (!stagedEvidence) return { status: 404 } as const;
     const stagedReview = stagedEvidence.review as DeploymentReview;
     if (!stagingSettings || staged?.id !== input.stagingDeploymentId || !staged.observed?.length || stagedReview.kind !== 'deployment' ||
-      stagedReview.mappingRevision !== stagingSettings.revision || stagedReview.plan.proposed?.kind !== 'release') {
+      stagedReview.mappingRevision !== stagingSettings.revision || !stagedReview.plan.proposed) {
       return { status: 412, reason: 'Staging changed. Open and verify the current staging deployment again.' } as const;
     }
     const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
@@ -190,11 +191,19 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (applied.plan.proposed.digest !== input.expectedAppliedDigest) {
       return { status: 412, reason: 'The production pin changed. Read the current deployment before reviewing again.' } as const;
     }
-    const candidate = await imageReleaseCandidate(store, address, app, settings, applied, current, {
-      releaseId: stagedReview.plan.proposed.releaseId!, receiptId: stagedReview.artifactReceiptId ?? app.acquisition.receiptId,
-    });
+    if (applied.plan.proposed.digest === stagedReview.plan.proposed.digest) {
+      return { status: 422, reason: 'Production already has the verified staging pin.' } as const;
+    }
+    const candidate = app.acquisition && stagedReview.plan.proposed.releaseId
+      ? await imageReleaseCandidate(store, address, app, settings, applied, current, {
+        releaseId: stagedReview.plan.proposed.releaseId, receiptId: stagedReview.artifactReceiptId ?? app.acquisition.receiptId,
+      })
+      : await buildPromotionCandidate(app, settings, applied, stagedReview);
     if (candidate.status !== undefined) return candidate;
-    const { acquisition, blockers, providerPlan, release } = candidate;
+    const { blockers, providerPlan } = candidate;
+    const acquired = 'acquisition' in candidate ? candidate.acquisition : undefined;
+    const buildId = 'buildId' in candidate ? candidate.buildId : undefined;
+    const proposed = 'release' in candidate && candidate.release ? candidate.release.source : stagedReview.plan.proposed;
     const connection = await readConnection(address);
     const target = applied.providerTarget;
     if (!target || target !== stagedReview.providerTarget || connection?.id !== applied.plan.targetConnection || connection?.status !== 'verified' ||
@@ -202,12 +211,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace shared by staging and production.' });
     }
     const services = providerPlan?.environments[0]?.services;
-    if (!current.projectId || current.projectId !== staged.projectId || stagedReview.plan.proposed.digest !== release.source.digest ||
+    if (!current.projectId || current.projectId !== staged.projectId || stagedReview.plan.proposed.digest !== proposed.digest ||
       !services || services.length !== staged.observed.length || services.some(({ name, digest }) =>
         !staged.observed?.some(({ service, digest: observed }) => service === name && observed === digest))) {
       blockers.push({ code: 'precondition_failed', message: 'Verify the same image set in staging in the production app’s Railway project.' });
     }
-    if (!blockers.length && !await checkRetained?.(address, acquisition.receiptId)) {
+    if (acquired && !blockers.length && !await checkRetained?.(address, acquired.receiptId)) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Sync the staging release to the spoke registry before promotion.' });
     }
     const team = await store.getTeam(teamId);
@@ -216,10 +225,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
     const appPath = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/apps/' + encodeURIComponent(app.slug) + '/environments/';
     const plan: Plan = {
-      id, expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, current.id, staged.id, release.source.digest, providerPlan?.planHash]),
+      id, expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, current.id, staged.id, proposed.digest, providerPlan?.planHash]),
       action: 'promote_release', approval: 'human', scope: { installationId, teamId, appId, environment },
       ...(applied.plan.targetConnection ? { targetConnection: applied.plan.targetConnection } : {}),
-      expected: applied.plan.proposed, proposed: release.source, blockers: blockers.slice(0, 100),
+      expected: applied.plan.proposed, proposed, blockers: blockers.slice(0, 100),
       review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
       evidence: [
         { source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id,
@@ -227,12 +236,13 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
         { source: 'provider', freshness: 'current', observedAt: staged.updatedAt, result: 'verified', reference: staged.id,
           link: { rel: 'staging-deployment', href: new URL(appPath + 'staging/deployments/' + staged.id, siteOrigin).href } },
       ],
-      changes: ['Promote the exact image digests verified for release ' + release.manifest.metadata.version + ' in staging.',
+      changes: [acquired ? 'Promote the exact acquired release images verified in staging.' : 'Promote the exact source-build images verified in staging.',
         'Use existing production settings, bindings, domains, and attached data.'],
       ...(providerPlan ? { services: projection(providerPlan, 'update').slice(0, 100) } : {}),
     };
     const review: DeploymentReview = { kind: 'deployment', plan, mappingRevision: settings.revision, previousDeploymentId: current.id,
-      stagingDeploymentId: staged.id, stagingMappingRevision: stagingSettings.revision, artifactReceiptId: acquisition.receiptId,
+      stagingDeploymentId: staged.id, stagingMappingRevision: stagingSettings.revision,
+      ...(acquired ? { artifactReceiptId: acquired.receiptId } : {}), ...(buildId ? { buildId } : {}),
       ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) };
     if (!plan.blockers.length) {
       const blocker = await checkPromotion?.(review, personId);
@@ -240,6 +250,25 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       if (!checkPromotion) plan.blockers.push({ code: 'provider_unavailable', message: 'Reconnect the spoke worker to check production readiness.' });
     }
     return reserve(review, address, requestKey, intentDigest);
+  }
+
+  async function buildPromotionCandidate(app: NonNullable<Awaited<ReturnType<Store['findAppDraft']>>>,
+    settings: Awaited<ReturnType<Store['listAppEnvironments']>>[number], applied: DeploymentReview, staged: DeploymentReview) {
+    const build = staged.buildId ? await store.readAppBuild(staged.buildId) : undefined;
+    const verified = scopedBuildPin(build, app, 'staging');
+    if (!build || !verified || verified.digest !== staged.plan.proposed?.digest || !staged.providerPlan ||
+      !buildImagesMatchPlan(staged.providerPlan, 'staging', verified.images) || applied.plan.proposed?.kind !== 'source') {
+      return { status: 422, reason: 'Deploy and verify the app’s own source build in staging before promotion.' } as const;
+    }
+    const images = new Map(verified.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
+    const compiled = compileHostingPlan(app, settings, (name) => images.get(name));
+    const blockers = [...compiled.issues];
+    const original = applied.providerPlan?.environments[0];
+    if (compiled.plan && (!sameImageReleaseRecipe(original, compiled.plan.environments[0]) ||
+      !buildImagesMatchPlan(compiled.plan, 'production', verified.images))) {
+      blockers.push({ code: 'unsupported_capability', message: 'This source build changes the production recipe. Review its settings and storage before upgrading.' });
+    }
+    return { buildId: build.id, blockers, ...(compiled.plan ? { providerPlan: compiled.plan } : {}) };
   }
 
   return async function preview(address: Address, input: Intent, key: string) {

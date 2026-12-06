@@ -223,7 +223,7 @@ review. After approval, check deployment evidence for the exact staging digests
 and new deployment IDs. **Check staging update** reads back an uncertain result
 using the same operation. Open the production evidence to compare its pin.
 
-### Promote an acquired release to production
+### Promote a verified deployment to production
 
 Open the verified staging deployment and select **Review production promotion**.
 Compare its image digests with the current production pin and resolve any
@@ -233,6 +233,12 @@ and data attached. **Cancel promotion** is available while the operation is
 queued. If the response is uncertain, **Check production promotion** inspects
 the running deployment and health without issuing another deploy. The review
 links back to the staging evidence and the earlier production deployment.
+
+For a GitHub build, open its applied staging deployment after the spoke
+verifies the build images in its registry. The review uses that build's
+saved Compose commit and digests. It validates the existing production hosting
+settings before allowing an image-only change. The production deployment keeps
+the staging build as its source for a later cold redeploy.
 
 ### Browser session storage
 

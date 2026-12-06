@@ -1,4 +1,5 @@
-import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider, physicalServiceName,
+import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
+  ReleaseSwitchBlocked, physicalServiceName,
   planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
   type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
@@ -18,7 +19,15 @@ type ReleaseSources = {
 };
 type StagingCommand = Extract<CustomerHostingCommand, { action: 'hosting-staging-release' }>['body'];
 type ReviewedPromotion = Pick<Extract<CustomerHostingCommand, { action: 'hosting-promote-release' }>['body'], 'reviewedStagingPlan' | 'readOnly'>;
+type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote-build' }>['body'];
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
+
+export function runPrivatePromotion(hosting: ReturnType<typeof privateRailwayExecution>,
+  command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' }>) {
+  if (command.action === 'hosting-promote-build') return hosting.promoteBuild(command.body);
+  const { target, plan, previous, staged, bindingVariables, stagedBindingVariables, ...review } = command.body;
+  return hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review);
+}
 
 export function privateRailwayExecution(team: string, readGrant: () => Promise<WorkspaceGrant>,
   sources: ReleaseSources, transport: NonNullable<RailwayProviderOptions['transport']> = new HttpRailwayTransport()): HostingPlugin & {
@@ -28,6 +37,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
       bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>,
       review?: ReviewedPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
+    promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
     redeployReviewed(command: ReviewedRedeploy): Promise<ReviewedRedeployResult>;
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
@@ -148,7 +158,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
     async redeployReviewed({ target, environment, service, previous, checkOnly }) {
       if (target.teamId !== team || target.provider !== 'railway' || target.build && target.artifact ||
-        target.build && target.build.environment !== environment) return 'stale';
+        target.build && target.build.environment !== environment &&
+        !(target.build.environment === 'staging' && environment === 'production')) return 'stale';
       const selected = previous.filter((row) => !service || row.service === service);
       if (!selected.length || new Set(previous.map((row) => row.service)).size !== previous.length) return 'stale';
       return perform<ReviewedRedeployResult>(target, async (driver, credentials) => {
@@ -205,6 +216,30 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     },
     promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review) {
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables, ...review });
+    },
+    async promoteBuild({ target, plan, previous, staged, reviewedStagingPlan, readOnly }) {
+      const build = target.build;
+      if (!build || build.environment !== 'staging' || !target.workspaceId || target.artifact || target.teamId !== team ||
+        target.provider !== 'railway' || [plan, reviewedStagingPlan].some((placement) =>
+          placement.teamId !== team || placement.instanceId !== target.id || placement.provider !== target.provider) ||
+        reviewedStagingPlan.planHash !== staged.planHash ||
+        !buildImagesMatchPlan(plan, 'production', build.images) || !buildImagesMatchPlan(reviewedStagingPlan, 'staging', build.images)) {
+        throw new ReleaseSwitchBlocked('staging-changed');
+      }
+      return perform(target, async (driver, credentials) => {
+        try {
+          if (readOnly === 'check') {
+            if (!sources.verifyBuild) throw new Error('Missing build registry verifier');
+            await sources.verifyBuild(target);
+          } else if (!readOnly) {
+            if (!sources.built) throw new Error('Missing build registry authorization');
+            const credential = await sources.built(target);
+            for (const image of build.images) credentials.set(buildImageName(image) + '@' + image.digest, credential);
+          }
+        } catch { throw new MarketplaceRecoveryBlocked('recovery-image-unavailable'); }
+        return driver.switchProductionImages(target.id, previous, plan.environments[0]!.services, staged,
+          reviewedStagingPlan.environments[0]!.services, {}, {}, { strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}) });
+      });
     },
     observeSettled(target) {
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');

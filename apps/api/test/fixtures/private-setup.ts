@@ -179,10 +179,10 @@ try {
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {
-    const buildId = /^\/fixture\/build-report\/([a-f0-9-]{36})$/.exec(incoming.url ?? '')?.[1];
+    const [, buildId, staging] = /^\/fixture\/build-report\/([a-f0-9-]{36})(\/staging)?$/.exec(incoming.url ?? '') ?? [];
     if (incoming.method === 'POST' && buildId) {
       incoming.resume();
-      void buildReport.publish(buildId).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
+      void buildReport.publish(buildId, Boolean(staging)).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
         .end(JSON.stringify({ digest }))).catch(() => outgoing.writeHead(503).end());
       return;
     }
