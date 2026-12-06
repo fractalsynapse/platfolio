@@ -3,6 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
+import StatusChip from '../../../../../features/account/StatusChip.astro';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { installationRole } from '../../../../../server/installation.ts';
@@ -68,40 +71,42 @@ const review = selectedKey('revoke');
 const defaultExpiry = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 16);
 const selectedRepository = Astro.url.searchParams.get('repository') ?? '';
 const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
+const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.observedAt;
 ---
 <Workspace title="Container registry" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Connections</a> /
     <span aria-current="page">Container registry</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">Container registry</h1>
-    <p>Check where this workspace stores images for deployment and recovery.</p>
+  <WorkspaceHeading title="Container registry" description="Find the OCI endpoint and manage team-scoped keys.">
     {host && !credential && <a class="button primary" href="#create-key">Create access key</a>}
-  </header>
+  </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {Astro.url.searchParams.get('revoked') === '1' && <p class="workspace-notice" role="status">Registry key revoked.</p>}
   {credential && <section class="workspace-block" aria-labelledby="registry-credential">
     <h2 id="registry-credential">Save your registry key</h2>
     <p>This is the only time Platfolio shows the token. Store it in CI secrets or enter it at the registry login prompt.</p>
-    <dl class="panel workspace-facts">
+    <WorkspaceFacts>
       <div><dt>Username</dt><dd><code id="oci-key-username">{credential.username}</code>
         <CopyText target="oci-key-username" label="Copy registry username" text="Copy username" /></dd></div>
       <div><dt>Token</dt><dd><code id="oci-key-token" class="workspace-wrap-code">{credential.token}</code>
         <CopyText target="oci-key-token" label="Copy registry token" text="Copy token" /></dd></div>
       <div><dt>Image repository</dt><dd><code id="oci-key-repository" class="workspace-wrap-code">{host + '/' + credential.key.repository}</code>
         <CopyText target="oci-key-repository" label="Copy image repository" text="Copy repository" /></dd></div>
-    </dl>
+    </WorkspaceFacts>
     {rotate ? <div class="workspace-actions">
       <a class="button primary" href={page}>Done</a>
       <a href={keyLink('revoke', rotate.id)}>Review revoking the previous key</a>
     </div> : <a class="button primary" href={page}>Done</a>}
   </section>}
-  {registry ? <section class="workspace-block">
+  {registry ? <section class="workspace-block registry-section">
     <h2>Registry endpoint</h2>
-    <ul class="panel workspace-list">
-      <li><div><strong>Storage</strong><span>{registry.mode === 'included' ? 'Included private registry' : 'Connected registry'}</span></div></li>
-      <li><div><strong>Endpoint</strong><span>{registry.origin ? <code class="workspace-wrap-code">{registry.origin}</code> : 'Awaiting configuration'}</span></div></li>
-      <li><div><strong>Status</strong><span>{status[registry.status]}</span></div></li>
-    </ul>
-    {registry.evidence?.length && <ul class="panel workspace-list" aria-label="Registry checks">
+    <WorkspaceFacts>
+      <div><dt>Endpoint</dt><dd>{host ? <code>{host}</code> : 'Awaiting configuration'}</dd></div>
+      <div><dt>Storage</dt><dd>{registry.mode === 'included' ? 'Included private registry' : 'Connected registry'}</dd></div>
+      <div><dt>Status</dt><dd><StatusChip tone={registry.status === 'verified' ? 'success' : 'attention'}>{status[registry.status]}</StatusChip>
+        {latestCheck && <time class="muted registry-check-time" datetime={latestCheck}>Checked {latestCheck.replace('T', ' ').slice(0, 16)} UTC</time>}
+      </dd></div>
+    </WorkspaceFacts>
+    {registry.status !== 'verified' && !!registry.evidence?.length && <ul class="panel workspace-list" aria-label="Registry checks">
       {registry.evidence.map(({ reference, result, observedAt }) => <li><div><strong>{reference}</strong>
         <span>{result === 'verified' ? 'Verified' : result === 'failed' ? 'Unavailable' : 'Pending'}</span>
         {observedAt && <time datetime={observedAt}>{observedAt.replace('T', ' ').slice(0, 16)} UTC</time>}</div></li>)}
@@ -112,14 +117,6 @@ const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
     </form>}
   </section> : <p class="workspace-error" role="status">Platfolio couldn’t check the registry. Check the workspace worker, then
     <a href={Astro.url.pathname}>try again</a>.</p>}
-  {host && <section class="workspace-block">
-    <h2>Use Docker or Podman</h2>
-    <p>Use the key’s username and enter the token when prompted. Pull a release by the exact image digest.</p>
-    <div class="panel workspace-list">
-      <div><code>docker login {host}</code></div>
-      <div><code>podman login {host}</code></div>
-    </div>
-  </section>}
   {review && <section class="workspace-block" aria-labelledby="review-revoke-key">
     <h2 id="review-revoke-key">Review access key revocation</h2>
     <p><code class="workspace-wrap-code">{review.repository}</code></p>
@@ -131,21 +128,34 @@ const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
       <a href={page}>Cancel</a>
     </form>
   </section>}
-  <section class="workspace-block">
-    <h2>Workspace keys</h2>
+  <section class="workspace-block registry-section">
+    <h2>Access keys</h2>
     {keyPage?.data ? keyPage.data.items.length ? <ul class="panel workspace-list">
-      {keyPage.data.items.map(({ id, repository, access, expiresAt, revokedAt }) => <li><div>
+      {keyPage.data.items.map(({ id, repository, access, expiresAt, revokedAt }) => <li class="registry-key-row">
+        <span class="workspace-glyph" aria-hidden="true">◆</span><div>
         <strong class="workspace-wrap-code">{repository}</strong>
-        <span>{access === 'pull' ? 'Pull only' : 'Push and pull'} · {revokedAt ? 'Revoked' : expired(expiresAt) ? 'Expired' :
+        <span class="muted">{revokedAt ? 'Revoked' : expired(expiresAt) ? 'Expired' :
           'Expires ' + expiresAt.replace('T', ' ').slice(0, 16) + ' UTC'}</span>
-      </div>{!revokedAt && <div>
-        <a href={keyLink('rotate', id)}>Review rotation</a>
-        <a href={keyLink('revoke', id)}>Review revoke</a>
-      </div>}</li>)}
+      </div><div class="key-scope"><StatusChip>{access === 'pull' ? 'Pull only' : 'Push and pull'}</StatusChip></div>
+        {!revokedAt && <div class="key-actions">
+          <a class="button secondary compact" href={keyLink('rotate', id)}>Review rotation</a>
+          <a class="button secondary compact" href={keyLink('revoke', id)}>Review revoke</a>
+        </div>}</li>)}
     </ul> : <p>No workspace keys yet.</p> : <p>Workspace key status is unavailable.</p>}
     {keyPage?.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(keyPage.data.nextCursor)}>More keys</a>}
   </section>
-  {host && !credential && <section class="workspace-block" id="create-key">
+  {host && <section class="workspace-block registry-section">
+    <h2>Use your registry</h2>
+    <p class="muted">Sign in from Docker or Podman using a scoped key.</p>
+    <details class="registry-instructions"><summary>Docker and Podman instructions</summary>
+      <p>Use the key’s username and enter the token when prompted. Pull a release by the exact image digest.</p>
+      <div class="panel workspace-list">
+        <div><code class="workspace-wrap-code">docker login {host}</code></div>
+        <div><code class="workspace-wrap-code">podman login {host}</code></div>
+      </div>
+    </details>
+  </section>}
+  {host && !credential && <section class="workspace-block" id="create-key" data-open={Boolean(rotate || error || selectedRepository)}>
     <h2>{rotate ? 'Review access key rotation' : 'Create access key'}</h2>
     <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -164,3 +174,17 @@ const expired = (expiry: string) => Date.parse(expiry) <= Date.now();
     </form>
   </section>}
 </Workspace>
+<style>
+  .registry-section { max-inline-size: none; }
+  .registry-check-time { font-size: .86rem; margin-inline-start: .5rem; }
+  .registry-key-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(5rem, .5fr) auto; }
+  .registry-key-row > .key-actions { display: flex; flex-wrap: wrap; }
+  .registry-key-row .workspace-glyph { inline-size: 2.1rem; block-size: 2.1rem; }
+  .registry-instructions summary { cursor: pointer; color: var(--link); text-decoration: underline; font-weight: 650; }
+  .registry-instructions .panel { padding: .75rem; }
+  #create-key[data-open='false']:not(:target) { display: none; }
+  @container (width < 36rem) {
+    .registry-key-row { grid-template-columns: auto minmax(0, 1fr); gap: .35rem .6rem; }
+    .key-scope, .key-actions { grid-column: 2; }
+  }
+</style>

@@ -18,7 +18,7 @@ const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
 ---
 <section class="workspace-block">
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  {connected && <p class="workspace-notice" role="status">Marketplace connected to {hubTeam}.</p>}
+  {connected && !complete && <p class="workspace-notice" role="status">Marketplace connected to {hubTeam}.</p>}
   {revoked && <p class="workspace-notice" role="status">Marketplace disconnected. Local workspace setup is complete.</p>}
   {revoked && (authorization ? <form class="workspace-form" method="post">
     <input type="hidden" name="requestKey" value={randomUUID()} />

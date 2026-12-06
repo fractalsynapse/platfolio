@@ -21,6 +21,8 @@ function validResource(grant: GithubAppGrant) {
   return grant.account + '/' + grant.slug;
 }
 
+const githubAppIdentity = GithubAppIdentitySchema.omit({ public: true });
+
 /** The spoke owns its App private key. Every repository read uses a short-lived installation token. */
 export function customerGithubConnection(vault: Vault, request: typeof fetch = fetch) {
   const github: typeof fetch = (input, init) => {
@@ -75,10 +77,14 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
       if (!Number.isSafeInteger(appId) || appId < 1 || !/^[a-z0-9-]{1,39}$/.test(slug)) return false;
       const response = await githubApi('/app', createAppJwt({ appId, privateKeyPem }));
       if (!response.ok) return false;
-      const parsed = GithubAppIdentitySchema.safeParse(await response.json());
+      const parsed = githubAppIdentity.safeParse(await response.json());
       if (!parsed.success || parsed.data.id !== appId || parsed.data.slug !== slug || !sameOwner(input, parsed.data.owner) ||
           new URL(parsed.data.external_url).href !== new URL(input.siteOrigin).href ||
           parsed.data.name !== githubConnectionName(input.siteOrigin, input.state)) return false;
+      // GitHub's authenticated App response omits visibility. An anonymous client can only see public Apps.
+      const anonymous = await github('https://api.github.com/apps/' + slug,
+        { headers: { accept: 'application/vnd.github+json', 'user-agent': 'platfolio' } });
+      if (anonymous.status !== 404) return false;
       await vault.writeGithubGrant({ appId, slug, privateKeyPem, account: input.account, kind: input.kind }, saved.version);
       return true;
     }, false);

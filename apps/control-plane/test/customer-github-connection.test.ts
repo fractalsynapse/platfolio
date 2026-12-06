@@ -81,3 +81,20 @@ test('the spoke reads unchanged Compose only at an exact commit in a selected Gi
   fixture.scope.installation = 'all';
   assert.equal(await connection.readCompose(source), undefined);
 });
+
+test('the spoke refuses a GitHub App whose private visibility cannot be verified', async () => {
+  const siteOrigin = 'https://spoke.fixture.test';
+  const state = 'a'.repeat(43);
+  const fixture = githubConnectionFixture(siteOrigin, () => state);
+  let writes = 0;
+  const connection = customerGithubConnection({
+    readGithubGrant: async () => ({ version: 0, grant: undefined }),
+    writeGithubGrant: async () => { writes++; },
+  }, fixture.fetcher);
+  const input = { code: githubFixtureCode, state, siteOrigin, account: githubFixtureAccount, kind: 'organization' as const };
+  for (const status of [200, 403, 429, 503]) {
+    fixture.visibility.anonymousStatus = status;
+    assert.equal(await connection.register(input), false);
+  }
+  assert.equal(writes, 0);
+});

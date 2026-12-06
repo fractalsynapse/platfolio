@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify private GitHub Apps and clarify spoke readiness (#288)
+
+Verify a newly registered App against GitHub's authenticated identity and its
+private visibility before saving the key. Show setup checks, provider connections,
+and registry access in the reviewed workspace layouts.
+
 ### Fixed — Show installer tags and completed first sign-in (#288)
 
 Use the Git release tag for an installer when its exact commit is tagged. Once
