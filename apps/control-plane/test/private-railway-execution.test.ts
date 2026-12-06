@@ -148,8 +148,11 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   const local = execution.bindInstance!(target)!;
   const rejected = { ...planned, environments: [{ ...staging, services: [{ ...web, digest: 'sha256:' + 'f'.repeat(64) }] }] };
   await assert.rejects(local.applyPlan(rejected), /plan images do not match/);
+  const firstLocalWrite = writes.length;
   const applied = await local.applyPlan(planned);
   assert.equal(applied.verified, true);
+  assert.ok(writes.slice(firstLocalWrite).some(({ operation, image, username }) =>
+    operation === 'serviceInstanceUpdate' && image === alias && username === 'spoke-pull-fixture'));
   assert.equal(applied.planHash, planned.planHash);
   assert.equal(web.image + '@' + web.digest, published);
   assert.equal((await local.applyPlan(planned)).noop, true);
@@ -169,6 +172,7 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   available = true;
   await execution.configureIdentity({ ...target, artifact, provider: 'railway', image: published, planHash: planned.planHash },
     staging.name, callback, 'check');
+  const firstRedeployWrite = writes.length;
   const redeployed = await local.redeploy!({ instanceId: target.id, environment: staging.name, service: 'web' });
   assert.equal(redeployed.verified, true);
   const after = await local.readState(target.id);
@@ -176,8 +180,8 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   assert.equal(after.services[0]?.deployedDigest, web.digest);
   assert.notEqual(after.services[0]?.deploymentId, before.services[0]?.deploymentId);
   assert.equal(hubPulls, initialHubPulls);
-  assert.ok(writes.some(({ operation, image, username }) => operation === 'serviceCreate' && image === alias && username === 'spoke-pull-fixture'));
-  assert.ok(writes.some(({ operation, username }) => operation === 'serviceInstanceUpdate' && username === 'spoke-pull-fixture'));
+  assert.ok(writes.slice(firstRedeployWrite).some(({ operation, username }) =>
+    operation === 'serviceInstanceUpdate' && username === 'spoke-pull-fixture'));
 
   const digest = ('sha256:' + 'e'.repeat(64)) as typeof web.digest;
   const candidate = { ...web, image: 'registry.example.test/releases/web-fixture/1.1.0/web:release', digest };
