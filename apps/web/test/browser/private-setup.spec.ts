@@ -4,7 +4,7 @@ import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/t
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
-import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
+import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
 import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy } from './private-registry.ts';
 
@@ -419,6 +419,17 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(connections);
   await page.getByRole('navigation', { name: 'Team navigation' }).getByRole('link', { name: 'Apps', exact: true }).click();
   await page.getByRole('link', { name: 'Add app' }).click();
+  const addApp = page.url();
+  await page.getByLabel('App name', { exact: true }).fill('Compose with an included service');
+  await page.getByLabel('App URL name').fill('compose-include');
+  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml',
+    buffer: Buffer.from(composeInclude + draftCompose) });
+  await page.getByRole('button', { name: 'Inspect Compose' }).click();
+  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('include');
+  await expect(page.getByRole('list', { name: 'Source issues' })).toContainText('all required services');
+  await page.getByText('View supplied Compose', { exact: true }).click();
+  await expect(page.locator('pre')).toContainText('./worker.yaml');
+  await page.goto(addApp);
   await page.getByLabel('App name', { exact: true }).fill('Starter Web');
   await page.getByLabel('App URL name').fill('starter-web');
   const withWorker = draftCompose.replace('\r\nvolumes:', [

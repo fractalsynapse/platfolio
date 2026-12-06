@@ -7,7 +7,7 @@ import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
-import { draftCompose, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
+import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
@@ -52,6 +52,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let starterInspections = 0;
   let starterPushes = 0;
   let buildDispatches = 0;
+  let starterBuildCompleted = false;
   const verifyBuildRegistry = fixtureBuildRegistry();
   const sourceProvider = sourcePromotionProvider();
   let productionBuild = false;
@@ -80,7 +81,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     }
     if (command.action === 'github-build-observe') {
       if (productionBuild) return sourceProvider.run(command.body.buildId, true);
-      return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1, repositoryId: 123 } : { state: 'built', runId: 2, repositoryId: 123 });
+      if (command.body.attempt === 1) return Response.json({ state: 'failed', runId: 1, repositoryId: 123 });
+      return Response.json({ state: starterBuildCompleted ? 'built' : 'running', runId: 2, repositoryId: 123 });
     }
     if (command.action === 'registry-verify-build') return verifyBuildRegistry(command.body);
     if (command.action === 'setup') {
@@ -317,6 +319,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
     { ok: true, result: definition.data });
   await verifyComposeMappingMcp(mcp, environment, success.data!);
+  await verifyComposeInclude(client(), mcp, teamId, auth('draft-owner'));
   const previewPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
   const previewKey = randomUUID();
   const intent = { action: 'deploy' as const, hostingConnectionId: 'railway' };
@@ -434,7 +437,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const built = await verifySourceBuild({ client, auth, mcp, teamId, appId: published.data.scope.appId, commit: starterCommit,
     dispatches: () => buildDispatches });
   const replayReport = await proveRegistryReport({ client, mcp, teamId, appId: published.data.scope.appId, buildId: built.id, repo: starterTarget.repository, commit: starterCommit,
-    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, operator: () => auth('draft-owner') });
+    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, operator: () => auth('draft-owner'),
+    finishRun: () => { starterBuildCompleted = true; } });
   const readBuild = () => client().GET('/operations/{operationId}', { headers: auth('draft-owner'), params: { path: { operationId: built.id } } });
   const recordedBuild = (await readBuild()).data;
   assert.equal(recordedBuild?.state, 'succeeded');

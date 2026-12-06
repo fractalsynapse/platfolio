@@ -159,7 +159,8 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       return { status: 422, reason: 'Replace inline credentials with references to secret storage before preparing the app.' } as const;
     }
     if (!inspected.services.length || inspected.issues.some(({ code, path }) => code === 'compose-yaml' || code === 'compose-shape' && path.startsWith('file'))) {
-      return { status: 422, reason: 'Provide a valid Compose document with at least one service.' } as const;
+      return { status: 422, reason: inspected.issues.find(({ path }) => path === 'include')?.message ??
+        'Provide a valid Compose document with at least one service.' } as const;
     }
     if (inspected.services.length > 100) return { status: 422, reason: 'Choose a Compose definition with up to 100 services.' } as const;
     const repositorySource = found && { repository: found.repository, commit: found.commit, composePath: found.composePath };
