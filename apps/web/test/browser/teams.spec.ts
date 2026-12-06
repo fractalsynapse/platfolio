@@ -213,7 +213,35 @@ test('first sign-in shows the temporary password only inside the owner’s setup
   await page.goto(origin + '/dashboard/teams/p3-' + info.project.name);
   await page.getByRole('link', { name: /^fixture-workspace-/ }).click();
   const workspace = page.url();
-  await expect(page.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Temporary password', { exact: true })).toBeHidden();
+  await page.getByLabel('Theme', { exact: true }).click();
+  const theme = info.project.name.endsWith('dark') ? 'Light' : 'Dark';
+  await page.getByRole('button', { name: theme, exact: true }).click();
+  let revealRequests = 0;
+  await page.route(workspace, async (route) => {
+    if (route.request().method() !== 'POST' || route.request().postData() !== 'action=first-sign-in') return route.continue();
+    revealRequests++;
+    if (revealRequests === 1) {
+      const reply = await route.fetch();
+      expect(reply.status()).toBe(200);
+      return route.abort('failed');
+    }
+    if (revealRequests === 2) {
+      return route.fulfill({ status: 403, json: { confirm: true, error: 'Confirm your hub sign-in to continue.' } });
+    }
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Show temporary password' }).click();
+  await expect(page.getByRole('alert')).toContainText('The request was interrupted');
+  await expect(page).toHaveURL(workspace);
+  await expect(page.getByLabel('Temporary password', { exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Show temporary password' }).click();
+  await page.getByRole('button', { name: 'Confirm hub sign-in' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase());
+  await expect(page.locator('html')).toHaveCSS('color-scheme', theme.toLowerCase());
+  await page.locator('#password').fill('platfolio-dev-only');
+  await page.locator('#kc-login').click();
+  await expect(page).toHaveURL(workspace);
   await page.getByRole('button', { name: 'Show temporary password' }).click();
   await expect(page.getByText('adrian@example.com', { exact: true })).toBeVisible();
   const password = page.getByLabel('Temporary password', { exact: true });
@@ -226,12 +254,12 @@ test('first sign-in shows the temporary password only inside the owner’s setup
     await signIn(second, 'adrian');
     await second.goto(workspace);
     await second.getByRole('button', { name: 'Show temporary password' }).click();
-    await expect(second.getByRole('alert')).toContainText('already shown');
-    await expect(second.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+    await expect(second.getByRole('alert')).toContainText('original setup browser');
+    await expect(second.getByLabel('Temporary password', { exact: true })).toBeHidden();
     // A password response that offers another form must allow its same-origin POST.
     await second.getByRole('button', { name: 'Show temporary password' }).click();
-    await expect(second.getByRole('alert')).toContainText('already shown');
-    await expect(second.getByLabel('Temporary password', { exact: true })).toHaveCount(0);
+    await expect(second.getByRole('alert')).toContainText('original setup browser');
+    await expect(second.getByLabel('Temporary password', { exact: true })).toBeHidden();
   } finally {
     await anotherSession.close();
   }

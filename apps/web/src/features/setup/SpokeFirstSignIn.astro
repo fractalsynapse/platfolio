@@ -1,0 +1,88 @@
+---
+import CopyText from '@platfolio/ui/components/CopyText.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  site: string;
+  credential: components['schemas']['BootstrapCredential'] | undefined;
+  error: string | undefined;
+  confirm: boolean;
+}
+
+const { site, credential, error, confirm } = Astro.props;
+---
+<section class="workspace-block" data-spoke-first-sign-in>
+  <h2>First sign-in</h2>
+  <p>Use your verified hub email and the temporary password for your first private sign-in. The private workspace will ask you to choose a new password.</p>
+  <p class="workspace-error" role="alert" hidden={!error}>{error}</p>
+  <form class="workspace-form" method="post" hidden={Boolean(credential)}>
+    <button class="button primary" type="submit" name="action" value={confirm ? 'confirm-identity' : 'first-sign-in'}>
+      {confirm ? 'Confirm hub sign-in' : 'Show temporary password'}
+    </button>
+  </form>
+  <div class="workspace-form" data-first-sign-in-result hidden={!credential}>
+    <p>Sign in as <strong>{credential?.username}</strong>.</p>
+    <label for="first-sign-in-password">Temporary password</label>
+    <input id="first-sign-in-password" type="password" readonly value={credential?.temporaryPassword ?? ''} autocomplete="off" />
+    <div class="workspace-actions">
+      <CopyText target="first-sign-in-password" label="Copy temporary password" text="Copy temporary password" />
+      <a class="button primary" href={site + '/sign-in'} rel="noreferrer">Sign in to private Platfolio</a>
+    </div>
+  </div>
+</section>
+
+<style>
+  [hidden] { display: none; }
+</style>
+
+<script>
+  import type { components } from '@platfolio/api-contract/product-types';
+
+  const section = document.querySelector('[data-spoke-first-sign-in]');
+  const form = section?.querySelector('form');
+  const button = form?.querySelector('button');
+  const message = section?.querySelector<HTMLElement>('[role="alert"]');
+  const result = section?.querySelector<HTMLElement>('[data-first-sign-in-result]');
+  const username = result?.querySelector('strong');
+  const password = result?.querySelector('input');
+
+  function showError(text: string) {
+    if (!message) return;
+    message.textContent = text;
+    message.hidden = false;
+  }
+
+  if (form && button && message && result && username && password) {
+    form.addEventListener('submit', async (event) => {
+      if (button.value !== 'first-sign-in') return;
+      event.preventDefault();
+      button.disabled = true;
+      message.hidden = true;
+      try {
+        const response = await fetch(location.pathname + location.search, {
+          method: 'POST', headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
+          body: new URLSearchParams({ action: button.value }), signal: AbortSignal.timeout(12_000),
+        });
+        const reply = await response.json() as { credential?: components['schemas']['BootstrapCredential']; error?: string; confirm?: boolean };
+        if (response.ok && reply.credential) {
+          username.textContent = reply.credential.username;
+          password.value = reply.credential.temporaryPassword;
+          result.hidden = false;
+          form.hidden = true;
+          password.focus();
+        } else if (reply.confirm) {
+          button.value = 'confirm-identity';
+          button.textContent = 'Confirm hub sign-in';
+          showError(reply.error ?? 'Confirm your hub sign-in to continue.');
+        } else {
+          showError(reply.error ?? 'Platfolio couldn’t show the temporary password. Try again from this page.');
+        }
+      } catch {
+        showError('The request was interrupted. Select Show temporary password to try again in this browser.');
+      } finally {
+        button.disabled = false;
+        if (!form.hidden) button.focus();
+      }
+    });
+  }
+</script>

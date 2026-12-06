@@ -3,6 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 const choices = ['System', 'Light', 'Dark'] as const;
 type Choice = (typeof choices)[number];
 
+function rememberBrowserTheme(theme: string) {
+  document.cookie = 'platfolio.theme=' + theme + '; Path=/; Max-Age=31536000; SameSite=Lax' +
+    (location.protocol === 'https:' ? '; Secure' : '');
+}
+
 export function ThemeControl() {
   const [choice, setChoice] = useState<Choice>('System');
   const [ready, setReady] = useState(false);
@@ -11,6 +16,7 @@ export function ThemeControl() {
   useEffect(() => {
     const active = document.documentElement.dataset.theme;
     if (active === 'dark' || active === 'light') setChoice(active === 'dark' ? 'Dark' : 'Light');
+    rememberBrowserTheme(active === 'dark' || active === 'light' ? active : 'system');
     setReady(true);
   }, []);
 
@@ -19,6 +25,7 @@ export function ThemeControl() {
     if (next === 'System') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('platfolio.theme', theme); } catch { /* The current page can still use the setting. */ }
+    rememberBrowserTheme(theme);
     setChoice(next);
     if (detail.current) {
       detail.current.open = false;

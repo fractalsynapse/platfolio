@@ -1,10 +1,10 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
+import SpokeFirstSignIn from '../../../../../features/setup/SpokeFirstSignIn.astro';
 import { installationRole } from '../../../../../server/installation.ts';
-import { redirect, sessionActionKey, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
+import { firstSignInActionKey, redirect, sessionActionKey, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
@@ -22,6 +22,7 @@ if (!result?.data) return sessionUnavailable();
 const spoke = result.data;
 const progress = spoke.evidence?.find(({ link }) => link?.rel === 'workspace-update')?.link;
 const owner = team.role === 'owner';
+const setupKey = owner && spoke.site && spoke.state === 'succeeded' && firstSignInActionKey(Astro.cookies, spoke.id, Astro.url.pathname);
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
 const available = owner && spoke.state === 'succeeded'
@@ -38,14 +39,18 @@ if (owner && Astro.request.method === 'POST') {
   const action = form?.get('action');
   if (action === 'confirm-identity') return startSignIn(Astro.cookies, Astro.url.pathname, true);
   if (action === 'first-sign-in') {
-    const key = sessionActionKey(Astro.cookies, 'first-sign-in:' + spoke.id);
-    if (!key) return sessionUnavailable();
+    if (!setupKey) return sessionUnavailable();
     const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params: {
-      path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': key },
+      path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': setupKey },
     } }).catch(() => null);
     firstSignIn = result?.data;
     confirm = result?.error?.code === 'verification_required';
     if (!firstSignIn) firstSignInError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
+    if (Astro.request.headers.get('Accept') === 'application/json') {
+      return Response.json({ credential: firstSignIn, error: firstSignInError, confirm }, {
+        status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
+      });
+    }
     Astro.response.headers.set('Referrer-Policy', 'same-origin');
   } else if (action === 'reconnect') {
     const result = await client.POST('/teams/{teamId}/connections', { params,
@@ -75,24 +80,8 @@ if (owner && Astro.request.method === 'POST') {
 <Workspace title={spoke.name} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private Platfolio</p></header>
-  {owner && spoke.site && spoke.state === 'succeeded' && <section class="workspace-block">
-    <h2>First sign-in</h2>
-    <p>Use your verified hub email and the temporary password for your first private sign-in. The private workspace will ask you to choose a new password.</p>
-    {firstSignInError && <p class="workspace-error" role="alert">{firstSignInError}</p>}
-    {firstSignIn ? <div class="workspace-form">
-      <p>Sign in as <strong>{firstSignIn.username}</strong>.</p>
-      <label for="first-sign-in-password">Temporary password</label>
-      <input id="first-sign-in-password" type="password" readonly value={firstSignIn.temporaryPassword} autocomplete="off" />
-      <div class="workspace-actions">
-        <CopyText target="first-sign-in-password" label="Copy temporary password" text="Copy temporary password" />
-        <a class="button primary" href={spoke.site + '/sign-in'} rel="noreferrer">Sign in to private Platfolio</a>
-      </div>
-    </div> : <form class="workspace-form" method="post">
-      <button class="button primary" type="submit" name="action" value={confirm ? 'confirm-identity' : 'first-sign-in'}>
-        {confirm ? 'Confirm hub sign-in' : 'Show temporary password'}
-      </button>
-    </form>}
-  </section>}
+  {owner && spoke.site && spoke.state === 'succeeded' &&
+    <SpokeFirstSignIn site={spoke.site} credential={firstSignIn} error={firstSignInError} confirm={confirm} />}
   <section class="workspace-block">
     <h2>Production</h2>
     <p>{spoke.state === 'succeeded' ? 'Deployment verified' : 'Open the operation for progress and next steps.'}</p>

@@ -43,7 +43,10 @@ RUN cd /opt/keycloak/themes/platfolio/login \
          asset="$style-$(fingerprint "resources/css/$style.css").css"; \
          mv "resources/css/$style.css" "resources/css/$asset" \
            && sed -i "s|css/$style\.css|css/$asset|" theme.properties || exit; \
-       done
+       done \
+    && appearance="appearance-$(fingerprint resources/js/appearance.js).js" \
+    && mv resources/js/appearance.js "resources/js/$appearance" \
+    && sed -i "s|js/appearance\.js|js/$appearance|" theme.properties
 COPY --from=private-realm --chown=1000:0 /realm/ /opt/keycloak/platfolio-private/
 COPY --from=provider --chown=1000:0 /operator-profile.jar /opt/keycloak/providers/
 COPY --chmod=755 apps/identity/entrypoint.sh /opt/keycloak/bin/platfolio-entrypoint.sh

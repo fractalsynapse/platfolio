@@ -71,6 +71,17 @@ export function sessionActionKey(cookies: AstroCookies, action: string): string 
   return createHash('sha256').update(JSON.stringify([action, handle])).digest('hex');
 }
 
+export function firstSignInActionKey(cookies: AstroCookies, spokeId: string, path: string): string | undefined {
+  const current = sessionActionKey(cookies, 'first-sign-in:' + spokeId);
+  if (!current) return;
+  const name = 'platfolio-first-sign-in';
+  const original = cookies.get(name)?.value;
+  if (original && /^[a-f0-9]{64}$/.test(original)) return original;
+  // This is an idempotency key, not the web session handle. Its path binds it to this workspace.
+  cookies.set(name, current, { ...cookieOptions(), path, maxAge: operatorSessionSeconds });
+  return current;
+}
+
 export async function startSignIn(cookies: AstroCookies, destination: string, confirm = false): Promise<Response> {
   try {
     const previous = cookies.get(browserCookie)?.value;
@@ -81,7 +92,9 @@ export async function startSignIn(cookies: AstroCookies, destination: string, co
     await sessions().beginAuthorization(state, browser, { verifier, destination }, new Date(Date.now() + handoffSeconds * 1000));
     cookies.set(browserCookie, browser, { ...cookieOptions(), maxAge: handoffSeconds });
     const force = confirm || cookies.get('platfolio-confirm-sign-in')?.value === '1';
-    return redirect(operatorIdentity().authorize({ state, challenge, ...(force ? { prompt: 'login' } : {}) }));
+    const selectedTheme = cookies.get('platfolio.theme')?.value;
+    const theme = selectedTheme === 'light' || selectedTheme === 'dark' ? selectedTheme : 'system';
+    return redirect(operatorIdentity().authorize({ state, challenge, theme, ...(force ? { prompt: 'login' } : {}) }));
   } catch {
     return sessionUnavailable();
   }

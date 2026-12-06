@@ -269,6 +269,15 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.ok(Date.parse(disclosure.data.expiresAt) > Date.now());
     assert.equal(repeatedDisclosure.data?.temporaryPassword === disclosure.data.temporaryPassword, true);
     assert.equal((await reveal(webIdentity(now), 'another-browser-session')).response.status, 409);
+    const actor = await app.ctx.store.getPersonByIdentity(identity.issuer, subject);
+    assert.ok(actor.ok);
+    const claimedLaunch = await app.ctx.store.getInstallationJournal(path.teamId, actor.value.id, operationId);
+    assert.ok(claimedLaunch?.bootstrapDisclosure);
+    assert.ok(await app.ctx.store.saveInstallationJournal({ ...claimedLaunch, version: claimedLaunch.version + 1,
+      bootstrapDisclosure: { ...claimedLaunch.bootstrapDisclosure, expiresAt: new Date(Date.now() - 1000).toISOString() } }));
+    assert.equal((await reveal(webIdentity(now - 3600))).response.status, 403);
+    assert.equal((await reveal(webIdentity(now), 'another-browser-session')).response.status, 409);
+    assert.equal((await reveal()).data?.temporaryPassword === disclosure.data.temporaryPassword, true);
     temporaryPasswordActive = false;
     assert.equal((await reveal()).response.status, 409);
 
@@ -291,8 +300,6 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.deepEqual(observed.structuredContent, { ok: true, result: final });
 
     // Start with a durable, verified launch of an older package in the same Railway workspace.
-    const actor = await app.ctx.store.getPersonByIdentity(identity.issuer, subject);
-    assert.ok(actor.ok);
     const priorCommit = 'c'.repeat(40);
     const priorPin = 'd'.repeat(64);
     const priorReleaseId = `spoke-${priorCommit}-${priorPin}`;
