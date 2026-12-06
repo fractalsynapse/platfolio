@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { planIssues } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
@@ -67,6 +68,33 @@ test('the planner refuses stale scope and missing inputs', () => {
     assert.equal(result.plan, undefined);
     assert.ok(result.issues.length);
   }
+});
+
+test('a portless worker keeps its mount and exact built image without HTTP ingress or a probe', () => {
+  const { app, environment } = fixture();
+  const text = 'services:\n  queue:\n    build: .\n    volumes: [jobs:/var/lib/jobs]\nvolumes:\n  jobs:\n';
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', digest, text };
+  environment.mappings = { definitionDigest: digest, connectionId: 'railway', services: [
+    { service: 'queue', runtime: 'container', exposure: 'private', inputs: [], volumes: [{ volume: 'jobs', storage: 'new' }] },
+  ] };
+  const image = 'ghcr.io/platfolio-fixtures/queue:verified';
+  const result = compileHostingPlan(app, environment, (name) => name === 'queue' ? image + '@' + imageDigest : undefined);
+  assert.deepEqual(result.issues, []);
+  assert.ok(result.plan);
+  const [placement] = result.plan.environments;
+  assert.ok(placement);
+  assert.deepEqual(placement.domains, []);
+  assert.deepEqual(placement.volumes, [{ name: 'jobs', service: 'queue', mountPath: '/var/lib/jobs' }]);
+  const [service] = placement.services;
+  assert.equal(service?.digest, imageDigest);
+  assert.equal(service?.port, undefined);
+  assert.equal(service?.healthPath, undefined);
+  assert.equal(app.compose.text, text);
+  const invalid = { ...result.plan, environments: [{ ...placement,
+    domains: [{ host: 'queue.example.com', service: 'queue', port: 8080, verificationName: 'queue-verify' }],
+  }] };
+  assert.ok(planIssues(invalid).some(({ code }) => code === 'domain-port-mismatch'));
 });
 
 test('a selected volume is pinned by ID beside the original Compose and changes the approved plan hash', () => {

@@ -167,7 +167,7 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
     const s = byName.get(name);
     assert.ok(s, `${name} missing from the plan`);
     assert.match(s.digest, /^sha256:[0-9a-f]{64}$/, `${name} has no digest pin`);
-    assert.ok(s.healthPath.length > 0, `${name} has no health path, so the provider cannot tell live from present`);
+    assert.ok(s.healthPath?.length, `${name} has no health path, so the provider cannot tell live from present`);
   }
   // The command finding from #172: Keycloak is pointless without its start command, and the renderer had been
   // dropping every list-valued Compose `command` on the floor.

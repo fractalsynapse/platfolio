@@ -100,6 +100,7 @@ test('retained pulls use the exact copy on first apply and redeploy while existi
   web.name = 'web';
   web.image = 'registry.example.test/releases/web-fixture/1.0.0/web:1.0.0';
   const host = 'app.example.test';
+  assert.ok(web.port);
   staging.domains = [{ host, service: 'web', port: web.port, verificationName: 'verify-domain' }];
   const callback = `https://${host}/auth/callback`;
   const published = web.image + '@' + web.digest;

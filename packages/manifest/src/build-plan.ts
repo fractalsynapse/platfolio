@@ -83,6 +83,9 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
         if (PLACEHOLDER.test(digest)) {
           throw new Error(`service "${name}" has a placeholder digest (${digest.slice(0, 18)}…); pin it via the release pipeline before building a plan (issue #84)`);
         }
+        if (svc.port === undefined && (svc.public || svc.healthPath || svc.domains.length)) {
+          throw new Error(`An HTTPS route or HTTP health check needs a container port for service "${name}"`);
+        }
         const limits = svc.limits ?? { cpu: 1, memoryMB: 512 };
         return {
           name,
@@ -90,8 +93,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
           digest,
           ...(svc.start ? { command: svc.start } : {}),
           ...(svc.preDeploy ? { preDeployCommand: svc.preDeploy } : {}),
-          port: svc.port,
-          healthPath: svc.healthPath ?? '/',
+          ...(svc.port !== undefined ? { port: svc.port, healthPath: svc.healthPath ?? '/' } : {}),
           // Staging is a duplicate that sleeps by default (D23): one replica, never the production count.
           replicas: envName === 'production' ? svc.replicas : 1,
           limits,
@@ -108,6 +110,7 @@ export function buildPlan(manifest: Manifest, config: InstanceConfig): InfraPlan
     if (bindings.some(({ service }) => !placedNames.has(service))) throw new Error('Selected volume service must be placed in the chosen environment');
     const domains = config.domains === 'omit' ? [] : services.flatMap((s) => {
       const svc = manifest.spec.services[s.name]!;
+      if (s.port === undefined) return [];
       if (config.domains === 'generated' || (config.domains === 'generated-public' && svc.public)) {
         return [{ host: `${s.name}.generated.up.railway.app`, service: s.name, port: s.port, verificationName: `${s.name}-verify` }];
       }

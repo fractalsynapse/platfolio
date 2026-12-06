@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Deploy private Compose workers without a port (#288)
+
+A private background worker can use its pinned image and named mounts without
+an HTTP listener. Its deployment review reports a worker and verifies the
+running digest through the hosting provider.
+
 ### Added — Verify exact existing volume selections (#288)
 
 A hosting mapping can keep a named disk attached to its existing app,

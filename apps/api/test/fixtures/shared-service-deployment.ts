@@ -28,6 +28,10 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
         assert.equal(target.teamId, teamId);
         assert.deepEqual(command.body.plan.environments.map(({ name }) => name), ['production']);
         assert.deepEqual(command.body.plan.environments[0]?.domains.map(({ service, port }) => ({ service, port })), [{ service: 'web', port: 8080 }]);
+        const queue = command.body.plan.environments[0]?.services.find(({ name }) => name === 'queue');
+        assert.ok(queue);
+        assert.equal(queue.port, undefined);
+        assert.equal(queue.healthPath, undefined);
         return Response.json(await execution.bindInstance!(target)!.applyPlan(command.body.plan));
       }
       if (command.action === 'hosting-volume-check' && target?.id === command.body.target.id) {
@@ -58,8 +62,10 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   assert.equal(review.response.status, 201, JSON.stringify(review.error));
   assert.deepEqual(review.data?.blockers, []);
   assert.deepEqual(review.data?.proposed, pin);
-  assert.deepEqual(review.data?.services, [{ service: 'web', kind: 'web', change: 'create',
-    public: true, imageDigest: pin.images?.[0]?.digest }]);
+  assert.deepEqual(review.data?.services, [
+    { service: 'web', kind: 'web', change: 'create', public: true, imageDigest: pin.images?.find(({ service }) => service === 'web')?.digest },
+    { service: 'queue', kind: 'worker', change: 'create', public: false, imageDigest: pin.images?.find(({ service }) => service === 'queue')?.digest },
+  ]);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...scope, requestKey: header['Idempotency-Key'], input } }))
     .structuredContent, { ok: true, result: review.data });
 
@@ -87,7 +93,7 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
       assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deployment })).structuredContent,
         { ok: true, result: data });
       assert.equal(provider.projects.size, 1);
-      assert.equal(provider.deploys, 1);
+      assert.equal(provider.deploys, 2);
       assert.equal(provider.operations.filter((entry) => entry.startsWith('serviceDomainCreate:')).length, 1);
       await verifyVolumeMapping(client, mcp, owner, outside, scope, provider);
       return;

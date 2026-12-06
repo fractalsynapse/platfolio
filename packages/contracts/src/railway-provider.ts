@@ -714,10 +714,11 @@ export class RailwayInfraProvider implements InfraProvider {
       { pin: staged, services: stagingServices, bindingVariables: stagedBindingVariables }, options);
   }
 
-  private async releaseHealthy(service: InstanceInfo, healthPath: string): Promise<boolean> {
+  private async releaseHealthy(service: InstanceInfo, healthPath?: string): Promise<boolean> {
     // Only probe provider-generated public domains. Custom domains and redirect destinations are owner-controlled.
     const host = service.domainHosts.find((domain) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain));
     if (!host) return true; // Private services rely on Railway's deployment health gate.
+    if (!healthPath) return false;
     const origin = 'https://' + host;
     const url = new URL(healthPath, origin);
     if (url.origin !== origin || url.username || url.password) return false;
@@ -1653,7 +1654,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const registryCredentials = this.registryCredentials?.(image);
     const input: Record<string, unknown> = {
       numReplicas: service.replicas,
-      healthcheckPath: service.healthPath,
+      ...(service.healthPath ? { healthcheckPath: service.healthPath } : {}),
       source: { image },
       ...(registryCredentials ? { registryCredentials } : {}),
     };

@@ -366,7 +366,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
     if (providerPlan && !prior) {
       for (const service of providerPlan.environments[0]!.services) {
-        changes.push(`${service.name} uses container port ${service.port}.`);
+        changes.push(service.port === undefined ? `${service.name} runs as a private background worker.` :
+          `${service.name} uses container port ${service.port}.`);
       }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }

@@ -113,8 +113,9 @@ export const ServicePlanSchema = z.object({
   /** Digest-pinned by the release job; ":latest" is rejected. */
   digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
   command: z.string().optional(),
-  port: z.number().int().positive(),
-  healthPath: z.string().startsWith('/'),
+  /** Absent for private background workers with no HTTP listener. */
+  port: z.number().int().min(1).max(65535).optional(),
+  healthPath: z.string().startsWith('/').optional(),
   preDeployCommand: z.string().optional(),
   replicas: z.number().int().min(1),
   limits: z.object({ cpu: z.number().positive(), memoryMB: z.number().int().positive() }),
@@ -487,7 +488,7 @@ export function planIssues(plan: unknown): Issue[] {
   const names = data.environments.map((e) => e.name);
   if (new Set(names).size !== names.length) issues.push({ path: ['environments'], code: 'duplicate-environment', message: 'environment names must be unique' });
   for (const env of data.environments) {
-    const services = new Set(env.services.map((s) => s.name));
+    const services = new Map(env.services.map((s) => [s.name, s]));
     // Uniqueness of the DECLARED names, not of the resolved ones. The provider maps a logical name to a
     // physical service name deterministically (`{name}-{environment}`), so two declarations that differ can
     // never resolve to one service, and the only remaining way to ask for the same Railway service twice is
@@ -507,6 +508,10 @@ export function planIssues(plan: unknown): Issue[] {
 
     const databases = new Set(env.databases.map((d) => d.name));
     for (const service of env.services) {
+      if (service.port === undefined && service.healthPath) {
+        issues.push({ path: ['environments', env.name, 'services', service.name, 'healthPath'],
+          code: 'health-port-required', message: 'An HTTP health check needs a declared container port.' });
+      }
       for (const reference of service.references ?? []) {
         if (!databases.has(reference.database)) {
           issues.push({ path: ['environments', env.name, 'services', service.name, 'references', reference.variable], code: 'unknown-database', message: `references database "${reference.database}" is not declared by "${env.name}"` });
@@ -519,8 +524,12 @@ export function planIssues(plan: unknown): Issue[] {
       }
     }
     for (const d of env.domains) {
-      if (!services.has(d.service)) {
+      const service = services.get(d.service);
+      if (!service) {
         issues.push({ path: ['environments', env.name, 'domains', d.host], code: 'unknown-service', message: `domain targets service "${d.service}" which is not in environment "${env.name}"` });
+      } else if (service.port === undefined) {
+        issues.push({ path: ['environments', env.name, 'domains', d.host], code: 'domain-port-mismatch',
+          message: `A domain needs a declared container port on service "${d.service}".` });
       }
     }
     for (const s of env.services) {

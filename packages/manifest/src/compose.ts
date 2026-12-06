@@ -335,13 +335,13 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     const deploy = isRec(svc.deploy) ? svc.deploy as Rec : {};
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
     const port = containerPorts(svc)[0];
-    if (!port) issues.push({ path: `services.${name}`, code: 'compose-port-missing', message: 'no container port discoverable from ports/expose' });
+    const healthPath = healthPathOf(svc.healthcheck);
 
     outServices[name] = {
       image: repo,
       digest,
-      port,
-      ...(healthPathOf(svc.healthcheck) ? { healthPath: healthPathOf(svc.healthcheck) } : {}),
+      ...(port ? { port } : {}),
+      ...(healthPath ? { healthPath } : {}),
       // A Compose `command` is canonically a LIST (`["start", "--x"]`), and a string is the other accepted
       // form. Reading only the string form silently dropped every list-valued command, which is how the
       // hosted Keycloak came up with no arguments at all and printed its own usage text -- the provider had a

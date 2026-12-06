@@ -324,6 +324,12 @@ export function validateManifest(unknown: unknown): Issue[] {
   // "a shared service should stay at 1-2": those described our own example manifests, not the platform, and
   // would have refused a tenant's legitimate third worker while accepting a badly-shaped two-service mess.
   const publicCount = services.filter(([, s]) => s.domains.length > 0).length;
+  for (const [name, service] of services) {
+    if (service.port === undefined && (service.public || service.domains.length || service.healthPath)) {
+      issues.push({ path: `spec.services.${name}.port`, code: 'service-port-required',
+        message: 'An HTTPS route or HTTP health check needs a declared container port.' });
+    }
+  }
   if (m.metadata.kind === 'worker') {
     // The distinction is inbound direction, and it is the whole reason the kind exists: a worker that publishes
     // a host is either mislabelled or about to be reachable without anyone deciding it.

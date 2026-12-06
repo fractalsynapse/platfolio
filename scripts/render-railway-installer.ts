@@ -67,15 +67,16 @@ async function customerControlPlanePlan(candidateFile: string) {
   });
   if (!manifest || issues.length || validateManifest(manifest).length) throw new Error('Candidate did not render the Platfolio platform manifest');
   const { api, site, identity } = manifest.spec.services;
-  if (!api || !site || !identity || manifest.spec.resources?.database?.kind !== 'postgres') {
-    throw new Error('Platfolio must declare its API, site, identity, and Postgres');
+  if (api?.port === undefined || site?.port === undefined || identity?.port === undefined || manifest.spec.resources?.database?.kind !== 'postgres') {
+    throw new Error('Platfolio must declare its API, site and identity ports and Postgres');
   }
   const storage = configuration.services['artifact-backend'] as { image: string; environment: Record<string, string>; volumes: string[] };
   const mount = storage.volumes[0]?.split(':')[1];
   if (!mount?.startsWith('/') || !Number.isInteger(Number(storage.environment.PORT))) {
     throw new Error('Platfolio must declare the OCI storage listener and persistent mount');
   }
-  return { sourceCommit: candidate.sourceCommit, api, site, identity, storage: { ...storage, mount } };
+  return { sourceCommit: candidate.sourceCommit, api: { ...api, port: api.port }, site: { ...site, port: site.port },
+    identity: { ...identity, port: identity.port }, storage: { ...storage, mount } };
 }
 
 export async function renderRailwayInstaller(candidateFile: string, registryOrigin: string, environment: EnvName = 'staging') {

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "21.0.0";
+var CONTRACT_VERSION = "22.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25109,8 +25109,9 @@ var ServicePlanSchema = external_exports.object({
   /** Digest-pinned by the release job; ":latest" is rejected. */
   digest: external_exports.string().regex(/^sha256:[0-9a-f]{64}$/),
   command: external_exports.string().optional(),
-  port: external_exports.number().int().positive(),
-  healthPath: external_exports.string().startsWith("/"),
+  /** Absent for private background workers with no HTTP listener. */
+  port: external_exports.number().int().min(1).max(65535).optional(),
+  healthPath: external_exports.string().startsWith("/").optional(),
   preDeployCommand: external_exports.string().optional(),
   replicas: external_exports.number().int().min(1),
   limits: external_exports.object({ cpu: external_exports.number().positive(), memoryMB: external_exports.number().int().positive() }),
@@ -25319,7 +25320,7 @@ function planIssues(plan) {
   const names = data.environments.map((e) => e.name);
   if (new Set(names).size !== names.length) issues.push({ path: ["environments"], code: "duplicate-environment", message: "environment names must be unique" });
   for (const env of data.environments) {
-    const services = new Set(env.services.map((s) => s.name));
+    const services = new Map(env.services.map((s) => [s.name, s]));
     const serviceNames = env.services.map((s) => s.name);
     for (const name2 of new Set(serviceNames.filter((n, i) => serviceNames.indexOf(n) !== i))) {
       issues.push({ path: ["environments", env.name, "services", name2], code: "duplicate-service", message: `service "${name2}" is declared more than once in "${env.name}"` });
@@ -25330,6 +25331,13 @@ function planIssues(plan) {
     }
     const databases = new Set(env.databases.map((d) => d.name));
     for (const service of env.services) {
+      if (service.port === void 0 && service.healthPath) {
+        issues.push({
+          path: ["environments", env.name, "services", service.name, "healthPath"],
+          code: "health-port-required",
+          message: "An HTTP health check needs a declared container port."
+        });
+      }
       for (const reference of service.references ?? []) {
         if (!databases.has(reference.database)) {
           issues.push({ path: ["environments", env.name, "services", service.name, "references", reference.variable], code: "unknown-database", message: `references database "${reference.database}" is not declared by "${env.name}"` });
@@ -25342,8 +25350,15 @@ function planIssues(plan) {
       }
     }
     for (const d of env.domains) {
-      if (!services.has(d.service)) {
+      const service = services.get(d.service);
+      if (!service) {
         issues.push({ path: ["environments", env.name, "domains", d.host], code: "unknown-service", message: `domain targets service "${d.service}" which is not in environment "${env.name}"` });
+      } else if (service.port === void 0) {
+        issues.push({
+          path: ["environments", env.name, "domains", d.host],
+          code: "domain-port-mismatch",
+          message: `A domain needs a declared container port on service "${d.service}".`
+        });
       }
     }
     for (const s of env.services) {
@@ -26995,6 +27010,7 @@ var RailwayInfraProvider = class {
   async releaseHealthy(service, healthPath) {
     const host = service.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
     if (!host) return true;
+    if (!healthPath) return false;
     const origin = "https://" + host;
     const url3 = new URL(healthPath, origin);
     if (url3.origin !== origin || url3.username || url3.password) return false;
@@ -27783,7 +27799,7 @@ var RailwayInfraProvider = class {
     const registryCredentials = this.registryCredentials?.(image);
     const input2 = {
       numReplicas: service.replicas,
-      healthcheckPath: service.healthPath,
+      ...service.healthPath ? { healthcheckPath: service.healthPath } : {},
       source: { image },
       ...registryCredentials ? { registryCredentials } : {}
     };

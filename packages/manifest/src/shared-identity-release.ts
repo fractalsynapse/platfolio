@@ -17,10 +17,10 @@ export function validateIdentitySource(source: RepositorySource, version: string
   const database = manifest.spec.resources.database;
   const service = manifest.spec.services[keycloak];
   if (manifest.metadata.name !== 'shared-identity' || manifest.metadata.version !== version || manifest.metadata.mode !== 'hosted' ||
-      !service?.public || service.image !== taggedImage || service.digest !== digest || !service.start || database?.kind !== 'postgres' ||
+      !service?.public || service.port === undefined || service.image !== taggedImage || service.digest !== digest || !service.start || database?.kind !== 'postgres' ||
       service.references.some((ref) => ref.database !== database.name || !ref.output) ||
       !service.secrets.some(({ name }) => name === identityBootstrapSetting)) {
     throw new Error('Unexpected identity release topology');
   }
-  return { database, service, manifest };
+  return { database, service: { ...service, port: service.port }, manifest };
 }
