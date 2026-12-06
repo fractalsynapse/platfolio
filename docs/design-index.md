@@ -3432,6 +3432,8 @@ The maintainer approved the Compose and hosting contract update on December 5, 2
 
 The maintainer approved the attached volume picker on December 6, 2026. OpenAPI `0.1.4` and MCP `0.1.2` expose eligible disks to owners in the existing hosting mapping read. Resolve choices from the applied app, environment, service, and exact mount. Saving and applying must still verify ownership and attachment. [Configuration](#configuration) · [Compose import workflow](#32-bring-an-existing-compose-project) · [Hosting mapping read](openapi.yaml#L3360)
 
+The maintainer approved the private registry connection on December 6, 2026. OpenAPI `0.1.5` allows the interactive spoke owner to identify an HTTPS registry, repository, and exact digest. The browser encrypts the pull credential and its scope to the spoke worker. The worker verifies the image before saving the connection in its Vault. OpenAPI and MCP `0.1.3` return repository scope and verification evidence. Existing included storage and retained release pins keep their own delivery path. [Container registry](#registry) · [Registry connection workflow](#62-use-the-included-registry-or-connect-an-existing-one)
+
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |
 | Sign-in and verification | Existing sessions continue directly. Open a verification link in a different browser and show confirmed verification with direct sign-in, preserving the invitation or safe destination. Expired links offer a fresh request. Compact Keycloak edge states still need a design pass. [Sign in](#sign-in) · [Complete sign-in](#auth-callback) · [Keycloak error](#keycloak-auth-error) |

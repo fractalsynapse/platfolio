@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `8c414f310fc2f1f2`.
- * MINOR 22.1.0 -> 22.2.0 (surface diff: 0 removed, 0 widened, 7 added, 0 reordered)
+ * Derived from the baseline digest `f19e79e6c682372e`.
+ * MAJOR 22.2.0 -> 23.0.0 (surface diff: 1 removed, 0 widened, 14 added, 0 reordered); acknowledged: The approved existing registry connection adds attach_registry to the internal setup action union; exhaustive operation consumers must handle the new action.
  */
-export const CONTRACT_VERSION: string = '22.2.0';
+export const CONTRACT_VERSION: string = '23.0.0';

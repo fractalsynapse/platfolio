@@ -5,6 +5,16 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Connect an existing registry to a private workspace (#288)
+
+Verify an exact image before saving its scoped pull credential in the workspace’s
+Vault. The deployment worker uses the credential for the matching image.
+
+### Fixed — Keep the workspace open while editing GitHub repository access (#288)
+
+Open the existing GitHub App installation in a separate tab. The workspace
+refreshes the repository grant when you return.
+
 ### Improved — Choose a marketplace or Compose source when adding an app (#288)
 
 Open Add app to choose a marketplace release or an existing Compose project.

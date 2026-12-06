@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "22.2.0";
+var CONTRACT_VERSION = "23.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28921,6 +28921,25 @@ var GithubBuildWorkflowSchema = external_exports.object({
 
 // packages/contracts/src/spoke-registry-key.ts
 var RegistryRepositorySchema = external_exports.string().min(1).max(255).regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
+var RegistryUpstreamTargetSchema = external_exports.strictObject({
+  origin: external_exports.url().max(300).refine((value) => {
+    const url3 = URL.parse(value);
+    return url3?.origin === value && url3.protocol === "https:" && url3.hostname.includes(".") && !url3.hostname.endsWith(".") && !url3.hostname.endsWith(".internal");
+  }),
+  repository: RegistryRepositorySchema,
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/)
+});
+var RegistryUpstreamAttachSchema = RegistryUpstreamTargetSchema.extend({
+  encryptedHandoff: external_exports.string().min(40).max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
+});
+var RegistryUpstreamCredentialSchema = RegistryUpstreamTargetSchema.extend({
+  username: external_exports.string().min(1).max(128).regex(/^[^:\x00-\x1f\x7f]+$/u),
+  password: external_exports.string().min(1).max(1024).regex(/^[^\x00-\x1f\x7f]+$/u)
+});
+var RegistryUpstreamSchema = RegistryUpstreamTargetSchema.extend({
+  verifiedAt: external_exports.iso.datetime(),
+  providerVerifiedAt: external_exports.iso.datetime().optional()
+});
 var SpokeBuildArtifactSchema = external_exports.strictObject({
   service: external_exports.string().min(1).max(80),
   digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
@@ -29576,6 +29595,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-disconnect-target", empty),
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("registry-status", empty),
+  command("registry-upstream-attach", RegistryUpstreamAttachSchema),
   command("registry-verify-build", SpokeBuildImagesSchema),
   command("registry-managed-keys", empty),
   command("registry-managed-key-issue", external_exports.strictObject({

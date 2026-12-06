@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
-import type { SetupAction, SetupOperation } from '../../../packages/contracts/src/setup-operation.ts';
+import { setupExecutionScope, type SetupAction, type SetupOperation } from '../../../packages/contracts/src/setup-operation.ts';
 
 const reports = {
   verify_mail: { reference: 'Installation mail relay', failure: 'The relay did not send the verification email. Check the SMTP settings and try again.',
@@ -16,6 +16,9 @@ const reports = {
     uncertain: 'Platfolio could not verify the marketplace. Retry from setup or connect later.' },
   provision_registry: { reference: 'Spoke registry endpoint', failure: 'The included registry could not be reached from the spoke worker.',
     uncertain: 'Check the registry connection and retry from your workspace.' },
+  attach_registry: { reference: 'Exact OCI image at the upstream registry',
+    failure: 'The workspace could not verify that image or save the connection. Check the registry, scoped credential, exact digest, and Vault.',
+    uncertain: 'Check the registry connection before submitting a new credential.' },
 };
 export const setupDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -24,7 +27,7 @@ export function setupOperations({ store }: KernelContext, installationId: string
     const state = row.state === 'applying' && Date.parse(row.expiresAt) <= Date.now() ? 'uncertain' : row.state;
     const href = new URL('/dashboard/operations/' + encodeURIComponent(row.id), siteOrigin).href;
     const report = reports[row.action];
-    const scope = { installationId, ...(row.action === 'provision_registry' && teamId ? { teamId } : {}) };
+    const scope = { installationId, ...(setupExecutionScope(row.action) === 'registry' && teamId ? { teamId } : {}) };
     const body: components['schemas']['Operation'] = { id: row.id, scope, action: row.action,
       state, createdAt: row.createdAt, ...(row.finishedAt ? { updatedAt: row.finishedAt } : {}),
       evidence: [{ source: 'provider', freshness: 'current', observedAt: row.finishedAt ?? row.createdAt,

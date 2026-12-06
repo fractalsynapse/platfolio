@@ -6,6 +6,7 @@ import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
+import { UpstreamRegistryForm } from '../../../../../features/deployment/UpstreamRegistryForm.tsx';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { installationRole } from '../../../../../server/installation.ts';
@@ -18,10 +19,12 @@ const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections';
 const path = { teamId: team.id };
 const page = Astro.url.pathname;
+const attachMode = Astro.url.searchParams.has('connect');
 const cursor = Astro.url.searchParams.get('cursor');
-const [result, keyPage] = await Promise.all([
+const [result, keyPage, vault] = await Promise.all([
   client.GET('/teams/{teamId}/registry', { params: { path } }).catch(() => null),
   client.GET('/teams/{teamId}/registry/keys', { params: { path, query: { ...(cursor ? { cursor } : {}) } } }).catch(() => null),
+  attachMode ? client.GET('/setup/vault').then(({ data }) => data).catch(() => null) : undefined,
 ]);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 const selectedKey = (action: string) => keyPage?.data?.items.find(({ id, revokedAt }) =>
@@ -34,7 +37,14 @@ let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
-  if (form?.get('action') === 'verify') {
+  if (form?.get('action') === 'attach' && attachMode) {
+    const text = (name: string) => String(form.get(name) ?? '');
+    const result = await client.POST('/teams/{teamId}/registry/existing', { params: { path, header }, body: {
+      origin: text('origin'), repository: text('repository'), digest: text('digest'), encryptedHandoff: text('encryptedHandoff'),
+    } }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t submit this registry connection.';
+  } else if (form?.get('action') === 'verify') {
     const result = await client.POST('/teams/{teamId}/registry/included', { params: { path, header } }).catch(() => null);
     if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
     error = result?.error?.detail ?? 'Platfolio couldn’t start registry verification.';
@@ -75,7 +85,14 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
 ---
 <Workspace title="Container registry" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Connections</a> /
-    <span aria-current="page">Container registry</span></nav>
+    {attachMode ? <><a href={page}>Container registry</a> / <span aria-current="page">Connect existing</span></>
+      : <span aria-current="page">Container registry</span>}</nav>
+  {attachMode ? <>
+    <WorkspaceHeading title="Connect an existing registry" description={team.displayName} />
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {vault?.state === 'ready' && vault.workerPublicKey ? <UpstreamRegistryForm client:load workerKey={vault.workerPublicKey}
+      requestKey={randomUUID()} cancel={page} /> : <p class="workspace-error" role="status">The workspace owner needs a ready Vault before connecting a registry. <a href="/dashboard/setup">Check setup</a></p>}
+  </> : <>
   <WorkspaceHeading title="Container registry" description="Find the OCI endpoint and manage team-scoped keys.">
     {host && !credential && <a class="button primary" href="#create-key">Create access key</a>}
   </WorkspaceHeading>
@@ -102,6 +119,14 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
     <WorkspaceFacts>
       <div><dt>Endpoint</dt><dd>{host ? <code>{host}</code> : 'Awaiting configuration'}</dd></div>
       <div><dt>Storage</dt><dd>{registry.mode === 'included' ? 'Included private registry' : 'Connected registry'}</dd></div>
+      {registry.upstream && <>
+        <div><dt>Connected upstream</dt><dd>{new URL(registry.upstream.origin).host}</dd></div>
+        <div><dt>Upstream scope</dt><dd><code class="workspace-wrap-code">{registry.upstream.repository}@{registry.upstream.digest}</code> · Pull only</dd></div>
+        <div><dt>Upstream verification</dt><dd>Verified by the workspace worker <time datetime={registry.upstream.verifiedAt}>{registry.upstream.verifiedAt.replace('T', ' ').slice(0, 16)} UTC</time></dd></div>
+        <div><dt>Railway image pull</dt><dd>{registry.upstream.providerVerifiedAt
+          ? <time datetime={registry.upstream.providerVerifiedAt}>Verified {registry.upstream.providerVerifiedAt.replace('T', ' ').slice(0, 16)} UTC</time>
+          : 'Awaiting deployment of this image'}</dd></div>
+      </>}
       <div><dt>Status</dt><dd><StatusChip tone={registry.status === 'verified' ? 'success' : 'attention'}>{status[registry.status]}</StatusChip>
         {latestCheck && <time class="muted registry-check-time" datetime={latestCheck}>Checked {latestCheck.replace('T', ' ').slice(0, 16)} UTC</time>}
       </dd></div>
@@ -117,6 +142,11 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
     </form>}
   </section> : <p class="workspace-error" role="status">Platfolio couldn’t check the registry. Check the workspace worker, then
     <a href={Astro.url.pathname}>try again</a>.</p>}
+  <section class="workspace-block">
+    <h2>Existing private registry</h2>
+    <p>Connect a registry for an exact image. Retained releases stay available from the workspace gateway.</p>
+    <a href={page + '?connect=1'} class="button secondary">{registry?.upstream ? 'Verify another registry image' : 'Connect an existing registry'}</a>
+  </section>
   {review && <section class="workspace-block" aria-labelledby="review-revoke-key">
     <h2 id="review-revoke-key">Review access key revocation</h2>
     <p><code class="workspace-wrap-code">{review.repository}</code></p>
@@ -173,8 +203,14 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
       </div>
     </form>
   </section>}
+  </>}
 </Workspace>
 <style>
+  :global(.registry-attach-grid) { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  :global(.registry-target) { display: grid; gap: 1rem; }
+  :global(.registry-attach-help), :global(.registry-upstream-form) { padding: .85rem; }
+  :global(.registry-attach-grid h2) { margin: 0 0 .45rem; font-size: 1.0625rem; }
+  :global(.registry-attach-help p), :global(.registry-upstream-form p) { margin: 0; }
   .registry-check-time { font-size: .86rem; margin-inline-start: .5rem; }
   .registry-key-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(5rem, .5fr) auto; }
   .registry-key-row > .key-actions { display: flex; flex-wrap: wrap; }
@@ -183,6 +219,7 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
   .registry-instructions .panel { padding: .75rem; }
   #create-key[data-open='false']:not(:target) { display: none; }
   @container (width < 36rem) {
+    :global(.registry-attach-grid) { grid-template-columns: minmax(0, 1fr); }
     .registry-key-row { grid-template-columns: auto minmax(0, 1fr); gap: .35rem .6rem; }
     .key-scope, .key-actions { grid-column: 2; }
   }

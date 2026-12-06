@@ -14,6 +14,8 @@ type RetainedSource = { images: ReadonlyMap<string, string>; credential(): Promi
 type ReleaseSources = {
   built?(target: HostingTarget): Promise<RegistryCredential>;
   verifyBuild?(target: HostingTarget): Promise<void>;
+  upstream?: { forImages(images: readonly string[]): Promise<Map<string, RegistryCredential>>;
+    confirmPull(images: ReadonlyMap<string, RegistryCredential>): Promise<void> };
   retained(artifact: Artifact, verify?: boolean): Promise<RetainedSource | undefined>;
   published(artifact: Artifact, verify?: boolean): Promise<RegistryCredential>;
 };
@@ -77,12 +79,12 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     });
   }
 
-  async function perform<T>(target: HostingTarget, operation: (driver: RailwayInfraProvider, credentials: Map<string, RegistryCredential>) => Promise<T>): Promise<T> {
+  async function perform<T>(target: HostingTarget, operation: (driver: RailwayInfraProvider, credentials: Map<string, RegistryCredential>) => Promise<T>,
+    credentials = new Map<string, RegistryCredential>(), upstreamRedeploy = false): Promise<T> {
     if (operations.has(target.id)) throw new Error('A hosting operation is already in progress');
     operations.add(target.id);
     try {
-      const credentials = new Map<string, RegistryCredential>();
-      return await operation(await provider(target, target.artifact || target.build ? credentials : undefined), credentials);
+      return await operation(await provider(target, target.artifact || target.build || credentials.size || upstreamRedeploy ? credentials : undefined), credentials);
     }
     finally { operations.delete(target.id); }
   }
@@ -213,6 +215,10 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         if (entries.some((entry) => entry === undefined)) return 'stale';
         const pins = entries.filter((entry) => entry !== undefined);
         try {
+          if (!target.artifact && sources.upstream) {
+            const upstream = await sources.upstream.forImages(pins.map(({ image }) => image));
+            for (const [image, credential] of upstream) credentials.set(image, credential);
+          }
           if (target.build) {
             const built = new Map(target.build.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
             if (!sources.built || target.build.images.some((image) =>
@@ -250,7 +256,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           if (!result.verified) return 'uncertain';
         }
         return 'submitted';
-      }).catch(() => 'uncertain');
+      }, undefined, Boolean(sources.upstream)).catch(() => 'uncertain');
     },
     switchStagingRelease(target, plan, previous, variables, recovery) {
       return switchRelease(target, plan, previous, variables, undefined, recovery);
@@ -372,7 +378,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       if (target.provider !== 'railway' || target.teamId !== team || target.artifact && target.build) return undefined;
       return {
         describe, validatePlan: planIssues,
-        applyPlan(plan) {
+        async applyPlan(plan) {
           if (plan.instanceId !== target.id || plan.teamId !== target.teamId || plan.provider !== target.provider) {
             return Promise.reject(new Error('Plan did not match the authorized instance'));
           }
@@ -386,14 +392,26 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           if (build && (!sources.built || !buildImagesMatchPlan(plan, build.environment, build.images))) {
             return Promise.reject(new Error('The approved plan must use the verified build images in the selected environment'));
           }
+          const directImages = !target.artifact && plan.environments.flatMap(({ services }) => services.map(({ image, digest }) => `${image}@${digest}`));
+          const upstream = directImages ? await sources.upstream?.forImages(directImages) : undefined;
           return perform(target, async (driver, credentials) => {
+            async function applyDirect() {
+              const applied = await driver.applyPlan(plan);
+              if (applied.verified && upstream?.size) {
+                const actual = await observed(driver, target);
+                const verified = new Map(Array.from(upstream).filter(([image]) => actual.some((service) =>
+                  service.status === 'live' && service.image === image && image.endsWith('@' + service.deployedDigest))));
+                if (verified.size) await sources.upstream?.confirmPull(verified).catch(() => undefined);
+              }
+              return applied;
+            }
             if (build) {
               const credential = await sources.built!(target);
               for (const image of build.images) credentials.set(buildImageName(image) + '@' + image.digest, credential);
-              return driver.applyPlan(plan);
+              return applyDirect();
             }
             const artifact = target.artifact;
-            if (!artifact) return driver.applyPlan(plan);
+            if (!artifact) return applyDirect();
             const retained = await sources.retained(artifact);
             const services = await observed(driver, target);
             const environments = plan.environments.map((environment) => ({
@@ -430,7 +448,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
               }
             }
             return applied;
-          }).catch(() => {
+          }, upstream).catch(() => {
             console.warn('Private hosting Railway apply failed.');
             throw new Error('Railway could not apply the plan.');
           });
