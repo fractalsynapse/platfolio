@@ -8,8 +8,8 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
 | Next task | Continue P4.4 spoke launch after the staging owner signs in. Verify the existing-volume picker and external registry attachment after contract review. Confirm the publication sequence for hosted acquisition. |
-| Active branch or PR | [PR #422](https://github.com/fractalsynapse/platfolio/pull/422) merged the disk pagination and TCP port fixes into staging at `f0faf0f`. The merged tree matches the checked PR head. |
-| Latest verified local candidate | `02ddb70` passed the full Postgres-backed repository gate. It passed 758 tests, skipped one optional credentialed GitHub probe, and kept the provider contract at `22.0.0`. |
+| Active branch or PR | `fix/288-operation-queue-isolation` contains the local reconciliation fix at `79d58e5`. [PR #422](https://github.com/fractalsynapse/platfolio/pull/422) merged the disk pagination and TCP port fixes into staging at `f0faf0f`. |
+| Latest verified local candidate | `79d58e5` passed the full Postgres-backed repository gate and Compose browser rehearsal. The gate passed 759 tests, skipped one optional credentialed GitHub probe, and kept the provider contract at `22.0.0`. |
 | Latest verified staging candidate | `f0faf0f` serves the staging site and API from the existing `platfolio-hub` project. CI verified that no Railway projects were added. Identity and the database report ready. The owner browser still needs to sign in for hosted acceptance. |
 | Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. The existing-volume picker awaits approval for scoped choices in the locked hosting mappings response. Hosted launch needs owner sign-in, then provider consent. Hosted acquisition needs its first product listing and exact release in staging. The order of that publication work is awaiting review. |
 | Current evidence or last failed check | [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) · [P4.3 deployment review evidence](#p43-deployment-review-evidence) · [P4.4 staging rollout](#p44-staging-rollout) |
@@ -221,6 +221,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [ ] Connect and verify an existing OCI registry using an owner-supplied scoped credential. The reviewed page needs a way to submit the endpoint, repository and encrypted credentials. The locked attach operation currently accepts an existing connection ID.
   - Local repository gate on `fd81119` passed 735 tests with one optional credentialed GitHub probe skipped. The rotation UI and shared-service follow-ups passed focused Playwright, REST and MCP, type, and product contract checks.
 - [x] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests locally. Observe exact pin and app or worker readiness. Hosted acceptance is P4.4.
+  - [x] Continue reconciling unrelated operations after one entry throws. Preserve that entry for its normal recovery path.
   - [x] Verify first-deployment review for a Compose app and an acquired release through the local browser, HTTP, and MCP. Record the connection, exact pin, provider placement and actionable blockers without provider mutations.
   - [x] Apply an approved Starter Web OCI review through the spoke worker against the local Railway fixture. Read back the exact running image and persist the verified pin. Exercise a mismatched read-back and retry through the live HTTP gateway.
   - [x] Dispatch a source build through the selected GitHub connection, reconcile an uncertain dispatch, and retry a confirmed failed run. Local Playwright, live HTTP and MCP checked the exact commit and the build’s separate evidence.
@@ -235,6 +236,10 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Build a newer exact commit from the selected repository against the unchanged Compose definition.
   - [x] Stage a newer source build in a staging environment that already has an applied source pin.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
+  - [x] Verify the existing hub rollout and render its exact digest-pinned spoke installer. [Staging rollout evidence](#p44-staging-rollout)
+  - [ ] Launch the intended Fractal Synapse spoke after owner sign-in and Railway consent. Verify the scoped return, owner setup, vault readiness and marketplace enrollment. This can proceed while the first publication is pending.
+  - [ ] Verify GitHub CI delivery and a clean OCI pull within the approved spoke. Reconcile the repository commit, registry digest and installed application evidence. Read back the original Starter Web pin if an existing deployment is present.
+  - [ ] Acquire and install an exact release from the staged marketplace once the first product listing and release are published. Verify the scoped receipt and applied image digest through the staging UI.
 
 ### P4.1 source and mapping evidence
 
@@ -266,6 +271,8 @@ At the end of each work session, update this table and the relevant checklist li
 - The full Postgres-backed test suite on the pagination candidate passed 758 tests. The contract gate then caught an unintended module export. On `4a91a60`, pagination lives inside the provider and the original `22.0.0` contract baseline passes. The 17 volume tests, live HTTP and MCP tests, Compose Playwright rehearsal, GraphQL schema checks, type checks, and rebuilt managed action bundle passed again. The three locked product contracts remain identical to staging. [Inventory implementation](../packages/contracts/src/railway-provider.ts) · [Gateway acceptance](../apps/api/test/app-drafts.test.ts)
 
 ### P4.3 deployment review evidence
+
+- On `79d58e5`, an injected reconciliation error reproduced the batch stall before the fix. The corrected queue logged the error, completed the next app's operation, and reconciled the original entry on a later pass. The live Postgres-backed HTTP and MCP checks exercised the build and deployment paths. The Compose browser rehearsal rechecked build retry, retained Starter Web OCI `0.1.0` cold pull and OpenBao restart with the fixture hub offline. The local gate passed 759 tests with one optional credentialed GitHub probe skipped. The fix is local and the locked product contracts are unchanged. [Queue regression](../packages/deployments/test/operation-queue.test.ts) · [Gateway acceptance](../apps/api/test/app-drafts.test.ts) · [Browser rehearsal](../apps/web/test/browser/private-setup.spec.ts)
 
 - The Compose compiler used the saved port, exposure, named volume and managed PostgreSQL output reference to build a plan for the selected environment. Tests preserved the exact original Compose bytes and declared image digest. Missing inputs, stale source, and unverified storage reuse produced blockers. [Compiler tests](../packages/deployments/test/hosting-plan.test.ts)
 - Local HTTP and the official MCP client shared one saved review on retry. The owner could reopen it, an outside account received 404, and a changed mapping revision refused the original request key. The verified source build was missing in the Compose case. The acquired Starter Web review showed the receipt's exact pin and planned image. [Gateway acceptance](../apps/api/test/app-drafts.test.ts)
