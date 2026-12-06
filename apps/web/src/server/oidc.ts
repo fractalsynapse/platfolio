@@ -55,11 +55,11 @@ export function operatorIdentity() {
   }
 
   return {
-    authorize({ state, challenge, prompt }: { state: string; challenge: string; prompt?: 'login' }) {
+    authorize({ state, challenge, prompt, theme }: { state: string; challenge: string; prompt?: 'login'; theme: 'light' | 'dark' | 'system' }) {
       const url = keycloak('auth');
       url.search = new URLSearchParams({
         response_type: 'code', scope: LOGIN_SCOPES, client_id: WEB_CLIENT_ID, redirect_uri: redirect,
-        state, code_challenge: challenge, code_challenge_method: PKCE_METHOD, ...(prompt ? { prompt } : {}),
+        state, code_challenge: challenge, code_challenge_method: PKCE_METHOD, platfolio_theme: theme, ...(prompt ? { prompt } : {}),
       }).toString();
       return url;
     },

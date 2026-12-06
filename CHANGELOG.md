@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Recover an interrupted private workspace password reveal (#288)
+
+The workspace page stays open when a password request is interrupted. The
+same setup browser can retry after confirming hub sign-in, and Keycloak uses
+the light, dark, or system appearance selected in Platfolio.
+
 ### Fixed — Verify first-owner readiness on a private workspace (#288)
 
 The private API serves the readiness check the hub uses before showing a
