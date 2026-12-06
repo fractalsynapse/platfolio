@@ -112,7 +112,7 @@ if (appId) {
       params: { ...params, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } }, body: { name },
     }).catch(() => null);
     if (result?.data) return redirect(base + '/' + encodeURIComponent(app.slug) + '/environments/' +
-      encodeURIComponent(result.data.name) + '/configuration');
+      encodeURIComponent(result.data.name) + '/configuration?hosting=edit');
     error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the environment.';
   }
 }
@@ -167,7 +167,7 @@ const choices = [
     {app && <>
       {app.environments.length > 0 && <ul class="workspace-actions" aria-label="App environments">
         {app.environments.map((name) => <li><a href={base + '/' + encodeURIComponent(app.slug) + '/environments/' +
-          encodeURIComponent(name) + '/configuration'}>Configure {name}</a></li>)}
+          encodeURIComponent(name) + '/configuration?hosting=edit'}>Configure {name}</a></li>)}
       </ul>}
       <form class="workspace-form" method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />

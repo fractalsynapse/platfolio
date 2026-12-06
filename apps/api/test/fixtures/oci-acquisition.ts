@@ -28,7 +28,7 @@ services:
   web:
     hosting: { public: true${options.staging ? ', environments: [production, staging]' : ''} }
 `;
-  const inventory = 'variables: []';
+  const inventory = options.shared ? 'variables: []' : 'variables:\n  - { kind: value, name: UI_BRAND, service: web, default: Starter Web }';
   const descriptor = { platformId: options.platformId ?? 'fixture-hosted-' + name, version, installer: 'compose-bundle@1' as const,
     images: entries.map(([, image]) => image), bundle: { compose, inventory, offer: 'free' as const, deployment: { configuration, services } } };
   const releaseId = 'fixture-oci-' + name + '-' + version;

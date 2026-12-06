@@ -170,7 +170,9 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const canonical = JSON.stringify([name, target?.revision, input], (_name, value) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
-    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings };
+    const prior = target ? await readDraft({ ...address, environment: name }) : undefined;
+    const draft = { teamId: address.teamId, appId: address.appId, name, revision: nextRevision(), mappings,
+      ...(prior?.nonsecretValues ? { nonsecretValues: prior.nonsecretValues } : {}) };
     const recorded = { draft, actorId: address.personId, key: hash(key), requestHash: hash(canonical) };
     return target ? store.writeAppEnvironment({ ...recorded, previousRevision: target.revision })
       : store.createAppEnvironment(recorded);

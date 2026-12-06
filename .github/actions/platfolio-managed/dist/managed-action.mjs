@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "23.4.0";
+var CONTRACT_VERSION = "23.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28715,6 +28715,7 @@ var SpokeAcquisitionRequestSchema = external_exports.strictObject({
 // packages/contracts/src/app-environment.ts
 var id2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var namedInput = external_exports.string().min(1).max(128);
+var nonsecretValue = external_exports.strictObject({ name: namedInput, value: external_exports.string().min(1).max(4096) });
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var serviceName = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
@@ -28746,7 +28747,8 @@ var AppEnvironmentDraftSchema = external_exports.strictObject({
   appId: external_exports.uuid(),
   name: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: external_exports.string().min(1).max(180),
-  mappings: AppHostingMappingsSchema
+  mappings: AppHostingMappingsSchema,
+  nonsecretValues: external_exports.array(nonsecretValue).max(100).optional()
 });
 
 // packages/contracts/src/github-connection.ts

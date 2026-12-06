@@ -4,6 +4,7 @@ import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/t
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
+import { openAcquiredConfiguration } from './environment-configuration.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { composeInclude, draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
@@ -328,8 +329,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Verify release images' }).click();
   await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('Release images verified.');
-  await expect(page.getByText('Pinned release image')).toBeVisible();
-  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await openAcquiredConfiguration(page, info);
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByLabel('Public access').selectOption('https');
   await page.getByLabel('Container port').selectOption('8080');
@@ -458,7 +458,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Inspect Compose' }).click();
   await expect(page).toHaveURL(draft);
   await page.getByRole('button', { name: 'Configure environment' }).click();
-  await expect(page.getByRole('heading', { name: 'Deployment configuration' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Configuration', exact: true })).toBeVisible();
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
   await expect(page.getByLabel('Original Compose source')).toContainText('5353:53/udp');
   const settings = page.url();

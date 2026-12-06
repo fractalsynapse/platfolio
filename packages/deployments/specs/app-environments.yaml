@@ -1,23 +1,24 @@
 name: App environment drafts
-version: 0.1.1
+version: 0.2.0
 owner: private workspace
 interfaces:
   environment: ../../../docs/openapi.yaml#/components/schemas/Environment
   mappings: ../../../docs/openapi.yaml#/components/schemas/EnvironmentHostingMappings
+  configuration: ../../../docs/openapi.yaml#/components/schemas/Configuration
 persistence:
   scope: Owning team, app, and environment
   authority: Team owners may create or edit. Members may read the named mappings.
   sourceIdentity: The exact Compose digest is checked before accepting a mapping edit.
   concurrency: Each edit compares the current ETag and records the new revision atomically.
   retry: The app, actor, action and request key identify a replay. Changed input conflicts.
-  custody: Mapping names and managed output references are stored separately from Compose. Values are resolved at execution.
+  custody: Mappings hold input names and managed output references. The environment draft can also hold declared nonsecret overrides. Both stay separate from Compose.
   deployment: An environment draft has no applied version or observed provider health.
   existingStorage: An existing disk selection must match the current verified app placement, Compose mount and Railway attachment. This selection never moves or creates a disk.
 firstDeploymentReview:
   http: planEnvironmentChange
   mcp: platfolio_plan_deployment
   scope: Owning team, app, environment, and the selected verified spoke connection
-  source: The saved definition digest and mapping revision identify the review inputs.
+  source: The saved definition digest and environment draft revision identify the review inputs.
   pin: An imported source build uses verified registry images from the selected commit and environment, bound to the saved Compose definition. An acquired recipe retains its verified image digests and can be deployed separately to each environment it enables.
   custody: The persisted provider plan is internal. Both gateways expose the same scoped review, pin, service and blocker projection.
   effect: Record an immutable review. Provider execution and observed health are separate.
@@ -73,3 +74,13 @@ sourceBuild:
   report: The spoke records one signed report for the current run and attempt. The GitHub token names the spoke endpoint and operation, and the report supplies each built service in the app's spoke registry namespace.
   verification: The private worker reads the exact manifest and blob bytes from the configured registry. It records the verified digests and media types separately from CI evidence.
   verificationRetry: Recheck the same report after a registry failure. A verified build is evidence for deployment review. Applied pins come from provider read-back.
+configuration:
+  http: getConfiguration, setConfiguration
+  mcp: platfolio_get_configuration_status
+  authority: Current members read the selected environment. An owner saves changes using its revision and a replayable request key.
+  semantics: Save declared nonsecret overrides with the environment draft. Reads show saved overrides and declared secret names.
+    Unobserved secret presence remains unverifiable. Provider references are resolved during deployment.
+  compiler: Resolve a source variable through its hosting mapping or an acquired release variable through its pinned inventory.
+    Use a literal only for the intended service. Bind the environment revision to deployment review.
+  custody: Exclude credential-shaped values and provider interpolation from variables.
+    Declare secret inputs by name without placing their values in this draft, plan, or read surface.

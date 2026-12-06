@@ -11,6 +11,7 @@ import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './f
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
+import { checkReviewedVariable, verifyConfiguration } from './fixtures/configuration-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
@@ -232,6 +233,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await raw(auth('draft-owner'))).data, { source: { filename: 'compose.yaml', digest }, text });
 
   const environment = { ...path, environment: 'production' };
+  const configurationPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration' as const;
+  const readConfiguration = (subject = 'draft-owner') => client().GET(configurationPath, {
+    headers: auth(subject), params: { path: environment },
+  });
   const readMappings = (target = environment, subject = 'draft-owner') =>
     client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings',
       { headers: auth(subject), params: { path: target } });
@@ -242,6 +247,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const environmentKey = randomUUID();
   const created = await createEnvironment(environmentKey);
   assert.equal(created.response.status, 201);
+  assert.deepEqual((await readConfiguration()).data, { nonsecretValues: [], secrets: [] });
+  assert.equal((await readConfiguration('outside-team')).response.status, 404);
   assert.equal(created.data?.state, 'unconfigured');
   assert.deepEqual((await createEnvironment(environmentKey)).data, created.data);
   assert.equal((await createEnvironment(randomUUID())).response.status, 409);
@@ -370,10 +377,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: auth('draft-owner'), params: { path: ociPath, header: { 'Idempotency-Key': randomUUID() } }, body: { name: 'production' },
   })).response.status, 201);
+  await verifyConfiguration(client(), mcp, { ...ociPath, environment: 'production' }, auth);
   const ociPreview = await preview({ ...ociPath, environment: 'production' }, 'draft-owner', randomUUID());
   assert.equal(ociPreview.response.status, 201);
   assert.deepEqual(ociPreview.data?.blockers, []);
   assert.deepEqual(ociPreview.data?.proposed, oci.receipt.pin);
+  await checkReviewedVariable(running!.ctx.store, ociPreview.data!.id, owner.value.person.id);
   assert.deepEqual(ociPreview.data?.services, [{ service: 'web', kind: 'web', change: 'create', public: true,
     imageDigest: oci.receipt.pin.images?.[0]?.digest }]);
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, client, auth, mcp,

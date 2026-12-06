@@ -2,6 +2,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { appDrafts, AppDraftScope } from '@platfolio/deployments/drafts';
 import { appEnvironments } from '@platfolio/deployments/environments';
+import { appConfiguration } from '@platfolio/deployments/configuration';
 import { deploymentReviews } from '@platfolio/deployments/reviews';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -30,6 +31,7 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
   hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3],
   listVolumes?: Parameters<typeof appEnvironments>[4]) {
   const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes);
+  const configuration = appConfiguration(context.store);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
   const target = (personId: string, path: Record<string, unknown>) =>
@@ -49,6 +51,8 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
       }),
       bindOperatorReader(contract, context, 'getHostingMappings', (personId, { path }) =>
         environments.readMappings(target(personId, path))),
+      bindOperatorReader(contract, context, 'getConfiguration', (personId, { path }) =>
+        configuration.read(target(personId, path))),
     ],
     routes: [
       bindProtectedOperation(contract, context, 'createEnvironment', ({ operator, path, body, headers }) =>
@@ -56,6 +60,9 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
       bindProtectedOperation(contract, context, 'setHostingMappings', ({ operator, path, body, headers }) =>
         environments.saveMappings(target(operator.person.id, path), body as components['schemas']['HostingMappings'],
           headers.get('Idempotency-Key')!, headers.get('If-Match')!)),
+      bindProtectedOperation(contract, context, 'setConfiguration', ({ operator, path, body, headers }) =>
+        configuration.save(target(operator.person.id, path), body as components['schemas']['ConfigWrite'],
+          headers.get('If-Match')!, headers.get('Idempotency-Key')!)),
     ],
     saveTool: bindRecordTool(contract, 'setHostingMappings', (args, personId) =>
       environments.saveMappings(target(personId, args), args.input as components['schemas']['HostingMappings'],

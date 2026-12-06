@@ -2,9 +2,10 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
+import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
-import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
@@ -20,18 +21,22 @@ const environmentPath = routes.environment(environment);
 const appPath = { teamId: team.id, appId: app.id };
 const path = { ...appPath, environment };
 const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
-const [read, definitionResult, original, connections, loadedEnvironment] = await Promise.all([
+const configurationPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration' as const;
+const [read, definitionResult, original, connections, loadedEnvironment, configuration] = await Promise.all([
   client.GET(mappingsPath, { params: { path } }),
   client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
   owner ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
   owner ? client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'railway' } } }) : undefined,
-  owner && environment === 'staging' ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }) : undefined,
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
+  client.GET(configurationPath, { params: { path } }).catch(() => null),
 ]).catch(() => []);
 if (read?.response.status === 404) return Astro.rewrite('/404');
 if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
 const definition = definitionResult.data;
 const sourceCommit = definition.compose?.commit;
-const previousSource = sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source' ? loadedEnvironment.data.applied : undefined;
+const previousSource = environment === 'staging' && sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source'
+  ? loadedEnvironment.data.applied : undefined;
+const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironment.data);
 let buildCommit = sourceCommit ?? '';
 let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
@@ -40,55 +45,90 @@ const saved = Astro.url.searchParams.get('saved') === 'hosting';
 let error: string | undefined;
 let proposed = read.data.mappings;
 let requestKey = randomUUID().toString();
+let variableError: string | undefined;
+let submittedName: string | undefined;
 
 if (Astro.request.method === 'POST') {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
-  const build = form?.get('intent') === 'build';
-  if (build && sourceCommit) {
-    buildCommit = String(form.get('commit') ?? '').trim().toLowerCase();
-    workflowRef = String(form.get('workflow') ?? '').trim();
-    const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
-      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
-      body: { sourceCommit: buildCommit, ...(workflowRef ? { workflowRef } : {}) },
+  const intent = form?.get('intent');
+  if (intent === 'variable' && form) {
+    const name = String(form.get('variableName') ?? '').trim();
+    const value = String(form.get('variableValue') ?? '');
+    submittedName = name;
+    const result = configuration?.data && await client.PUT(configurationPath, {
+      params: { path, header: { 'If-Match': String(form.get('configurationRevision') ?? ''),
+        'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: { nonsecretValues: [...configuration.data.nonsecretValues.filter((item) => item.name !== name), { name, value }] },
     }).catch(() => null);
-    if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
-    error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
-  } else if (build) error = 'Select a GitHub Compose source before requesting a build.';
-  const updated = !build && form && hostingForm(form, definition, read.data.mappings);
-  if (form && updated) {
-    requestKey = String(form.get('requestKey') ?? '');
-    const result = await client.PUT(mappingsPath, {
-      params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
-      body: updated,
-    }).catch(() => null);
-    if (result?.data && form.get('intent') === 'review') {
-      const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
-      const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
-        params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } },
-        body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}) },
+    if (result?.data) return redirect(Astro.url.pathname + '?saved=variable#environment-variables');
+    variableError = result?.error?.detail ?? result?.error?.title ?? 'The variable could not be saved. Check the declared input and try again.';
+  } else {
+    const build = intent === 'build';
+    if (form && build && sourceCommit) {
+      buildCommit = String(form.get('commit') ?? '').trim().toLowerCase();
+      workflowRef = String(form.get('workflow') ?? '').trim();
+      const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
+        params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { sourceCommit: buildCommit, ...(workflowRef ? { workflowRef } : {}) },
       }).catch(() => null);
-      if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
-      proposed = result.data.mappings;
-      error = review?.error?.detail ?? 'Hosting settings were saved. Platfolio couldn’t prepare the deployment review.';
-    } else if (result?.data) return redirect(Astro.url.pathname + '?saved=hosting');
-    else {
-      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
-      if (result?.response.status === 422) proposed = updated;
-      if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
-    }
-  } else if (!build) error = form && form.get('revision') !== read.data.revision
-    ? 'Hosting settings changed. Reload before saving again.' : 'Check the hosting settings and try again.';
+      if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+      error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
+    } else if (build) error = 'Select a GitHub Compose source before requesting a build.';
+    const updated = !build && form && hostingForm(form, definition, read.data.mappings);
+    if (form && updated) {
+      requestKey = String(form.get('requestKey') ?? '');
+      const result = await client.PUT(mappingsPath, {
+        params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
+        body: updated,
+      }).catch(() => null);
+      if (result?.data && form.get('intent') === 'review') {
+        const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
+        const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+          params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } },
+          body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}) },
+        }).catch(() => null);
+        if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+        proposed = result.data.mappings;
+        error = review?.error?.detail ?? 'Hosting settings were saved. Platfolio couldn’t prepare the deployment review.';
+      } else if (result?.data) return redirect(Astro.url.pathname + '?saved=hosting&hosting=edit');
+      else {
+        error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
+        if (result?.response.status === 422) proposed = updated;
+        if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
+      }
+    } else if (!build) error = form && form.get('revision') !== read.data.revision
+      ? 'Hosting settings changed. Reload before saving again.' : 'Check the hosting settings and try again.';
+  }
 }
+const mappedInputs = proposed.services.flatMap(({ service, inputs }) => inputs.map((input) => ({ service, input })));
+const suggestedNames = Array.from(new Set(mappedInputs.flatMap(({ input }) => input.source === 'variable' ? [input.name] : [])));
+const references = mappedInputs.flatMap(({ service, input }) => input.source === 'resource'
+  ? [{ name: input.input, from: input.service, to: service }] : []);
+const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
 ---
-<Workspace title="Deployment configuration" team={team} teams={teams}>
+<Workspace title="Configuration" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
     / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">Configuration</span></nav>
   <header class="workspace-heading">
-    <h1 class="workspace-title">Deployment configuration</h1>
-    <p>Choose how to run the Compose services in {environment}. Platfolio saves these settings separately from the source file.</p>
+    <h1 class="workspace-title">Configuration</h1>
+    <p>{app.displayName} · {environmentName(environment)}</p>
   </header>
   <EnvironmentNavigation path={environmentPath} />
+  <section class="panel panel-body config-definition" aria-labelledby="definition-heading">
+    <h2 id="definition-heading">Deployment definition</h2>
+    <p class="muted">{definition.compose?.filename ?? 'Acquired release'} · Read only</p>
+    <div class="workspace-actions">
+      <a class="button secondary" href={Astro.url.pathname + '?hosting=edit#hosting-settings'}>{owner ? 'Edit hosting settings' : 'View hosting settings'}</a>
+      {applied && <a class="button secondary" href={environmentPath + '/deployments/' + encodeURIComponent(applied.reference!)}>View applied deployment</a>}
+    </div>
+  </section>
+  {configuration?.data && configuration.response.headers.get('etag') ? <ConfigurationValues data={configuration.data}
+    revision={configuration.response.headers.get('etag')!} owner={owner} address={Astro.url.pathname}
+    suggestedNames={suggestedNames} references={references} history={environmentPath + '/deployments'}
+    edit={Astro.url.searchParams.get('variable')} error={variableError} submittedName={submittedName}
+    saved={Astro.url.searchParams.get('saved') === 'variable'} deployed={Boolean(applied)} />
+    : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
   {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {read.data.issues.length > 0 && <ul class="workspace-error" aria-label="Hosting issues">
@@ -97,7 +137,7 @@ if (Astro.request.method === 'POST') {
   {definition.issues.length > 0 && <ul class="workspace-error" aria-label="Source issues">
     {definition.issues.map(({ message }) => <li>{message}</li>)}
   </ul>}
-  {owner && sourceCommit && definition.services.some(({ source }) => source === 'build') &&
+  {editHosting && owner && sourceCommit && definition.services.some(({ source }) => source === 'build') &&
     <form class="workspace-form" method="post">
       <h2>Build from GitHub</h2>
       <p>Build the selected commit for {environment}. A newer commit must have the same Compose file.</p>
@@ -106,7 +146,7 @@ if (Astro.request.method === 'POST') {
       <label>Workflow file <input name="workflow" value={workflowRef} maxlength="120" required /></label>
       <button class="button" type="submit" name="intent" value="build">Request build</button>
     </form>}
-  <div class="workspace-launch-layout hosting-layout">
+  {editHosting && <div class="workspace-launch-layout hosting-layout" id="hosting-settings">
     {definition.sourceKind === 'acquisition' ? <section class="panel panel-body">
       <h2>Acquired release</h2><p>{definition.releaseId}</p>
       <p class="workspace-wrap-code"><code>{app.source?.digest}</code></p>
@@ -137,10 +177,12 @@ if (Astro.request.method === 'POST') {
           {' · '}{item.exposure === 'https' ? 'Public HTTPS' : 'Private'}{item.containerPort && ' · Port ' + item.containerPort}</dd>
       </>)}</dl> : <p>This environment has no saved hosting settings.</p>}
     </section>}
-  </div>
+  </div>}
 </Workspace>
 
 <style>
+.config-definition { margin-block: 1rem; display: grid; gap: .6rem; }
+.config-definition h2 { font-size: 1.1rem; }
 .hosting-layout { align-items: start; }
 .hosting-editor { min-width: 0; max-width: none; }
 .hosting-editor h2 { margin-top: 0; }

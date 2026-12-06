@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 const namedInput = z.string().min(1).max(128);
+const nonsecretValue = z.strictObject({ name: namedInput, value: z.string().min(1).max(4096) });
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const serviceName = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.-]+$/);
 const runtime = z.enum(['container', 'managed_postgres', 'managed_redis']);
@@ -30,6 +31,7 @@ export const AppEnvironmentDraftSchema = z.strictObject({
   name: z.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: z.string().min(1).max(180),
   mappings: AppHostingMappingsSchema,
+  nonsecretValues: z.array(nonsecretValue).max(100).optional(),
 });
 export type AppEnvironmentDraft = z.infer<typeof AppEnvironmentDraftSchema>;
 export type AppEnvironmentCreate = {

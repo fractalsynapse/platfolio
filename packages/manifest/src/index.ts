@@ -5,7 +5,8 @@ export { renderInstallPullRequest, WORKFLOW_PATH, ACTION_PATH, WORKFLOW_PERMISSI
 export { parse } from './parse.ts';
 export { enabledEnvironments, serviceEnvironments, presentIn, stagingHost, effectiveDomains, type EnvName } from './environments.ts';
 export * from './build-plan.ts';
-export { InventoryEntrySchema, parseInventory, validateInventory, deriveObligations, applyInventory, type InventoryEntry, type InventoryObligations, type ParsedInventory } from './inventory.ts';
+export { InventoryEntrySchema, parseInventory, validateInventory, deriveObligations, applyInventory, inventoryValueLooksSensitive,
+  type InventoryEntry, type InventoryObligations, type ParsedInventory } from './inventory.ts';
 export * from './template-catalog.ts';
 export { checkRegistryObligations, type RegistryRow } from './registry-obligations.ts';
 export { validateStarterSource } from './starter-release.ts';
