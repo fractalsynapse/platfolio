@@ -17,7 +17,10 @@ export function marketplaceAuthorization(url: URL) {
 }
 
 export async function submitSetupServices(request: Request, sdk: Client, path: NonNullable<ReturnType<typeof setupMarketplaceTeam>>,
-  setup: Setup, connection: components['schemas']['MarketplaceConnection'] | undefined, authorization?: string) {
+  setup: Setup, services: { connection: components['schemas']['MarketplaceConnection'] | undefined;
+    registry: components['schemas']['Registry'] | undefined },
+  authorization?: string) {
+  const { connection, registry } = services;
   const form = await request.formData().catch(() => null);
   const action = form?.get('setupAction');
   const reauthorize = action === 'reauthorize-marketplace';
@@ -27,7 +30,7 @@ export async function submitSetupServices(request: Request, sdk: Client, path: N
   if (marketplace && !connection?.hubTeamId) return { error: 'Check the workspace’s marketplace connection and try again.' };
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
   if (!reauthorize) {
-    const saved = await sdk.PUT('/setup', { params: { header }, body: { marketplace, registry: 'included' } }).catch(() => null);
+    const saved = await sdk.PUT('/setup', { params: { header }, body: { marketplace, registry: registry?.mode ?? 'included' } }).catch(() => null);
     if (!saved?.data) return { error: saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t save the setup choices.' };
   }
   if (!marketplace || setup.marketplace === 'connected') return { response: redirect('/dashboard/setup') };

@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
-import { createServer, request } from 'node:http';
+import { createServer as createHttpServer, request, type RequestListener } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 
-export function interruptedRegistryProxy(port: number, backendPort: number) {
+export function interruptedRegistryProxy(port: number, backendPort: number,
+  secured?: { cert: Buffer; key: Buffer; authorization: string }) {
   const committed = new Map<string, { digest: string; uploads: number }>();
   let interrupted: string | undefined;
   let reusedBlob = false;
-  const server = createServer((incoming, outgoing) => {
+  const handle: RequestListener = (incoming, outgoing) => {
+    const headers = { ...incoming.headers };
+    if (secured) {
+      if (headers.authorization !== secured.authorization) {
+        incoming.resume();
+        outgoing.writeHead(401, { 'www-authenticate': 'Basic realm="Registry fixture"' }).end();
+        return;
+      }
+      delete headers.authorization;
+    }
     const path = incoming.url ?? '/';
     const repository = /^\/v2\/(platfolio\/.+\/releases\/.+)\/(?:manifests|blobs)\//.exec(path)?.[1];
     if (repository && incoming.method === 'PUT' && path.includes('/manifests/') && !interrupted) {
@@ -14,7 +25,7 @@ export function interruptedRegistryProxy(port: number, backendPort: number) {
       outgoing.writeHead(503).end();
       return;
     }
-    const forward = request({ hostname: '127.0.0.1', port: backendPort, path, headers: incoming.headers,
+    const forward = request({ hostname: '127.0.0.1', port: backendPort, path, headers,
       ...(incoming.method ? { method: incoming.method } : {}) }, (reply) => {
       if (repository && incoming.method === 'PUT' && path.includes('/blobs/uploads/') && reply.statusCode === 201) {
         const digest = new URL(path, 'http://localhost').searchParams.get('digest');
@@ -28,7 +39,8 @@ export function interruptedRegistryProxy(port: number, backendPort: number) {
     });
     forward.on('error', () => outgoing.writeHead(503).end());
     incoming.pipe(forward);
-  });
+  };
+  const server = secured ? createHttpsServer({ cert: secured.cert, key: secured.key }, handle) : createHttpServer(handle);
   return {
     start: () => new Promise<void>((ready, fail) => {
       server.once('error', fail);

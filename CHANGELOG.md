@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Recognize the spoke's configured external registry (#288)
+
+Setup and Connections now identify an operator-configured authenticated
+registry as existing storage. Scoped workspace keys still use the spoke
+gateway, and registry readiness distinguishes endpoint access from a pinned pull.
+
 ### Fixed — Resume an interrupted release verification (#288)
 
 Resume an interrupted registry check from its operation page. The spoke

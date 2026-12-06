@@ -5,10 +5,11 @@ import type { components } from '@platfolio/api-contract/product-types';
 interface Props {
   setup: components['schemas']['Setup'];
   connection: components['schemas']['MarketplaceConnection'] | undefined;
+  registryMode: components['schemas']['Registry']['mode'] | undefined;
   error: string | undefined;
   authorization: string | undefined;
 }
-const { setup, connection, error, authorization } = Astro.props;
+const { setup, connection, registryMode, error, authorization } = Astro.props;
 const complete = setup.currentStep === 'ready';
 const connected = connection?.state === 'connected';
 const revoked = connection?.state === 'revoked';
@@ -35,8 +36,9 @@ const hubTeam = connection?.evidence?.reference ?? connection?.hubTeamId;
     </label> : <p>Marketplace enrollment is unavailable for this workspace. You can finish setup now.</p>}
     <div>
       <h2>Container registry</h2>
-      <p class="muted">{setup.registry === 'ready' ? 'The included private registry is configured for this workspace.'
-        : 'Check the included registry from Connections before deploying an app that needs it.'}</p>
+      <p class="muted">{setup.registry === 'ready' && registryMode ? (registryMode === 'existing'
+        ? 'The existing private registry is configured for this workspace.' : 'The included private registry is configured for this workspace.')
+        : 'Check the container registry from Connections before deploying an app that needs it.'}</p>
     </div>
     <div class="workspace-actions">
       <button class="button primary" name="setupAction" value="services">{complete ? 'Save marketplace choice' : failed ? 'Retry marketplace connection' : 'Finish setup'}</button>

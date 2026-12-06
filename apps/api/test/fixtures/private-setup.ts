@@ -229,13 +229,30 @@ try {
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
   const githubState = join(directory, 'github-fixture.json');
   const volumesFile = join(directory, 'railway-volumes.json');
-  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort);
+  const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
+  const registryOrigin = (external ? 'https://' : 'http://') + '127.0.0.1:' + registryProxyPort;
+  const registryUser = 'fixture-worker';
+  const registryPassword = randomSecret();
+  const registryCert = join(directory, 'registry-cert.pem');
+  const registryKey = join(directory, 'registry-key.pem');
+  if (external) await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', registryKey, '-out', registryCert]);
+  interruptedRegistry = interruptedRegistryProxy(registryProxyPort, registryPort, external ? {
+    cert: await readFile(registryCert), key: await readFile(registryKey),
+    authorization: 'Basic ' + Buffer.from(`${registryUser}:${registryPassword}`).toString('base64'),
+  } : undefined);
   await interruptedRegistry.start();
+  if (external) {
+    const anonymous = await run('curl', ['--cacert', registryCert, '--silent', '--output', '/dev/null', '--write-out', '%{http_code}', registryOrigin + '/v2/']);
+    assert.equal(anonymous.stdout, '401');
+  }
   await start('worker', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
     '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
     'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
     PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
-    PLATFOLIO_RETAINED_REGISTRY: origin(registryProxyPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
+    PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
+    ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
+      PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
     PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
     PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile });
   await start('api', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
@@ -249,6 +266,7 @@ try {
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
+      PLAYWRIGHT_REGISTRY_MODE: external ? 'existing' : 'included',
       PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile }) } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {
@@ -317,8 +335,9 @@ try {
     headers: { authorization: 'Bearer ' + env.PLATFOLIO_LAUNCH_WORKER_KEY, 'content-type': 'application/json' },
     body: JSON.stringify({ action: 'registry-status' }),
   });
-  const registryObservation = await registryStatus.json() as { status?: string };
+  const registryObservation = await registryStatus.json() as { status?: string; mode?: string };
   assert.equal(registryObservation.status, 'degraded');
+  assert.equal(registryObservation.mode, external ? 'existing' : 'included');
   console.log('OpenBao auto-unsealed after restart. The spoke worker read the original secret without a hub.');
 } catch (error) {
   failed = true;

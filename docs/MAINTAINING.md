@@ -153,6 +153,13 @@ sends a notification email and restarts OpenBao. The worker reads the original
 secret using local credentials and still reports the revocation. The fixture
 then stops registry storage and verifies that the worker reports degraded health.
 
+Run the owner setup rehearsal with `PLAYWRIGHT_REGISTRY_MODE=existing` to
+exercise a preconfigured OCI backend behind an authenticated TLS proxy. The
+fixture uses curl to verify the backend rejects an anonymous client. A clean
+Docker client pulls the pinned image through the spoke gateway using a
+separate scoped key. The setup form for attaching new credentials is a separate
+workflow. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
+
 ### Dispatch a source build from a spoke
 
 Choose **Build from GitHub** on the app environment’s Configuration page.

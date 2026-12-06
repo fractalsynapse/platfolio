@@ -37,10 +37,14 @@ let error: string | undefined = intent && !authorization ? 'Open a fresh marketp
 let relay: components['schemas']['MailStatus'] | undefined;
 let vault: components['schemas']['VaultStatus'] | undefined;
 const marketplaceTeam = setupMarketplaceTeam(setup);
-const connection = marketplaceTeam
-  ? (await client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null))?.data : undefined;
+const [connectionReply, registryReply] = marketplaceTeam ? await Promise.all([
+  client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null),
+  client.GET('/teams/{teamId}/registry', { params: { path: marketplaceTeam } }).catch(() => null),
+]) : [];
+const connection = connectionReply?.data;
+const registry = registryReply?.data;
 if (marketplaceTeam && Astro.request.method === 'POST') {
-  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, connection, authorization);
+  const result = await submitSetupServices(Astro.request, client, marketplaceTeam, setup, { connection, registry }, authorization);
   if (result.response) return result.response;
   error = result.error;
 }
@@ -95,7 +99,7 @@ const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ??
           {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
         : <p class="workspace-error" role="alert">Platfolio couldn’t read the OpenBao worker key. <a href="/dashboard/setup">Try again</a></p>}
       </section>}
-      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} {error} {authorization} />}
+      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
     </div>
     <aside>
       <h2>Setup progress</h2>
