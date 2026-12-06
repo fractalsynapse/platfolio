@@ -21,11 +21,11 @@ export async function verifyStageRelease({ current, production, client, auth, mc
       headers: operator, params: { path: { ...path, environment }, header: header(key) }, body,
     });
   assert.equal((await preview()).response.status, 404, 'publishing alone does not authorize a release');
-  for (const { receipt } of [delivery.candidate, delivery.incompatible, delivery.foreign]) {
+  for (const { receipt, acquisition } of [delivery.candidate, delivery.incompatible, delivery.foreign]) {
     const acquired = await client().POST('/teams/{teamId}/receipts', {
       headers, params: { path: { teamId: path.teamId }, header: header() }, body: { releaseId: receipt.releaseId },
     });
-    assert.deepEqual(acquired.data, { ...receipt, teamId: path.teamId });
+    assert.deepEqual(acquired.data, { ...receipt, teamId: path.teamId, version: acquisition.release.version });
   }
   assert.equal((await preview(input, undefined, auth('outside-team'))).response.status, 404);
   assert.equal((await preview(input, undefined, headers, 'production')).response.status, 422);

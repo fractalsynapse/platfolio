@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "23.1.0";
+var CONTRACT_VERSION = "23.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28693,13 +28693,15 @@ var SpokeAcquiredReleaseSchema = external_exports.strictObject({
     releaseId: id,
     acquiredAt: external_exports.iso.datetime(),
     pin,
+    platformTitle: external_exports.string().trim().min(1).max(140).optional(),
+    version: external_exports.string().min(1).max(80).optional(),
     orderId: id.optional(),
     coverageUntil: external_exports.iso.datetime().optional()
   }),
   acquisition: MarketplaceAcquisitionReceiptSchema
 }).refine(({ receipt, acquisition: acquisition2 }) => {
   const { descriptorDigest, ...descriptor } = acquisition2.release;
-  if (receipt.id !== acquisition2.id || receipt.teamId !== acquisition2.teamId || receipt.acquiredAt !== acquisition2.acquiredAt || receipt.pin.digest !== "sha256:" + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return false;
+  if (receipt.id !== acquisition2.id || receipt.teamId !== acquisition2.teamId || receipt.acquiredAt !== acquisition2.acquiredAt || receipt.version !== void 0 && receipt.version !== descriptor.version || receipt.pin.digest !== "sha256:" + descriptorDigest || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) return false;
   return receipt.pin.kind === "source" ? descriptor.source?.revision === receipt.pin.sourceCommit : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;
 }, { message: "Receipt and descriptor must identify the same verified release" });
 var SpokeAcquisitionRequestSchema = external_exports.strictObject({

@@ -1,4 +1,5 @@
 ---
+import { receiptLabel } from '../../../../../../features/deployment/receipt-label.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import { installationRole } from '../../../../../../server/installation.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
@@ -22,7 +23,7 @@ const { items, nextCursor } = result.data;
   <header class="workspace-heading"><h1 class="workspace-title">Acquisitions</h1></header>
   {items.length ? <ul class="panel workspace-list">
     {items.map((receipt) => <li><div>
-      <a href={base + '/acquisitions/' + encodeURIComponent(receipt.id)}>{receipt.releaseId}</a>
+      <a href={base + '/acquisitions/' + encodeURIComponent(receipt.id)}>{receiptLabel(receipt)}</a>
       <span>{receipt.pin.kind === 'source' ? 'Source starter' : 'Image release'}</span>
       <time datetime={receipt.acquiredAt}>{new Date(receipt.acquiredAt).toISOString().slice(0, 10)}</time>
     </div></li>)}

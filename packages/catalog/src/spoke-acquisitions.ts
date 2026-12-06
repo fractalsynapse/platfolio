@@ -13,7 +13,7 @@ export type AcquireThroughWorker = (teamId: string, input: Acquire, requestKey: 
   { ok: true; body: unknown } | { ok: false; status?: number | undefined }>;
 
 function present(acquired: SpokeAcquiredRelease, teamId: string) {
-  return { ...acquired.receipt, teamId };
+  return { ...acquired.receipt, teamId, version: acquired.acquisition.release.version };
 }
 
 function receiptPage(items: SpokeAcquiredRelease[], scope: Scope, limit: number, cursor: string | undefined) {
@@ -35,7 +35,8 @@ function reserved(result: SpokeAcquisitionReservation, teamId: string) {
   }
 }
 
-export function spokeAcquisitions(store: ReceiptStore, worker: AcquireThroughWorker | undefined) {
+export function spokeAcquisitions(store: ReceiptStore, worker: AcquireThroughWorker | undefined,
+  readTitle?: (platformId: string) => Promise<string | undefined>) {
   return {
     async list(scope: Scope, limit: number, cursor?: string) {
       if (!(await store.getTeamMember(scope.teamId, scope.personId)).ok) return;
@@ -59,7 +60,11 @@ export function spokeAcquisitions(store: ReceiptStore, worker: AcquireThroughWor
       }
       const acquired = SpokeAcquiredReleaseSchema.safeParse(result.body);
       if (!acquired.success) return { status: 503, reason: 'The marketplace returned an unverified receipt.' } as const;
-      return reserved(await store.saveSpokeAcquisition(request, acquired.data), scope.teamId) ?? { status: 503 } as const;
+      const { acquisition, receipt } = acquired.data;
+      const platformTitle = receipt.platformTitle ?? await readTitle?.(acquisition.release.platformId).catch(() => undefined);
+      const record = { acquisition, receipt: { ...receipt, version: acquisition.release.version,
+        ...(platformTitle ? { platformTitle } : {}) } };
+      return reserved(await store.saveSpokeAcquisition(request, record), scope.teamId) ?? { status: 503 } as const;
     },
   };
 }

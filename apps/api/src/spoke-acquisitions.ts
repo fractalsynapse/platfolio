@@ -1,3 +1,4 @@
+import { validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { spokeAcquisitions, spokeRetention } from '@platfolio/catalog';
@@ -14,9 +15,6 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
   request: typeof fetch, installationId: string, siteOrigin: string) {
   const customer = config.role === 'private' ? config.customerLaunch : undefined;
   const worker = customer && customerLaunch(customer, request);
-  const receipts = spokeAcquisitions(context.store, worker && ((teamId, input, requestKey) =>
-    teamId === worker.teamId ? worker.call('marketplace-product-acquire', { ...input, requestKey }) :
-      Promise.resolve({ ok: false, status: 404 })));
   const scope = (personId: string, teamId: unknown) => ({ personId, teamId: String(teamId) });
   const retention = spokeRetention(context.store, installationId, siteOrigin, async (teamId, record, mode) => {
     if (!worker || teamId !== worker.teamId) return;
@@ -36,6 +34,14 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     if (!result.ok && result.status === 404) return;
     throw new Error('The hub catalog is unavailable');
   });
+  const receipts = spokeAcquisitions(context.store, worker && ((teamId, input, requestKey) =>
+    teamId === worker.teamId ? worker.call('marketplace-product-acquire', { ...input, requestKey }) :
+      Promise.resolve({ ok: false, status: 404 })), browse && (async (platformId) => {
+    const data = await browse('/platforms/' + encodeURIComponent(platformId), {});
+    if (!validateResponse(contract.api, 'getPlatform', 200, data).ok) return;
+    const platform = data as components['schemas']['Listing'];
+    if (platform.id === platformId) return platform.title;
+  }));
   return {
     browse, verify, readOperation: retention.readOperation, retryOperation: retention.retry, readRetention: retention.read,
     readers: [

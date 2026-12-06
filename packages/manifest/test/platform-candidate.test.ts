@@ -237,13 +237,24 @@ test('staging hosts a pinned authenticated gateway with private persistent Distr
       'http://artifact-backend-staging.railway.internal:5000');
   }
   const r2 = { origin: `https://${'0'.repeat(32)}.r2.cloudflarestorage.com`, bucket: 'fixture-releases' };
-  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2).environments[0]!;
+  const recoverySpoke = '22222222-2222-4222-8222-222222222222';
+  const r2Plan = hubPlan('staging', pin, hosts, 'owner@example.com', undefined, undefined, undefined, r2,
+    undefined, undefined, undefined, recoverySpoke).environments[0]!;
   const storage = r2Plan.services.find(({ name }) => name === 'artifact-backend')!;
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE')?.literal, 's3');
   assert.equal(storage.env.find(({ name }) => name === 'REGISTRY_STORAGE_S3_REGIONENDPOINT')?.literal, r2.origin);
   assert.deepEqual(storage.secrets.map(({ name }) => name), ['REGISTRY_STORAGE_S3_ACCESSKEY', 'REGISTRY_STORAGE_S3_SECRETKEY']);
   assert.ok(!r2Plan.volumes?.some(({ service }) => service === storage.name));
   const r2Api = r2Plan.services.find(({ name }) => name === 'api')!;
+  const r2Gateway = r2Plan.services.find(({ name }) => name === 'artifact-gateway')!;
+  const asEnv = (service: typeof r2Api) => Object.fromEntries(service.env.map(({ name, literal }) => [name, literal]));
+  const { artifactConfigFromEnv } = await import('../../../apps/control-plane/src/marketplace-artifacts.ts');
+  const { stagingCatalogRecovery } = await import('../../../apps/control-plane/src/catalog-recovery.ts');
+  const runtime = { ...asEnv(r2Api), PLATFOLIO_ARTIFACT_KEY: 'fixture-key'.repeat(5) };
+  const gatewayRuntime = { ...asEnv(r2Gateway), PLATFOLIO_ARTIFACT_KEY: runtime.PLATFOLIO_ARTIFACT_KEY };
+  assert.deepEqual(artifactConfigFromEnv(runtime)?.r2, r2);
+  assert.deepEqual(artifactConfigFromEnv(gatewayRuntime)?.r2, r2);
+  assert.equal(stagingCatalogRecovery('hub', artifactConfigFromEnv(runtime), runtime)[0]?.id, 'staging-catalog-recovery');
   assert.ok(r2Api.secrets.every(({ name }) => !name.startsWith('REGISTRY_STORAGE_S3')));
   assert.throws(() => hubPlan('production', pin, hosts, 'owner@example.com'), /requires its own R2 storage/);
   assert.throws(() => hubPlan('preview', pin, hosts, 'owner@example.com'), /does not expose an OCI gateway/);
