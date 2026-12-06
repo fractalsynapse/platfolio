@@ -9,8 +9,8 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
 | Next task | P4.2 external registry attachment after contract review. Verify the owner’s existing-volume picker when approved. Continue P4.4 on the existing staging hub and the intended spoke. |
 | Active branch or PR | [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) merged into staging at `f9ddfb2`. The existing-volume backend follow-up is local. |
-| Latest verified local candidate | `d107820` passed the full local gate with 748 tests and one optional GitHub probe skipped. Exact volume selection passed focused provider, HTTP, and MCP checks. |
-| Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
+| Latest verified local candidate | `8f12ea5` passed the full local gate with 750 tests and one optional GitHub probe skipped. Exact volume selection passed provider, HTTP, and MCP checks. The Compose browser rehearsal passed. |
+| Latest verified staging candidate | `f9ddfb2` serves the staging site and API. Identity and the database report ready. The owner browser still needs to sign in for hosted acceptance. |
 | Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. The existing-volume picker awaits approval to add scoped choices to the locked hosting mappings response. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) · [P4.3 deployment review evidence](#p43-deployment-review-evidence) |
 
@@ -251,6 +251,7 @@ At the end of each work session, update this table and the relevant checklist li
 - The existing Starter Worker repository at `8d68d19` ran from its unchanged Compose and development overlay with Compose 5.6.0 and Engine 29.9.1. The worker became healthy, processed a job, and recovered the same job record from the same named volume after container recreation. Neither container published a host port. The local test project, volume, and image were removed after verification.
 
 - A hosting mapping can now name the exact disk at a previously verified app mount. Live local HTTP and MCP used the same authorized selection and refused another team or disk. The Railway adapter fixture blocked another environment, mount and disk, and refused a pending deletion before any deployment. It also halted when the provider changed the old attachment after preflight. The approved plan hash includes the exact disk ID. [Gateway acceptance](../apps/api/test/fixtures/shared-service-deployment.ts) · [Provider checks](../packages/contracts/test/railway-volumes.test.ts)
+- On `8f12ea5`, the local Compose browser rehearsal passed owner setup, pinned deployment, and recovery. Docker cold-pulled the original Starter Web OCI 0.1.0 digest from the spoke with the fixture hub and upstream registry offline. OpenBao auto-unsealed after restart and returned the original secret. The first attempts failed before browser execution because the host's temporary filesystem was out of inodes and the fallback path was too long for the worker socket. The rerun with a short isolated temporary path passed and removed its Compose project. The browser volume picker remains open. [Owner setup rehearsal](MAINTAINING.md#rehearse-private-owner-setup)
 
 ### P4.3 deployment review evidence
 
@@ -297,7 +298,7 @@ At the end of each work session, update this table and the relevant checklist li
 
 ### P4.4 staging rollout
 
-- The full repository gate on `d107820` passed 748 tests and skipped one optional credentialed GitHub probe. Its project checks, image, PostgreSQL, and Compose runs passed on the same commit. PR #420 merged into staging at `f9ddfb2`. CI is applying that commit to the existing staging hub. [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) · [Image and deploy](https://github.com/fractalsynapse/platfolio/actions/runs/47599648407) · [Integration](https://github.com/fractalsynapse/platfolio/actions/runs/47599648415)
+- The full repository gate on `d107820` passed 748 tests and skipped one optional credentialed GitHub probe. Its project checks, image, PostgreSQL, and Compose runs passed on the same commit. PR #420 merged into staging at `f9ddfb2`. The image, deploy, integration and PostgreSQL checks passed. Both public staging version endpoints reported the exact merge commit and API readiness reported identity and database healthy. The deploy job verified reuse of `platfolio-hub` and no new Railway projects. The browser reached the hub sign-in form and the installer checkpoint still needs the owner session. [PR #420](https://github.com/fractalsynapse/platfolio/pull/420) · [Deploy job](https://github.com/fractalsynapse/platfolio/actions/runs/47599648407/job/145926072867) · [Integration](https://github.com/fractalsynapse/platfolio/actions/runs/47599648415)
 
 ## P5 · Daily operations and recovery
 
