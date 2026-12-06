@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Offer TCP ports for Compose hosting settings (#288)
+
+Public HTTPS requires a declared TCP target. UDP remains in the original Compose
+file, and services that only use UDP can still be planned as private containers.
+
 ### Fixed — Keep the saved disk when editing hosting settings (#288)
 
 Configuration keeps an existing volume selected while the owner changes other

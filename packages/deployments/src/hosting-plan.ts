@@ -145,7 +145,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
     }
     if (mapping.containerPort !== undefined && !service.containerPorts.includes(mapping.containerPort) ||
       mapping.exposure === 'https' && (mapping.runtime !== 'container' || !mapping.containerPort)) {
-      issues.push(issue('Choose a declared container port for HTTPS exposure.', field + '.port'));
+      issues.push(issue('Choose a declared TCP container port for the hosted service.', field + '.port'));
     }
     const volumes = new Map(mapping.volumes.map((volume) => [volume.volume, volume]));
     if (volumes.size !== mapping.volumes.length || service.volumes.length !== volumes.size ||

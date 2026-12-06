@@ -47,10 +47,10 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
     const service = detected.get(item.service);
     if (!service) return 'Choose services named in the Compose definition.';
     if (item.exposure === 'https' && (item.runtime !== 'container' || item.containerPort === undefined)) {
-      return 'Select a container and a declared port for HTTPS exposure.';
+      return 'Select a container and a declared TCP container port for HTTPS exposure.';
     }
     if (item.containerPort !== undefined && !service.containerPorts.includes(item.containerPort)) {
-      return 'Choose a container port declared by the selected Compose service.';
+      return 'Choose a declared TCP container port for the selected Compose service.';
     }
     const inputs = new Set<string>();
     for (const entry of item.inputs) {

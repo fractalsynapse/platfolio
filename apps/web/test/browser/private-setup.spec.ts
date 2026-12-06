@@ -431,12 +431,14 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Configure environment' }).click();
   await expect(page.getByRole('heading', { name: 'Deployment configuration' })).toBeVisible();
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
+  await expect(page.getByLabel('Original Compose source')).toContainText('5353:53/udp');
   const settings = page.url();
   const otherTab = await page.context().newPage();
   await otherTab.goto(settings);
   const web = page.getByRole('group', { name: 'web', exact: true });
   const db = page.getByRole('group', { name: 'db', exact: true });
   const queue = page.getByRole('group', { name: 'queue', exact: true });
+  await expect(web.getByLabel('Container port').getByRole('option')).toHaveText(['Choose a port', '8080']);
   await expect(queue.getByLabel('Public access')).toHaveValue('private');
   await expect(queue.getByRole('option', { name: 'Public HTTPS' })).toHaveCount(0);
   await expect(queue.getByLabel('Container port')).toHaveCount(0);
