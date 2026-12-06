@@ -279,7 +279,14 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.equal((await reveal(webIdentity(now), 'another-browser-session')).response.status, 409);
     assert.equal((await reveal()).data?.temporaryPassword === disclosure.data.temporaryPassword, true);
     temporaryPasswordActive = false;
-    assert.equal((await reveal()).response.status, 409);
+    const retired = await reveal(webIdentity(now), 'another-browser-session');
+    assert.equal(retired.response.status, 409);
+    assert.match(retired.error?.title ?? '', /password has been retired/);
+    assert.equal(retired.data, undefined);
+    const ready = await rest.GET('/teams/{teamId}/spokes/{spokeId}', {
+      headers: webIdentity(now), params: { path: { ...path, spokeId: operationId } },
+    });
+    assert.ok(ready.data?.evidence?.some(({ reference, result }) => reference === 'first-sign-in-password-retired' && result === 'verified'));
 
     const mcp = new Client({ name: 'installer-acceptance', version: '0.1.0' }, {
       versionNegotiation: { mode: { pin: '2026-07-28' } },

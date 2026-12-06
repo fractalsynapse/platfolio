@@ -72,6 +72,10 @@ A hub team owner chooses **Launch private workspace** from the team’s **Overvi
 
 ### Complete first sign-in, mail, and vault readiness
 
+On the hub, show first sign-in as complete once the private workspace reports
+that its temporary password has been retired. A live password still requires
+recent hub sign-in and the browser that first claimed it.
+
 Show a short installer version and the verified workspace address on the hub. Keep the exact package reference for review and support. Selecting **Show temporary password** takes the owner directly through hub confirmation when needed and returns to the password dialog. The original setup browser can retry an interrupted reveal while the temporary password remains active.
 
 The local owner signs in with the temporary credential, changes the password, and verifies the installation's SMTP relay. Mark required inputs before submission. Use TLS on port 465 and STARTTLS on port 587, and ask for encryption only on a custom port. Show the active host, port, and account afterward. Explain up front that preparing the vault requires both the owner key and the encrypted recovery file. The owner downloads the key first and obtains the recovery file after initialization. Both files stay under the owner's control. Verify worker access before continuing and retain the recovery path after a restart. While setup checks run, update progress automatically. Verified completion returns to the appropriate setup step. A failed check explains what to correct and links back to that step. Once mail works, account email and app notifications share that installation's relay. **Done when** local access and recovery have working prerequisites, the provider worker can use its local vault, and the initial password has been retired. [Private identity and secrets](design/18-hub-and-private-installations.md#identity-and-secret-management) · [Mail operations](MAINTAINING.md#staging-mail-relay)

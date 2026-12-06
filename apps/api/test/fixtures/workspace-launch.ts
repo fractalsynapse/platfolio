@@ -96,7 +96,7 @@ const consent = createServer({ key: readFileSync(key), cert: readFileSync(certif
 });
 
 const fixtureRequest: typeof fetch = (url, options) => String(url) === 'https://staged-fixture-api.up.railway.app/api/v1/setup'
-  ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: false, temporaryPasswordActive: true }))
+  ? Promise.resolve(Response.json({ smtpRequired: true, smtpConfigured: candidate === 'completed', temporaryPasswordActive: candidate !== 'completed' }))
   : fetch(url, options);
 const running = await boot(config, fetch, [productGateway(config, environment, fixtureRequest)]);
 consent.listen(37883, '127.0.0.1');

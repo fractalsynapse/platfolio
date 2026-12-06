@@ -4,9 +4,9 @@ import type { KernelContext } from '@platfolio/kernel';
 import { spokeDirectory, spokePackage, spokePackagePage } from '@platfolio/workspaces';
 import { bindOperatorReader } from './operator-reader.ts';
 
-export function bindWorkspaceReaders(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string) {
+export function bindWorkspaceReaders(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string, request: typeof fetch) {
   if (config.role !== 'hub') return [];
-  const directory = spokeDirectory(context.store, siteOrigin, Boolean(config.marketplaceEnabled && config.hubBootstrapKey));
+  const directory = spokeDirectory(context.store, siteOrigin, Boolean(config.marketplaceEnabled && config.hubBootstrapKey), request);
   const release = spokePackage(config.installation?.configuration, config.build);
   const unavailable = { status: 503, reason: 'The hub has no verified private Platfolio package' } as const;
   return [

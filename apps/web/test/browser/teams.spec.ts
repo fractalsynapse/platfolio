@@ -101,7 +101,13 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open private workspace' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app');
   const workspaceUrl = page.url();
-  const packageLabel = await page.getByRole('definition').filter({ hasText: /^Platfolio build/ }).innerText();
+  const completed = process.env.PLAYWRIGHT_WORKSPACE_SETUP_COMPLETE === '1';
+  const packageLabel = await page.getByRole('definition').filter({ hasText: /^Platfolio (?:build |\d)/ }).innerText();
+  if (completed) {
+    await expect(page.getByRole('heading', { name: 'First sign-in complete' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Show temporary password' })).toHaveCount(0);
+    expect(packageLabel).toBe('Platfolio 1.2.3');
+  }
   await expect(page.locator('main')).not.toContainText(/spoke-[a-f0-9]{40}-[a-f0-9]{64}/);
   await page.goto(origin + '/dashboard');
   const workspaceRow = page.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
@@ -136,7 +142,7 @@ test('a private workspace launch returns from Railway and resumes the same revie
   await expect(page.getByText(/Revoked connection for/)).toBeVisible();
   await page.getByRole('link', { name: 'View workspace' }).click();
   await expect(page).toHaveURL(workspaceUrl);
-  await expect(page.getByRole('definition').filter({ hasText: /^Platfolio build/ })).toHaveText(packageLabel);
+  await expect(page.getByRole('definition').filter({ hasText: /^Platfolio (?:build |\d)/ })).toHaveText(packageLabel);
 });
 
 test('a private workspace update reviews both pins and keeps the original workspace address', async ({ page }, info) => {
