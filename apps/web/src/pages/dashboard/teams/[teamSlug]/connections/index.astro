@@ -40,12 +40,12 @@ const providerItems = providers.map((item) => {
     : 'Manage integrations used by this team’s apps and deployments.'}>
     <a class="button primary" href="/integrations">Browse integrations</a>
   </WorkspaceHeading>
-  <section class="workspace-block connections-section">
+  <section class="workspace-block workspace-full">
     <h2>Connected providers</h2>
     {providerItems.length ? <ConnectionRows items={providerItems} /> : items ? <p>No connections have been recorded for this team.</p> :
       <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
   </section>
-  {!hub && <section class="workspace-block connections-section">
+  {!hub && <section class="workspace-block workspace-full">
     <h2>Included services</h2>
     <ConnectionRows items={[
       { name: 'Container registry', glyph: '▣', description: 'Private registry for this workspace',
@@ -60,7 +60,3 @@ const providerItems = providers.map((item) => {
   <p class="muted">{hub ? 'Provider access is scoped to the resources shown on each connection.'
     : 'Reuse a verified connection during deployment. Provider credentials stay on this private installation.'}</p>
 </Workspace>
-
-<style>
-  .connections-section { max-inline-size: none; }
-</style>

@@ -12,3 +12,10 @@ const { title, description } = Astro.props;
   </div>
   <slot />
 </header>
+
+<style>
+  .workspace-heading { align-items: end; padding-block-end: .95rem; margin-block-end: 1rem; }
+  p { font-size: .875rem; line-height: 1.5; }
+  .workspace-heading :global(.button) { min-block-size: 2.4rem; font-size: .875rem; }
+  @media (pointer: coarse) { .workspace-heading :global(.button) { min-block-size: 2.75rem; } }
+</style>

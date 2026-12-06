@@ -97,7 +97,7 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
       <a href={keyLink('revoke', rotate.id)}>Review revoking the previous key</a>
     </div> : <a class="button primary" href={page}>Done</a>}
   </section>}
-  {registry ? <section class="workspace-block registry-section">
+  {registry ? <section class="workspace-block workspace-full">
     <h2>Registry endpoint</h2>
     <WorkspaceFacts>
       <div><dt>Endpoint</dt><dd>{host ? <code>{host}</code> : 'Awaiting configuration'}</dd></div>
@@ -128,7 +128,7 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
       <a href={page}>Cancel</a>
     </form>
   </section>}
-  <section class="workspace-block registry-section">
+  <section class="workspace-block workspace-full">
     <h2>Access keys</h2>
     {keyPage?.data ? keyPage.data.items.length ? <ul class="panel workspace-list">
       {keyPage.data.items.map(({ id, repository, access, expiresAt, revokedAt }) => <li class="registry-key-row">
@@ -144,7 +144,7 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
     </ul> : <p>No workspace keys yet.</p> : <p>Workspace key status is unavailable.</p>}
     {keyPage?.data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(keyPage.data.nextCursor)}>More keys</a>}
   </section>
-  {host && <section class="workspace-block registry-section">
+  {host && <section class="workspace-block workspace-full">
     <h2>Use your registry</h2>
     <p class="muted">Sign in from Docker or Podman using a scoped key.</p>
     <details class="registry-instructions"><summary>Docker and Podman instructions</summary>
@@ -175,7 +175,6 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
   </section>}
 </Workspace>
 <style>
-  .registry-section { max-inline-size: none; }
   .registry-check-time { font-size: .86rem; margin-inline-start: .5rem; }
   .registry-key-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(5rem, .5fr) auto; }
   .registry-key-row > .key-actions { display: flex; flex-wrap: wrap; }

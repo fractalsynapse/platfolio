@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
@@ -10,6 +10,28 @@ import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistr
 import { openSection } from './section-link.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
+
+async function captureLayout(page: Page, info: TestInfo, name: string) {
+  const viewport = page.viewportSize();
+  const previous = await page.evaluate(() => localStorage.getItem('platfolio.theme'));
+  try {
+    for (const width of [1440, 360]) {
+      await page.setViewportSize({ width, height: 920 });
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((appearance) => localStorage.setItem('platfolio.theme', appearance), theme);
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: info.outputPath(`${name}-${width}-${theme}.png`), fullPage: true });
+      }
+    }
+  } finally {
+    if (viewport) await page.setViewportSize(viewport);
+    await page.evaluate((appearance) => appearance === null ? localStorage.removeItem('platfolio.theme') :
+      localStorage.setItem('platfolio.theme', appearance), previous);
+    await page.reload();
+  }
+}
 
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
   test.setTimeout(150_000);
@@ -99,6 +121,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('definition').filter({ hasText: /^Connected\s/ })).toBeVisible();
+  await captureLayout(page, info, 'owner-setup-ready');
   await page.goto(site + '/dashboard/administration');
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
@@ -125,6 +148,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await openSection(page, 'Team', 'Connections');
   await expect(page.getByRole('heading', { name: 'Connected providers' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Included services' })).toBeVisible();
+  await captureLayout(page, info, 'connections');
   await page.getByRole('link', { name: /Railway access/ }).click();
   const connection = page.url();
   await expect(page.getByText('local-fixture', { exact: true })).toBeVisible();
@@ -215,6 +239,12 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.unrouteAll({ behavior: 'wait' });
   await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
+  await expect(page.getByRole('heading', { name: 'Deploy from marketplace' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bring a Compose project' })).toBeVisible();
+  await captureLayout(page, info, 'add-app');
+  await page.getByRole('link', { name: 'Import Docker Compose', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'What Platfolio inspects' })).toBeVisible();
+  await captureLayout(page, info, 'import-from-github');
   await page.getByRole('link', { name: 'Import from GitHub' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Compose from GitHub');
   await page.getByLabel('App URL name').fill('compose-from-github');
@@ -234,6 +264,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(external ? 'Connected registry' : 'Included private registry', { exact: true })).toBeVisible();
   await expect(page.getByText('Pinned image pull pending', { exact: true })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Registry storage endpoint' })).toContainText('Verified');
+  await captureLayout(page, info, 'registry');
   const verifyIncludedRegistry = page.getByRole('button', { name: 'Verify included registry' });
   if (external) await expect(verifyIncludedRegistry).toHaveCount(0);
   else {
@@ -408,6 +439,9 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(connections);
   await openSection(page, 'Team', 'Apps');
   await page.getByRole('link', { name: 'Add app' }).click();
+  await page.getByRole('link', { name: 'Import Docker Compose', exact: true }).click();
+  await page.getByRole('link', { name: 'Upload a file', exact: true }).click();
+  await captureLayout(page, info, 'import-from-file');
   const addApp = page.url();
   await page.getByLabel('App name', { exact: true }).fill('Compose with an included service');
   await page.getByLabel('App URL name').fill('compose-include');

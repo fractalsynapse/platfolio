@@ -1,6 +1,7 @@
 .workspace-content { padding-block: 1.5rem 3rem; }
 .workspace-with-rail { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); align-items: start; gap: 2rem; }
 .workspace-page { min-inline-size: 0; container-type: inline-size; }
+.workspace-page .muted { color: var(--muted); }
 .workspace-kicker { color: var(--muted); font-size: .93rem; font-weight: 650; }
 .workspace-title { margin: 0; font-size: clamp(1.5rem, 4cqi, 1.875rem); line-height: 1.2; letter-spacing: -.028em; }
 .workspace-heading { padding-block: .15rem 1.1rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
@@ -16,6 +17,8 @@
 .workspace-switcher nav a { display: block; padding: .55rem .65rem; border-radius: var(--radius); }
 .workspace-switcher nav a:hover { background: var(--subtle); }
 .workspace-block { max-width: 46rem; margin-block: 1.4rem; }
+.workspace-block > h2 { margin-block-end: .5rem; font-size: 1.125rem; line-height: 1.333; }
+.workspace-block.workspace-full { max-inline-size: none; margin-block: 1rem; }
 .workspace-highlight { padding: 1.3rem; background: var(--subtle); }
 .workspace-highlight h2 { margin-bottom: .25rem; }
 .workspace-highlight p { color: var(--muted); margin-bottom: .85rem; }
@@ -42,7 +45,7 @@
 .workspace-launch-layout .workspace-form { max-width: none; }
 .workspace-wrap-code { overflow-wrap: anywhere; }
 @media (width < 50rem) {
-  .workspace-with-rail { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .workspace-with-rail { grid-template-columns: minmax(0, 1fr); gap: .85rem; padding-block-start: .95rem; }
 }
 @container header (width < 40rem) {
   .workspace-switcher { display: none; }
