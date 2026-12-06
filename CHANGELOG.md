@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Confirm hub sign-in for a private workspace (#288)
+
+The temporary-password page allows the hub confirmation form to submit and
+keeps referrers off other origins. Password access still requires a recent
+sign-in by the eligible workspace owner.
+
 ### Fixed — Flag unresolved Compose includes during import (#288)
 
 Platfolio names the top-level `include` field during inspection and blocks
