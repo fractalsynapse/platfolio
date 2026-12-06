@@ -1,8 +1,8 @@
 import { parse } from 'yaml';
 import { GithubBuildDispatchSchema, GithubBuildHeadSchema, GithubBuildRepositorySchema, GithubBuildRunListSchema,
   GithubBuildRunSchema, GithubBuildWorkflowSchema, type GithubBuildObservation, type GithubBuildRequest,
-  type GithubBuildResult, type GithubBuildRun } from '../packages/contracts/src/github-build.ts';
-import { createInstallationAccessToken, readRepositoryFile, revokeInstallationAccessToken } from '../packages/contracts/src/scm-github.ts';
+  type GithubBuildResult, type GithubBuildRun } from '../../../packages/contracts/src/github-build.ts';
+import { createInstallationAccessToken, readRepositoryFile, revokeInstallationAccessToken } from '../../../packages/contracts/src/scm-github.ts';
 
 export type BuildRepository = { id: number; fullName: string; appId: number; installationId: number; privateKeyPem: string };
 const apiVersion = '2026-03-10';

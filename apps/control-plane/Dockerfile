@@ -57,9 +57,8 @@ COPY apps/api ./apps/api
 COPY apps/mcp ./apps/mcp
 COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
 COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts ./apps/identity/src/
-COPY scripts/customer-installation-worker.ts scripts/customer-launch-run.ts scripts/customer-openbao.ts scripts/customer-github-connection.ts scripts/customer-railway-oauth.ts scripts/customer-railway.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts ./scripts/
-COPY scripts/customer-github-starters.ts scripts/customer-marketplace-operations.ts scripts/customer-marketplace-connection.ts scripts/customer-installation-topology.ts scripts/customer-shared-identity.ts ./scripts/
-COPY scripts/customer-marketplace-install.ts scripts/customer-marketplace-retention.ts scripts/customer-marketplace-copy.ts scripts/customer-registry-keys.ts scripts/customer-registry-commands.ts scripts/marketplace-image-verification.ts ./scripts/
+# Ship every private worker module together. The boot smoke test exercises the built image's entry point.
+COPY scripts/customer-*.ts scripts/launch-starter-app.ts scripts/launch-shared-identity.ts scripts/launch-starter-worker.ts scripts/source-release-upload.ts scripts/marketplace-image-verification.ts ./scripts/
 # CI records the commit and build time; a verified release tag is supplied at deployment.
 # Defaults that satisfy the published schema. The inherited values here were `unknown`, copied from the
 # status-api Dockerfile, and the OpenAPI spec for /version requires a hex commit and a date-time build time --

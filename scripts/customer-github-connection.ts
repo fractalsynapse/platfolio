@@ -1,5 +1,5 @@
 import { customerGithubStarters } from './customer-github-starters.ts';
-import { customerGithubBuilds } from './customer-github-builds.ts';
+import { customerGithubBuilds } from '../apps/control-plane/src/customer-github-builds.ts';
 import { createHash } from 'node:crypto';
 import { githubConnectionName, GithubAppIdentitySchema, GithubAppInstallationsSchema, GithubInstallationRepositoriesSchema, GithubComposeSourceSchema,
   type GithubAccount, type GithubAppInstallation, type GithubConnectionOwner, type GithubConnectionStatus, type GithubComposeSource, type GithubComposeFile,
