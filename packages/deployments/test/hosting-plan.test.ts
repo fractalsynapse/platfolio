@@ -98,6 +98,25 @@ test('a portless worker keeps its mount and exact built image without HTTP ingre
   assert.ok(planIssues(invalid).some(({ code }) => code === 'domain-port-mismatch'));
 });
 
+test('a UDP-only container can run privately and cannot become an HTTPS target', () => {
+  const { app, environment } = fixture();
+  const text = `services:\n  worker:\n    image: ghcr.io/platfolio-fixtures/worker:0.1.0@${imageDigest}\n    ports: ["5353:53/udp"]\n`;
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', digest, text };
+  environment.mappings = { definitionDigest: digest, connectionId: 'railway', services: [
+    { service: 'worker', runtime: 'container', exposure: 'private', inputs: [], volumes: [] },
+  ] };
+  const privatePlan = compileHostingPlan(app, environment);
+  assert.deepEqual(privatePlan.issues, []);
+  assert.deepEqual(privatePlan.plan?.environments[0]?.domains, []);
+  assert.equal(privatePlan.plan?.environments[0]?.services[0]?.port, undefined);
+  environment.mappings.services[0] = { ...environment.mappings.services[0]!, exposure: 'https', containerPort: 53 };
+  const publicPlan = compileHostingPlan(app, environment);
+  assert.equal(publicPlan.plan, undefined);
+  assert.ok(publicPlan.issues.some(({ field, message }) => field === 'services.worker.port' && message.includes('TCP')));
+  assert.equal(app.compose.text, text);
+});
+
 test('a selected volume is pinned by ID beside the original Compose and changes the approved plan hash', () => {
   const { app, environment } = fixture();
   const compilation = (resourceId: string) => compileHostingPlan(app, { ...environment, mappings: {

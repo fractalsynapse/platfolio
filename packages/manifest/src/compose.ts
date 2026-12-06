@@ -114,9 +114,13 @@ function healthPathOf(healthcheck: unknown): string | undefined {
   return undefined;
 }
 
-function containerPorts(svc: Rec): number[] {
+/** TCP targets eligible for the provider's HTTP routing and health checks. */
+function hostingTcpPorts(svc: Rec): number[] {
   const values = [...asArr(svc.ports), ...asArr(svc.expose)].flatMap((entry) => {
-    const value = isRec(entry) ? entry.container_port ?? entry.target : String(entry).split(':').at(-1)?.split('/')[0];
+    const [value, protocol = 'tcp'] = isRec(entry)
+      ? [entry.container_port ?? entry.target, entry.protocol]
+      : (String(entry).split(':').at(-1) ?? '').split('/');
+    if (protocol !== 'tcp') return [];
     const port = asNum(value);
     return port !== undefined && Number.isInteger(port) && port >= 1 && port <= 65535 ? [port] : [];
   });
@@ -226,7 +230,7 @@ export function inspectComposeSource(texts: string | string[]) {
     }
     const env = environment.flatMap(([key]) => typeof key === 'string' ? [key] : []);
     const volumes = composeVolumeMounts(svc.volumes, `services.${name}.volumes`, issues).map((volume) => volume.name);
-    services.push({ name, source, ...(image ? { image } : {}), containerPorts: containerPorts(svc),
+    services.push({ name, source, ...(image ? { image } : {}), containerPorts: hostingTcpPorts(svc),
       inputs: names(env, /^[A-Za-z_][A-Za-z0-9_]{0,127}$/), volumes: names(volumes, composeName) });
   }
   return { services, issues };
@@ -322,7 +326,7 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
     }
     const deploy = isRec(svc.deploy) ? svc.deploy as Rec : {};
     const limits = isRec(deploy.resources) && isRec((deploy.resources as Rec).limits) ? ((deploy.resources as Rec).limits) as Rec : undefined;
-    const port = containerPorts(svc)[0];
+    const port = hostingTcpPorts(svc)[0];
     const healthPath = healthPathOf(svc.healthcheck);
 
     outServices[name] = {

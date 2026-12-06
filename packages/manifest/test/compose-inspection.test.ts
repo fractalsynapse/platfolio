@@ -30,3 +30,16 @@ test('Compose inspection uses the same overlay semantics as hosting and omits ma
   assert.equal(broken.issues[0]?.code, 'compose-yaml');
   assert.doesNotMatch(JSON.stringify(broken), /secret-looking-marker/);
 });
+
+test('Compose inspection offers TCP targets for hosting while leaving UDP in the source', () => {
+  const source = [
+    'services:', '  web:', '    build: .',
+    '    ports: ["5353:53/udp", "127.0.0.1:8080:80/tcp", { target: 161, protocol: udp }, { target: 9000 }]',
+    '    expose: ["5000/udp", "9000/tcp"]', '  worker:', '    build: .', '    expose: ["5000/udp"]',
+  ].join('\n');
+  const inspected = inspectComposeSource(source);
+  assert.deepEqual(inspected.issues, []);
+  assert.deepEqual(inspected.services.map(({ name, containerPorts }) => ({ name, containerPorts })), [
+    { name: 'web', containerPorts: [80, 9000] }, { name: 'worker', containerPorts: [] },
+  ]);
+});

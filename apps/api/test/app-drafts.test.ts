@@ -7,7 +7,7 @@ import { boot, configFromEnv } from '@platfolio/control-plane';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { productGateway } from '../src/product.ts';
-import { draftCompose } from './fixtures/compose-draft.ts';
+import { draftCompose, verifyComposeMappingMcp } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
@@ -247,8 +247,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const wrongDefinition = 'sha256:' + '0'.repeat(64);
   assert.equal((await saveMappings(revision, randomUUID(), { ...mapping, definitionDigest: wrongDefinition })).response.status, 412);
   assert.equal((await saveMappings(revision, randomUUID(), { ...mapping, services: [
-    { ...mapping.services[0]!, containerPort: 8081 },
+    { ...mapping.services[0]!, containerPort: 53 },
   ] })).response.status, 422);
+  assert.deepEqual((await readMappings()).data, before.data);
   assert.equal((await saveMappings(revision, randomUUID(), mapping, 'outside-team')).response.status, 404);
   assert.equal((await saveMappings(revision, randomUUID(), { ...mapping, connectionId: 'another-team-connection' })).response.status, 422);
   const competingKey = randomUUID();
@@ -322,8 +323,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     { ok: true, result: first.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: path })).structuredContent,
     { ok: true, result: definition.data });
-  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: environment })).structuredContent,
-    { ok: true, result: success.data });
+  await verifyComposeMappingMcp(mcp, environment, success.data!);
   const previewPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
   const previewKey = randomUUID();
   const intent = { action: 'deploy' as const, hostingConnectionId: 'railway' };
