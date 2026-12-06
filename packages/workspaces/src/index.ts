@@ -1,17 +1,11 @@
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import { inspectRailwayInstaller, type RailwayInstallationConfig } from '@platfolio/contracts/railway-installation';
+import { recordedSpokePin } from './spoke-pin.ts';
 export { presentSpoke, spokeDirectory } from './directory.ts';
+export { recordedSpokePin } from './spoke-pin.ts';
 
 type SpokePackage = components['schemas']['SpokePackage'];
-
-export function recordedSpokePin(id: string | undefined): SpokePackage['pin'] | undefined {
-  if (!id) return;
-  const match = /^spoke-([a-f0-9]{40})-([a-f0-9]{64})$/.exec(id);
-  if (!match) return;
-  const digest = 'sha256:' + match[2];
-  return { kind: 'release', releaseId: id, digest, recipeDigest: digest, sourceCommit: match[1]! };
-}
 
 export function spokePackage(config: RailwayInstallationConfig | undefined, build: { commit: string; version: string | null }): SpokePackage | undefined {
   if (!config) return;
