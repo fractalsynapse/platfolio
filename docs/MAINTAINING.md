@@ -192,7 +192,9 @@ and lists one digest per built Compose service. Use the path issued by the
 included registry for that team’s `projects/<app-slug>/<service>` repository.
 Replay the same request body and idempotency key if the response is lost.
 Platfolio verifies the GitHub repository, workflow, commit and run before
-recording the report. Registry verification is a separate step.
+recording the report. The worker then checks each manifest and blob by digest
+through the included registry. Use **Verify images again** after resolving a
+registry failure. The build evidence page lists the verified digests.
 [GitHub Actions OIDC claims](https://docs.github.com/en/actions/reference/security/oidc)
 
 ### Browser session storage

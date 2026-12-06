@@ -56,6 +56,7 @@ export function fixtureMarketplaceOci(origin: string, backend: string) {
         publishedAt: now, delivery: 'hub_registry', acquisitions: 0,
       };
       store.readMarketplaceCatalogPublications = async () => [record];
+      return { image, platformId: platform.value.id, version };
     },
   };
 }

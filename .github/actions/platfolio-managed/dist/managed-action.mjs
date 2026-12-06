@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "13.3.0";
+var CONTRACT_VERSION = "14.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28765,6 +28765,20 @@ var GithubBuildWorkflowSchema = external_exports.object({
 
 // packages/contracts/src/spoke-registry-key.ts
 var RegistryRepositorySchema = external_exports.string().min(1).max(255).regex(/^[a-z0-9]+(?:(?:[./]|__?|-+)[a-z0-9]+)*$/);
+var SpokeBuildArtifactSchema = external_exports.strictObject({
+  service: external_exports.string().min(1).max(80),
+  digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
+  repository: RegistryRepositorySchema,
+  mediaType: external_exports.string().min(1).max(160).optional()
+});
+var SpokeBuildImagesSchema = external_exports.strictObject({
+  app: external_exports.string().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  artifacts: SpokeBuildArtifactSchema.array().min(1).max(100)
+});
+var SpokeVerifiedBuildSchema = external_exports.strictObject({
+  verifiedAt: external_exports.iso.datetime(),
+  artifacts: SpokeBuildArtifactSchema.extend({ repository: external_exports.string().min(1).max(256), mediaType: external_exports.string().min(1).max(160) }).array().min(1).max(100)
+});
 var ManagedRegistryKeyInputSchema = external_exports.strictObject({
   repository: RegistryRepositorySchema,
   access: external_exports.enum(["pull", "push_pull"]),
@@ -28785,12 +28799,7 @@ var digest4 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var report = external_exports.strictObject({
   requestKey: external_exports.string().regex(/^[0-9a-f]{64}$/),
   observedAt: external_exports.iso.datetime({ offset: true }),
-  artifacts: external_exports.array(external_exports.strictObject({
-    service: external_exports.string().min(1).max(80),
-    digest: digest4,
-    repository: RegistryRepositorySchema,
-    mediaType: external_exports.string().min(1).max(160).optional()
-  })).min(1).max(100)
+  artifacts: SpokeBuildImagesSchema.shape.artifacts
 });
 var AppBuildSchema = external_exports.strictObject({
   id: external_exports.uuid(),
@@ -28802,8 +28811,8 @@ var AppBuildSchema = external_exports.strictObject({
   source: GithubBuildRequestSchema.omit({ buildId: true, attempt: true }),
   composeDigest: digest4,
   pinDigest: digest4,
-  state: external_exports.enum(["queued", "dispatching", "running", "failed", "uncertain", "awaiting_artifacts"]),
-  reason: external_exports.enum(["connection", "source", "workflow", "run_failed", "unconfirmed"]).optional(),
+  state: external_exports.enum(["queued", "dispatching", "running", "failed", "uncertain", "awaiting_artifacts", "succeeded"]),
+  reason: external_exports.enum(["connection", "source", "workflow", "run_failed", "unconfirmed", "registry"]).optional(),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
   nextCheck: external_exports.iso.datetime(),
@@ -28812,7 +28821,8 @@ var AppBuildSchema = external_exports.strictObject({
   runId: external_exports.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   repositoryId: GithubBuildRepositorySchema.shape.id.optional(),
   retryKeys: external_exports.array(external_exports.string().regex(/^[0-9a-f]{64}$/)).max(1e3).optional(),
-  artifactReport: report.optional()
+  artifactReport: report.optional(),
+  verifiedArtifacts: SpokeVerifiedBuildSchema.optional()
 });
 
 // packages/contracts/src/proposal-delivery.ts
@@ -29395,6 +29405,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-disconnect-target", empty),
   command("marketplace-disconnect", external_exports.object({ revision: external_exports.number().int().positive(), planId: external_exports.uuid() }).strict()),
   command("registry-status", empty),
+  command("registry-verify-build", SpokeBuildImagesSchema),
   command("registry-managed-keys", empty),
   command("registry-managed-key-issue", external_exports.strictObject({
     intent: ManagedRegistryKeyInputSchema,

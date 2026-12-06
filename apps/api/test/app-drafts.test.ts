@@ -10,7 +10,7 @@ import { productGateway } from '../src/product.ts';
 import { draftCompose } from './fixtures/compose-draft.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
-import { proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
+import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -51,6 +51,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   let starterInspections = 0;
   let starterPushes = 0;
   let buildDispatches = 0;
+  const verifyBuildRegistry = fixtureBuildRegistry();
   let confirmPush = false;
   let deploymentAttempts = 0;
   let deploymentSnapshot: object | undefined;
@@ -74,6 +75,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'github-build-observe') {
       return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1, repositoryId: 123 } : { state: 'built', runId: 2, repositoryId: 123 });
     }
+    if (command.action === 'registry-verify-build') return verifyBuildRegistry(command.body);
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
@@ -442,12 +444,12 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(startedApp.data?.source?.sourceCommit, starterCommit);
   const built = await verifySourceBuild({ client, auth, mcp, teamId, appId: published.data.scope.appId, commit: starterCommit,
     dispatches: () => buildDispatches });
-  const replayReport = await proveRegistryReport({ client, teamId, buildId: built.id, repo: starterTarget.repository, commit: starterCommit,
-    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity });
+  const replayReport = await proveRegistryReport({ client, mcp, teamId, appId: published.data.scope.appId, buildId: built.id, repo: starterTarget.repository, commit: starterCommit,
+    expectedApi: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, operator: () => auth('draft-owner') });
   const readBuild = () => client().GET('/operations/{operationId}', { headers: auth('draft-owner'), params: { path: { operationId: built.id } } });
   const recordedBuild = (await readBuild()).data;
-  assert.equal(recordedBuild?.state, 'verifying');
-  assert.equal(recordedBuild.observed, undefined);
+  assert.equal(recordedBuild?.state, 'succeeded');
+  assert.equal(buildDispatches, 2);
   const changedReview = await client().POST('/teams/{teamId}/apps', {
     headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },
     body: { ...starterInput, source: { ...starterInput.source, repository: 'platfolio-fixtures/other-destination' } },

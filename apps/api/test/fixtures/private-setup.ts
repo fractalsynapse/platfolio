@@ -22,6 +22,7 @@ import { seedMarketplaceLaunch } from './marketplace-launch.ts';
 import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
 import { interruptedRegistryProxy } from './interrupted-registry.ts';
+import { browserBuildReport } from './build-report-browser.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -171,11 +172,20 @@ try {
   const hubConfig = configFromEnv(hubEnv);
   hub = await boot(hubConfig, keys, [productGateway(hubConfig, hubEnv, keys)]);
   const { placement, workerConfig } = await seedMarketplaceLaunch(hub.ctx.store, hubIdentity.issuer, hubOrigin, hubSecret);
-  await marketplaceOci.publish(hub.ctx.store, placement.hubTeamId);
+  const published = await marketplaceOci.publish(hub.ctx.store, placement.hubTeamId);
+  const buildReport = await browserBuildReport({ ...published, api: origin(apiPort), team: 'team-' + owner,
+    source: origin(hubRegistryBackendPort), registry: origin(registryPort) });
   const starter = await starterRepositoryFixture(directory, hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {
+    const buildId = /^\/fixture\/build-report\/([a-f0-9-]{36})$/.exec(incoming.url ?? '')?.[1];
+    if (incoming.method === 'POST' && buildId) {
+      incoming.resume();
+      void buildReport.publish(buildId).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ digest }))).catch(() => outgoing.writeHead(503).end());
+      return;
+    }
     if (incoming.method === 'POST' && incoming.url === '/fixture/marketplace-reauthorization') {
       incoming.resume();
       const token = signToken(hubIdentity, { subject: 'launch-owner', scope: 'platfolio.user', extra: { azp: 'platfolio-web' } });
@@ -225,7 +235,8 @@ try {
     PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
     PLATFOLIO_RETAINED_REGISTRY: origin(registryProxyPort), PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
     PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path });
-  await start('api', ['exec', 'tsx', 'apps/api/src/index.ts'], { ...env, PORT: String(apiPort) });
+  await start('api', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
+    { ...env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
   await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   const pullKey = join(directory, 'disposable-registry-pull.json');

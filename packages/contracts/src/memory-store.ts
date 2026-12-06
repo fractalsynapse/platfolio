@@ -103,7 +103,7 @@ export class MemoryStore implements Store {
 
   async pendingAppBuilds(teamId: string, at: string) {
     return [...this.appBuilds.values()].filter((entry) => entry.teamId === teamId && entry.state !== 'uncertain' &&
-      activeBuild(entry.state) && entry.nextCheck <= at)
+      (activeBuild(entry.state) || entry.state === 'awaiting_artifacts' && entry.artifactReport) && entry.nextCheck <= at)
       .sort((a, b) => a.nextCheck.localeCompare(b.nextCheck) || a.id.localeCompare(b.id)).slice(0, 20).map(copy);
   }
 

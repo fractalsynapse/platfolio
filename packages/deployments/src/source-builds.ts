@@ -4,6 +4,7 @@ import type { Store } from '@platfolio/contracts';
 import { activeBuild, type AppBuild } from '../../contracts/src/app-build.ts';
 import type { AppDeploymentAddress } from '../../contracts/src/app-deployment.ts';
 import { GithubBuildRequestSchema, type GithubBuildObservation, type GithubBuildRequest, type GithubBuildResult } from '../../contracts/src/github-build.ts';
+import type { SpokeBuildImages, SpokeVerifiedBuild } from '../../contracts/src/spoke-registry-key.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { buildArtifactReport, sameBuildArtifactReport } from './build-artifact-report.ts';
 import { operationQueue } from './operation-queue.ts';
@@ -17,6 +18,7 @@ type ReportAssignment = { buildId: string; attempt: number };
 export type SourceBuildWorker = {
   dispatch(input: GithubBuildRequest): Promise<GithubBuildResult | undefined>;
   observe(input: GithubBuildObservation): Promise<GithubBuildResult | undefined>;
+  verify(input: SpokeBuildImages): Promise<SpokeVerifiedBuild | undefined>;
 };
 
 const message = {
@@ -25,6 +27,7 @@ const message = {
   workflow: 'Configure the selected workflow for Platfolio dispatch at the approved commit.',
   run_failed: 'GitHub reported a failed run. Open the run for details or retry this commit.',
   unconfirmed: 'GitHub has not confirmed this dispatch. Retry to look up the same run.',
+  registry: 'Check that every reported digest is available in the spoke registry, then retry image verification.',
 };
 
 function publicRun({ source, runId }: AppBuild) {
@@ -39,15 +42,27 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
   const now = () => new Date().toISOString();
   const scope = (build: AppBuild) => ({ installationId, teamId, appId: build.appId, environment: build.environment });
   const pin = (build: AppBuild) => ({ kind: 'source' as const, digest: build.pinDigest, sourceCommit: build.source.commit, composeDigest: build.composeDigest });
+  function verifiedPin(build: AppBuild) {
+    if (!build.verifiedArtifacts) return;
+    const images = build.verifiedArtifacts.artifacts;
+    const digest = createHash('sha256').update(JSON.stringify([build.pinDigest,
+      images.map(({ service, repository, digest }) => [service, repository, digest])])).digest('hex');
+    return { ...pin(build), digest: 'sha256:' + digest, images };
+  }
   function operation(build: AppBuild) {
     const { id, reason, createdAt, updatedAt, state, source } = build;
     const href = new URL('/dashboard/operations/' + id, siteOrigin).href;
     const github = publicRun(build);
+    const observed = verifiedPin(build);
+    const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
+      : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
     const body: Operation = { id, scope: scope(build), action: 'build_source', state: operationState(build), createdAt, updatedAt,
       link: { rel: 'operation', href }, before: pin(build), retryable: (state === 'failed' || state === 'uncertain') && reason !== 'source',
-      evidence: [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result: state === 'failed' ? 'failed' :
-        state === 'uncertain' ? 'unknown' : state === 'awaiting_artifacts' ? 'verified' : 'pending', reference: source.commit,
-        ...(github ? { link: { rel: 'github-run', href: github } } : {}) }],
+      ...(observed ? { observed } : {}),
+      evidence: [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
+        ...(github ? { link: { rel: 'github-run', href: github } } : {}) }, ...(build.artifactReport ? [{ source: 'registry' as const,
+        freshness: 'current' as const, result: observed ? 'verified' as const : reason === 'registry' ? 'failed' as const : 'pending' as const,
+        observedAt: build.verifiedArtifacts?.verifiedAt ?? updatedAt, ...(observed ? { reference: observed.digest } : {}) }] : [])],
       blockers: reason ? [{ code: reason === 'connection' ? 'provider_authorization_required'
         : reason === 'source' ? 'precondition_failed' : 'provider_unavailable', message: message[reason] }] : [],
     };
@@ -71,10 +86,24 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
 
   async function execute(id: string) {
     const current = await store.readAppBuild(id);
-    if (!current || current.teamId !== teamId || !activeBuild(current.state) ||
+    if (!current || current.teamId !== teamId || (!activeBuild(current.state) && current.state !== 'awaiting_artifacts') ||
       current.state === 'uncertain' || current.nextCheck > now()) return;
-    if (!await authorizedApp(current)) {
+    const app = await authorizedApp(current);
+    if (!app) {
       await write(current, { state: 'failed', reason: 'source' });
+      return;
+    }
+    if (current.state === 'awaiting_artifacts') {
+      const report = current.artifactReport;
+      if (!report) return;
+      const verified = await worker.verify({ app: app.slug, artifacts: report.artifacts });
+      if (!verified || verified.artifacts.length !== report.artifacts.length ||
+        verified.artifacts.some((artifact, index) => {
+          const selected = report.artifacts[index]!;
+          return artifact.service !== selected.service || artifact.digest !== selected.digest ||
+            !artifact.repository.endsWith('/' + selected.repository) || selected.mediaType && artifact.mediaType !== selected.mediaType;
+        })) await write(current, { state: 'failed', reason: 'registry' });
+      else await write(current, { state: 'succeeded', reason: undefined, verifiedArtifacts: verified });
       return;
     }
     const first = current.state === 'queued';
@@ -117,14 +146,16 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
         if (current?.teamId !== teamId || current.attempt !== assignment.attempt) return 404;
         if (!current.runId || !current.repositoryId) return 503;
         if (!accept(current)) return 404;
-        if (current.state === 'failed') return 409;
         const app = await authorizedApp(current);
         if (!app) return 404;
         const report = buildArtifactReport(input, { slug: app.slug, teamId, compose: app.compose.text }, key,
           current.createdAt, Date.now());
         if (!report) return 422;
         if (current.artifactReport) return sameBuildArtifactReport(current.artifactReport, report) ? 200 : 409;
-        return await write(current, { artifactReport: report }) ? 200 : 503;
+        if (current.state === 'failed') return 409;
+        const saved = await write(current, { artifactReport: report });
+        if (saved) queue.kick();
+        return saved ? 200 : 503;
       }) ?? 503;
     },
     async request(address: Address, input: Inputs, key: string) {
@@ -162,7 +193,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       const record = await store.readAppBuild(address.id);
       if (!record || record.teamId !== teamId || record.appId !== address.appId || record.environment !== address.environment) return;
       const github = publicRun(record);
-      return { id: record.id, scope: scope(record), desired: pin(record), state: operationState(record),
+      return { id: record.id, scope: scope(record), desired: verifiedPin(record) ?? pin(record), state: operationState(record),
         evidence: operation(record).body.evidence, ...(github ? { buildRun: github } : {}),
         ...(record.actorId === address.personId ? { operationId: record.id } : {}) };
     },
@@ -179,6 +210,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       }
       if (record.state !== 'failed' && record.state !== 'uncertain') return { status: 409, reason: 'This build has no failure to retry.' } as const;
       const next = record.state === 'uncertain' ? { state: record.runId ? 'running' as const : 'dispatching' as const }
+        : record.reason === 'registry' ? { state: 'awaiting_artifacts' as const }
         : { state: 'queued' as const, attempt: record.attempt + 1, runId: undefined, artifactReport: undefined };
       const saved = await write(record, { ...next, reason: undefined, retryKeys: [...retryKeys, retryKey] });
       if (!saved) {

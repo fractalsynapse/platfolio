@@ -61,12 +61,15 @@ const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operatio
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const update = operation.action === 'update_private_workspace';
 const domain = operation.action.endsWith('_workspace_domain');
-const title = build ? (operation.state === 'failed' ? 'Source build failed' : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
+const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
+const title = build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+  : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
 const progress = build ? 'Build verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
-const description = build ? (operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
+const heading = ready ? (build ? 'Build images verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready') : title;
+const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
+  : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected commit.')
   : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
   : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
@@ -132,7 +135,8 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}
       {operation.retryable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" class="button primary">{build ? operation.state === 'uncertain' ? 'Check for GitHub run' : 'Retry build' :
+        <button type="submit" class="button primary">{build ? imageCheckFailed ? 'Verify images again'
+          : operation.state === 'uncertain' ? 'Check for GitHub run' : 'Retry build' :
           deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
       {operation.retryable && !build && <form method="post">

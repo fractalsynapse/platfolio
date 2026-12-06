@@ -27,7 +27,9 @@ const { desired, applied, evidence, operationId, state, buildRun } = result.data
 const build = evidence.some(({ source }) => source === 'ci');
 const apps = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
 const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
-const status = build ? state === 'failed' || state === 'uncertain' ? 'The GitHub run needs attention.'
+const imageCheckFailed = build && evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
+const status = build ? state === 'succeeded' ? 'The spoke registry verified the exact build images.'
+  : imageCheckFailed ? 'Image verification needs attention.' : state === 'failed' || state === 'uncertain' ? 'The GitHub run needs attention.'
   : state === 'verifying' ? 'Waiting for verified registry images.' : 'Checking the GitHub run.'
   : state === 'succeeded' ? 'The provider reported the reviewed images running.'
   : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
@@ -47,7 +49,7 @@ const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + e
       {evidence.length ? <VerificationList observations={evidence} label={build ? 'Build checks' : 'Service checks'} showTime /> : <p>Waiting for verified service evidence.</p>}
     </section>
     <section class="panel">
-      <h2>Deployment evidence</h2>
+      <h2>{build ? 'Image evidence' : 'Deployment evidence'}</h2>
       <dl class="workspace-wrap-code">
         <dt>Environment</dt><dd>{environment}</dd>
         <dt>Requested pin</dt><dd>{pinLabel(desired)}</dd>
@@ -56,6 +58,8 @@ const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + e
       {(desired || applied) && <details class="workspace-wrap-code">
         <summary>Show exact pins</summary>
         {desired && <p>Requested <code>{desired.digest}</code></p>}
+        {build && desired?.images?.length ? <ul>{desired.images.map(({ service, repository, digest }) =>
+          <li>{service} <code>{repository}@{digest}</code></li>)}</ul> : null}
         {applied && <p>Applied <code>{applied.digest}</code></p>}
       </details>}
     </section>

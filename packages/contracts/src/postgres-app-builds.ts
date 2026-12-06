@@ -32,7 +32,8 @@ export function postgresAppBuilds(pool: Pool, tables: { builds: string; apps: st
     },
     pendingAppBuilds(teamId, at) {
       return records(`SELECT document FROM ${builds} WHERE team_id = $1 AND next_check <= $2::timestamptz
-        AND state IN ('queued', 'dispatching', 'running') ORDER BY next_check, id LIMIT 20`, [teamId, at]);
+        AND (state IN ('queued', 'dispatching', 'running') OR (state = 'awaiting_artifacts' AND document ? 'artifactReport'))
+        ORDER BY next_check, id LIMIT 20`, [teamId, at]);
     },
     async writeAppBuild(next) {
       const saved = AppBuildSchema.parse(next);

@@ -37,6 +37,7 @@ import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
+import { SpokeVerifiedBuildSchema } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
 import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
@@ -122,6 +123,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async observe(input) {
           const response = await worker.call('github-build-observe', input);
           if (response.ok) return GithubBuildResultSchema.safeParse(response.body).data;
+        },
+        async verify(input) {
+          const response = await worker.call('registry-verify-build', input);
+          if (response.ok) return SpokeVerifiedBuildSchema.safeParse(response.body).data;
         },
       });
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>

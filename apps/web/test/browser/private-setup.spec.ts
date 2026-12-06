@@ -244,9 +244,18 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
     await page.reload({ waitUntil: 'domcontentloaded' });
     return page.getByRole('heading', { level: 1 }).textContent();
   }, { timeout: 15_000 }).toBe('Waiting for verified images');
+  const report = await page.request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/fixture/build-report/' + new URL(buildOperation).pathname.split('/').at(-1));
+  expect(report.status()).toBe(200);
+  const { digest: buildDigest } = await report.json();
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 15_000 }).toBe('Build images verified');
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page.getByRole('heading', { name: 'Build evidence' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureRepo + '/actions/runs/2');
+  await page.getByText('Show exact pins', { exact: true }).click();
+  await expect(page.getByText(new RegExp(buildDigest))).toBeVisible();
   await page.goto(connections);
   await page.getByRole('link', { name: 'Container registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();

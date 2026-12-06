@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ManagedRegistryKeyInputSchema } from './spoke-registry-key.ts';
+import { ManagedRegistryKeyInputSchema, SpokeBuildImagesSchema } from './spoke-registry-key.ts';
 import { GithubComposeSourceSchema, GithubDisconnectSchema, GithubRegistrationSchema, GithubStarterSourceSchema, GithubStarterPublishSchema } from './github-connection.ts';
 import { GithubBuildObservationSchema, GithubBuildRequestSchema } from './github-build.ts';
 import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformReleaseSchema, MarketplaceReleaseSelectionSchema } from './marketplace-release.ts';
@@ -117,6 +117,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-disconnect-target', empty),
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('registry-status', empty),
+  command('registry-verify-build', SpokeBuildImagesSchema),
   command('registry-managed-keys', empty),
   command('registry-managed-key-issue', z.strictObject({
     intent: ManagedRegistryKeyInputSchema,

@@ -4,11 +4,20 @@ import type { Client } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { type createIdentityFixture, signToken } from '@platfolio/contracts';
-import { registryTeamNamespace } from '../../../../packages/contracts/src/spoke-registry-key.ts';
+import { registryTeamNamespace, type SpokeBuildImages } from '../../../../packages/contracts/src/spoke-registry-key.ts';
 
-export async function proveRegistryReport({ client, teamId, buildId, repo, commit, expectedApi, slug, identity }: {
-  client: () => ReturnType<typeof createProductClient>; teamId: string; buildId: string; repo: string;
+export function fixtureBuildRegistry() {
+  let checks = 0;
+  return ({ artifacts }: SpokeBuildImages) => Response.json({ verifiedAt: new Date().toISOString(), artifacts: artifacts.map((artifact) => ({
+    ...artifact, repository: 'registry.fixture.test/' + artifact.repository, mediaType: 'application/vnd.oci.image.manifest.v1+json',
+    digest: ++checks === 1 ? 'sha256:' + 'f'.repeat(64) : artifact.digest,
+  })) });
+}
+
+export async function proveRegistryReport({ client, mcp, teamId, appId, buildId, repo, commit, expectedApi, slug, identity, operator }: {
+  client: () => ReturnType<typeof createProductClient>; mcp: Client; teamId: string; appId: string; buildId: string; repo: string;
   commit: string; expectedApi: string; slug: string; identity: ReturnType<typeof createIdentityFixture>;
+  operator: () => { Authorization: string };
 }) {
   const path = '/worker/release-artifacts' as const;
   const audience = expectedApi + '/api/v2' + path + '#' + buildId + '-2';
@@ -34,8 +43,33 @@ export async function proveRegistryReport({ client, teamId, buildId, repo, commi
   assert.equal((await record(token(), { ...data, artifacts: [{ ...changed, repository: 'other-team/project/web' }] })).response.status, 422);
   const accepted = await record(token());
   assert.deepEqual(accepted.data, { accepted: true }, JSON.stringify(accepted.error));
+  const operationPath = { operationId: buildId };
+  async function reaches(state: components['schemas']['OperationState']) {
+    const deadline = Date.now() + 9000;
+    do {
+      const result = await client().GET('/operations/{operationId}', { headers: operator(), params: { path: operationPath } });
+      if (result.data?.state === state) return result.data;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } while (Date.now() < deadline);
+    assert.fail('Expected registry verification to reach ' + state);
+  }
+  assert.equal((await reaches('failed')).observed, undefined);
   assert.deepEqual((await record(token())).data, accepted.data);
   assert.equal((await record(token(), { ...data, artifacts: [changed] })).response.status, 409);
+  const retried = await client().POST('/operations/{operationId}/retries', {
+    headers: operator(), params: { path: operationPath, header: { 'Idempotency-Key': randomUUID() } },
+  });
+  assert.equal(retried.data?.state, 'verifying', JSON.stringify(retried.error));
+  const verified = await reaches('succeeded');
+  assert.equal(verified.observed?.images?.[0]?.digest, data.artifacts[0]?.digest);
+  assert.equal(verified.observed?.sourceCommit, commit);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: operationPath })).structuredContent, { ok: true, result: verified });
+  const address = { teamId, appId, environment: 'staging', deploymentId: buildId };
+  const deployment = (await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}',
+    { headers: operator(), params: { path: address } })).data;
+  assert.deepEqual(deployment?.desired, verified.observed);
+  assert.equal(deployment?.applied, undefined);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: address })).structuredContent, { ok: true, result: deployment });
   return async () => assert.deepEqual((await record(token())).data, accepted.data);
 }
 

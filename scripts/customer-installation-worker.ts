@@ -12,6 +12,7 @@ import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketpla
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
 import { customerMarketplaceCopy } from './customer-marketplace-copy.ts';
 import { customerMarketplaceRetention, customerRegistryOrigin } from './customer-marketplace-retention.ts';
+import { verifyBuildImages } from './customer-build-images.ts';
 import { customerRegistryCommands } from './customer-registry-commands.ts';
 import { customerRegistryKeys } from './customer-registry-keys.ts';
 import { customerGithubConnection } from './customer-github-connection.ts';
@@ -226,6 +227,12 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'registry-release-status':
         reply(200, registryReleaseStatus(await registryRetention?.status(command.body)));
         return;
+      case 'registry-verify-build': {
+        if (!registryBackend || !gatewayOrigin) { reply(503, null); return; }
+        const verified = await verifyBuildImages(team!, registryBackend, gatewayOrigin, command.body).catch(() => undefined);
+        reply(verified ? 200 : 409, verified ?? null);
+        return;
+      }
       case 'registry-status': {
         if (!gatewayOrigin || !registryBackend) {
           reply(200, { mode: 'included', status: 'pending' });

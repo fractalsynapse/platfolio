@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppBuildReport } from '../../contracts/src/app-build.ts';
-import { RegistryRepositorySchema, registryTeamNamespace } from '../../contracts/src/spoke-registry-key.ts';
+import { RegistryRepositorySchema, registryBuildNamespace } from '../../contracts/src/spoke-registry-key.ts';
 import { inspectComposeSource } from '@platfolio/manifest';
 
 type Evidence = components['schemas']['RegistryPushEvidence'];
@@ -22,7 +22,7 @@ export function buildArtifactReport(input: Evidence, app: { slug: string; teamId
     observed < Date.parse(buildCreatedAt) - 60_000 || observed > now + 60_000) return;
   const services = inspectComposeSource(app.compose).services.filter(({ source }) => source === 'build');
   if (!services.length || services.length !== input.artifacts.length) return;
-  const prefix = registryTeamNamespace(app.teamId) + '/projects/' + app.slug + '/';
+  const prefix = registryBuildNamespace(app.teamId, app.slug) + '/';
   const artifacts = services.map(({ name }) => {
     const matches = input.artifacts.filter(({ service }) => service === name);
     const artifact = matches[0];
