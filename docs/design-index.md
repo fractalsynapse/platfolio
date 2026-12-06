@@ -3434,7 +3434,9 @@ The maintainer approved the attached volume picker on December 6, 2026. OpenAPI 
 
 The maintainer approved the private registry connection on December 6, 2026. OpenAPI `0.1.5` allows the interactive spoke owner to identify an HTTPS registry, repository, and exact digest. The browser encrypts the pull credential and its scope to the spoke worker. The worker verifies the image before saving the connection in its Vault. OpenAPI and MCP `0.1.3` return repository scope and verification evidence. Existing included storage and retained release pins keep their own delivery path. [Container registry](#registry) · [Registry connection workflow](#62-use-the-included-registry-or-connect-an-existing-one)
 
-The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spoke saves the verified platform display title when available and the exact version from the acquired descriptor. HTTP and the existing MCP tools share the same saved receipt fields. A previously acquired receipt can always show its version from the saved descriptor. [Acquired release](#receipt) · [OpenAPI receipt](openapi.yaml#L10354)
+The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spoke saves the verified platform display title when available and the exact version from the acquired descriptor. HTTP and the existing MCP tools share the same saved receipt fields. A previously acquired receipt can always show its version from the saved descriptor. [Acquired release](#receipt) · [OpenAPI receipt](openapi.yaml#L10357)
+
+The maintainer approved the read-only domain evidence fields for OpenAPI `0.1.7` and MCP `0.1.4`. App domain listings include the observed provider addresses of the deployed public services. DNS records carry the provider’s zone, full name, and record status. Both gateways show the scoped evidence. [App domains](#app-domains) · [Workspace domains](#spoke-domains)
 
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |

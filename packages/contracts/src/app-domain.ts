@@ -22,7 +22,7 @@ export const ObservedAppDomainsSchema = z.strictObject({
     endpoint: z.enum(['pending', 'verified', 'failed']),
   }).array().max(100),
   observedAt: z.iso.datetime(),
-  address: z.url().optional(),
+  address: z.strictObject({ url: z.url().startsWith('https://'), https: z.enum(['pending', 'ready', 'failed']) }).optional(),
 });
 export type ObservedAppDomains = z.infer<typeof ObservedAppDomainsSchema>;
 export const AppDomainExecutionSchema = z.strictObject({

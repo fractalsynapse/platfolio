@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.3
+version: 0.1.4
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -1036,7 +1036,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: configuration
   platfolio_list_required_dns_records:
-    description: Read custom domains and independent DNS, HTTPS, and endpoint evidence
+    description: Read custom domains, provider addresses, record-level DNS evidence, HTTPS status, and endpoint verification
     audience: product
     operationId: listDomains
     installation: spoke

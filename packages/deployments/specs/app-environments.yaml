@@ -1,5 +1,5 @@
 name: App environment drafts
-version: 0.4.0
+version: 0.5.0
 owner: private workspace
 interfaces:
   environment: ../../../docs/openapi.yaml#/components/schemas/Environment
@@ -106,5 +106,6 @@ appDomains:
     It settles attach and detach by reading the selected service after the change.
   evidence: Provider DNS records, certificate issuance, and the application endpoint are observed separately.
     The app check uses its pinned Railway ingress with the custom hostname’s TLS identity.
+    The gateway projects the provider address and per-record zone, full name, and status from that same observation.
   retry: The review journal retains each execution receipt. A lost provider response is reconciled
     against the same hostname and service before completion.

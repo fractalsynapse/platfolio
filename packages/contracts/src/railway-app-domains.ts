@@ -16,9 +16,11 @@ function probeEndpoint(ingress: string, hostname: string): Promise<boolean> {
 }
 
 export async function observeRailwayAppDomains(driver: ReturnType<typeof railwayServiceDomains>, command: AppDomainCommand,
-  port: number, ingress: string | undefined, verifyDeployment: () => Promise<boolean>, probe = probeEndpoint): Promise<ObservedAppDomains> {
+  port: number, ingress: string | undefined, verifyDeployment: () => Promise<boolean>, probe = probeEndpoint,
+  certificate: 'issued' | 'pending' | 'failed' = 'pending'): Promise<ObservedAppDomains> {
   const result = (outcome: ObservedAppDomains['outcome'], domains: ObservedAppDomains['domains'] = []): ObservedAppDomains =>
-    ({ outcome, domains, observedAt: new Date().toISOString(), ...(ingress && railwayIngress(ingress) ? { address: 'https://' + ingress } : {}) });
+    ({ outcome, domains, observedAt: new Date().toISOString(), ...(ingress && railwayIngress(ingress) ?
+      { address: { url: 'https://' + ingress, https: certificate === 'issued' ? 'ready' : certificate } } : {}) });
   if (command.action !== 'list') {
     if (customHostname(command.hostname) !== command.hostname || !await verifyDeployment()) return result('changed');
     const guard = async () => {

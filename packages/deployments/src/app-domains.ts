@@ -5,10 +5,11 @@ import type { Store } from '@platfolio/contracts';
 import type { AppDomainCommand, ObservedAppDomains } from '../../contracts/src/app-domain.ts';
 import type { AppDomainTarget } from '../../contracts/src/customer-hosting-commands.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
-import { customHostname } from '../../contracts/src/railway-domains.ts';
+import { customHostname, presentDnsRecords } from '../../contracts/src/railway-domains.ts';
 import type { DeploymentAddress, DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 
 type Domain = components['schemas']['Domain'];
+type ProviderAddress = NonNullable<components['schemas']['DomainPage']['providerAddresses']>[number];
 type Plan = components['schemas']['Plan'];
 type Operation = components['schemas']['Operation'];
 type Target = Omit<AppDomainTarget, 'command'>;
@@ -38,7 +39,7 @@ const intent = (installationId: string, target: Target, command: AppDomainComman
 function domainView(domain: ObservedAppDomains['domains'][number], service: string, observedAt: string): Domain {
   const https = domain.certificateStatus === 'issued' ? 'ready' : domain.certificateStatus;
   return { id: domain.id, hostname: domain.host, service, dns: domain.dnsStatus, https, endpoint: domain.endpoint,
-    records: domain.records.flatMap(({ type, host, value }) => type === 'NS' ? [] : [{ type, name: host, value }]).slice(0, 30),
+    records: presentDnsRecords(domain.records),
     evidence: [
       { source: 'provider', freshness: 'current', result: domain.dnsStatus, observedAt, reference: 'DNS records' },
       { source: 'provider', freshness: 'current', result: https === 'ready' ? 'verified' : https, observedAt, reference: 'HTTPS certificate' },
@@ -76,12 +77,15 @@ export function appDomains(store: DomainStore, team: string, installationId: str
 
   async function inspect(scope: Target[]) {
     const items: Domain[] = [];
+    const providerAddresses: ProviderAddress[] = [];
     for (const target of scope) {
       const observed = await worker({ ...target, command: { action: 'list' } });
       if (observed?.outcome !== 'observed') return;
-      items.push(...observed.domains.map((row) => domainView(row, target.service.service, observed.observedAt)));
+      const service = target.service.service;
+      items.push(...observed.domains.map((row) => domainView(row, service, observed.observedAt)));
+      if (observed.address) providerAddresses.push({ ...observed.address, service, observedAt: observed.observedAt });
     }
-    return items;
+    return { items, providerAddresses };
   }
 
   async function reserve(address: DeploymentAddress, target: Target, command: AppDomainCommand, key: string, domainId?: string) {
@@ -157,9 +161,10 @@ export function appDomains(store: DomainStore, team: string, installationId: str
     async list(address: DeploymentAddress, limit: number, cursor?: string) {
       const scope = await targets(address, false);
       if ('status' in scope) return scope;
-      const items = await inspect(scope);
-      return items ? { status: 200, body: paginateById(items, limit, cursor,
-        ['app-domains', address.teamId, address.appId, address.environment, address.personId]) } as const : unavailable;
+      const results = await inspect(scope);
+      return results ? { status: 200, body: { ...paginateById(results.items, limit, cursor,
+        ['app-domains', address.teamId, address.appId, address.environment, address.personId]),
+        providerAddresses: results.providerAddresses } } as const : unavailable;
     },
     async plan(address: DeploymentAddress, input: components['schemas']['DomainPlan'], key: string) {
       const scope = await targets(address, true);
@@ -173,18 +178,18 @@ export function appDomains(store: DomainStore, team: string, installationId: str
       const prior = await store.findWorkspaceReviewByRequest(address.teamId, address.personId, requestKey(key));
       if (prior) return planResult(prior, intent(installationId, target, command));
       if (command.action === 'detach') {
-        const items = await inspect([target]);
-        if (!items) return unavailable;
-        if (!items.some(({ id, hostname }) => id === command.domainId && hostname === command.hostname)) return { status: 404 } as const;
+        const results = await inspect([target]);
+        if (!results) return unavailable;
+        if (!results.items.some(({ id, hostname }) => id === command.domainId && hostname === command.hostname)) return { status: 404 } as const;
       }
       return planResult(await reserve(address, target, command, key));
     },
     async probe(address: DeploymentAddress, domainId: string, key: string) {
       const scope = await targets(address, true);
       if ('status' in scope) return scope;
-      const items = await inspect(scope);
-      if (!items) return unavailable;
-      const domain = items.find(({ id }) => id === domainId);
+      const results = await inspect(scope);
+      if (!results) return unavailable;
+      const domain = results.items.find(({ id }) => id === domainId);
       const target = domain && scope.find(({ service }) => service.service === domain.service);
       if (!target) return { status: 404 } as const;
       const saved = await reserve(address, target, { action: 'list' }, key, domainId);

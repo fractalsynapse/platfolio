@@ -3,6 +3,7 @@ import { get } from 'node:https';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { InstallationDomainEvidence, InstallationJournal } from '../../contracts/src/installation-journal.ts';
 import type { InstallationDomain, InstallationDomainCommand, InstallationDomainTarget } from '../../contracts/src/installation-provider.ts';
+import { presentDnsRecords } from '../../contracts/src/railway-domains.ts';
 
 type Domain = components['schemas']['Domain'];
 type Plan = components['schemas']['Plan'];
@@ -43,7 +44,7 @@ export function presentDomainReview(review: DomainReview, siteOrigin: string): P
 export function presentWorkspaceDomain(domain: InstallationDomainEvidence): Domain {
   const https = domain.certificateStatus === 'issued' ? 'ready' : domain.certificateStatus;
   return { id: domain.id, hostname: domain.host, service: 'site', dns: domain.dnsStatus, https, endpoint: domain.endpoint,
-    identityVerified: false, records: domain.records.flatMap(({ type, host, value }) => type === 'NS' ? [] : [{ type, name: host, value }]),
+    identityVerified: false, records: presentDnsRecords(domain.records),
     evidence: [
       { source: 'provider', freshness: 'current', observedAt: domain.observedAt, result: domain.dnsStatus, reference: 'DNS records' },
       { source: 'provider', freshness: 'current', observedAt: domain.observedAt, result: https === 'ready' ? 'verified' : https, reference: 'HTTPS certificate' },

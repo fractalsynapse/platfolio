@@ -77,6 +77,13 @@ export function readRailwayCustomDomain(domain: RailwayCustomDomain): HostedCust
   };
 }
 
+export function presentDnsRecords(records: HostedCustomDomain['records']) {
+  return records.flatMap(({ type, host, value, zone, fqdn, status }) => type === 'NS' ? [] : [{
+    type, name: host, value, zone, fullName: fqdn,
+    status: status === 'propagated' ? 'verified' as const : status === 'requires-update' ? 'action_needed' as const : 'pending' as const,
+  }]).slice(0, 30);
+}
+
 type DomainScope = { projectId: string; environmentId: string; serviceId: string };
 
 /** Mutations settle against the approved provider service, including when the mutation response is lost. */

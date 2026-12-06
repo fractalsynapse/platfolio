@@ -6,6 +6,7 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Production' }).click();
   await page.getByRole('navigation', { name: 'Environment navigation' }).getByRole('link', { name: 'Domains' }).click();
   await expect(page.getByRole('heading', { name: 'Domains', exact: true })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Current Railway address' }).getByRole('link')).toHaveAttribute('href', /\.up\.railway\.app$/);
   const domainPage = page.url();
   await page.getByRole('link', { name: 'Add custom domain' }).click();
   await expect(page.getByLabel('Service', { exact: true })).toHaveValue('web');
@@ -20,6 +21,11 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   const records = page.getByRole('list', { name: 'Required DNS records' });
   await expect(records).toContainText('verify-target.up.railway.app');
   await expect(records).toContainText('TXT · _railway-verify.starter-web');
+  await expect(records).toContainText('_railway-verify.starter-web.example.test');
+  await expect(records.getByText('Action needed', { exact: true })).toHaveCount(2);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await records.getByRole('button', { name: 'Copy CNAME full name for starter-web' }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('starter-web.example.test');
   await expect(page.getByText('Waiting for DNS')).toBeVisible();
   await expect(page.getByText('Waiting for HTTPS')).toBeVisible();
   await captureLayout(page, info, 'app-domain-dns-pending');

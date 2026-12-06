@@ -1166,7 +1166,8 @@ export class RailwayInfraProvider implements InfraProvider {
     };
     const domains = railwayServiceDomains({ transport: this.transport, credential },
       { projectId, environmentId: selected.id, serviceId: placed.id }, 'app');
-    return observeRailwayAppDomains(domains, command, service.port, ingress, verify);
+    return observeRailwayAppDomains(domains, command, service.port, ingress, verify, undefined,
+      ingress ? active?.domainStates[ingress]?.certificateStatus : undefined);
   }
 
   async appSecretConfiguration(input: {

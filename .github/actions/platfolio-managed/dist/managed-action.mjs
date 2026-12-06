@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "25.0.0";
+var CONTRACT_VERSION = "26.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25880,8 +25880,8 @@ function probeEndpoint(ingress, hostname4) {
     }).once("error", () => resolve(false));
   });
 }
-async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint) {
-  const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: "https://" + ingress } : {} });
+async function observeRailwayAppDomains(driver, command2, port, ingress, verifyDeployment, probe = probeEndpoint, certificate = "pending") {
+  const result = (outcome, domains2 = []) => ({ outcome, domains: domains2, observedAt: (/* @__PURE__ */ new Date()).toISOString(), ...ingress && railwayIngress(ingress) ? { address: { url: "https://" + ingress, https: certificate === "issued" ? "ready" : certificate } } : {} });
   if (command2.action !== "list") {
     if (customHostname(command2.hostname) !== command2.hostname || !await verifyDeployment()) return result("changed");
     const guard = async () => {
@@ -27499,7 +27499,15 @@ var RailwayInfraProvider = class {
       { projectId, environmentId: selected.id, serviceId: placed.id },
       "app"
     );
-    return observeRailwayAppDomains(domains, command2, service.port, ingress, verify);
+    return observeRailwayAppDomains(
+      domains,
+      command2,
+      service.port,
+      ingress,
+      verify,
+      void 0,
+      ingress ? active?.domainStates[ingress]?.certificateStatus : void 0
+    );
   }
   async appSecretConfiguration(input2) {
     if (!this.project || this.project.instanceId !== input2.instanceId || input2.value !== void 0 && input2.secrets.length !== 1) return;
@@ -29670,7 +29678,7 @@ var ObservedAppDomainsSchema = external_exports.strictObject({
     endpoint: external_exports.enum(["pending", "verified", "failed"])
   }).array().max(100),
   observedAt: external_exports.iso.datetime(),
-  address: external_exports.url().optional()
+  address: external_exports.strictObject({ url: external_exports.url().startsWith("https://"), https: external_exports.enum(["pending", "ready", "failed"]) }).optional()
 });
 var AppDomainExecutionSchema = external_exports.strictObject({
   outcome: AppDomainOutcomeSchema,

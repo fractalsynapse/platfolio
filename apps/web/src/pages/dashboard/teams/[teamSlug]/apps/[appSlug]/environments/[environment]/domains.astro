@@ -34,7 +34,7 @@ const domains = enabled ? await client.GET('/teams/{teamId}/apps/{appId}/environ
   params: { path, query: { ...(cursor ? { cursor } : {}) } },
 }).catch(() => null) : null;
 const services = mapping?.data?.mappings.services.filter(({ exposure }) => exposure === 'https') ?? [];
-const address = appEnvironment.data.webUrl;
+const addresses = domains?.data?.providerAddresses ?? [];
 const canAdd = enabled && owner && Boolean(domains && domains.data && appEnvironment.data.applied && services.length);
 let adding = canAdd && Astro.url.searchParams.has('add');
 let hostname = '';
@@ -65,13 +65,14 @@ if (Astro.request.method === 'POST') {
   }
 }
 const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', failed: 'Check failed' } as const;
+const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', failed: 'danger' } as const;
 ---
 <Workspace title="Domains" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
     / <a href={environment}>{environmentName(name)}</a> / <span aria-current="page">Domains</span></nav>
   <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
   <EnvironmentNavigation path={environment} />
-  <div class="workspace-launch-layout">
+  <div class="workspace-launch-layout app-domain-layout">
     <section aria-labelledby="custom-domains">
       <h2 id="custom-domains">Custom domains</h2>
       {error && <p class="workspace-error" role="alert">{error}</p>}
@@ -85,9 +86,9 @@ const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', f
           <h3>{ready ? <a href={'https://' + domain.hostname}>{domain.hostname}</a> : domain.hostname}</h3>
           <p>{domain.service}{at && <> · Checked <ObservationTime value={at} /></>}</p>
           <WorkspaceFacts>
-            <div><dt>DNS records</dt><dd>{stateLabel[domain.dns]}</dd></div>
-            <div><dt>HTTPS certificate</dt><dd>{domain.dns !== 'verified' && domain.https === 'pending' ? 'Waiting for DNS' : stateLabel[domain.https]}</dd></div>
-            <div><dt>App endpoint</dt><dd>{domain.https !== 'ready' && domain.endpoint === 'pending' ? 'Waiting for HTTPS' : stateLabel[domain.endpoint]}</dd></div>
+            <div><dt>DNS records</dt><dd><StatusChip tone={stateTone[domain.dns]}>{stateLabel[domain.dns]}</StatusChip></dd></div>
+            <div><dt>HTTPS certificate</dt><dd><StatusChip tone={stateTone[domain.https]}>{domain.dns !== 'verified' && domain.https === 'pending' ? 'Waiting for DNS' : stateLabel[domain.https]}</StatusChip></dd></div>
+            <div><dt>App endpoint</dt><dd><StatusChip tone={stateTone[domain.endpoint]}>{domain.https !== 'ready' && domain.endpoint === 'pending' ? 'Waiting for HTTPS' : stateLabel[domain.endpoint]}</StatusChip></dd></div>
           </WorkspaceFacts>
           <h4>Required DNS records</h4>
           <DomainRecords records={domain.records} prefix={domain.id} />
@@ -128,13 +129,19 @@ const stateLabel = { pending: 'Pending', verified: 'Verified', ready: 'Ready', f
     </section>
     <aside aria-labelledby="railway-address">
       <h2 id="railway-address">Current Railway address</h2>
-      <WorkspaceFacts stacked>
-        <div><dt>Railway address</dt><dd>{address ? <a href={address}>{new URL(address).host}</a> : 'Awaiting provider evidence'}</dd></div>
-        {services.length > 0 && <div><dt>Public services</dt><dd>{services.map(({ service }) => service).join(', ')}</dd></div>}
-        <div><dt>Provider</dt><dd><StatusChip tone="neutral">Railway</StatusChip></dd></div>
-      </WorkspaceFacts>
+      {addresses.length ? addresses.map(({ url, service, https, observedAt }) => <WorkspaceFacts stacked>
+        <div><dt>Railway address</dt><dd><a href={url}>{new URL(url).host}</a></dd></div>
+        <div><dt>Service</dt><dd>{service}</dd></div>
+        <div><dt>HTTPS</dt><dd><StatusChip tone={stateTone[https]}>{https === 'ready' ? 'Verified' : stateLabel[https]}</StatusChip>
+          <small class="muted"> Checked <ObservationTime value={observedAt} /></small></dd></div>
+      </WorkspaceFacts>) : <p>Awaiting provider evidence.</p>}
     </aside>
   </div>
 </Workspace>
 
-<style>.domain-form { padding: .9rem; }</style>
+<style>
+  .domain-form { padding: .9rem; }
+  @container (min-width: 46rem) {
+    .app-domain-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .415fr); }
+  }
+</style>

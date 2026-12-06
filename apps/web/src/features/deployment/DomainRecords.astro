@@ -1,16 +1,46 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
 import CopyText from '@platfolio/ui/components/CopyText.astro';
+import StatusChip from '../account/StatusChip.astro';
 
 interface Props { records: components['schemas']['DnsRecord'][]; prefix: string }
 const { records, prefix } = Astro.props;
+const zones = Array.from(new Set(records.flatMap(({ zone }) => zone ? [zone] : [])));
+const labels = { pending: 'Pending', verified: 'Verified', action_needed: 'Action needed' } as const;
+const tones = { pending: 'neutral', verified: 'success', action_needed: 'attention' } as const;
 ---
 {records.length ? <>
-  <p>Create these records in your DNS provider. For a root hostname, use your provider’s CNAME flattening option.</p>
-  <ul class="panel workspace-list" aria-label="Required DNS records">
-    {records.map(({ type, name, value }, index) => <li>
-      <div><strong>{type} · {name}</strong><code id={`dns-${prefix}-${index}`} class="workspace-wrap-code">{value}</code></div>
-      <CopyText target={`dns-${prefix}-${index}`} label={'Copy ' + type + ' value for ' + name} text="Copy value" />
-    </li>)}
+  {zones.length === 1 && <p><strong>DNS zone</strong> <code>{zones[0]}</code></p>}
+  <p>Use Name for relative fields or Full name for complete hostnames. For a root hostname, use your provider’s CNAME flattening option.</p>
+  <ul class="panel dns-records" aria-label="Required DNS records">
+    {records.map(({ type, name, value, fullName, zone, status }, index) => {
+      const key = `dns-${prefix}-${index}`;
+      const fields = [
+        { label: 'Type', value: type }, { label: 'Name', value: name },
+        ...(fullName ? [{ label: 'Full name', value: fullName }] : []),
+        ...(zone && zones.length > 1 ? [{ label: 'Zone', value: zone }] : []),
+        { label: 'Value', value },
+      ];
+      return <li>
+        <div class="dns-record-heading"><strong>{type} · {name}</strong>
+          {status && <StatusChip tone={tones[status]}>{labels[status]}</StatusChip>}</div>
+        <dl>{fields.map(({ label, value }, field) => <div>
+          <dt>{label}</dt><dd><code id={`${key}-${field}`} class="workspace-wrap-code">{value}</code>
+            <CopyText target={`${key}-${field}`} label={'Copy ' + type + ' ' + label.toLowerCase() + ' for ' + name} text="Copy" />
+          </dd>
+        </div>)}</dl>
+      </li>;
+    })}
   </ul>
 </> : <p>Railway has not returned the required records yet. Check again shortly.</p>}
+
+<style>
+  .dns-records { list-style: none; margin: 0; padding: 0; }
+  .dns-records > li { padding: .75rem; }
+  .dns-records > li + li { border-top: 1px solid var(--line); }
+  .dns-record-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+  dl { display: grid; gap: .55rem; margin: .6rem 0 0; }
+  dt { color: var(--muted); font-size: .85rem; }
+  dd { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .15rem 0 0; }
+  dd code { min-width: 0; }
+</style>

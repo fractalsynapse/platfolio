@@ -372,7 +372,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     await applyDomain(domain.data.id, domain.data.digest);
     assert.equal(domainWrites, 1);
     const recorded = (await readDomains()).data;
-    assert.deepEqual(recorded?.items[0]?.records, [{ name: 'workspace', type: 'CNAME', value: 'gateway-fixture.up.railway.app' }]);
+    assert.deepEqual(recorded?.items[0]?.records, [{ name: 'workspace', type: 'CNAME', value: 'gateway-fixture.up.railway.app',
+      zone: 'example.com', fullName: 'workspace.example.com', status: 'action_needed' }]);
     assert.equal(recorded?.items[0]?.identityVerified, false);
     assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_spoke_domains', arguments: domainPath })).structuredContent,
       { ok: true, result: recorded });

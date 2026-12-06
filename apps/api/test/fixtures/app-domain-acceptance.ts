@@ -29,7 +29,7 @@ export function domainWorker() {
         writes++;
       }
       return Response.json({ outcome: 'observed', observedAt: '2026-12-06T12:00:00.000Z',
-        domains: attached ? [domain] : [], address: 'https://fixture.up.railway.app' });
+        domains: attached ? [domain] : [], address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
     },
   };
 }
@@ -71,6 +71,13 @@ export async function verifyAppDomains(client: ReturnType<typeof createProductCl
   const listing = await read();
   assert.deepEqual(listing.data?.items.map(({ dns, https, endpoint }) => ({ dns, https, endpoint })),
     [{ dns: 'verified', https: 'pending', endpoint: 'pending' }]);
+  assert.deepEqual(listing.data?.items[0]?.records[0], {
+    type: 'CNAME', name: 'starter-web', value: 'route-fixture.up.railway.app',
+    zone: 'example.test', fullName: hostname, status: 'verified',
+  });
+  assert.deepEqual(listing.data?.providerAddresses, [{
+    url: 'https://fixture.up.railway.app', service: 'web', https: 'ready', observedAt: '2026-12-06T12:00:00.000Z',
+  }]);
   assert.deepEqual((await tool.callTool({ name: 'platfolio_list_required_dns_records', arguments: path })).structuredContent,
     { ok: true, result: listing.data });
   const probe = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/domain-probes', {

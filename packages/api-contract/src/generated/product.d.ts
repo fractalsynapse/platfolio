@@ -4214,6 +4214,10 @@ export interface components {
             type: "CNAME" | "TXT" | "A" | "AAAA" | "CAA";
             name: string;
             value: string;
+            readonly zone?: string;
+            readonly fullName?: string;
+            /** @enum {string} */
+            readonly status?: "pending" | "verified" | "action_needed";
         };
         Domain: {
             id: components["schemas"]["Id"];
@@ -5087,6 +5091,13 @@ export interface components {
         DomainPage: {
             items: components["schemas"]["Domain"][];
             nextCursor?: components["schemas"]["Cursor"];
+            readonly providerAddresses?: {
+                service: components["schemas"]["Slug"];
+                url: components["schemas"]["WebUrl"];
+                /** @enum {string} */
+                https: "pending" | "ready" | "failed";
+                observedAt: components["schemas"]["Timestamp"];
+            }[];
         };
         IntegrationPage: {
             items: components["schemas"]["Integration"][];
