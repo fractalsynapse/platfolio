@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Verify and repair a retained release from its receipt (#288)
+
+Spoke owners can check a previously retained release again. If OCI content is
+missing, Platfolio attempts to restore the exact acquired digest from an
+available saved copy or authorized upstream.
+
 ### Fixed — Continue processing independent builds and deployments (#288)
 
 An unexpected error while reconciling one operation no longer prevents other

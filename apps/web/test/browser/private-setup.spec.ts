@@ -6,7 +6,7 @@ import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { draftCompose } from '../../../api/test/fixtures/compose-draft.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
-import { saveDisposableRetainedPullKey, verifyPrivateRegistryKeys } from './private-registry.ts';
+import { repairRetainedCopy, saveDisposableRetainedPullKey, verifyPrivateRegistryKeys, verifyRetainedCopy } from './private-registry.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 
@@ -308,6 +308,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Back to acquired release' }).click();
   await expect(page).toHaveURL(ociReceipt);
   await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+  await repairRetainedCopy(page, request);
   await page.getByRole('link', { name: 'Prepare app' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Starter Web OCI');
   await page.getByLabel('App URL name').fill('starter-web-oci');
@@ -396,6 +397,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.goto(ociReceipt);
   await expect(page.getByRole('link', { name: 'Prepare app' })).toBeVisible();
   await expect(page.getByText('Available offline', { exact: true })).toBeVisible();
+  await verifyRetainedCopy(page);
   await page.getByRole('link', { name: 'Prepare app' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Starter Web offline');
   await page.getByLabel('App URL name').fill('starter-web-offline');

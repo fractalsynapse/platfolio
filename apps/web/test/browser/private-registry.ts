@@ -4,6 +4,34 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 const digest = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
+export async function verifyRetainedCopy(page: Page) {
+  const receipt = page.url();
+  await page.getByRole('button', { name: 'Verify retained copy' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/operations\//);
+  await expect.poll(async () => {
+    await page.reload();
+    return page.getByRole('heading', { name: 'Release available offline' }).count();
+  }, { timeout: 20_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Back to acquired release' }).click();
+  await expect(page).toHaveURL(receipt);
+}
+
+export async function repairRetainedCopy(page: Page, request: APIRequestContext) {
+  const reference = page.getByRole('list', { name: 'Retained image references' }).locator('code');
+  const original = await reference.innerText();
+  const [repository, pinnedDigest] = new URL('http://' + original).pathname.split('@');
+  // This backend belongs exclusively to the temporary local Compose rehearsal.
+  const manifest = new URL(`/v2${repository}/manifests/${pinnedDigest}`, process.env.PLAYWRIGHT_RETAINED_REGISTRY_BACKEND);
+  const headers = { Accept: 'application/vnd.oci.image.manifest.v1+json' };
+  expect((await request.delete(manifest.href)).status()).toBe(202);
+  expect((await request.get(manifest.href, { headers })).status()).toBe(404);
+  await verifyRetainedCopy(page);
+  const repaired = await request.get(manifest.href, { headers });
+  expect(repaired.status()).toBe(200);
+  expect(repaired.headers()['docker-content-digest']).toBe(pinnedDigest);
+  await expect(reference).toHaveText(original);
+}
+
 async function readCredential(page: Page) {
   await expect(page.getByRole('heading', { name: 'Save your registry key' })).toBeVisible();
   const username = (await page.locator('#oci-key-username').textContent())!;

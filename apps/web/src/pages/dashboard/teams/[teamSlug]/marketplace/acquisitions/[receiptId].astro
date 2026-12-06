@@ -34,6 +34,9 @@ const retained = imageRelease && (await client.GET('/teams/{teamId}/receipts/{re
 const availability = retained ? {
   upstream_only: 'Pulls from upstream', copying: 'Copy in progress', failed: 'Copy needs attention', verified_offline: 'Available offline',
 }[retained.status] : 'Registry status unavailable';
+const retentionAction = retained && {
+  upstream_only: 'Sync to spoke registry', failed: 'Retry registry copy', verified_offline: 'Verify retained copy', copying: undefined,
+}[retained.status];
 const retainedImages = retained ? retained.pin?.images?.filter(({ repository }) => repository) : undefined;
 ---
 <Workspace title="Acquired release" team={team} teams={teams}>
@@ -77,9 +80,9 @@ const retainedImages = retained ? retained.pin?.images?.filter(({ repository }) 
       </div>{owner && <a href={teamPath + '/connections/registry?repository=' + encodeURIComponent(repository!.slice(repository!.indexOf('/') + 1)) + '#create-key'}>Create pull key</a>}</li>)}
     </ul>}
     <div class="workspace-actions">
-      {owner && retained && (retained.status === 'upstream_only' || retained.status === 'failed') && <form method="post">
+      {owner && retentionAction && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <button type="submit" class="button secondary">{retained.status === 'failed' ? 'Retry registry copy' : 'Sync to spoke registry'}</button>
+        <button type="submit" class="button secondary">{retentionAction}</button>
       </form>}
       {retained && retained.status === 'copying' && <a class="button secondary" href={Astro.url.pathname}>Refresh progress</a>}
       {owner && <a href={teamPath + '/connections/registry'}>Open container registry</a>}

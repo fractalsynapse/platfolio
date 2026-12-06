@@ -136,6 +136,10 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     return new URL('https://' + receipt.release.images[0]?.split('/')[0]).origin;
   }
 
+  async function verifyCopies(receipt: MarketplacePlatformAcquisition) {
+    for (const { copy } of copies(receipt, releaseOrigin(receipt))) await verifyCustomerCopy(registry, copy);
+  }
+
   async function status(receipt: MarketplacePlatformAcquisition): Promise<PrivateRegistryReleaseStatus> {
     const id = marketplaceRetainedReleaseId(receipt);
     if (active.has(id)) return { state: 'syncing' };
@@ -177,13 +181,9 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
     if (!descriptor.bundle || marketplacePlatformDescriptorDigest(descriptor) !== descriptorDigest) {
       throw new Error('Use an acquired OCI release with its original descriptor digest');
     }
-    if ((await savedStatus(receipt, id)).state === 'ready') {
-      try {
-        for (const { copy } of copies(receipt, releaseOrigin(receipt))) await verifyCustomerCopy(registry, copy);
-        return;
-      } catch {
-        // Recheck the upstream when storage no longer contains the verified copy.
-      }
+    const saved = await savedStatus(receipt, id);
+    if (saved.state === 'ready' && await verifyCopies(receipt).then(() => true, () => false)) {
+      return saveVerification(receipt, id, saved.images);
     }
     const layout = await savedLayout?.(receipt);
     const grant = layout ? undefined : await pull();
@@ -198,18 +198,21 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
       await copyImage(source, registry, image, copy, layout ? await marketplaceLayoutReader(layout, image) : fetch);
       await verifyCustomerCopy(registry, copy);
     }
+    await saveVerification(receipt, id, images.map(({ mapping }) => mapping));
+  }
+
+  async function saveVerification(receipt: MarketplacePlatformAcquisition, id: string,
+    images: { published: string; retained: string }[]) {
     await mkdir(retained, { recursive: true, mode: 0o700 });
     const temporary = join(retained, randomUUID() + '.tmp');
     try {
-      await writeFile(temporary, JSON.stringify({ receipt, registry: registry.origin, images: images.map(({ mapping }) => mapping),
+      await writeFile(temporary, JSON.stringify({ receipt, registry: registry.origin, images,
         verifiedAt: new Date().toISOString() }), { mode: 0o600, flag: 'wx', flush: true });
       await rename(temporary, record(id));
     } finally { await rm(temporary, { force: true }); }
   }
 
-  async function start(receipt: MarketplacePlatformAcquisition, pull: () => Promise<MarketplaceArtifactGrant>) {
-    const state = await status(receipt);
-    if (state.state === 'ready' || state.state === 'syncing') return state;
+  function start(receipt: MarketplacePlatformAcquisition, pull: () => Promise<MarketplaceArtifactGrant>) {
     void retain(receipt, pull).catch(() => undefined);
     return { state: 'syncing' } as const;
   }
@@ -237,11 +240,7 @@ export function customerMarketplaceRetention(directory: string, ownerTeam: strin
 
   async function recoveryCopy(artifact: NonNullable<HostingTarget['artifact']>) {
     const retainedCopy = await deploymentCopy(artifact);
-    if (retainedCopy) {
-      for (const { copy } of copies(retainedCopy.receipt, releaseOrigin(retainedCopy.receipt))) {
-        await verifyCustomerCopy(registry, copy);
-      }
-    }
+    if (retainedCopy) await verifyCopies(retainedCopy.receipt);
     return retainedCopy;
   }
 
