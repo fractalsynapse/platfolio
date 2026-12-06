@@ -5,6 +5,7 @@ import MailSettings from '../../features/setup/MailSettings.astro';
 import WorkspaceServices from '../../features/setup/WorkspaceServices.astro';
 import { VaultRecovery } from '../../features/setup/VaultRecovery.tsx';
 import Workspace from '../../layouts/Workspace.astro';
+import WorkspaceFacts from '../../features/account/WorkspaceFacts.astro';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
@@ -28,7 +29,7 @@ if (requestedDownload) {
   if (artifact?.response.status === 403 || artifact?.response.status === 404) return Astro.rewrite('/404');
   if (!artifact?.data) return sessionUnavailable();
   return Response.json(artifact.data, { headers: { 'Cache-Control': 'no-store',
-    'Content-Disposition': 'attachment; filename="platfolio-openbao-recovery.json"', 'X-Content-Type-Options': 'nosniff' } });
+    'Content-Disposition': 'attachment; filename="platfolio-vault-recovery.json"', 'X-Content-Type-Options': 'nosniff' } });
 }
 const intent = Astro.url.searchParams.get('enrollmentIntentId');
 const authorization = marketplaceAuthorization(Astro.url);
@@ -67,7 +68,7 @@ if (setup.currentStep === 'prepare_vault') {
       const result = await client.POST('/setup/vault/recovery', { params: { header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
         body: { action, encryptedHandoff: String(form?.get('encryptedHandoff') ?? '') } }).catch(() => null);
       if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?from=setup');
-      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t start the OpenBao operation.';
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t start the vault operation.';
     }
   }
   vault = (await client.GET('/setup/vault').catch(() => null))?.data;
@@ -76,39 +77,63 @@ if (setup.currentStep === 'prepare_vault') {
 const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.split('/').at(-1);
 const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
 const title = download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
+const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
 ---
 <Workspace title={title} teams={[]}>
-  <header class="workspace-heading">
-    <span class="workspace-kicker">Private owner setup</span>
-    <h1 class="workspace-title">{title}</h1>
-    {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
-  </header>
-  <div class="workspace-launch-layout">
-    <div>
-      {setup.currentStep === 'change_password' && <p>Complete the password change in your private sign-in session.</p>}
-      {relay && <MailSettings relay={relay} error={error} setup />}
-      {setup.currentStep === 'verify_mail' && !relay && <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/setup">Try again</a></p>}
-      {setup.currentStep === 'prepare_vault' && <section class="workspace-block">
-        {error && <p class="workspace-error" role="alert">{error}</p>}
-        <h2>OpenBao</h2>
-        {vault && <ul class="panel workspace-list">
-          <li><div><strong>Vault state</strong><span>{download && vault.state === 'degraded' ? 'Awaiting worker access' : vault.state}</span></div></li>
-          <li><div><strong>Auto-unseal</strong><span>{vault.autoUnseal ? 'Configured for this workspace' : 'Manual unlock or migration required'}</span></div></li>
-        </ul>}
-        {vault?.workerPublicKey ? <VaultRecovery client:load installationId={identity.session.installationId} workerPublicKey={vault.workerPublicKey}
-          {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
-        : <p class="workspace-error" role="alert">Platfolio couldn’t read the OpenBao worker key. <a href="/dashboard/setup">Try again</a></p>}
-      </section>}
-      {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
+  <div class="setup-page">
+    <header class="workspace-heading">
+      <span class="workspace-kicker">Private owner setup</span>
+      <h1 class="workspace-title">{title}</h1>
+      {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
+      {setup.currentStep === 'prepare_vault' && <p>{download ? 'Keep both recovery files before verifying secret storage.' : 'Set up the private vault for your apps and connections.'}</p>}
+      {setup.currentStep === 'ready' && <p>Owner setup is complete. You can manage services from your workspace.</p>}
+    </header>
+    <div class="setup-grid">
+      <div>
+        {setup.currentStep === 'change_password' && <p>Complete the password change in your private sign-in session.</p>}
+        {relay && <MailSettings relay={relay} error={error} setup />}
+        {setup.currentStep === 'verify_mail' && !relay && <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/setup">Try again</a></p>}
+        {setup.currentStep === 'prepare_vault' && <section class="setup-vault">
+          {error && <p class="workspace-error" role="alert">{error}</p>}
+          <h2>{download ? 'Recovery material' : 'Vault'}</h2>
+          {vault && !download && <WorkspaceFacts>
+            <div><dt>Vault state</dt><dd>{vaultStates[vault.state]}</dd></div>
+            <div><dt>Automatic unlock</dt><dd>{vault.autoUnseal ? 'Configured for this workspace' : 'Manual unlock or migration required'}</dd></div>
+            <div><dt>Recovery file</dt><dd>Save it after initializing the vault</dd></div>
+          </WorkspaceFacts>}
+          {vault?.workerPublicKey ? <VaultRecovery client:load installationId={identity.session.installationId} workerPublicKey={vault.workerPublicKey}
+            {...(download ? { download } : {})} requestKey={randomUUID()} migration={vault.evidence?.reference === 'seal-migration'} />
+          : <p class="workspace-error" role="alert">Platfolio couldn’t read the vault worker key. <a href="/dashboard/setup">Try again</a></p>}
+        </section>}
+        {setup.currentStep === 'ready' && <section class="setup-vault">
+          <h2>Setup checks</h2>
+          <WorkspaceFacts>
+            <div><dt>Owner password</dt><dd>Changed</dd></div>
+            <div><dt>SMTP relay</dt><dd>{setup.mail === 'ready' ? 'Verified' : 'Needs attention'}</dd></div>
+            <div><dt>Secret storage</dt><dd>{vaultStates[setup.vault]}</dd></div>
+            <div><dt>Registry</dt><dd>{setup.registry === 'ready' ? 'Ready' : 'Review in Connections'}</dd></div>
+          </WorkspaceFacts>
+        </section>}
+        {marketplaceTeam && <WorkspaceServices setup={setup} {connection} registryMode={registry?.mode} {error} {authorization} />}
+      </div>
+      <aside>
+        <h2>Setup progress</h2>
+        <ol class="panel workspace-list" aria-label="Setup progress">
+          {steps.map(([step, label], index) => <li aria-current={setup.currentStep === step ? 'step' : undefined}>
+            <span aria-hidden="true">{current === -1 || index < current ? '✓' : index === current ? '●' : '○'}</span>
+            <span>{label}<span class="visually-hidden">{current === -1 || index < current ? ' complete' : ''}</span></span>
+          </li>)}
+        </ol>
+      </aside>
     </div>
-    <aside>
-      <h2>Setup progress</h2>
-      <ol class="panel workspace-list" aria-label="Setup progress">
-        {steps.map(([step, label], index) => <li aria-current={setup.currentStep === step ? 'step' : undefined}>
-          <span aria-hidden="true">{current === -1 || index < current ? '✓' : index === current ? '●' : '○'}</span>
-          <span>{label}<span class="visually-hidden">{current === -1 || index < current ? ' complete' : ''}</span></span>
-        </li>)}
-      </ol>
-    </aside>
   </div>
 </Workspace>
+<style>
+  .setup-page { max-inline-size: 64rem; margin-inline: auto; }
+  .setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 16rem); gap: 1.35rem; align-items: start; }
+  .setup-grid h2 { margin-block-end: .5rem; }
+  .setup-grid [aria-current='step'] { color: var(--link); background: var(--selected); font-weight: 650; }
+  .setup-vault { display: grid; gap: .7rem; }
+  .setup-vault h2 { margin: 0; }
+  @container (width < 42rem) { .setup-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>

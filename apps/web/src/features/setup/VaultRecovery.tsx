@@ -10,7 +10,7 @@ function downloadKey(key: OwnerKey) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(key)], { type: 'application/json' }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'platfolio-openbao-owner-key.json';
+  anchor.download = 'platfolio-vault-owner-key.json';
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -45,7 +45,7 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
       downloadKey(key);
       setOwnerKey(key);
     } catch {
-      setError('Platfolio could not create a recovery key in this browser. Open the site over HTTPS and try again.');
+      setError('Platfolio could not create an owner key in this browser. Open the site over HTTPS and try again.');
     } finally { setWorking(false); }
   }
 
@@ -78,25 +78,26 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
     <input type="hidden" name="requestKey" value={requestKey} />
     <input type="hidden" name="encryptedHandoff" />
     {error && <p className="workspace-error" role="alert">{error}</p>}
+    <p className="workspace-notice">You need both files to verify and recover this vault. Save the owner key and the encrypted recovery file separately.</p>
+    <p>Fields marked with an asterisk (*) are required.</p>
     {download ? <>
-      <p>Save the encrypted recovery file and owner key separately in your credential store.</p>
-      <div><a className="button secondary" href={download} download="platfolio-openbao-recovery.json">Download recovery file</a></div>
+      <div><a className="button secondary" href={download} download="platfolio-vault-recovery.json">Download recovery file</a></div>
     </> : <>
-      <p>Download the owner key before initializing OpenBao. You can use the saved key to resume setup.</p>
+      <p>Download the owner key first or select the one you already saved. Initializing the vault creates the encrypted recovery file.</p>
       <div><button className="button secondary" type="button" onClick={() => void createKey()} disabled={working || Boolean(ownerKey)}>
         {ownerKey ? 'Owner key created' : 'Download owner key'}
       </button></div>
     </>}
-    <label>{download ? 'Saved owner key' : 'Use an existing owner key'}
-      <input type="file" accept="application/json,.json" onChange={(event) => setOwnerFile(event.currentTarget.files?.[0])} />
+    <label><span>{download ? 'Saved owner key' : 'Use an existing owner key'} {download && <span className="required-mark" aria-hidden="true">*</span>}</span>
+      <input type="file" accept="application/json,.json" required={Boolean(download)} onChange={(event) => setOwnerFile(event.currentTarget.files?.[0])} />
     </label>
-    {download && <label>Recovery file<input type="file" accept="application/json,.json" required
+    {download && <label><span>Recovery file <span className="required-mark" aria-hidden="true">*</span></span><input type="file" accept="application/json,.json" required
       onChange={(event) => setRecoveryFile(event.currentTarget.files?.[0])} /></label>}
     <label className="workspace-checkbox"><input type="checkbox" required checked={saved} onChange={(event) => setSaved(event.currentTarget.checked)} />
-      {download ? 'I saved the recovery file' : 'I saved the owner key'}
+      <span>{download ? 'I saved both the owner key and recovery file' : 'I saved the owner key'} <span className="required-mark" aria-hidden="true">*</span></span>
     </label>
     <div><button className="button primary" type="submit" disabled={working || !saved || (!ownerKey && !ownerFile) || (Boolean(download) && !recoveryFile)}>
-      {working ? 'Encrypting…' : action === 'initialize' ? 'Initialize OpenBao' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
+      {working ? 'Encrypting…' : action === 'initialize' ? 'Initialize vault' : migration ? 'Migrate and verify secret storage' : 'Verify secret storage'}
     </button></div>
   </form>;
 }

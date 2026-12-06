@@ -23,8 +23,10 @@
 .workspace-form input:not([type='checkbox']), .workspace-form textarea { min-height: 44px; width: 100%; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius); padding: .55rem .65rem; font: inherit; }
 .workspace-form .workspace-checkbox { display: flex; align-items: center; gap: .55rem; }
 .workspace-form label small, .workspace-form > p { color: var(--muted); font-weight: 400; }
+.workspace-form .required-mark { color: var(--danger); }
 .workspace-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 .workspace-error { border: 1px solid var(--danger); background: var(--danger-bg); color: var(--danger); padding: .6rem .8rem; border-radius: var(--radius); margin-bottom: 1rem; }
+.workspace-notice, .workspace-form > .workspace-notice { background: var(--info-bg); color: var(--info); padding: .6rem .8rem; border-radius: var(--radius); }
 .workspace-destructive { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
 .workspace-form select { min-height: 44px; color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius); padding: .55rem .65rem; font: inherit; }
 .workspace-tabs { display: flex; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid var(--line); }
