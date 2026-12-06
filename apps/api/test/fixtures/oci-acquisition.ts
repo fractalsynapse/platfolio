@@ -9,13 +9,15 @@ export function fixtureOciAcquisition(options: { image?: string; platformId?: st
   const version = options.version ?? '0.1.0';
   const image = options.image ?? 'ghcr.io/platfolio-fixtures/' + name + ':' + version + '@sha256:' +
     (options.version ? createHash('sha256').update(version).digest('hex') : 'cafe'.repeat(16));
-  const digest = image.split('@')[1]!;
+  const queue = 'ghcr.io/platfolio-fixtures/queue:' + version + '@sha256:' + 'c0de'.repeat(16);
+  const services = options.shared ? { queue, web: image } : { web: image };
+  const entries = Object.entries(services).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
   const compose = `name: ${name}
 services:
   web:
     image: ${image}
     expose: ["${options.port ?? 8080}"]
-`;
+${options.shared ? `    volumes:\n      - { type: volume, source: state, target: /var/lib/service }\n  queue:\n    image: ${queue}\nvolumes:\n  state:\n` : ''}`;
   const configuration = `platform:
   metadata: { name: ${name}, version: ${version}, title: ${title}, summary: Fixture app, kind: web, mode: ${options.staging ? 'development' : 'hosted'} }
   environments:
@@ -28,13 +30,14 @@ services:
 `;
   const inventory = 'variables: []';
   const descriptor = { platformId: options.platformId ?? 'fixture-hosted-' + name, version, installer: 'compose-bundle@1' as const,
-    images: [image], bundle: { compose, inventory, offer: 'free' as const, deployment: { configuration, services: { web: image } } } };
+    images: entries.map(([, image]) => image), bundle: { compose, inventory, offer: 'free' as const, deployment: { configuration, services } } };
   const releaseId = 'fixture-oci-' + name + '-' + version;
   const descriptorDigest = marketplacePlatformDescriptorDigest(descriptor);
   const acquisition = { id: options.version ? releaseId + '-acquisition' : options.shared ? 'fixture-oci-shared-identity-acquisition' : 'fixture-oci-acquisition',
     teamId: 'fixture-hub-team', acquiredAt: new Date().toISOString(),
     variant: options.shared ? 'shared-service' as const : 'hosted-application' as const, release: { ...descriptor, descriptorDigest } };
-  const recipeDigest = 'sha256:' + createHash('sha256').update(JSON.stringify([compose, inventory, configuration, [['web', image]]])).digest('hex');
+  const recipeDigest = 'sha256:' + createHash('sha256').update(JSON.stringify([compose, inventory, configuration, entries])).digest('hex');
   return { acquisition, receipt: { id: acquisition.id, teamId: acquisition.teamId, releaseId, acquiredAt: acquisition.acquiredAt,
-    pin: { kind: 'release', releaseId, digest: 'sha256:' + descriptorDigest, recipeDigest, images: [{ service: 'web', digest }] } } };
+    pin: { kind: 'release', releaseId, digest: 'sha256:' + descriptorDigest, recipeDigest,
+      images: entries.map(([service, image]) => ({ service, digest: image.split('@')[1]! })) } } };
 }

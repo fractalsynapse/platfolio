@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
 import type { Client } from '@modelcontextprotocol/client';
 import type { CustomerHostingCommand, HostingTarget } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
@@ -27,7 +28,14 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
         assert.equal(target.teamId, teamId);
         assert.deepEqual(command.body.plan.environments.map(({ name }) => name), ['production']);
         assert.deepEqual(command.body.plan.environments[0]?.domains.map(({ service, port }) => ({ service, port })), [{ service: 'web', port: 8080 }]);
+        const queue = command.body.plan.environments[0]?.services.find(({ name }) => name === 'queue');
+        assert.ok(queue);
+        assert.equal(queue.port, undefined);
+        assert.equal(queue.healthPath, undefined);
         return Response.json(await execution.bindInstance!(target)!.applyPlan(command.body.plan));
+      }
+      if (command.action === 'hosting-volume-check' && target?.id === command.body.target.id) {
+        return Response.json(await execution.verifyVolumes(command.body));
       }
       if (command.action === 'hosting-observe' && target?.id === command.body.id) {
         return Response.json(await execution.observeSettled(target));
@@ -54,8 +62,10 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
   assert.equal(review.response.status, 201, JSON.stringify(review.error));
   assert.deepEqual(review.data?.blockers, []);
   assert.deepEqual(review.data?.proposed, pin);
-  assert.deepEqual(review.data?.services, [{ service: 'web', kind: 'web', change: 'create',
-    public: true, imageDigest: pin.images?.[0]?.digest }]);
+  assert.deepEqual(review.data?.services, [
+    { service: 'web', kind: 'web', change: 'create', public: true, imageDigest: pin.images?.find(({ service }) => service === 'web')?.digest },
+    { service: 'queue', kind: 'worker', change: 'create', public: false, imageDigest: pin.images?.find(({ service }) => service === 'queue')?.digest },
+  ]);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...scope, requestKey: header['Idempotency-Key'], input } }))
     .structuredContent, { ok: true, result: review.data });
 
@@ -83,12 +93,42 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
       assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_deployment', arguments: deployment })).structuredContent,
         { ok: true, result: data });
       assert.equal(provider.projects.size, 1);
-      assert.equal(provider.deploys, 1);
+      assert.equal(provider.deploys, 2);
       assert.equal(provider.operations.filter((entry) => entry.startsWith('serviceDomainCreate:')).length, 1);
+      await verifyVolumeMapping(client, mcp, owner, outside, scope, provider);
       return;
     }
     if (data?.state === 'failed' || data?.state === 'uncertain') assert.fail(JSON.stringify(data.evidence));
     await new Promise((resolve) => setTimeout(resolve, 50));
   } while (Date.now() < deadline);
   assert.fail(JSON.stringify((await read()).data));
+}
+
+async function verifyVolumeMapping(client: () => ReturnType<typeof createProductClient>, mcp: Client,
+  owner: { Authorization: string }, outside: { Authorization: string },
+  scope: { teamId: string; appId: string; environment: string }, provider: RailwayMock) {
+  const disk = provider.volumes[0];
+  assert.ok(disk);
+  const path = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+  const initial = await client().GET(path, { headers: owner, params: { path: scope } });
+  assert.ok(initial.data);
+  const settings = (resourceId: string): components['schemas']['HostingMappings'] => ({
+    definitionDigest: initial.data!.mappings.definitionDigest, connectionId: 'railway', services: [{
+      service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, inputs: [],
+      volumes: [{ volume: 'state', storage: 'existing', resourceId }],
+    }],
+  });
+  const header = { 'Idempotency-Key': randomUUID(), 'If-Match': initial.data.revision };
+  const save = (id: string, headers = owner) => client().PUT(path, { headers, params: { path: scope, header }, body: settings(id) });
+  assert.equal((await save(disk.id, outside)).response.status, 404);
+  assert.equal((await save('foreign-volume')).response.status, 422);
+  const saved = await save(disk.id);
+  assert.equal(saved.response.status, 200, JSON.stringify(saved.error));
+  assert.deepEqual(saved.data?.mappings, settings(disk.id));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
+    ...scope, requestKey: header['Idempotency-Key'], revision: header['If-Match'], input: settings(disk.id),
+  } })).structuredContent, { ok: true, result: saved.data });
+  const before = provider.volumes[0];
+  assert.deepEqual(before, disk);
+  assert.equal(provider.volumes.length, 1);
 }

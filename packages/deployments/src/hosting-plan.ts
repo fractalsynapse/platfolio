@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { planIssues, type InfraPlan } from '@platfolio/contracts';
-import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, validateManifest, type Manifest } from '@platfolio/manifest';
+import { buildPlan, enabledEnvironments, inspectComposeSource, parseCompose, sameImageReleaseRecipe, validateManifest, type Manifest } from '@platfolio/manifest';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
@@ -18,10 +18,26 @@ const hostedName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const issue = (message: string, field: string, code: Issue['code'] = 'invalid_request'): Issue =>
   ({ code, message, field: field.slice(0, 160) });
 
-function providerPlan(manifest: Manifest, app: AppDraft, environment: string, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
+type Placement = InfraPlan['environments'][number];
+
+/** An initial explicit pin can confirm the disk already mounted by the old recipe. */
+export function sameDeploymentRecipe(current: Placement | undefined, candidate: Placement | undefined) {
+  if (!current || !candidate) return false;
+  const volumes = current.volumes?.map((mount) => {
+    if (mount.existingVolumeId) return mount;
+    const selected = candidate.volumes?.find(({ service, name, mountPath }) =>
+      service === mount.service && name === mount.name && mountPath === mount.mountPath);
+    return selected?.existingVolumeId ? { ...mount, existingVolumeId: selected.existingVolumeId } : mount;
+  });
+  return sameImageReleaseRecipe(volumes ? { ...current, volumes } : current, candidate);
+}
+
+function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDraft, inventory?: NonNullable<ReturnType<typeof acquiredDeployment>>['inventory']): Compilation {
   try {
+    const existingVolumes = draft.mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
+      volume.storage === 'existing' ? [{ name: volume.volume, service, resourceId: volume.resourceId }] : []));
     const plan = buildPlan(manifest, { instanceId: app.id, teamId: app.teamId, provider: 'railway',
-      environment, domains: 'generated-public', ...(inventory ? { inventory } : {}) });
+      environment: draft.name, domains: 'generated-public', existingVolumes, ...(inventory ? { inventory } : {}) });
     const problems = planIssues(plan);
     return problems.length ? { issues: problems.slice(0, 100).map(({ path }) =>
       issue('Check this provider resource before deployment.', path.join('.'), 'unsupported_capability')) } : { plan, issues: [] };
@@ -49,7 +65,7 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
     if (!service || seen.has(mapping.service) || mapping.runtime !== 'container' ||
       mapping.containerPort !== undefined && mapping.containerPort !== service.port ||
       new Set(mapping.volumes.map(({ volume }) => volume)).size !== mapping.volumes.length ||
-      mapping.volumes.some(({ volume, storage }) => !volumes.has(volume) || storage !== 'new')) {
+      mapping.volumes.some(({ volume }) => !volumes.has(volume))) {
       issues.push(issue('Preserve this release’s container image, declared port, and storage layout.', field, 'unsupported_capability'));
       continue;
     }
@@ -61,7 +77,7 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
     service.public = mapping.exposure === 'https';
   }
   if (issues.length) return { issues: issues.slice(0, 100) };
-  return providerPlan(manifest, app, environment.name, release.inventory);
+  return providerPlan(manifest, app, environment, release.inventory);
 }
 
 function serviceConfiguration(mapping: Mapping): NonNullable<HostingConfiguration['services']>[string] {
@@ -135,9 +151,9 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
     if (volumes.size !== mapping.volumes.length || service.volumes.length !== volumes.size ||
       service.volumes.some((name) => !volumes.has(name))) {
       issues.push(issue('Confirm a hosting storage mapping for each declared volume.', field + '.volumes'));
-    } else if (mapping.volumes.some(({ storage }) => storage === 'existing')) {
-      issues.push(issue('Verify this volume belongs to the selected app and environment before reusing it.', field + '.volumes',
-        'precondition_failed'));
+    } else if (mapping.runtime !== 'container' && mapping.volumes.some(({ storage }) => storage === 'existing')) {
+      issues.push(issue('Choose a container mount for an existing disk. The managed database uses its own storage.', field + '.volumes',
+        'unsupported_capability'));
     }
     if (mapping.runtime !== 'container' && (mapping.inputs.length > 0 || service.volumes.length > 1)) {
       issues.push(issue('Managed PostgreSQL supplies its own configuration and disk. Use a container for custom inputs or multiple mounts.',
@@ -186,5 +202,5 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   issues.push(...validateManifest(manifest).filter(({ code }) => code !== 'kind-web-unreachable' || !publicService)
     .map(({ path }) => issue('Check this setting before deployment.', path, 'unsupported_capability')));
   if (issues.length) return { issues: issues.slice(0, 100) };
-  return providerPlan(manifest, app, name);
+  return providerPlan(manifest, app, environment);
 }

@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `6250439cc462cabd`.
- * MAJOR 19.0.0 -> 20.0.0 (surface diff: 2 removed, 1 widened, 10 added, 0 reordered); acknowledged: Source staging records its prior deployment and adds a scoped worker image switch with distinct post-mutation health evidence.
+ * Derived from the baseline digest `3533a40854f0d42a`.
+ * MAJOR 21.0.0 -> 22.0.0 (surface diff: 5 removed, 0 widened, 10 added, 0 reordered); acknowledged: Private background services may omit a listener port and HTTP health path. Routes and probes still require a port.
  */
-export const CONTRACT_VERSION: string = '20.0.0';
+export const CONTRACT_VERSION: string = '22.0.0';

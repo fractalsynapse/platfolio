@@ -410,10 +410,14 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Add app' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Starter Web');
   await page.getByLabel('App URL name').fill('starter-web');
-  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(draftCompose) });
+  const withWorker = draftCompose.replace('\r\nvolumes:', [
+    '', '  queue:', '    build: .', '    volumes:',
+    '      - { type: volume, source: jobs, target: /var/lib/jobs }', 'volumes:', '  jobs:',
+  ].join('\r\n'));
+  await page.getByLabel('Compose file').setInputFiles({ name: 'compose.yaml', mimeType: 'text/yaml', buffer: Buffer.from(withWorker) });
   await page.getByRole('button', { name: 'Inspect Compose' }).click();
   await expect(page.getByRole('heading', { name: 'Inspect Compose services' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('2 services found.');
+  await expect(page.getByRole('status')).toContainText('3 services found.');
   await expect(page.getByText('Container ports 8080')).toBeVisible();
   await expect(page.getByText('Inputs DATABASE_URL')).toBeVisible();
   const draft = page.url();
@@ -432,6 +436,11 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await otherTab.goto(settings);
   const web = page.getByRole('group', { name: 'web', exact: true });
   const db = page.getByRole('group', { name: 'db', exact: true });
+  const queue = page.getByRole('group', { name: 'queue', exact: true });
+  await expect(queue.getByLabel('Public access')).toHaveValue('private');
+  await expect(queue.getByRole('option', { name: 'Public HTTPS' })).toHaveCount(0);
+  await expect(queue.getByLabel('Container port')).toHaveCount(0);
+  await queue.getByLabel('Storage for jobs').selectOption('new');
   await web.getByLabel('Public access').selectOption('https');
   await web.getByLabel('Container port').selectOption('8080');
   await web.getByLabel('Source for DATABASE_URL').selectOption('db:connection_url');
@@ -443,6 +452,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(web.getByLabel('Public access')).toHaveValue('https');
   await expect(web.getByLabel('Source for DATABASE_URL')).toHaveValue('db:connection_url');
   await expect(db.getByLabel('Runtime')).toHaveValue('managed_postgres');
+  await expect(queue.getByLabel('Public access')).toHaveValue('private');
+  await expect(queue.getByLabel('Storage for jobs')).toHaveValue('new');
   await expect(page.getByLabel('Original Compose source')).toContainText('# Source file is shown unchanged.');
   await otherTab.getByRole('button', { name: 'Save hosting settings' }).click();
   await expect(otherTab.getByRole('alert')).toContainText('Reload before saving again.');

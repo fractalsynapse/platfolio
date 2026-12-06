@@ -5,6 +5,29 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep the saved disk when editing hosting settings (#288)
+
+Configuration keeps an existing volume selected while the owner changes other
+hosting settings. The server reads the saved selection and verifies the same
+disk attachment before saving.
+
+### Fixed — Preserve named mounts written in long-form Compose syntax (#288)
+
+Compose inspection and deployment use the same mount parser. It preserves the
+named volume and its target path, and blocks mount options the host cannot provide.
+
+### Fixed — Deploy private Compose workers without a port (#288)
+
+A private background worker can use its pinned image and named mounts without
+an HTTP listener. Its deployment review reports a worker and verifies the
+running digest through the hosting provider.
+
+### Added — Verify exact existing volume selections (#288)
+
+A hosting mapping can keep a named disk attached to its existing app,
+environment, service, and mount. The deployment review records that exact
+disk. The Railway worker checks the attachment again before deploying.
+
 ### Added — Build a newer commit against the saved Compose definition (#288)
 
 Owners can select an exact commit from the app's existing GitHub repository.

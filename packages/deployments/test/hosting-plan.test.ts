@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { planIssues } from '@platfolio/contracts';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileHostingPlan } from '../src/hosting-plan.ts';
+import { compileHostingPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
   'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
   '    ports: ["8080:8080", "9090:9090"]', '    environment:', '      - DATABASE_URL=${DATABASE_URL}',
-  '      - SITE_NAME=Fixture', '    depends_on: [db]', '    volumes: [assets:/srv/assets]',
+  '      - SITE_NAME=Fixture', '    depends_on: [db]', '    volumes:',
+  '      - { type: volume, source: assets, target: /srv/assets }',
   '  db:', '    image: postgres:17', '    volumes: [data:/var/lib/postgresql/data]',
   'volumes:', '  assets:', '  data:', '',
 ].join('\r\n');
@@ -54,7 +56,7 @@ test('the provider plan uses the selected Compose port, exact image and scoped s
   assert.equal(app.compose?.text, source);
 });
 
-test('the planner refuses stale scope, missing inputs, and a volume whose ownership has not been verified', () => {
+test('the planner refuses stale scope and missing inputs', () => {
   const { app, environment } = fixture();
   for (const target of [
     { ...environment, teamId: 'other-team' },
@@ -62,13 +64,56 @@ test('the planner refuses stale scope, missing inputs, and a volume whose owners
     { ...environment, mappings: { ...environment.mappings, services: [
       { ...environment.mappings.services[0]!, inputs: [] }, environment.mappings.services[1]!,
     ] } },
-    { ...environment, mappings: { ...environment.mappings, services: [
-      { ...environment.mappings.services[0]!, volumes: [{ volume: 'assets', storage: 'existing' as const, resourceId: 'foreign-volume' }] },
-      environment.mappings.services[1]!,
-    ] } },
   ]) {
     const result = compileHostingPlan(app, target);
     assert.equal(result.plan, undefined);
     assert.ok(result.issues.length);
   }
+});
+
+test('a portless worker keeps its mount and exact built image without HTTP ingress or a probe', () => {
+  const { app, environment } = fixture();
+  const text = 'services:\n  queue:\n    build: .\n    volumes: [jobs:/var/lib/jobs]\nvolumes:\n  jobs:\n';
+  const digest = 'sha256:' + createHash('sha256').update(text).digest('hex');
+  app.compose = { filename: 'compose.yaml', digest, text };
+  environment.mappings = { definitionDigest: digest, connectionId: 'railway', services: [
+    { service: 'queue', runtime: 'container', exposure: 'private', inputs: [], volumes: [{ volume: 'jobs', storage: 'new' }] },
+  ] };
+  const image = 'ghcr.io/platfolio-fixtures/queue:verified';
+  const result = compileHostingPlan(app, environment, (name) => name === 'queue' ? image + '@' + imageDigest : undefined);
+  assert.deepEqual(result.issues, []);
+  assert.ok(result.plan);
+  const [placement] = result.plan.environments;
+  assert.ok(placement);
+  assert.deepEqual(placement.domains, []);
+  assert.deepEqual(placement.volumes, [{ name: 'jobs', service: 'queue', mountPath: '/var/lib/jobs' }]);
+  const [service] = placement.services;
+  assert.equal(service?.digest, imageDigest);
+  assert.equal(service?.port, undefined);
+  assert.equal(service?.healthPath, undefined);
+  assert.equal(app.compose.text, text);
+  const invalid = { ...result.plan, environments: [{ ...placement,
+    domains: [{ host: 'queue.example.com', service: 'queue', port: 8080, verificationName: 'queue-verify' }],
+  }] };
+  assert.ok(planIssues(invalid).some(({ code }) => code === 'domain-port-mismatch'));
+});
+
+test('a selected volume is pinned by ID beside the original Compose and changes the approved plan hash', () => {
+  const { app, environment } = fixture();
+  const compilation = (resourceId: string) => compileHostingPlan(app, { ...environment, mappings: {
+    ...environment.mappings, services: [
+      { ...environment.mappings.services[0]!, volumes: [{ volume: 'assets', storage: 'existing', resourceId }] },
+      environment.mappings.services[1]!,
+    ],
+  } });
+  const primary = compilation('volume-one');
+  const secondary = compilation('volume-two');
+  assert.deepEqual(primary.issues, []);
+  assert.deepEqual(primary.plan?.environments[0]?.volumes, [
+    { service: 'web', name: 'assets', mountPath: '/srv/assets', existingVolumeId: 'volume-one' },
+  ]);
+  assert.notEqual(primary.plan?.planHash, secondary.plan?.planHash);
+  assert.equal(sameDeploymentRecipe(compileHostingPlan(app, environment).plan?.environments[0], primary.plan?.environments[0]), true);
+  assert.equal(sameDeploymentRecipe(primary.plan?.environments[0], secondary.plan?.environments[0]), false);
+  assert.equal(app.compose?.text, source);
 });

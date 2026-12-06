@@ -116,6 +116,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;
       const worker = customer && customerLaunch(customer, fetchKeys);
+      const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
+        if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
+        const response = await worker.call('hosting-volume-check', input);
+        return response.ok && response.body === true;
+      };
       const builds = customer && worker && sourceBuilds(context.store, siteOrigin, id, customer.teamId, {
         readCompose: spokeGithub?.readCompose,
         async dispatch(input) {
@@ -136,6 +141,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           body as components['schemas']['BuildDispatch'], headers.get('Idempotency-Key')!));
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
+        checkVolumes,
         async apply(target, plan) {
           const response = await worker.call('hosting-apply', { target, plan });
           if (response.ok) return ApplyResultSchema.safeParse(response.body).data;
@@ -149,6 +155,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
           const code = (response.detail as { code?: unknown } | undefined)?.code;
           if (response.status === 409 && code === 'staging-changed') return 'stale';
+          if (response.status === 409 && code === 'existing-volume-changed') return 'volume_changed';
           if (response.status === 409 && code === 'recovery-image-unavailable') return 'registry';
         },
         async stageBuild(target, plan, previous, readOnly) {
@@ -157,6 +164,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.status !== 409) return;
           switch ((response.detail as { code?: unknown } | undefined)?.code) {
             case 'staging-changed': return 'staging_changed';
+            case 'existing-volume-changed': return 'volume_changed';
             case 'staging-unhealthy': return 'staging_unhealthy';
             case 'recovery-image-unavailable': return 'registry';
           }
@@ -172,6 +180,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.status !== 409) return;
           switch ((response.detail as { code?: unknown } | undefined)?.code) {
             case 'staging-changed': return 'staging_changed';
+            case 'existing-volume-changed': return 'volume_changed';
             case 'production-changed': return 'pin_changed';
             case 'production-configuration': return 'production_configuration';
             case 'production-unhealthy': return 'production_unhealthy';
@@ -203,12 +212,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async (scope, connectionId) => {
           if (connectionId !== 'railway' || config.customerLaunch?.teamId !== scope.teamId) return false;
           return (await spokeRailway?.status())?.status === 'verified';
-        });
+        }, checkVolumes);
       const deployment = drafts && bindDeploymentReviews(contract, context, siteOrigin, id, readHosting,
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
           return retained?.status === 200 && retained.body.status === 'verified_offline';
-        }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined);
+        }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);

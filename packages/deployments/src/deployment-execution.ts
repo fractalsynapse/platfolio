@@ -1,10 +1,11 @@
-import { ImageSwitchPinSchema, MarketplaceReleasePinSchema, physicalServiceName, type ApplyResult, type HostingTarget, type ImageSwitchPin, type InfraPlan,
+import { ImageSwitchPinSchema, MarketplaceReleasePinSchema, existingVolumeSelections, physicalServiceName, type ApplyResult, type HostingTarget, type ImageSwitchPin, type InfraPlan,
   type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentAddress, AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../contracts/src/customer-hosting-commands.ts';
+import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 import { operationQueue } from './operation-queue.ts';
@@ -13,8 +14,8 @@ import { scopedBuildPin } from './verified-build.ts';
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
 type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId'>;
-type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed';
-type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy';
+type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed';
+type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed';
 type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged: MarketplaceReleasePin } |
   { origin: 'build'; previous: ImageSwitchPin; staged: ImageSwitchPin }) & { reviewedStagingPlan: InfraPlan };
 type StagingBuild = { origin: 'build-stage'; previous: ImageSwitchPin };
@@ -23,10 +24,11 @@ type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' 
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment'>;
 export type DeploymentWorker = {
+  checkVolumes: CheckVolumes;
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
-  stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | undefined>;
+  stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | 'volume_changed' | undefined>;
   stageBuild(target: HostingTarget, plan: InfraPlan, previous: ImageSwitchPin,
     readOnly?: 'check' | 'verify'): Promise<StateSnapshot | ImageChangeError | undefined>;
   promote(target: HostingTarget, plan: InfraPlan, promotion: Promotion,
@@ -39,6 +41,7 @@ const messages = {
   unconfirmed: 'Railway has not confirmed the result. Refresh or retry the saved operation to check provider state.',
   runtime: 'Railway did not confirm every planned service running on its exact image. Check the services and retry.',
   pin_changed: 'The applied deployment changed. Review the current pin before requesting another change.',
+  volume_changed: 'A selected disk is no longer attached to its reviewed mount. Check Configuration before requesting a new review.',
   registry: 'The registry could not supply the pinned images. Restore access to those digests and retry.',
   staging_changed: 'Staging no longer matches its verified deployment. Check the environment before requesting a fresh review.',
   staging_unhealthy: 'Railway has not confirmed the new staging build is healthy. Check the app, then verify the saved deployment again.',
@@ -47,7 +50,7 @@ const messages = {
 };
 function issue(reason: NonNullable<Record['reason']>): NonNullable<Operation['blockers']>[number] {
   return {
-    code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'production_configuration'
+    code: reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'volume_changed' || reason === 'production_configuration'
       ? 'precondition_failed' : reason === 'connection_changed' ? 'provider_authorization_required'
         : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
     message: messages[reason],
@@ -200,6 +203,13 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (action === 'stage_release') {
       if (!previousRelease) return 'settings_changed';
       change = { origin: 'acquired-stage', previous: previousRelease };
+    }
+    for (const placement of [plan.environments[0], promotion?.reviewedStagingPlan.environments[0]]) {
+      if (!placement) continue;
+      const environment = placement.name;
+      const selections = existingVolumeSelections(placement);
+      if (selections.length && ((environment !== 'production' && environment !== 'staging') ||
+        !await worker.checkVolumes({ target, environment, selections }))) return 'volume_changed';
     }
     return { target, prior, change: promotion ?? change };
   }

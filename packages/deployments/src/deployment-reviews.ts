@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { InfraPlan, Store } from '@platfolio/contracts';
-import { sameImageReleaseRecipe } from '@platfolio/manifest';
+import { existingVolumeSelections, type InfraPlan, type Store } from '@platfolio/contracts';
+import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { compileAcquiredPlan, compileHostingPlan } from './hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, sameDeploymentRecipe } from './hosting-plan.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
@@ -49,9 +49,21 @@ function projection(plan: InfraPlan, change: 'create' | 'update' = 'create'): No
 export function deploymentReviews(store: ReviewStore, siteOrigin: string, installationId: string, readConnection: ReadConnection,
   checkRedeploy?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>,
   checkRetained?: CheckRetainedRelease,
-  checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>) {
+  checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>, checkVolumes?: CheckVolumes) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
+
+  async function verifyVolumePins(plan: InfraPlan | undefined, workspace: string | undefined, appName: string, blockers: Plan['blockers']) {
+    const placement = plan?.environments[0];
+    if (!plan || !workspace || !placement) return;
+    const environment = placement.name;
+    const selections = existingVolumeSelections(placement);
+    if (!selections.length) return;
+    if (!checkVolumes || (environment !== 'staging' && environment !== 'production') || !await checkVolumes({
+      target: { id: plan.instanceId, teamId: plan.teamId, name: appName, workspaceId: workspace, provider: plan.provider },
+      environment, selections,
+    })) blockers.push({ code: 'precondition_failed', message: 'Check that each selected disk still belongs to its app and mount before deploying.' });
+  }
 
   async function reserve(review: DeploymentReview, address: Address, requestKey: string, intentDigest: string) {
     const { id, digest, expiresAt } = review.plan;
@@ -132,6 +144,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       !connection.allowedResources?.includes(target) || (input.hostingConnectionId ?? settings.mappings.connectionId ?? connection.id) !== connection.id) {
       blockers.unshift({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by the staging deployment.' });
     }
+    if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
     const retained = !blockers.length && await checkRetained?.(address, acquisition.receiptId);
     if (!blockers.length && !retained) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Sync the acquired release to your spoke registry before staging it.' });
@@ -216,6 +229,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
         !staged.observed?.some(({ service, digest: observed }) => service === name && observed === digest))) {
       blockers.push({ code: 'precondition_failed', message: 'Verify the same image set in staging in the production app’s Railway project.' });
     }
+    if (!blockers.length) {
+      await verifyVolumePins(stagedReview.providerPlan, target, app.slug, blockers);
+      await verifyVolumePins(providerPlan, target, app.slug, blockers);
+    }
     if (acquired && !blockers.length && !await checkRetained?.(address, acquired.receiptId)) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Sync the staging release to the spoke registry before promotion.' });
     }
@@ -264,7 +281,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const compiled = compileHostingPlan(app, settings, (name) => images.get(name));
     const blockers = [...compiled.issues];
     const original = applied.providerPlan?.environments[0];
-    if (compiled.plan && (!sameImageReleaseRecipe(original, compiled.plan.environments[0]) ||
+    if (compiled.plan && (!sameDeploymentRecipe(original, compiled.plan.environments[0]) ||
       !buildImagesMatchPlan(compiled.plan, 'production', verified.images))) {
       blockers.push({ code: 'unsupported_capability', message: 'This source build changes the production recipe. Review its settings and storage before upgrading.' });
     }
@@ -330,7 +347,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (prior) {
       if (!verified) blockers.push({ code: 'artifact_verification_failed', message: 'Build and verify the source images for staging first.' });
       if (target !== applied?.providerTarget) blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the Railway workspace used by staging.' });
-      if (compiled.plan && !sameImageReleaseRecipe(applied?.providerPlan?.environments[0], compiled.plan.environments[0])) {
+      if (compiled.plan && !sameDeploymentRecipe(applied?.providerPlan?.environments[0], compiled.plan.environments[0])) {
         blockers.push({ code: 'unsupported_capability', message: 'This build changes the staging recipe. Review its configuration and storage before upgrading.' });
       }
     }
@@ -346,9 +363,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (target && observed?.label) changes.unshift(`Use the verified Railway connection ${observed.label}.`);
     const proposed = release?.source ?? verified ?? source;
     const providerPlan = compiled.plan;
+    if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
     if (providerPlan && !prior) {
       for (const service of providerPlan.environments[0]!.services) {
-        changes.push(`${service.name} uses container port ${service.port}.`);
+        changes.push(service.port === undefined ? `${service.name} runs as a private background worker.` :
+          `${service.name} uses container port ${service.port}.`);
       }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }

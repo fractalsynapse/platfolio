@@ -18,7 +18,7 @@ test('Compose inspection reads ports, inputs, and named volumes before a hosted 
     { name: 'gpu', source: 'image', image: 'example/image:1', containerPorts: [], volumes: [], inputs: [] },
   ]);
   assert.ok(inspected.issues.some(({ path, code }) => path === 'services.gpu.deploy.resources.reservations.devices' && code === 'compose-unsupported'));
-  assert.ok(inspected.issues.some(({ path, code }) => path === 'services.web.volumes' && code === 'compose-bind-mount'));
+  assert.ok(inspected.issues.some(({ path, code }) => path === 'services.web.volumes.1' && code === 'compose-bind-mount'));
   assert.doesNotMatch(JSON.stringify(inspected), /fixture-value-not-for-projection|\/tmp\/private/);
 });
 

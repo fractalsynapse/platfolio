@@ -307,3 +307,48 @@ test('an unreadable volume inventory blocks provisioning without creating anothe
   assert.equal((await provider.applyPlan(requested)).verified, true);
   assert.equal(mock.volumes.length, 1);
 });
+
+test('an explicit volume selection can reuse only its existing owned service mount', async () => {
+  const mock = new RailwayMock({ settleAfter: 0 });
+  const requested = withVolume(plan());
+  const provider = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
+    project: { instanceId: requested.instanceId, name: 'existing-volume-fixture' }, deployBudget: 30 });
+  assert.equal((await provider.applyPlan(requested)).verified, true);
+  const disk = mock.volumes[0]!;
+  const withPin = (id: string, mountPath = disk.mountPath) => ({
+    ...requested, planHash: 'c'.repeat(64), environments: requested.environments.filter(({ name }) => name === 'production').map((placement) => ({
+      ...placement, volumes: placement.volumes?.map((volume) => ({ ...volume, existingVolumeId: id, mountPath })),
+    })),
+  });
+  const selections = [{ resourceId: disk.id, service: 'api', mountPath: disk.mountPath }];
+  assert.equal(await provider.verifyExistingVolumes(requested.instanceId, 'production', selections), true);
+  assert.equal(await provider.verifyExistingVolumes(requested.instanceId, 'staging', selections), false);
+  assert.equal(await provider.verifyExistingVolumes('different-app', 'production', selections), false);
+  const before = mock.operations.length;
+  await assert.rejects(provider.applyPlan(withPin('unrelated-volume')), /existing volume/i);
+  await assert.rejects(provider.applyPlan(withPin(disk.id, '/other-mount')), /existing volume/i);
+  disk.pendingDeletion = true;
+  await assert.rejects(provider.applyPlan(withPin(disk.id)), /existing volume/i);
+  disk.pendingDeletion = false;
+  assert.ok(mock.operations.slice(before).every((entry) =>
+    !/^(?:projectUpdate|projectCreate|environmentCreate|serviceCreate|serviceInstanceDeploy|volumeCreate|volumeInstanceUpdate):/.test(entry)));
+
+  const result = await provider.applyPlan(withPin(disk.id));
+  assert.equal(result.verified, true, JSON.stringify(result.failures));
+  assert.equal(mock.volumes.length, 1);
+  assert.equal(mock.volumes[0]?.id, disk.id);
+  assert.equal((await provider.applyPlan(withPin(disk.id))).noop, true);
+
+  // Simulate a provider-side deletion scheduled between the ownership check and service setup.
+  const originalGraphql = mock.graphql.bind(mock);
+  mock.graphql = async (input) => {
+    if (input.operation === 'projectUpdate') disk.pendingDeletion = true;
+    return originalGraphql(input);
+  };
+  const deploys = mock.deploys;
+  const changed = await provider.applyPlan({ ...withPin(disk.id), planHash: 'd'.repeat(64) });
+  assert.equal(changed.verified, false);
+  assert.ok(changed.failures.some(({ code }) => code === 'existing-volume-changed'));
+  assert.equal(mock.deploys, deploys);
+  assert.equal(mock.volumes.length, 1);
+});

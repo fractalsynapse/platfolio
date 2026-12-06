@@ -1,5 +1,5 @@
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
-  ReleaseSwitchBlocked, physicalServiceName,
+  ReleaseSwitchBlocked, existingVolumeSelections, physicalServiceName,
   planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
   type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
@@ -21,6 +21,7 @@ type StagingCommand = Extract<CustomerHostingCommand, { action: 'hosting-staging
 type ReviewedPromotion = Pick<Extract<CustomerHostingCommand, { action: 'hosting-promote-release' }>['body'], 'reviewedStagingPlan' | 'readOnly'>;
 type BuildStaging = Extract<CustomerHostingCommand, { action: 'hosting-stage-build' }>['body'];
 type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote-build' }>['body'];
+type VolumeCheck = Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body'];
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
 export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
@@ -41,6 +42,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       review?: ReviewedPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     stageBuild(command: BuildStaging): ReturnType<RailwayInfraProvider['switchStagingBuildImages']>;
     promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
+    verifyVolumes(command: VolumeCheck): Promise<boolean>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
     redeployReviewed(command: ReviewedRedeploy): Promise<ReviewedRedeployResult>;
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
@@ -89,8 +91,19 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       plan.instanceId === target.id && plan.provider === target.provider && buildImagesMatchPlan(plan, environment, target.build.images);
   }
 
-  function withBuildImages(target: HostingTarget, readOnly: BuildStaging['readOnly'], run: (driver: RailwayInfraProvider) => Promise<StateSnapshot>) {
+  async function requireBoundVolumes(driver: RailwayInfraProvider, target: HostingTarget, plans: readonly InfraPlan[]) {
+    for (const { name, volumes } of plans.flatMap(({ environments }) => environments)) {
+      const selections = existingVolumeSelections({ volumes });
+      if (selections.length && !await driver.verifyExistingVolumes(target.id, name, selections).catch(() => false)) {
+        throw new ReleaseSwitchBlocked('existing-volume-changed');
+      }
+    }
+  }
+
+  function withBuildImages(target: HostingTarget, readOnly: BuildStaging['readOnly'], plans: readonly InfraPlan[],
+    run: (driver: RailwayInfraProvider) => Promise<StateSnapshot>) {
     return perform(target, async (driver, credentials) => {
+      await requireBoundVolumes(driver, target, plans);
       try {
         if (readOnly === 'check') {
           if (!sources.verifyBuild) throw new Error('Missing build registry verifier');
@@ -152,6 +165,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     }
     return perform(target, async (driver, credentials) => {
       const reviewedStage = Boolean(target.workspaceId && !promotion && !recovery);
+      if (!recovery) await requireBoundVolumes(driver, target, promotion?.reviewedStagingPlan ? [plan, promotion.reviewedStagingPlan] : [plan]);
       const retained = await sources.retained(artifact, reviewedStage || promotion?.reviewedStagingPlan && promotion.readOnly !== 'verify' ? true : undefined);
       if (!retained) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
       const aliases = aliasServices(artifact, retained, services);
@@ -244,13 +258,18 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     },
     async stageBuild({ target, plan, previous, readOnly }) {
       if (previous.environment !== 'staging' || !usesStagingBuild(target, plan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
-      return withBuildImages(target, readOnly, (driver) => driver.switchStagingBuildImages(target.id, previous, plan.environments[0]!.services, readOnly));
+      return withBuildImages(target, readOnly, [plan], (driver) => driver.switchStagingBuildImages(target.id, previous, plan.environments[0]!.services, readOnly));
     },
     async promoteBuild({ target, plan, previous, staged, reviewedStagingPlan, readOnly }) {
       if (reviewedStagingPlan.planHash !== staged.planHash || !usesStagingBuild(target, plan, 'production') ||
         !usesStagingBuild(target, reviewedStagingPlan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
-      return withBuildImages(target, readOnly, (driver) => driver.switchProductionImages(target.id, previous, plan.environments[0]!.services, staged,
+      return withBuildImages(target, readOnly, [plan, reviewedStagingPlan], (driver) => driver.switchProductionImages(target.id, previous, plan.environments[0]!.services, staged,
         reviewedStagingPlan.environments[0]!.services, {}, {}, { strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}) }));
+    },
+    async verifyVolumes({ target, environment, selections }) {
+      if (target.teamId !== team || target.provider !== 'railway' || !target.workspaceId) return false;
+      try { return await (await provider(target)).verifyExistingVolumes(target.id, environment, selections); }
+      catch { return false; }
     },
     observeSettled(target) {
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');

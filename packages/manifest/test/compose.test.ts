@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
-import { parseCompose, renderProdOverlay } from '../src/compose.ts';
+import { inspectComposeSource, parseCompose, renderProdOverlay } from '../src/compose.ts';
 import { validateManifest } from '../src/validate.ts';
 
 // Digests that look like registry output. buildPlan refuses a single repeated character as a template
@@ -111,6 +111,33 @@ test('a bind mount is refused rather than silently turned into an empty volume',
   assert.ok(got.issues.some((i) => i.code === 'compose-bind-mount'), JSON.stringify(got.issues));
 });
 
+test('standard long-form named mounts inspect and render the same plan as short-form mounts', () => {
+  const explicit = BASE.replace('"cache:/data"', '{ type: volume, source: cache, target: /data, read_only: false }');
+  assert.deepEqual(inspectComposeSource(explicit), inspectComposeSource(BASE));
+  const short = parseCompose([BASE, overlay()]);
+  const long = parseCompose([explicit, overlay()]);
+  assert.deepEqual(long.issues, []);
+  assert.ok(long.manifest);
+  const placement = { instanceId: 'i-1', teamId: 't-1' };
+  assert.deepEqual(buildPlan(long.manifest, placement), buildPlan(short.manifest!, placement));
+});
+
+test('mount settings that would change storage behavior fail both inspection and plan parsing', () => {
+  for (const declaration of [
+    '"cache:/data:ro"', '{ type: volume, source: cache, target: /data, read_only: true }',
+    '{ type: volume, source: cache, target: /data, volume: { subpath: data } }',
+    '{ type: volume, source: cache, target: /data, volume: { nocopy: true } }',
+    '{ type: bind, source: host-dir, target: /data }', '"/data"',
+  ]) {
+    const compose = BASE.replace('"cache:/data"', declaration);
+    const inspected = inspectComposeSource(compose);
+    assert.ok(inspected.issues.some(({ path }) => path === 'services.web.volumes.0'), declaration);
+    const parsed = parseCompose([compose, overlay()]);
+    assert.equal(parsed.manifest, undefined, declaration);
+    assert.deepEqual(parsed.issues, inspected.issues, declaration);
+  }
+});
+
 test('an unrecognised Compose field refuses instead of quietly vanishing', () => {
   const withUnknown = BASE.replace('    expose: ["8080"]', '    expose: ["8080"]\n    gpus: 4');
   const got = parseCompose([withUnknown, overlay()]);
@@ -167,7 +194,7 @@ test('platfolio can describe and plan its own deployment (step 7, #172)', () => 
     const s = byName.get(name);
     assert.ok(s, `${name} missing from the plan`);
     assert.match(s.digest, /^sha256:[0-9a-f]{64}$/, `${name} has no digest pin`);
-    assert.ok(s.healthPath.length > 0, `${name} has no health path, so the provider cannot tell live from present`);
+    assert.ok(s.healthPath?.length, `${name} has no health path, so the provider cannot tell live from present`);
   }
   // The command finding from #172: Keycloak is pointless without its start command, and the renderer had been
   // dropping every list-valued Compose `command` on the floor.
