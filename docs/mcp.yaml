@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.1
+version: 0.1.2
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -929,7 +929,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: app-new
   platfolio_get_hosting_mappings:
-    description: Read an environment's hosting mappings, revision, and validation issues
+    description: Read an environment's hosting mappings, revision, validation issues, and owner-scoped attached volume choices when verified
     audience: product
     operationId: getHostingMappings
     installation: spoke

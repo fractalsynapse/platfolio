@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.3
+  version: 0.1.4
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -3366,7 +3366,7 @@ paths:
       x-policy: { actor: member, scope: environment, capability: apps:read, effect: read }
       responses:
         "200":
-          description: Mappings, revision, and validation issues
+          description: Mappings, revision, validation issues, and eligible attached volumes for the owner when the provider inventory is verified.
           headers:
             ETag:
               description: Same revision supplied in the response body for MCP callers
@@ -9621,6 +9621,21 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/Issue" }
+        eligibleVolumes:
+          type: array
+          maxItems: 100
+          description: Verified options for the owning app and environment. Omitted when inventory is unavailable or the caller is a member without owner access.
+          items: { $ref: "#/components/schemas/EligibleHostingVolume" }
+    EligibleHostingVolume:
+      type: object
+      additionalProperties: false
+      required: [ service, volume, resourceId, mountPath ]
+      properties:
+        service: { $ref: "#/components/schemas/ComposeServiceName" }
+        volume: { $ref: "#/components/schemas/ComposeServiceName" }
+        resourceId: { $ref: "#/components/schemas/Id" }
+        mountPath: { type: string, minLength: 1, maxLength: 4096 }
+        displayName: { type: string, minLength: 1, maxLength: 120 }
     AppCreate:
       type: object
       additionalProperties: false

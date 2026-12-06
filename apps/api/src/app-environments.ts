@@ -27,8 +27,9 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
 
 export function bindAppEnvironments(contract: ProductContract, context: KernelContext,
   inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3]) {
-  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes);
+  hostingConnected: (scope: AppDraftScope, id: string) => Promise<boolean>, checkVolumes?: Parameters<typeof appEnvironments>[3],
+  listVolumes?: Parameters<typeof appEnvironments>[4]) {
+  const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
   const target = (personId: string, path: Record<string, unknown>) =>

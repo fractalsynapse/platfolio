@@ -158,9 +158,10 @@ type VolumePage = {
 };
 type EnvironmentVolumePlan = NonNullable<InfraPlan['environments'][number]['volumes']>[number];
 
-function matchingVolume(inventory: VolumeAttachment[], serviceId: string, mountPath: string, resourceId?: string): boolean {
+function matchingVolume(inventory: VolumeAttachment[], serviceId: string, mountPath: string, resourceId?: string): VolumeAttachment | undefined {
   const matches = inventory.filter((entry) => entry.serviceId === serviceId && entry.mountPath === mountPath);
-  return matches.length === 1 && !matches[0]!.isPendingDeletion && (!resourceId || matches[0]!.volumeId === resourceId);
+  const [candidate] = matches;
+  if (matches.length === 1 && candidate && !candidate.isPendingDeletion && (!resourceId || candidate.volumeId === resourceId)) return candidate;
 }
 
 
@@ -2240,10 +2241,26 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   async verifyExistingVolumes(instanceId: string, environment: string, selections: readonly ExistingVolumeSelection[]): Promise<boolean> {
-    if (!selections.length || this.project?.instanceId !== instanceId) return false;
+    const options = await this.listExistingVolumes(instanceId, environment, selections);
+    return Boolean(options && selections.every(({ service, mountPath, resourceId }) =>
+      options.some((option) => option.service === service && option.mountPath === mountPath && option.resourceId === resourceId)));
+  }
+
+  async listExistingVolumes(instanceId: string, environment: string, mounts: readonly Omit<ExistingVolumeSelection, 'resourceId'>[]) {
+    if (!mounts.length || this.project?.instanceId !== instanceId) return;
     const project = await this.findProject(this.projectName({ instanceId }));
-    return Boolean(project && this.ownsBoundProject(project) &&
-      await this.volumeSelectionsMatch(project.id, [{ name: environment, selections }], await this.credentials.workspace()));
+    if (!project || !this.ownsBoundProject(project)) return;
+    const credential = await this.credentials.workspace();
+    const [environments, services] = await Promise.all([this.environments(project.id, credential), this.listServices(project.id, credential)]);
+    const placed = environments.find(({ name }) => name === environment);
+    if (!placed) return;
+    const inventory = await this.volumeInstances(project.id, placed.id, credential);
+    return mounts.flatMap(({ service, mountPath }) => {
+      const owner = services.find(({ name }) => name === physicalServiceName(service, environment));
+      const attached = owner && matchingVolume(inventory, owner.id, mountPath);
+      return attached ? [{ service, mountPath, resourceId: attached.volumeId,
+        ...(attached.volume?.name && attached.volume.name.length <= 120 ? { displayName: attached.volume.name } : {}) }] : [];
+    });
   }
 
   private async volumeSelectionsMatch(projectId: string, requested: readonly {

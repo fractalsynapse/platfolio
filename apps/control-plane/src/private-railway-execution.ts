@@ -22,6 +22,7 @@ type ReviewedPromotion = Pick<Extract<CustomerHostingCommand, { action: 'hosting
 type BuildStaging = Extract<CustomerHostingCommand, { action: 'hosting-stage-build' }>['body'];
 type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote-build' }>['body'];
 type VolumeCheck = Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body'];
+type VolumeChoices = Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body'];
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
 export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
@@ -43,6 +44,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     stageBuild(command: BuildStaging): ReturnType<RailwayInfraProvider['switchStagingBuildImages']>;
     promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     verifyVolumes(command: VolumeCheck): Promise<boolean>;
+    listVolumes(command: VolumeChoices): ReturnType<RailwayInfraProvider['listExistingVolumes']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
     redeployReviewed(command: ReviewedRedeploy): Promise<ReviewedRedeployResult>;
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
@@ -270,6 +272,10 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       if (target.teamId !== team || target.provider !== 'railway' || !target.workspaceId) return false;
       try { return await (await provider(target)).verifyExistingVolumes(target.id, environment, selections); }
       catch { return false; }
+    },
+    async listVolumes({ target, environment, mounts }) {
+      if (target.teamId !== team || target.provider !== 'railway' || !target.workspaceId) return;
+      return (await provider(target)).listExistingVolumes(target.id, environment, mounts);
     },
     observeSettled(target) {
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');

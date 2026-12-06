@@ -4065,6 +4065,15 @@ export interface components {
             revision: components["schemas"]["HostingMappingRevision"];
             mappings: components["schemas"]["HostingMappings"];
             issues: components["schemas"]["Issue"][];
+            /** @description Verified options for the owning app and environment. Omitted when inventory is unavailable or the caller is a member without owner access. */
+            eligibleVolumes?: components["schemas"]["EligibleHostingVolume"][];
+        };
+        EligibleHostingVolume: {
+            service: components["schemas"]["ComposeServiceName"];
+            volume: components["schemas"]["ComposeServiceName"];
+            resourceId: components["schemas"]["Id"];
+            mountPath: string;
+            displayName?: string;
         };
         AppCreate: {
             slug: components["schemas"]["Slug"];
@@ -8608,7 +8617,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Mappings, revision, and validation issues */
+            /** @description Mappings, revision, validation issues, and eligible attached volumes for the owner when the provider inventory is verified. */
             200: {
                 headers: {
                     /** @description Same revision supplied in the response body for MCP callers */

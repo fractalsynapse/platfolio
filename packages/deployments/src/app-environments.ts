@@ -15,6 +15,8 @@ type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
   'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findAppDraft'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
+export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
+  Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
 type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -25,8 +27,9 @@ function describe(draft: AppEnvironmentDraft): Environment {
     ...(draft.mappings.connectionId ? { hostingConnectionId: draft.mappings.connectionId } : {}) };
 }
 
-function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = []) {
-  return { status: 200, etag: draft.revision, body: { revision: draft.revision, mappings: draft.mappings, issues } } as const;
+function mappingResponse(draft: AppEnvironmentDraft, issues: MappingView['issues'] = [], eligibleVolumes?: MappingView['eligibleVolumes']) {
+  return { status: 200, etag: draft.revision,
+    body: { revision: draft.revision, mappings: draft.mappings, issues, ...(eligibleVolumes ? { eligibleVolumes } : {}) } } as const;
 }
 
 function failure(result: Exclude<AppEnvironmentWriteResult, { status: 'saved' }>) {
@@ -77,10 +80,12 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
 }
 
 export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
-  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes) {
-  async function read(address: Address) {
-    if (!(await store.getTeamMember(address.teamId, address.personId)).ok) return;
+  hostingConnected: CheckConnection, checkVolumes?: CheckVolumes, listVolumes?: ListVolumes) {
+  async function readDraft(address: Address) {
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
+  }
+  async function read(address: Address) {
+    if ((await store.getTeamMember(address.teamId, address.personId)).ok) return readDraft(address);
   }
 
   async function recordedDeployment(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
@@ -99,31 +104,51 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     if (id && !await hostingConnected(scope, id)) return 'Select a verified hosting connection for this team.';
   }
 
-  async function volumeIssue(scope: Address, source: Definition, mappings: Mappings) {
-    const selected = mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
-      volume.storage === 'existing' ? [{ service, volume: volume.volume, resourceId: volume.resourceId }] : []));
-    if (!selected.length) return;
-    const message = 'Select a disk already attached to this app, environment, service, and mount.';
+  async function boundVolumePlacement(scope: Address, source: Definition, connectionId: Mappings['connectionId']) {
     const { teamId, appId, environment } = scope;
-    if (!checkVolumes || mappings.connectionId !== 'railway' || (environment !== 'production' && environment !== 'staging') ||
-      new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
+    if ((connectionId && connectionId !== 'railway') || (environment !== 'production' && environment !== 'staging')) return;
     const active = await store.latestAppDeployment(scope);
-    if (!active?.observed?.length) return message;
+    if (!active?.observed?.length) return;
     const [app, evidence] = await Promise.all([store.findAppDraft(teamId, { id: appId }),
       store.readAppDeploymentEvidence({ ...scope, id: active.id })]);
     const applied = evidence?.review as DeploymentReview | undefined;
     const plan = applied?.providerPlan;
     const placement = plan?.environments.find(({ name }) => name === environment);
     if (!app || !applied?.providerTarget || plan?.instanceId !== appId || plan.teamId !== teamId ||
-      source.definitionDigest !== (app.compose?.digest ?? app.acquisition?.recipeDigest) || !placement) return message;
+      source.definitionDigest !== (app.compose?.digest ?? app.acquisition?.recipeDigest) || !placement) return;
+    return { target: { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: applied.providerTarget },
+      environment, volumes: placement.volumes ?? [] } as const;
+  }
+
+  async function volumeIssue(scope: Address, source: Definition, mappings: Mappings) {
+    const selected = mappings.services.flatMap(({ service, volumes }) => volumes.flatMap((volume) =>
+      volume.storage === 'existing' ? [{ service, volume: volume.volume, resourceId: volume.resourceId }] : []));
+    if (!selected.length) return;
+    const message = 'Select a disk already attached to this app, environment, service, and mount.';
+    if (!checkVolumes || mappings.connectionId !== 'railway' || new Set(selected.map(({ resourceId }) => resourceId)).size !== selected.length) return message;
+    const binding = await boundVolumePlacement(scope, source, mappings.connectionId);
+    if (!binding) return message;
     const selections = selected.flatMap(({ service, volume, resourceId }) => {
-      const declared = placement.volumes?.find(({ name, service: owner }) => name === volume && owner === service);
+      const declared = binding.volumes.find(({ name, service: owner }) => name === volume && owner === service);
       return declared ? [{ service, resourceId, mountPath: declared.mountPath }] : [];
     });
-    if (selections.length !== selected.length || !await checkVolumes({
-      target: { id: app.id, name: app.slug, teamId, provider: 'railway', workspaceId: applied.providerTarget },
-      environment, selections,
-    })) return message;
+    if (selections.length !== selected.length || !await checkVolumes({ target: binding.target, environment: binding.environment, selections })) return message;
+  }
+
+  async function volumeChoices(address: Address, source: Definition, connectionId: Mappings['connectionId']) {
+    if (!listVolumes) return;
+    const binding = await boundVolumePlacement(address, source, connectionId);
+    if (!binding) return;
+    const declared = binding.volumes.filter(({ service, name }) =>
+      source.services.some((entry) => entry.name === service && entry.volumes.includes(name)));
+    if (!declared.length) return;
+    if (declared.length > 100) return;
+    const mounts = declared.map(({ service, mountPath }) => ({ service, mountPath }));
+    const choices = await listVolumes({ target: binding.target, environment: binding.environment, mounts });
+    return choices?.flatMap((choice) => {
+      const matched = declared.find(({ service, mountPath }) => service === choice.service && mountPath === choice.mountPath);
+      return matched ? [{ ...choice, volume: matched.name }] : [];
+    });
   }
 
   async function write(address: AppAddress, input: Mappings | components['schemas']['EnvironmentCreate'], key: string,
@@ -171,14 +196,17 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       return { status: 201, location, body: describe(result.draft) } as const;
     },
     async readMappings(address: Address) {
-      const draft = await read(address);
+      const member = await store.getTeamMember(address.teamId, address.personId);
+      if (!member.ok) return { status: 404 } as const;
+      const draft = await readDraft(address);
       if (!draft) return { status: 404 } as const;
       const source = await inspect(address, address.appId);
       if (!source) return { status: 404 } as const;
       const reason = source.definitionDigest !== draft.mappings.definitionDigest
         ? 'Review the mappings against the current Compose source.'
         : mappingIssue(source, draft.mappings) ?? await connectionIssue(address, draft.mappings.connectionId);
-      return mappingResponse(draft, reason ? [{ code: 'invalid_request', message: reason }] : []);
+      const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, draft.mappings.connectionId) : undefined;
+      return mappingResponse(draft, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible);
     },
     async saveMappings(address: Address, input: Mappings, key: string, revision: string) {
       const result = await write(address, input, key, { environment: address.environment, revision });

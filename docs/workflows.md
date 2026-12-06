@@ -116,7 +116,7 @@ A background worker can stay private without a declared port. Its review shows t
 
 Named storage can use either Compose volume syntax. Choose a new disk or a verified existing disk for the declared mount. If the hosting target cannot preserve a mount option such as read-only access or a subpath, inspection names the service and mount before you can approve deployment.
 
-When you reopen Configuration, it keeps the saved disk selected while you edit other hosting settings. Saving the form checks the disk against the same app and mount again.
+When you reopen Configuration, select an existing disk from the verified options for that app, environment, service, and mount. If the provider cannot confirm the inventory, keep the saved selection visible and explain what to check. Both saving and applying verify the exact disk again.
 
 ### Acquire and prepare a shared service or hosted application
 

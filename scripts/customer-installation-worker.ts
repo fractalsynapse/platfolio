@@ -458,6 +458,11 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       case 'hosting-volume-check':
         reply(200, await hosting.verifyVolumes(command.body)); return;
+      case 'hosting-volume-choices': {
+        const choices = await hosting.listVolumes(command.body).catch(() => undefined);
+        reply(choices ? 200 : 503, choices ?? null);
+        return;
+      }
       case 'hosting-apply':
       case 'hosting-observe':
       case 'hosting-remove':

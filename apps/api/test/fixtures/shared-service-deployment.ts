@@ -37,6 +37,10 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
       if (command.action === 'hosting-volume-check' && target?.id === command.body.target.id) {
         return Response.json(await execution.verifyVolumes(command.body));
       }
+      if (command.action === 'hosting-volume-choices' && target?.id === command.body.target.id) {
+        const choices = await execution.listVolumes(command.body);
+        return Response.json(choices ?? null, { status: choices ? 200 : 503 });
+      }
       if (command.action === 'hosting-observe' && target?.id === command.body.id) {
         return Response.json(await execution.observeSettled(target));
       }
@@ -112,6 +116,11 @@ async function verifyVolumeMapping(client: () => ReturnType<typeof createProduct
   const path = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
   const initial = await client().GET(path, { headers: owner, params: { path: scope } });
   assert.ok(initial.data);
+  assert.deepEqual(initial.data.eligibleVolumes?.map(({ service, volume, resourceId, mountPath }) =>
+    ({ service, volume, resourceId, mountPath })), [{ service: 'web', volume: 'state', resourceId: disk.id, mountPath: disk.mountPath }]);
+  assert.equal((await client().GET(path, { headers: outside, params: { path: scope } })).response.status, 404);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_hosting_mappings', arguments: scope })).structuredContent,
+    { ok: true, result: initial.data });
   const settings = (resourceId: string): components['schemas']['HostingMappings'] => ({
     definitionDigest: initial.data!.mappings.definitionDigest, connectionId: 'railway', services: [{
       service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, inputs: [],
