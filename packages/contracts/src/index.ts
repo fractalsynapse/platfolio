@@ -1,4 +1,6 @@
 export * from './infra.ts';
+export { notificationKinds, notificationRequest, notificationRevision,
+  type NotificationRuleInput, type NotificationSettingsChange, type PersonalRule } from './personal-notifications.ts';
 export * from './conformance.ts';
 export { FakeInfraProvider, type FakeOptions } from './fake-provider.ts';
 export * from './attestation.ts';

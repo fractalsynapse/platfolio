@@ -36,6 +36,7 @@ import { AppDomainExecutionSchema } from './app-domain.ts';
 import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
   type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
+import { memoryPersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import type { Attestation } from './attestation.ts';
@@ -78,6 +79,7 @@ export interface MemoryStoreOptions {
 }
 
 export class MemoryStore implements Store {
+  readonly personalNotifications = memoryPersonalNotifications();
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
   private readonly appBuilds = new Map<string, AppBuild>();
 

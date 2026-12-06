@@ -1,7 +1,9 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
+import FollowControl from '../../../../../features/notifications/FollowControl.astro';
 import { installationRole } from '../../../../../server/installation.ts';
-import { sessionUnavailable } from '../../../../../server/session.ts';
+import { applyPlatformFollow, readPlatformFollows } from '../../../../../server/notification-settings.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 
 if (installationRole() !== 'spoke') return Astro.rewrite('/404');
@@ -25,6 +27,15 @@ const [list, listing, releases] = await Promise.all([
   }).catch(() => null) : undefined,
 ]);
 if (listing?.response.status === 404) return Astro.rewrite('/404');
+let followError: string | undefined;
+const canFollow = listing?.data?.status === 'published';
+if (Astro.request.method === 'POST' && canFollow && listing?.data) {
+  const result = await applyPlatformFollow(client, Astro.request, listing.data.id).catch(() => undefined);
+  if (result?.response.ok) return redirect(base + '?listing=' + encodeURIComponent(listing.data.id));
+  Astro.response.status = result?.response.status ?? 503;
+  followError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t update this follow.';
+}
+const follows = canFollow && await readPlatformFollows(client);
 const unavailable = selected ? !listing?.data || !releases?.data : !list?.data;
 const nextCursor = selected ? releases?.data?.nextCursor : list?.data?.nextCursor;
 const showKind = { starter_template: 'Source starter', hosted_application: 'Hosted application', shared_service: 'Shared service' };
@@ -44,6 +55,7 @@ if (nextCursor) next.set('cursor', nextCursor);
     : listing?.data && releases?.data ? <>
       <p>{listing.data.summary}</p>
       <span>{showKind[listing.data.kind]}</span>
+      {follows && <FollowControl followed={follows.some(({ id }) => id === listing.data.id)} error={followError} />}
       <section class="workspace-block">
         <h2>Releases</h2>
         <ul class="panel workspace-list">

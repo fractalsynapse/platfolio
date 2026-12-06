@@ -1,0 +1,13 @@
+package: "@platfolio/accounts"
+version: 0.1.0
+interfaces:
+  preference: ../../../docs/openapi.yaml#/components/schemas/NotificationPreference
+  rule: ../../../docs/openapi.yaml#/components/schemas/NotificationRule
+  ruleWrite: ../../../docs/openapi.yaml#/components/schemas/NotificationRuleWrite
+  follows: ../../../docs/openapi.yaml#/components/schemas/ListingPage
+policy:
+  ownership: Notification preferences, rules, and follows belong to a person in the current installation.
+  sources: A managed source requires current team membership and scoped app access. Marketplace follows reference published listings only.
+  recipients: The installation issuer resolves verified addresses. Rules store an address ID or the primary selector.
+  requests: A successful change and its idempotency evidence commit together. Preferences and rule edits require their current revision.
+  schedule: Daily digests are scheduled at 9 AM Eastern time. Weekly digests are scheduled at 9 AM Eastern time on Mondays.

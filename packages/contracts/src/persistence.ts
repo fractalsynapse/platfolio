@@ -14,6 +14,7 @@ import type { TeamActivityQuery } from './team-activity.ts';
 import type { AppDeployments, AppWorkEntry, AppWorkWindow } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import type { SetupOperations } from './setup-operation.ts';
+import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import type { IdentityClientTarget } from './shared-identity-execution.ts';
 import { AttestationSchema, type Attestation } from './attestation.ts';
@@ -554,6 +555,7 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly personalNotifications: PersonalNotifications;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
   /** Product workspace reads share a team scope. Undefined hides an absent membership. */
   readTeamSpokeJournals(teamId: string, personId: string): Promise<InstallationJournal[] | undefined>;

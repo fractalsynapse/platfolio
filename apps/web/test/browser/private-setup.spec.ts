@@ -15,6 +15,7 @@ import { verifyGithubRepositoryReturn } from './github-repository-return.ts';
 import { verifyAppSecretPlacement } from './app-secret-placement.ts';
 import { verifyAppDomains } from './app-domains.ts';
 import { verifyWorkspaceDomainSignIn } from './workspace-domain-sign-in.ts';
+import { verifyNotificationSettings } from './notification-settings.ts';
 
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
@@ -127,6 +128,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('button', { name: 'Send reset link' }).click();
   await expect(page.getByRole('status')).toHaveText('Check your email for a password reset link.');
   expect(new URL(await mailLink(owner, /reset|update your account/i)).origin).toBe(identity);
+  await verifyNotificationSettings(page, info);
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();

@@ -55,6 +55,7 @@ import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
+import { bindNotificationSettings } from './notification-settings.ts';
 
 function origin(value: string | undefined): string {
   if (!value) throw new Error('configure the public installation origins before starting the product API');
@@ -245,6 +246,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
+      const notificationSettings = bindNotificationSettings(contract, context, config, publicOperations.getPlatform!, fetchKeys);
       const search = bindSearch(contract, context, installation, siteOrigin, acquisitions?.browse ? config.customerLaunch?.teamId : undefined,
         publicOperations.listPlatforms!, acquisitions?.browse);
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
@@ -311,6 +313,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       for (const route of [teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, siteOrigin), ...accountEmailRoutes(contract, context, config),
+        ...notificationSettings,
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),

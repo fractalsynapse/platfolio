@@ -40,6 +40,8 @@ import { postgresWorkspaceReviews } from './postgres-workspace-reviews.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
 import type { SetupOperations } from './setup-operation.ts';
 import { postgresSetupOperations } from './postgres-setup-operations.ts';
+import { postgresPersonalNotifications } from './postgres-personal-notifications.ts';
+import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
@@ -110,6 +112,7 @@ function admit<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?
 interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
+  readonly personalNotifications: PersonalNotifications;
   readonly driver = 'postgres';
   private readonly pool: Pool;
   private readonly releaseExecutionPool: Pool;
@@ -136,6 +139,9 @@ export class PostgresStore implements Store {
     };
     this.workspaceReviews = postgresWorkspaceReviews(this.pool, { reviews: this.q('workspace_reviews'), membership: this.q('team_members') }, recordActivity);
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
+    this.personalNotifications = postgresPersonalNotifications(this.pool, {
+      people: this.q('persons'), settings: this.q('personal_notification_settings'), requests: this.q('personal_notification_requests'),
+    });
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
       environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity);
     this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),

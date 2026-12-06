@@ -24,6 +24,12 @@ async function readAddresses(response: Response): Promise<ProviderAddress[] | un
 
 export type KeycloakEmailSource = { issuer: string; backchannel?: string; fetcher?: typeof fetch };
 
+export function operatorEmailSource({ issuer, jwksUri }: { issuer: string; jwksUri?: string }, fetcher?: typeof fetch): KeycloakEmailSource {
+  const backchannel = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(issuer).hostname) && jwksUri
+    ? new URL(jwksUri).origin : undefined;
+  return { issuer, ...(backchannel ? { backchannel } : {}), ...(fetcher ? { fetcher } : {}) };
+}
+
 export function keycloakEmailRequest({ issuer, backchannel, fetcher = fetch }: KeycloakEmailSource) {
   const configured = new URL(issuer);
   return (credential: string, endpoint: string, payload?: object, timeoutMs = 7500) => {
@@ -66,6 +72,7 @@ export function keycloakEmails(source: KeycloakEmailSource) {
     return { updated: changed ? project(personId, changed) : undefined };
   }
   return {
+    addresses,
     async list(personId: string, credential: string, limit: number, cursor?: string): Promise<Outcome> {
       const result = await addresses(personId, credential);
       return 'list' in result ? { status: 200, body: paginateById(result.list, limit, cursor, ['emails', personId]) } : result;

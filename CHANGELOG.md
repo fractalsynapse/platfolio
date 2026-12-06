@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Manage personal notification settings and marketplace follows (#288)
+
+Set an email preference, add and edit scoped notification rules, and follow
+published marketplace listings. Rules warn when a selected address is no
+longer verified.
+
 ### Added — Review sign-in for a private workspace’s custom hostname (#288)
 
 After DNS and HTTPS verify, an owner can review the exact Keycloak callback
