@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "19.0.0";
+var CONTRACT_VERSION = "20.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26419,6 +26419,7 @@ var StagingMarketplaceReleaseSchema = external_exports.object({
   }).strict().optional()
 }).strict();
 var releaseSwitchBlockers = {
+  "staging-unhealthy": "Staging has not passed the health check. Check the app and verify the saved operation again.",
   "staging-changed": "Staging no longer runs the verified deployment. Verify the release in staging again before promotion.",
   "production-changed": "The production deployment changed since its last verified pin. Review the running deployment before retrying.",
   "production-configuration": "A production service is missing required configuration. Open Configuration to check its variables, then retry.",
@@ -26944,6 +26945,14 @@ var RailwayInfraProvider = class {
     if (previous.environment !== "staging") throw new Error("The verified staging project no longer matches.");
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, { strictPrevious });
   }
+  async switchStagingBuildImages(instanceId, previous, candidate, readOnly) {
+    if (previous.environment !== "staging") throw new ReleaseSwitchBlocked("staging-changed");
+    return this.switchReleaseImages(instanceId, previous, candidate, {}, void 0, {
+      strictPrevious: true,
+      reuseUnchanged: true,
+      ...readOnly ? { readOnly } : {}
+    });
+  }
   async switchRecoveredStagingImages(instanceId, previous, candidate, bindingVariables) {
     if (previous.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, { recovery: true });
@@ -26977,6 +26986,7 @@ var RailwayInfraProvider = class {
   }
   async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false } = {}) {
     const environmentName = previous.environment;
+    const unhealthy = () => new ReleaseSwitchBlocked(staging ? "production-unhealthy" : "staging-unhealthy");
     const changed = () => staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
@@ -27045,7 +27055,7 @@ var RailwayInfraProvider = class {
       if (readOnly === "verify") {
         for (const job of jobs) {
           if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
-            throw new ReleaseSwitchBlocked("production-unhealthy");
+            throw unhealthy();
           }
         }
       }
@@ -27053,7 +27063,7 @@ var RailwayInfraProvider = class {
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked("production-unhealthy");
+        if ((staging || reuseUnchanged) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
       const placement = { environmentId: environment2.id, serviceId: job.id };
@@ -27073,7 +27083,7 @@ var RailwayInfraProvider = class {
       for (; ; ) {
         const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked("production-unhealthy");
+          if ((staging || reuseUnchanged) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
@@ -28760,6 +28770,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   revision: external_exports.number().int().min(0),
   attempts: external_exports.number().int().min(0),
   projectId: external_exports.string().min(1).max(160).optional(),
+  previous: external_exports.uuid().optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: external_exports.enum([
     "settings_changed",
@@ -28769,6 +28780,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
     "pin_changed",
     "registry",
     "staging_changed",
+    "staging_unhealthy",
     "production_configuration",
     "production_unhealthy"
   ]).optional()
@@ -29512,6 +29524,12 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     bindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1))),
     stagedBindingVariables: external_exports.record(external_exports.string().min(1), external_exports.array(external_exports.string().min(1)))
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command("hosting-stage-build", external_exports.strictObject({
+    target: HostingTargetSchema,
+    plan: InfraPlanSchema,
+    previous: ImageSwitchPinSchema,
+    readOnly: external_exports.enum(["check", "verify"]).optional()
+  })),
   command("hosting-promote-build", external_exports.strictObject({
     target: HostingTargetSchema,
     plan: InfraPlanSchema,

@@ -18,6 +18,7 @@ test('source promotion changes the built image and keeps the public sidecar and 
       mediaType: 'application/vnd.oci.image.manifest.v1+json' }] },
   });
   const previousBuild = buildTarget('production', 'a');
+  const initialStagingBuild = buildTarget('staging', 'a');
   const stagedBuild = buildTarget('staging', 'b');
   for (const [environment, build] of [[production, previousBuild], [staging, stagedBuild]] as const) {
     const artifact = build.build!.images[0]!;
@@ -49,12 +50,16 @@ test('source promotion changes the built image and keeps the public sidecar and 
     retained: async () => assert.fail('a source build uses the spoke registry'),
     published: async () => assert.fail('a source build needs no hub credential'),
   }, mock);
-  for (const [build, reviewed] of [[previousBuild, productionPlan], [stagedBuild, stagingPlan]] as const) {
+  const oldStagingPlan = { ...stagingPlan, planHash: '4'.repeat(64), environments: [{
+    ...staging, services: staging.services.map((service) => service.name === 'api'
+      ? { ...service, image: production.services[0]!.image, digest: production.services[0]!.digest } : service),
+  }] };
+  for (const [build, reviewed] of [[previousBuild, productionPlan], [initialStagingBuild, oldStagingPlan]] as const) {
     const result = await execution.bindInstance!(build)!.applyPlan(reviewed);
     assert.equal(result.verified, true, JSON.stringify(result.failures));
   }
 
-  const snapshot = await execution.observeSettled(target);
+  let snapshot = await execution.observeSettled(target);
   const pin = ({ environment, hash }: { environment: 'production' | 'staging'; hash: string }) => ({
     environment, planHash: hash, projectId: snapshot.projectExternalId, verifiedAt: snapshot.capturedAt,
     services: ['api', 'sidecar'].map((name) => {
@@ -63,6 +68,25 @@ test('source promotion changes the built image and keeps the public sidecar and 
     }),
   });
   const previous = pin({ environment: 'production', hash: productionPlan.planHash });
+  const beforeStage = pin({ environment: 'staging', hash: oldStagingPlan.planHash });
+  const stageRequest = { target: stagedBuild, plan: stagingPlan, previous: beforeStage };
+  const initialDeploys = mock.deploys;
+  const initialCredentials = credentials;
+  const initialVolumes = structuredClone(mock.volumes);
+  await execution.stageBuild({ ...stageRequest, readOnly: 'check' });
+  assert.equal(mock.deploys, initialDeploys);
+  assert.equal(credentials, initialCredentials);
+  snapshot = await execution.stageBuild(stageRequest);
+  assert.equal(mock.deploys, initialDeploys + 1);
+  assert.equal(credentials, initialCredentials + 1);
+  assert.equal(lookup(snapshot, 'staging', 'api').deployedDigest, staging.services[0]!.digest);
+  assert.notEqual(lookup(snapshot, 'staging', 'api').deploymentId, beforeStage.services[0]!.deploymentId);
+  assert.equal(lookup(snapshot, 'staging', 'sidecar').deploymentId, beforeStage.services[1]!.deploymentId);
+  assert.deepEqual(pin({ environment: 'production', hash: productionPlan.planHash }).services, previous.services);
+  assert.deepEqual(mock.volumes, initialVolumes);
+  await execution.stageBuild({ ...stageRequest, readOnly: 'verify' });
+  assert.equal(mock.deploys, initialDeploys + 1);
+  assert.equal(credentials, initialCredentials + 1);
   const staged = pin({ environment: 'staging', hash: stagingPlan.planHash });
   const request = { target: stagedBuild, plan: candidate, previous, staged, reviewedStagingPlan: stagingPlan };
   const before = { deploys: mock.deploys, operations: mock.operations.length, credentials, volumes: structuredClone(mock.volumes) };

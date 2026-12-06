@@ -7,9 +7,9 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Item | Current handoff |
 | --- | --- |
 | Baseline | Staging design baseline `54d8c13` and the approved invitation display field. The vault recovery update uses sitemap `0.1.1`. The approved Compose and hosting update uses OpenAPI `0.1.3` and MCP `0.1.1`. |
-| Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection and repeat staging for source builds before completing P4.4 hosted acceptance. |
+| Next task | P4.2 external registry attachment after contract review. Verify explicit existing-volume selection before completing P4.4 hosted acceptance. |
 | Active branch or PR | [Draft PR #420](https://github.com/fractalsynapse/platfolio/pull/420) on `feat/288-private-workspace-launch`, based on staging `a0a9aec`. |
-| Latest verified local candidate | `ac5c3ab` passed the full local gate with 747 tests and one optional GitHub probe skipped. Source commit selection and image startup follow-up evidence is below. |
+| Latest verified local candidate | `f56c381` passed the full local gate with 748 tests and one optional GitHub probe skipped. Repeated source staging passed focused live HTTP, MCP, Compose and Playwright checks. |
 | Latest verified staging candidate | `a0a9aec` serves both staging origins. The owner browser requested recovery and created the private Fractal Synapse team. |
 | Blocked tasks or required approvals | The external registry form awaits approval for its encrypted credential handoff. The existing-volume picker awaits approval to add scoped choices to the locked hosting mappings response. Use provider consent for the Fractal Synapse spoke once the rebuilt launch UI reaches staging. |
 | Current evidence or last failed check | [P2.4 staging evidence](#p24-staging-deployment-preparation) · [P4.1 source and mapping evidence](#p41-source-and-mapping-evidence) · [P4.3 deployment review evidence](#p43-deployment-review-evidence) |
@@ -215,7 +215,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Include pinned OCI storage and the authenticated gateway in the private workspace installer. Local renderer and provider tests checked its persistent volume, private storage, exact service inventory, gateway port and authentication. Playwright verified the included registry from Connections. Hosted pulls remain part of P4.4.
   - [ ] Connect and verify an existing OCI registry using an owner-supplied scoped credential. The reviewed page needs a way to submit the endpoint, repository and encrypted credentials. The locked attach operation currently accepts an existing connection ID.
   - Local repository gate on `fd81119` passed 735 tests with one optional credentialed GitHub probe skipped. The rotation UI and shared-service follow-ups passed focused Playwright, REST and MCP, type, and product contract checks.
-- [ ] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests locally. Observe exact pin and app or worker readiness. Repeating source staging on an existing source deployment remains open. Hosted acceptance is P4.4.
+- [x] **P4.3** Verify deployment review, CI retry, worker apply, cold redeploy, staging and app promotion of identical digests locally. Observe exact pin and app or worker readiness. Hosted acceptance is P4.4.
   - [x] Verify first-deployment review for a Compose app and an acquired release through the local browser, HTTP, and MCP. Record the connection, exact pin, provider placement and actionable blockers without provider mutations.
   - [x] Apply an approved Starter Web OCI review through the spoke worker against the local Railway fixture. Read back the exact running image and persist the verified pin. Exercise a mismatched read-back and retry through the live HTTP gateway.
   - [x] Dispatch a source build through the selected GitHub connection, reconcile an uncertain dispatch, and retry a confirmed failed run. Local Playwright, live HTTP and MCP checked the exact commit and the build’s separate evidence.
@@ -228,7 +228,7 @@ At the end of each work session, update this table and the relevant checklist li
   - [x] Promote an acquired OCI candidate to production on the exact digests verified in staging. Confirm the previous production deployment, cancellation, and lost-response recovery.
   - [x] Promote a source-built staging deployment without rebuilding its verified images.
   - [x] Build a newer exact commit from the selected repository against the unchanged Compose definition.
-  - [ ] Stage a newer source build in a staging environment that already has an applied source pin.
+  - [x] Stage a newer source build in a staging environment that already has an applied source pin.
 - [ ] **P4.4 · Staging** Verify P3/P4 on approved targets. Record spoke launch/setup/enrollment, provider consent return, verified registry pull and exact app installation. Read back any protected prior pin.
 
 ### P4.1 source and mapping evidence
@@ -288,6 +288,9 @@ At the end of each work session, update this table and the relevant checklist li
 - Live HTTP and MCP exercised two commits in the same GitHub repository. The spoke refused a changed Compose file before dispatch, replayed one accepted build request, and rejected a signed report for the original commit when the new commit was selected. A package test verifies that identical images at distinct commits still have distinct deployment pins and that evidence is app- and environment-scoped. [Gateway acceptance](../apps/api/test/fixtures/source-promotion.ts) · [Pin tests](../packages/deployments/test/verified-build.test.ts)
 
 - The Compose browser rehearsal built and applied the original commit to production, selected a newer commit for staging, and saw that exact commit in build evidence. It promoted the staged images, cold-redeployed the same pin, and reopened the prior production deployment. The separate Starter Web OCI 0.1.0 cold-pulled with the fixture hub and upstream registry offline. [Browser acceptance](../apps/web/test/browser/source-deployment.ts)
+
+- The local source staging update bound its prior applied deployment and selected build. HTTP and MCP returned the same review, refused a stale pin and changed hosting recipe, and recovered after an accepted provider update lost its response. Read-back verified the new pin without a second apply. The Railway adapter kept the existing storage and unchanged sidecar attached to staging and preserved production's deployed image. [Gateway acceptance](../apps/api/test/fixtures/source-promotion.ts) · [Provider checks](../apps/control-plane/test/private-source-promotion.test.ts)
+- Playwright reviewed and applied a second verified source build to the same app staging environment. It promoted the exact result to production, cold-redeployed it, and reopened both earlier deployment records. The separate Starter Web OCI 0.1.0 pull passed with the fixture hub offline. The rehearsal now runs child processes with its own temporary directory so their browser caches fit within the isolated run. [Browser acceptance](../apps/web/test/browser/source-deployment.ts)
 
 ## P5 · Daily operations and recovery
 

@@ -1,7 +1,7 @@
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
   ReleaseSwitchBlocked, physicalServiceName,
   planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
-  type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan } from '@platfolio/contracts';
+  type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
@@ -19,11 +19,13 @@ type ReleaseSources = {
 };
 type StagingCommand = Extract<CustomerHostingCommand, { action: 'hosting-staging-release' }>['body'];
 type ReviewedPromotion = Pick<Extract<CustomerHostingCommand, { action: 'hosting-promote-release' }>['body'], 'reviewedStagingPlan' | 'readOnly'>;
+type BuildStaging = Extract<CustomerHostingCommand, { action: 'hosting-stage-build' }>['body'];
 type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote-build' }>['body'];
 type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
-export function runPrivatePromotion(hosting: ReturnType<typeof privateRailwayExecution>,
-  command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' }>) {
+export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
+  command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' | 'hosting-stage-build' }>) {
+  if (command.action === 'hosting-stage-build') return hosting.stageBuild(command.body);
   if (command.action === 'hosting-promote-build') return hosting.promoteBuild(command.body);
   const { target, plan, previous, staged, bindingVariables, stagedBindingVariables, ...review } = command.body;
   return hosting.promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review);
@@ -37,6 +39,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
       bindingVariables: Readonly<Record<string, string[]>>, stagedBindingVariables: Readonly<Record<string, string[]>>,
       review?: ReviewedPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
+    stageBuild(command: BuildStaging): ReturnType<RailwayInfraProvider['switchStagingBuildImages']>;
     promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
     redeployReviewed(command: ReviewedRedeploy): Promise<ReviewedRedeployResult>;
@@ -78,6 +81,28 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       return await operation(await provider(target, target.artifact || target.build ? credentials : undefined), credentials);
     }
     finally { operations.delete(target.id); }
+  }
+
+  function usesStagingBuild(target: HostingTarget, plan: InfraPlan, environment: 'staging' | 'production') {
+    return target.build?.environment === 'staging' && Boolean(target.workspaceId) && !target.artifact &&
+      target.teamId === team && target.provider === 'railway' && plan.teamId === team &&
+      plan.instanceId === target.id && plan.provider === target.provider && buildImagesMatchPlan(plan, environment, target.build.images);
+  }
+
+  function withBuildImages(target: HostingTarget, readOnly: BuildStaging['readOnly'], run: (driver: RailwayInfraProvider) => Promise<StateSnapshot>) {
+    return perform(target, async (driver, credentials) => {
+      try {
+        if (readOnly === 'check') {
+          if (!sources.verifyBuild) throw new Error('Missing build registry verifier');
+          await sources.verifyBuild(target);
+        } else if (!readOnly) {
+          if (!sources.built || !target.build) throw new Error('Missing build registry authorization');
+          const credential = await sources.built(target);
+          for (const image of target.build.images) credentials.set(buildImageName(image) + '@' + image.digest, credential);
+        }
+      } catch { throw new MarketplaceRecoveryBlocked('recovery-image-unavailable'); }
+      return run(driver);
+    });
   }
 
   async function observed(driver: RailwayInfraProvider, target: HostingTarget) {
@@ -217,29 +242,15 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     promoteRelease(target, plan, previous, staged, bindingVariables, stagedBindingVariables, review) {
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables, ...review });
     },
+    async stageBuild({ target, plan, previous, readOnly }) {
+      if (previous.environment !== 'staging' || !usesStagingBuild(target, plan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
+      return withBuildImages(target, readOnly, (driver) => driver.switchStagingBuildImages(target.id, previous, plan.environments[0]!.services, readOnly));
+    },
     async promoteBuild({ target, plan, previous, staged, reviewedStagingPlan, readOnly }) {
-      const build = target.build;
-      if (!build || build.environment !== 'staging' || !target.workspaceId || target.artifact || target.teamId !== team ||
-        target.provider !== 'railway' || [plan, reviewedStagingPlan].some((placement) =>
-          placement.teamId !== team || placement.instanceId !== target.id || placement.provider !== target.provider) ||
-        reviewedStagingPlan.planHash !== staged.planHash ||
-        !buildImagesMatchPlan(plan, 'production', build.images) || !buildImagesMatchPlan(reviewedStagingPlan, 'staging', build.images)) {
-        throw new ReleaseSwitchBlocked('staging-changed');
-      }
-      return perform(target, async (driver, credentials) => {
-        try {
-          if (readOnly === 'check') {
-            if (!sources.verifyBuild) throw new Error('Missing build registry verifier');
-            await sources.verifyBuild(target);
-          } else if (!readOnly) {
-            if (!sources.built) throw new Error('Missing build registry authorization');
-            const credential = await sources.built(target);
-            for (const image of build.images) credentials.set(buildImageName(image) + '@' + image.digest, credential);
-          }
-        } catch { throw new MarketplaceRecoveryBlocked('recovery-image-unavailable'); }
-        return driver.switchProductionImages(target.id, previous, plan.environments[0]!.services, staged,
-          reviewedStagingPlan.environments[0]!.services, {}, {}, { strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}) });
-      });
+      if (reviewedStagingPlan.planHash !== staged.planHash || !usesStagingBuild(target, plan, 'production') ||
+        !usesStagingBuild(target, reviewedStagingPlan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
+      return withBuildImages(target, readOnly, (driver) => driver.switchProductionImages(target.id, previous, plan.environments[0]!.services, staged,
+        reviewedStagingPlan.environments[0]!.services, {}, {}, { strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}) }));
     },
     observeSettled(target) {
       if (target.teamId !== team || target.provider !== 'railway') throw new Error('The observation target is outside this spoke.');

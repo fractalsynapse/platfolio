@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `f67a8f3a4b315cf5`.
- * MAJOR 18.0.0 -> 19.0.0 (surface diff: 1 removed, 0 widened, 4 added, 0 reordered); acknowledged: Build records bind the saved definition commit independently of the verified build revision before dispatch and apply.
+ * Derived from the baseline digest `6250439cc462cabd`.
+ * MAJOR 19.0.0 -> 20.0.0 (surface diff: 2 removed, 1 widened, 10 added, 0 reordered); acknowledged: Source staging records its prior deployment and adds a scoped worker image switch with distinct post-mutation health evidence.
  */
-export const CONTRACT_VERSION: string = '19.0.0';
+export const CONTRACT_VERSION: string = '20.0.0';

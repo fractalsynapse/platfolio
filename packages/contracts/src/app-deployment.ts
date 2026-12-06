@@ -17,9 +17,10 @@ export const AppDeploymentRecordSchema = z.strictObject({
   revision: z.number().int().min(0),
   attempts: z.number().int().min(0),
   projectId: z.string().min(1).max(160).optional(),
+  previous: z.uuid().optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'pin_changed', 'registry',
-    'staging_changed', 'production_configuration', 'production_unhealthy']).optional(),
+    'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy']).optional(),
 });
 export type AppDeploymentRecord = z.infer<typeof AppDeploymentRecordSchema>;
 
@@ -31,8 +32,9 @@ export type AppDeploymentIntent = AppDeploymentScope & Pick<AppDeploymentRecord,
 };
 export type AppDeploymentAddress = Pick<AppDeploymentRecord, 'id' | 'teamId' | 'appId' | 'environment'> & { personId: string };
 
-export function queuedAppDeployment({ id, teamId, actorId, appId, environment, action, createdAt }: AppDeploymentIntent): AppDeploymentRecord {
-  return { id, teamId, actorId, appId, environment, action, state: 'queued', revision: 0, attempts: 0, createdAt, updatedAt: createdAt };
+export function queuedAppDeployment({ id, teamId, actorId, appId, environment, action, createdAt, previous }: AppDeploymentIntent): AppDeploymentRecord {
+  return { id, teamId, actorId, appId, environment, action, state: 'queued', revision: 0, attempts: 0, createdAt, updatedAt: createdAt,
+    ...(previous ? { previous } : {}) };
 }
 
 export const appDeploymentInProgress = (record: AppDeploymentRecord) => ['queued', 'applying', 'uncertain'].includes(record.state);

@@ -671,6 +671,14 @@ export class RailwayInfraProvider implements InfraProvider {
     return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, { strictPrevious });
   }
 
+  async switchStagingBuildImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
+    readOnly?: 'check' | 'verify'): Promise<StateSnapshot> {
+    if (previous.environment !== 'staging') throw new ReleaseSwitchBlocked('staging-changed');
+    return this.switchReleaseImages(instanceId, previous, candidate, {}, undefined, {
+      strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}),
+    });
+  }
+
   async switchRecoveredStagingImages(instanceId: string, previous: MarketplaceReleasePin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>): Promise<StateSnapshot> {
     if (previous.environment !== 'staging') throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
@@ -710,6 +718,7 @@ export class RailwayInfraProvider implements InfraProvider {
     { recovery = false, strictPrevious = false, readOnly, reuseUnchanged = false }:
       { recovery?: boolean; strictPrevious?: boolean; readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean } = {}): Promise<StateSnapshot> {
     const environmentName = previous.environment;
+    const unhealthy = () => new ReleaseSwitchBlocked(staging ? 'production-unhealthy' : 'staging-unhealthy');
     const changed = () => staging ? new ReleaseSwitchBlocked('production-changed')
       : strictPrevious ? new ReleaseSwitchBlocked('staging-changed') : new Error('The staging deployment changed since the last verified pin.');
     const project = await this.findProject(this.projectName({ instanceId }));
@@ -784,7 +793,7 @@ export class RailwayInfraProvider implements InfraProvider {
       if (readOnly === 'verify') {
         for (const job of jobs) {
           if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
-            throw new ReleaseSwitchBlocked('production-unhealthy');
+            throw unhealthy();
           }
         }
       }
@@ -792,7 +801,7 @@ export class RailwayInfraProvider implements InfraProvider {
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if (staging && !await this.releaseHealthy(job.observed, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+        if ((staging || reuseUnchanged) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
       const placement = { environmentId: environment.id, serviceId: job.id };
@@ -811,7 +820,7 @@ export class RailwayInfraProvider implements InfraProvider {
       for (;;) {
         const seen = await this.instanceStatus(project.id, environment.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if (staging && !await this.releaseHealthy(seen, job.healthPath)) throw new ReleaseSwitchBlocked('production-unhealthy');
+          if ((staging || reuseUnchanged) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== 'live' && !IN_FLIGHT.has(seen.status)) {

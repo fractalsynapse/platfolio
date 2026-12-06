@@ -139,9 +139,9 @@ export class MemoryStore implements Store {
       review.plan?.scope.appId !== appId || review.plan.scope.environment !== environment) return;
     const existing = this.appDeployments.get(id);
     if (existing) return copy(existing);
-    if (action !== 'deploy' && (!previous || this.currentAppDeployment(intent)?.id !== previous)) return;
+    if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
     if ([...this.appDeployments.values()].some((entry) => entry.appId === appId && entry.environment === environment &&
-      (appDeploymentInProgress(entry) || action === 'deploy' && entry.action === 'deploy' && entry.state !== 'cancelled'))) return;
+      (appDeploymentInProgress(entry) || action === 'deploy' && !previous && entry.action === 'deploy' && !entry.previous && entry.state !== 'cancelled'))) return;
     const record = queuedAppDeployment(intent);
     this.appDeployments.set(id, record);
     return copy(record);

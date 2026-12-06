@@ -14,9 +14,11 @@ type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
 type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId'>;
 type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed';
-type PromotionError = 'staging_changed' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy';
+type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy';
 type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged: MarketplaceReleasePin } |
   { origin: 'build'; previous: ImageSwitchPin; staged: ImageSwitchPin }) & { reviewedStagingPlan: InfraPlan };
+type StagingBuild = { origin: 'build-stage'; previous: ImageSwitchPin };
+type ImageChange = Promotion | StagingBuild | { origin: 'acquired-stage'; previous: MarketplaceReleasePin };
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeamMember' | 'latestAppDeployment'>;
@@ -25,8 +27,10 @@ export type DeploymentWorker = {
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
   stage(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin): Promise<StateSnapshot | 'stale' | 'registry' | undefined>;
+  stageBuild(target: HostingTarget, plan: InfraPlan, previous: ImageSwitchPin,
+    readOnly?: 'check' | 'verify'): Promise<StateSnapshot | ImageChangeError | undefined>;
   promote(target: HostingTarget, plan: InfraPlan, promotion: Promotion,
-    readOnly?: 'check' | 'verify'): Promise<StateSnapshot | PromotionError | undefined>;
+    readOnly?: 'check' | 'verify'): Promise<StateSnapshot | ImageChangeError | undefined>;
 };
 
 const messages = {
@@ -36,7 +40,8 @@ const messages = {
   runtime: 'Railway did not confirm every planned service running on its exact image. Check the services and retry.',
   pin_changed: 'The applied deployment changed. Review the current pin before requesting another change.',
   registry: 'The registry could not supply the pinned images. Restore access to those digests and retry.',
-  staging_changed: 'Staging no longer matches the verified running release. Check its deployment and health before requesting another production review.',
+  staging_changed: 'Staging no longer matches its verified deployment. Check the environment before requesting a fresh review.',
+  staging_unhealthy: 'Railway has not confirmed the new staging build is healthy. Check the app, then verify the saved deployment again.',
   production_configuration: 'A production service is missing required configuration. Check the named inputs in Configuration.',
   production_unhealthy: 'Railway has not confirmed the new production release is healthy. Check the app, then check promotion again.',
 };
@@ -105,7 +110,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
   }
 
   async function resolve(review: DeploymentReview, actorId: string): Promise<
-    { target: HostingTarget; prior?: Record; previousRelease?: MarketplaceReleasePin; promotion?: Promotion } | PriorError> {
+    { target: HostingTarget; prior: Record | undefined; change: ImageChange | undefined } | PriorError> {
     const { action, scope, targetConnection, blockers } = review.plan;
     const plan = review.providerPlan;
     if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length || !plan ||
@@ -117,8 +122,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const environments = await store.listAppEnvironments(teamId, scope.appId);
     const settings = environments.find(({ name }) => name === scope.environment);
     if (!app || settings?.revision !== review.mappingRevision) return 'settings_changed';
-    const prior = action !== 'deploy' ? await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment }) : undefined;
-    if (action !== 'deploy' && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
+    const updating = action !== 'deploy' || Boolean(review.previousDeploymentId);
+    const prior = updating ? await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment }) : undefined;
+    if (updating && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
     const connection = await readConnection({ teamId, personId: actorId });
     const workspace = review.providerTarget;
     if (!workspace || targetConnection !== 'railway' || connection?.id !== targetConnection || connection.status !== 'verified' ||
@@ -132,6 +138,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         (build.environment !== 'staging' && build.environment !== 'production') || app.acquisition) return 'settings_changed';
       target.build = { id: build.id, environment: build.environment, images: verified.images };
     }
+    let change: ImageChange | undefined;
     let previousRelease: MarketplaceReleasePin | undefined;
     let promotion: Promotion | undefined;
     let candidate: SpokeAcquiredRelease | undefined;
@@ -181,8 +188,20 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       }
       if (!promotion) return 'settings_changed';
     }
-    if (action === 'stage_release' && !previousRelease) return 'settings_changed';
-    return { target, ...(prior ? { prior } : {}), ...(previousRelease ? { previousRelease } : {}), ...(promotion ? { promotion } : {}) };
+    if (action === 'deploy' && prior) {
+      if (!target.build || scope.environment !== 'staging' || app.acquisition) return 'settings_changed';
+      const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment: 'staging', id: prior.id, personId: actorId });
+      const applied = found?.review as DeploymentReview | undefined;
+      const previous = applied?.providerPlan && switchEvidence(prior, applied.providerPlan);
+      if (!previous || applied?.providerTarget !== workspace || applied.plan.proposed?.kind !== 'source' ||
+        applied.plan.proposed.digest !== review.plan.expected?.digest) return 'pin_changed';
+      change = { origin: 'build-stage', previous };
+    }
+    if (action === 'stage_release') {
+      if (!previousRelease) return 'settings_changed';
+      change = { origin: 'acquired-stage', previous: previousRelease };
+    }
+    return { target, prior, change: promotion ?? change };
   }
 
   async function redeploy(current: Record, review: DeploymentReview, target: HostingTarget, prior: Record) {
@@ -211,24 +230,29 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     await reconcile(applying);
   }
 
-  async function switchRelease(current: Record, plan: InfraPlan, target: HostingTarget, change: MarketplaceReleasePin | Promotion) {
-    const promotion = 'origin' in change ? change : undefined;
-    const previous = 'origin' in change ? change.previous : change;
+  function checkImageChange(target: HostingTarget, plan: InfraPlan, change: Exclude<ImageChange, { origin: 'acquired-stage' }>, readOnly?: 'check' | 'verify') {
+    return change.origin === 'build-stage' ? worker.stageBuild(target, plan, change.previous, readOnly)
+      : worker.promote(target, plan, change, readOnly);
+  }
+
+  async function switchRelease(current: Record, plan: InfraPlan, target: HostingTarget, change: ImageChange) {
+    const { previous } = change;
     const applying = current.attempts ? current : await write(current, { state: 'applying', attempts: 1 });
     if (!applying) return;
-    const switched = 'origin' in change ? await worker.promote(target, plan, change, current.attempts ? 'verify' : undefined)
-      : current.attempts ? undefined : await worker.stage(target, plan, change);
+    const acquiredStage = change.origin === 'acquired-stage';
+    const switched = acquiredStage ? current.attempts ? undefined : await worker.stage(target, plan, change.previous)
+      : await checkImageChange(target, plan, change, current.attempts ? 'verify' : undefined);
     if (typeof switched === 'string') {
       const reason = switched === 'stale' ? 'pin_changed' : switched;
-      const uncertain = Boolean(current.attempts) || reason === 'production_unhealthy';
+      const uncertain = Boolean(current.attempts) || reason === 'production_unhealthy' || reason === 'staging_unhealthy';
       await write(applying, { state: uncertain ? 'uncertain' : 'failed', attempts: uncertain ? applying.attempts : 0, reason });
       return;
     }
-    const snapshot = switched ?? (promotion ? undefined : await worker.observe(target));
+    const snapshot = switched ?? (acquiredStage ? await worker.observe(target) : undefined);
     const observed = snapshot && snapshot.projectExternalId === previous.projectId ? serviceEvidence(plan, snapshot) : undefined;
     const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId, digest }) =>
       observed.some((service) => service.service === name && (service.deploymentId !== deploymentId ||
-        promotion?.origin === 'build' && service.digest === digest)));
+        (change.origin === 'build' || change.origin === 'build-stage') && service.digest === digest)));
     await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, projectId: previous.projectId, observed }
       : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
   }
@@ -244,15 +268,14 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const resolved = await resolve(review, current.actorId);
     if (typeof resolved === 'string') {
-      await write(current, { state: current.attempts && current.action !== 'deploy' ? 'uncertain'
+      await write(current, { state: current.attempts && (current.action !== 'deploy' || current.previous) ? 'uncertain'
         : resolved === 'settings_changed' && !current.attempts ? 'cancelled' : 'failed',
         attempts: current.attempts, reason: resolved });
       return;
     }
-    const { target, prior, previousRelease, promotion } = resolved;
+    const { target, prior, change } = resolved;
     const plan = review.providerPlan!;
     if (current.action === 'redeploy' && prior) { await redeploy(current, review, target, prior); return; }
-    const change = promotion ?? previousRelease;
     if (change) { await switchRelease(current, plan, target, change); return; }
     if (current.attempts) {
       const resumed = await worker.observe(target);
@@ -280,11 +303,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
   });
 
   return {
-    async previewPromotion(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
+    async previewImageChange(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return issue(resolved);
-      if (!resolved.promotion || !review.providerPlan) return issue('staging_changed');
-      const checked = await worker.promote(resolved.target, review.providerPlan, resolved.promotion, 'check');
+      if (!resolved.change || resolved.change.origin === 'acquired-stage' || !review.providerPlan) return issue('staging_changed');
+      const checked = await checkImageChange(resolved.target, review.providerPlan, resolved.change, 'check');
       return typeof checked === 'string' ? issue(checked) : checked ? undefined : issue('unconfirmed');
     },
     async previewRedeploy(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {

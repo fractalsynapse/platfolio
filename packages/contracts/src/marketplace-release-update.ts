@@ -72,6 +72,7 @@ export const StagingMarketplaceReleaseSchema = z.object({
 }).strict();
 
 export const releaseSwitchBlockers = {
+  'staging-unhealthy': 'Staging has not passed the health check. Check the app and verify the saved operation again.',
   'staging-changed': 'Staging no longer runs the verified deployment. Verify the release in staging again before promotion.',
   'production-changed': 'The production deployment changed since its last verified pin. Review the running deployment before retrying.',
   'production-configuration': 'A production service is missing required configuration. Open Configuration to check its variables, then retry.',

@@ -10,7 +10,9 @@ change; entries describe merged intent, not aspirations.
 Owners can select an exact commit from the app's existing GitHub repository.
 The spoke checks that the commit preserves the saved Compose file before
 dispatch. Build and deployment evidence record the selected source commit and
-the verified registry images.
+the verified registry images. Owners can review a newer build against an
+existing staging deployment. The worker switches the staged images and
+preserves the old deployment evidence, production, and attached storage.
 
 ### Fixed — Package the private installation worker's build modules (#288)
 

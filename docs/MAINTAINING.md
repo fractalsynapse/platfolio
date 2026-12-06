@@ -226,6 +226,12 @@ review. After approval, check deployment evidence for the exact staging digests
 and new deployment IDs. **Check staging update** reads back an uncertain result
 using the same operation. Open the production evidence to compare its pin.
 
+For a source app that already runs in staging, build and verify the next
+commit, then choose **Save and review staging update**. The review compares
+the latest verified build and the observed staging pin. Apply keeps the
+existing hosting recipe and attached data. When the worker cannot confirm a
+submitted update, retry the saved operation to check the running deployment.
+
 ### Promote a verified deployment to production
 
 Open the verified staging deployment and select **Review production promotion**.

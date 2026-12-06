@@ -32,7 +32,7 @@ export function postgresAppDeployments(pool: Pool, tables: {
           const { rows } = await client.query<{ document: unknown }>(
             `INSERT INTO ${tables.deployments} (id, team_id, app_id, environment, created_at, state, document, action)
                SELECT $1, $2, $3, $4, $5, 'queued', $6, $7
-               WHERE $7 = 'deploy' OR $8::uuid = (
+               WHERE ($7 = 'deploy' AND $8::uuid IS NULL) OR $8::uuid = (
                  SELECT id FROM ${tables.deployments} WHERE app_id = $3 AND environment = $4 AND state = 'succeeded'
                  ORDER BY created_at DESC, id DESC LIMIT 1
                )

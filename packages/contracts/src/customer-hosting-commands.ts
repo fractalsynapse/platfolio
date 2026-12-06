@@ -167,6 +167,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     bindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
+  command('hosting-stage-build', z.strictObject({
+    target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
+    readOnly: z.enum(['check', 'verify']).optional(),
+  })),
   command('hosting-promote-build', z.strictObject({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema, staged: ImageSwitchPinSchema,
     reviewedStagingPlan: InfraPlanSchema, readOnly: z.enum(['check', 'verify']).optional(),

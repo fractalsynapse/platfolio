@@ -12,6 +12,8 @@ import { draftCompose } from './compose-draft.ts';
 export function sourcePromotionProvider() {
   let snapshot: StateSnapshot | undefined;
   let applications = 0;
+  let stageApplications = 0;
+  const runs = new Map<string, number>();
   const update = (plan: InfraPlan) => {
     const target = plan.environments[0]!;
     const previous = snapshot?.services.filter(({ environment }) => environment !== target.name) ?? [];
@@ -26,6 +28,12 @@ export function sourcePromotionProvider() {
   };
   return {
     applications: () => applications,
+    stageApplications: () => stageApplications,
+    run(buildId: string, observation = false) {
+      const runId = runs.get(buildId) ?? runs.size + 3;
+      runs.set(buildId, runId);
+      return Response.json({ state: observation ? 'built' : 'running', runId, repositoryId: 123 });
+    },
     reply(command: CustomerHostingCommand) {
       if (command.action === 'hosting-apply' && command.body.target.build) {
         const { plan, target } = command.body;
@@ -35,6 +43,24 @@ export function sourcePromotionProvider() {
           planHash: plan.planHash, verified: true, failures: [], noop: false });
       }
       if (command.action === 'hosting-observe' && command.body.build && snapshot?.instanceId === command.body.id) return Response.json(snapshot);
+      if (command.action === 'hosting-stage-build') {
+        const { target, plan, previous, readOnly } = command.body;
+        assert.equal(target.build?.environment, 'staging');
+        assert.equal(target.id, snapshot?.instanceId);
+        assert.equal(previous.projectId, snapshot?.projectExternalId);
+        const staging = snapshot?.services.find(({ environment }) => environment === 'staging');
+        assert.equal(plan.environments.length, 1);
+        assert.equal(plan.environments[0]?.name, 'staging');
+        if (readOnly === 'verify') {
+          assert.equal(staging?.deployedDigest, plan.environments[0]?.services[0]?.digest);
+          return Response.json(snapshot);
+        }
+        assert.equal(previous.services[0]?.deploymentId, staging?.deploymentId);
+        if (readOnly === 'check') return Response.json(snapshot);
+        stageApplications++;
+        update(plan);
+        return new Response(null, { status: 503 });
+      }
       if (command.action !== 'hosting-promote-build') return;
       const { target, plan, previous, staged, reviewedStagingPlan, readOnly } = command.body;
       assert.equal(target.build?.environment, 'staging');
@@ -87,7 +113,7 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
     } while (Date.now() < deadline);
     assert.fail('Expected operation to reach ' + requested + ', last observed state: ' + state);
   }
-  async function apply(plan: Plan) {
+  async function apply(plan: Plan, requested: State = 'succeeded') {
     const path = { planId: plan.id };
     const approved = await client().POST('/plans/{planId}/approvals', { headers, params: { path, header: header() }, body: { digest: plan.digest } });
     assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
@@ -95,7 +121,7 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
       headers, params: { path, header: header() }, body: { digest: plan.digest, approvalId: approved.data!.id },
     });
     assert.equal(result.response.status, 202, JSON.stringify(result.error));
-    return wait(result.data!.id, 'succeeded');
+    return wait(result.data!.id, requested);
   }
   await apply(stage);
   const created = await client().POST('/teams/{teamId}/apps/{appId}/environments', {
@@ -103,8 +129,8 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
   });
   assert.equal(created.response.status, 201, JSON.stringify(created.error));
   const buildPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/builds' as const;
-  const requestBuild = (sourceCommit: string, requestHeader = header()) => client().POST(buildPath, {
-    headers, params: { path: production, header: requestHeader }, body: { sourceCommit, workflowRef: 'build.yaml' },
+  const requestBuild = (sourceCommit: string, requestHeader = header(), buildPathScope = production) => client().POST(buildPath, {
+    headers, params: { path: buildPathScope, header: requestHeader }, body: { sourceCommit, workflowRef: 'build.yaml' },
   });
   const changed = await requestBuild(changedComposeCommit);
   assert.equal(changed.response.status, 202, JSON.stringify(changed.error));
@@ -117,38 +143,84 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
   assert.equal(build.data?.before?.sourceCommit, newerSourceCommit);
   assert.equal((await requestBuild(newerSourceCommit, selectedRequest)).data?.id, build.data?.id);
   assert.equal((await requestBuild(changedComposeCommit, selectedRequest)).response.status, 409);
-  const buildId = build.data!.id;
-  await wait(buildId, 'verifying');
-  const ingress = '/worker/release-artifacts';
-  const ref = 'refs/heads/main';
-  const token = (sha: string) => signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: api + '/api/v2' + ingress + '#' + buildId + '-1',
-    extra: { iat: Math.floor(Date.now() / 1000), repository: repo, repository_id: '123', sha, workflow_sha: sha, ref,
-      workflow_ref: repo + '/.github/workflows/build.yaml@' + ref, event_name: 'workflow_dispatch', run_id: '3', run_attempt: '1' } });
-  const report = (sha: string) => client().POST(ingress, {
-    headers: { Authorization: 'Bearer ' + token(sha) }, params: { header: header() },
-    body: { connectionId: 'included', observedAt: new Date().toISOString(), artifacts: [{
-      service: 'web', digest: 'sha256:' + 'e4'.repeat(32), repository: registryBuildNamespace(app.teamId, slug) + '/web',
-    }] },
-  });
-  assert.equal((await report(commit)).response.status, 404);
-  assert.deepEqual((await report(newerSourceCommit)).data, { accepted: true });
-  const old = await wait(buildId, 'succeeded');
-  assert.equal(old.observed?.sourceCommit, newerSourceCommit);
+  async function verifiedRun(id: string, run: number, digest: string, wrongRevision?: string) {
+    await wait(id, 'verifying');
+    const ingress = '/worker/release-artifacts' as const;
+    const ref = 'refs/heads/main';
+    const token = (sha: string) => signToken(identity, { issuer: 'https://token.actions.githubusercontent.com', audience: api + '/api/v2' + ingress + '#' + id + '-1',
+      extra: { iat: Math.floor(Date.now() / 1000), repository: repo, repository_id: '123', sha, workflow_sha: sha, ref,
+        workflow_ref: repo + '/.github/workflows/build.yaml@' + ref, event_name: 'workflow_dispatch', run_id: String(run), run_attempt: '1' } });
+    const report = (sha: string) => client().POST(ingress, {
+      headers: { Authorization: 'Bearer ' + token(sha) }, params: { header: header() },
+      body: { connectionId: 'included', observedAt: new Date().toISOString(), artifacts: [{
+        service: 'web', digest, repository: registryBuildNamespace(app.teamId, slug) + '/web',
+      }] },
+    });
+    if (wrongRevision) assert.equal((await report(wrongRevision)).response.status, 404);
+    assert.deepEqual((await report(newerSourceCommit)).data, { accepted: true });
+    const verified = await wait(id, 'succeeded');
+    assert.equal(verified.observed?.sourceCommit, newerSourceCommit);
+    return verified.observed!;
+  }
+
   assert.equal(stage.proposed?.sourceCommit, commit);
-  const previous = await proveBuildReview(client, mcp, headers, production, old.observed!);
+  const old = await verifiedRun(build.data!.id, 3, 'sha256:' + 'e4'.repeat(32), commit);
+  const previous = await proveBuildReview(client, mcp, headers, production, old);
   await apply(previous);
-  const input = { action: 'promote_release' as const, stagingDeploymentId: stage.id, expectedAppliedDigest: previous.proposed!.digest };
+  const stageScope = { ...app, environment: 'staging' };
+  const next = await requestBuild(newerSourceCommit, header(), stageScope);
+  assert.equal(next.response.status, 202, JSON.stringify(next.error));
+  const newer = await verifiedRun(next.data!.id, 4, 'sha256:' + 'f5'.repeat(32));
+  const stageInput = { action: 'deploy' as const, expectedAppliedDigest: stage.proposed!.digest };
+  const path = '/teams/{teamId}/apps/{appId}/environments/{environment}/plans' as const;
+  assert.equal((await client().POST(path, {
+    headers, params: { path: stageScope, header: header() }, body: { ...stageInput, expectedAppliedDigest: 'sha256:' + 'e'.repeat(64) },
+  })).response.status, 412);
+  const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+  const originalSettings = await client().GET(mappingsPath, { headers, params: { path: stageScope } });
+  assert.ok(originalSettings.data);
+  const settings = originalSettings.data.mappings;
+  const saveSettings = (revision: string, mappings: components['schemas']['HostingMappings']) => client().PUT(mappingsPath, {
+    headers, params: { path: stageScope, header: { ...header(), 'If-Match': revision } }, body: mappings,
+  });
+  const incompatible = await saveSettings(originalSettings.data.revision, {
+    ...settings, services: settings.services.map((item) => item.service === 'web' ? { ...item, exposure: 'private' } : item),
+  });
+  assert.equal(incompatible.response.status, 200, JSON.stringify(incompatible.error));
+  const blocked = await client().POST(path, { headers, params: { path: stageScope, header: header() }, body: stageInput });
+  assert.ok(blocked.data?.blockers.some(({ code }) => code === 'unsupported_capability'), JSON.stringify(blocked.data));
+  assert.equal(provider.stageApplications(), 0);
+  assert.equal((await saveSettings(incompatible.data!.revision, settings)).response.status, 200);
+
+  const stageKey = header();
+  const updated = await client().POST(path, { headers, params: { path: stageScope, header: stageKey }, body: stageInput });
+  assert.equal(updated.response.status, 201, JSON.stringify(updated.error));
+  assert.deepEqual(updated.data?.blockers, []);
+  assert.deepEqual(updated.data?.expected, stage.proposed);
+  assert.deepEqual(updated.data?.proposed, newer);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...stageScope,
+    requestKey: stageKey['Idempotency-Key'], input: stageInput } })).structuredContent, { ok: true, result: updated.data });
+  const accepted = await apply(updated.data!, 'uncertain');
+  assert.equal(provider.stageApplications(), 1);
+  const retry = await client().POST('/operations/{operationId}/retries', {
+    headers, params: { path: { operationId: accepted.id }, header: header() },
+  });
+  assert.equal(retry.response.status, 202, JSON.stringify(retry.error));
+  assert.deepEqual((await wait(accepted.id, 'succeeded')).observed, newer);
+  assert.equal(provider.stageApplications(), 1);
+
+  const input = { action: 'promote_release' as const, stagingDeploymentId: updated.data!.id, expectedAppliedDigest: previous.proposed!.digest };
   const requestKey = randomUUID();
   const planned = await client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
     headers, params: { path: production, header: { 'Idempotency-Key': requestKey } }, body: input,
   });
   assert.equal(planned.response.status, 201, JSON.stringify(planned.error));
   assert.deepEqual(planned.data?.blockers, []);
-  assert.deepEqual(planned.data?.proposed, stage.proposed);
+  assert.deepEqual(planned.data?.proposed, newer);
   assert.deepEqual(planned.data?.expected, previous.proposed);
   const preview = await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...production, requestKey, input } });
   assert.deepEqual(preview.structuredContent, { ok: true, result: planned.data });
   const applied = await apply(planned.data!);
-  assert.deepEqual(applied.observed, stage.proposed);
+  assert.deepEqual(applied.observed, newer);
   assert.equal(provider.applications(), 1);
 }

@@ -28,7 +28,7 @@ const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
 const project = 'platfolio-private-setup-' + randomBytes(4).toString('hex');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
-const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name)));
+const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
 const execute = promisify(execFile);
 const interruption = new AbortController();
 const interrupt = () => interruption.abort();
@@ -179,10 +179,10 @@ try {
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
   const server = createHttpServer((incoming, outgoing) => {
-    const [, buildId, staging] = /^\/fixture\/build-report\/([a-f0-9-]{36})(\/staging)?$/.exec(incoming.url ?? '') ?? [];
-    if (incoming.method === 'POST' && buildId) {
+    const [, buildId, buildRun] = /^\/fixture\/build-report\/([a-f0-9-]{36})\/(production|staging|update)$/.exec(incoming.url ?? '') ?? [];
+    if (incoming.method === 'POST' && buildId && (buildRun === 'production' || buildRun === 'staging' || buildRun === 'update')) {
       incoming.resume();
-      void buildReport.publish(buildId, Boolean(staging)).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
+      void buildReport.publish(buildId, buildRun).then(({ status, digest }) => outgoing.writeHead(status, { 'content-type': 'application/json' })
         .end(JSON.stringify({ digest }))).catch(() => outgoing.writeHead(503).end());
       return;
     }

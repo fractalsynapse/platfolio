@@ -8,6 +8,7 @@ export const githubFixtureSlug = 'platfolio-spoke-fixture';
 export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
 export const githubFixtureCommit = 'a'.repeat(40);
 export const githubFixtureNextCommit = 'c'.repeat(40);
+export const githubFixtureUpdateCommit = 'd'.repeat(40);
 export const githubFixtureCompose = 'services:\r\n  web:\r\n    build: .\r\n    ports: [8080:8080]\r\n# Selected GitHub file\r\n';
 const workflow = [
   'name: Build', 'run-name: Platfolio build ${{ inputs.build_id }}', 'on:', '  workflow_dispatch:', '    inputs:',
@@ -19,7 +20,7 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   const calls = { conversions: 0, tokens: 0, revoked: 0, removals: 0 };
   const builds = new Map<number, { title: string; commit: string }>();
-  const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false, advanceAfterRetry: false };
+  const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false, advanceSource: false };
   const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount, removalDelayed: false, updatedAt: '2026-12-05T00:00:00Z' };
   const account = () => ({ login: scope.owner, type: 'Organization' });
   const fetcher: typeof fetch = async (input, init) => {
@@ -82,7 +83,8 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
         assert.match(body.inputs.build_id, /^[a-f0-9-]{36}-\d+$/);
         const id = builds.size + 1;
         builds.set(id, { title: body.inputs.build_id, commit: body.inputs.source_commit });
-        if (id === 2 && buildBehavior.advanceAfterRetry) buildBehavior.head = githubFixtureNextCommit;
+        if (buildBehavior.advanceSource && id === 2) buildBehavior.head = githubFixtureNextCommit;
+        if (buildBehavior.advanceSource && id === 3) buildBehavior.head = githubFixtureUpdateCommit;
         if (buildBehavior.dropDispatchResponse) return new Response(null, { status: 502 });
         return Response.json({ workflow_run_id: id });
       }

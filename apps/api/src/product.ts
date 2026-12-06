@@ -151,6 +151,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.status === 409 && code === 'staging-changed') return 'stale';
           if (response.status === 409 && code === 'recovery-image-unavailable') return 'registry';
         },
+        async stageBuild(target, plan, previous, readOnly) {
+          const response = await worker.call('hosting-stage-build', { target, plan, previous, ...(readOnly ? { readOnly } : {}) });
+          if (response.ok) return StateSnapshotSchema.safeParse(response.body).data;
+          if (response.status !== 409) return;
+          switch ((response.detail as { code?: unknown } | undefined)?.code) {
+            case 'staging-changed': return 'staging_changed';
+            case 'staging-unhealthy': return 'staging_unhealthy';
+            case 'recovery-image-unavailable': return 'registry';
+          }
+        },
         async promote(target, plan, promotion, readOnly) {
           const mode = readOnly ? { readOnly } : {};
           const response = promotion.origin === 'build'
@@ -198,7 +208,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRedeploy : undefined, async (scope, receiptId) => {
           const retained = await acquisitions?.readRetention(scope, receiptId);
           return retained?.status === 200 && retained.body.status === 'verified_offline';
-        }, deploymentExecutor ? deploymentExecutor.previewPromotion : undefined);
+        }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined);
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, planEnvironmentChange: deployment?.tool, cancelOperation: applications.cancelTool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);

@@ -25,16 +25,18 @@ if (!app?.data || !environment) return sessionUnavailable();
 const appPath = { teamId: team.id, appId: app.data.id };
 const path = { ...appPath, environment };
 const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
-const [read, definitionResult, original, connections] = await Promise.all([
+const [read, definitionResult, original, connections, loadedEnvironment] = await Promise.all([
   client.GET(mappingsPath, { params: { path } }),
   client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
   owner ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
   owner ? client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'railway' } } }) : undefined,
+  owner && environment === 'staging' ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }) : undefined,
 ]).catch(() => []);
 if (read?.response.status === 404) return Astro.rewrite('/404');
 if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
 const definition = definitionResult.data;
 const sourceCommit = definition.compose?.commit;
+const previousSource = sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source' ? loadedEnvironment.data.applied : undefined;
 let buildCommit = sourceCommit ?? '';
 let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
@@ -66,8 +68,10 @@ if (Astro.request.method === 'POST') {
       body: updated,
     }).catch(() => null);
     if (result?.data && form.get('intent') === 'review') {
+      const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
       const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
-        params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } }, body: { action: 'deploy' },
+        params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } },
+        body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}) },
       }).catch(() => null);
       if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
       proposed = result.data.mappings;
@@ -116,6 +120,7 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
       <input type="hidden" name="revision" value={read.data.revision} />
       <input type="hidden" name="requestKey" value={requestKey} />
+      {previousSource && <input type="hidden" name="expectedAppliedDigest" value={previousSource.digest} />}
       <label>Hosting connection <select name="connectionId">
         <option value="">Choose later</option>
         {proposed.connectionId && !verifiedHosting.some(({ id }) => id === proposed.connectionId) &&
@@ -125,7 +130,7 @@ if (Astro.request.method === 'POST') {
       {!verifiedHosting.length && <p><a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway'}>Connect Railway</a> to choose it as the deployment target.</p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} />
       <div class="workspace-actions">
-        <button type="submit" class="button primary" name="intent" value="review">Save and review deployment</button>
+        <button type="submit" class="button primary" name="intent" value="review">{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>

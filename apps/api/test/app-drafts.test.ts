@@ -78,11 +78,11 @@ test('Compose drafts and independent hosting settings survive restart and share 
       assert.equal(command.body.repository, starterTarget.repository);
       assert.equal(command.body.commit, productionBuild ? newerSourceCommit : starterCommit);
       buildDispatches++;
-      if (productionBuild) return Response.json({ state: 'running', runId: 3, repositoryId: 123 });
+      if (productionBuild) return sourceProvider.run(command.body.buildId);
       return Response.json(command.body.attempt === 1 ? { state: 'unconfirmed' } : { state: 'running', runId: 2, repositoryId: 123 });
     }
     if (command.action === 'github-build-observe') {
-      if (productionBuild) return Response.json({ state: 'built', runId: 3, repositoryId: 123 });
+      if (productionBuild) return sourceProvider.run(command.body.buildId, true);
       return Response.json(command.body.attempt === 1 ? { state: 'failed', runId: 1, repositoryId: 123 } : { state: 'built', runId: 2, repositoryId: 123 });
     }
     if (command.action === 'registry-verify-build') return verifyBuildRegistry(command.body);
@@ -449,7 +449,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   productionBuild = true;
   await verifySourcePromotion({ client, mcp, stage: replayReport.stage, headers: auth('draft-owner'), commit: starterCommit,
     repo: starterTarget.repository, api: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, provider: sourceProvider });
-  assert.equal(buildDispatches, 3);
+  assert.equal(buildDispatches, 4);
   const changedReview = await client().POST('/teams/{teamId}/apps', {
     headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },
     body: { ...starterInput, source: { ...starterInput.source, repository: 'platfolio-fixtures/other-destination' } },
