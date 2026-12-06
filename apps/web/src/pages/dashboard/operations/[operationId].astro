@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import TeamNavigation from '../../../features/account/TeamNavigation.astro';
+import VerificationList from '../../../features/deployment/VerificationList.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -88,6 +89,11 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
+const app = deployment && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+  params: { path: { teamId: team.id, appId: operation.scope.appId } },
+}).catch(() => null);
+const deploymentPage = app && app.data && operation.scope.environment ? base + '/apps/' + encodeURIComponent(app.data.slug) + '/environments/' +
+  encodeURIComponent(operation.scope.environment) + '/deployments/' + encodeURIComponent(operation.id) : undefined;
 const reviewed = disconnect && operation.planId && await client.GET('/plans/{planId}', {
   params: { path: { planId: operation.planId } },
 }).catch(() => null);
@@ -103,10 +109,7 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    {operation.evidence.length > 0 && <ul class="panel workspace-list" aria-label={progress}>
-      {operation.evidence.map((entry) => <li><div><strong class="workspace-wrap-code">{entry.reference ?? 'Provider check'}</strong>
-        <span>{entry.result === 'verified' ? 'Verified' : entry.result === 'failed' ? 'Failed' : entry.result === 'unknown' ? 'Unconfirmed' : 'In progress'}</span></div></li>)}
-    </ul>}
+    <VerificationList observations={operation.evidence} label={progress} showTime={deployment} />
     {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
@@ -117,6 +120,7 @@ const connectionId = reviewed && reviewed.data?.targetConnection;
       {registrySetup && <a class="button primary" href={base + '/connections/registry'}>Back to container registry</a>}
       {repository && <a class="button secondary" href={repository + '/actions'}>Open GitHub Actions</a>}
       {draftPage && <a class="button primary" href={draftPage}>Inspect Compose</a>}
+      {deploymentPage && <a class="button primary" href={deploymentPage}>View deployment evidence</a>}
       {deployment && operation.planId && <a href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>View deployment review</a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
       {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}

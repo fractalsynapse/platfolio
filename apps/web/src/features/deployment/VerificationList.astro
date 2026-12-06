@@ -1,0 +1,20 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  observations: components['schemas']['Observation'][];
+  label: string;
+  showTime?: boolean;
+}
+const { observations, label, showTime } = Astro.props;
+const labels = { verified: 'Verified', failed: 'Failed', unknown: 'Unconfirmed', pending: 'In progress' };
+---
+{observations.length > 0 && <ul class="panel workspace-list" aria-label={label}>
+  {observations.map(({ reference, result, observedAt }) => <li>
+    <div><strong class="workspace-wrap-code">{reference ?? 'Provider check'}</strong>
+      <span>{labels[result ?? 'pending']}
+        {showTime && observedAt && <> · <time datetime={observedAt}>{new Date(observedAt).toLocaleString('en', { timeZone: 'UTC', timeZoneName: 'short' })}</time></>}
+      </span>
+    </div>
+  </li>)}
+</ul>}

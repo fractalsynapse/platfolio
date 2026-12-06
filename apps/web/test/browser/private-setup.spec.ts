@@ -335,6 +335,17 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
     return await page.getByRole('heading', { level: 1 }).textContent();
   }, { timeout: 45_000 }).toBe('Deployment verified');
   await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(/web · sha256:[a-f0-9]{64}/);
+  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(/web · sha256:[a-f0-9]{64}/);
+  await page.getByText('Show exact pins').click();
+  await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('heading', { name: 'Deployment complete' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const browseMarketplace = () => page.getByRole('navigation', { name: 'Team navigation' })
     .getByRole('link', { name: 'Marketplace', exact: true }).click();
   await browseMarketplace();

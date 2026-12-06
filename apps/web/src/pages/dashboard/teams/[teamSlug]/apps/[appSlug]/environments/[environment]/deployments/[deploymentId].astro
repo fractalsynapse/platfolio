@@ -1,0 +1,65 @@
+---
+import Workspace from '../../../../../../../../../layouts/Workspace.astro';
+import TeamNavigation from '../../../../../../../../../features/account/TeamNavigation.astro';
+import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
+import { installationRole } from '../../../../../../../../../server/installation.ts';
+import { sessionUnavailable } from '../../../../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../../../../server/team.ts';
+
+if (installationRole() !== 'spoke') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const { appSlug, environment, deploymentId } = Astro.params;
+if (!appSlug || !environment || !deploymentId) return Astro.rewrite('/404');
+const app = await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+  params: { path: { teamId: team.id, appSlug } },
+}).catch(() => null);
+if (app?.response.status === 404) return Astro.rewrite('/404');
+if (!app?.data) return sessionUnavailable();
+const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+  params: { path: { teamId: team.id, appId: app.data.id, environment, deploymentId } },
+}).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const { desired, applied, evidence, operationId, state } = result.data;
+const apps = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/apps';
+const title = state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
+const status = state === 'succeeded' ? 'The provider reported the reviewed images running.'
+  : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
+  : 'The provider is still checking the selected environment.';
+const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
+const settings = apps + '/' + encodeURIComponent(appSlug) + '/environments/' + encodeURIComponent(environment) + '/configuration';
+---
+<Workspace title={title} team={team} teams={teams}>
+  <TeamNavigation slug={team.slug} owner={team.role === 'owner'} />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={apps}>Apps</a> / {app.data.displayName} /
+    {environment} / <span aria-current="page">Deployment</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.data.displayName} · {environment}</p></header>
+  <p class:list={[state === 'failed' || state === 'uncertain' ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>
+  <div class="workspace-launch-layout">
+    <section>
+      <h2>Service checks</h2>
+      {evidence.length ? <VerificationList observations={evidence} label="Service checks" showTime /> : <p>Waiting for verified service evidence.</p>}
+    </section>
+    <section class="panel">
+      <h2>Deployment evidence</h2>
+      <dl class="workspace-wrap-code">
+        <dt>Environment</dt><dd>{environment}</dd>
+        <dt>Requested pin</dt><dd>{pinLabel(desired)}</dd>
+        <dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd>
+      </dl>
+      {(desired || applied) && <details class="workspace-wrap-code">
+        <summary>Show exact pins</summary>
+        {desired && <p>Requested <code>{desired.digest}</code></p>}
+        {applied && <p>Applied <code>{applied.digest}</code></p>}
+      </details>}
+    </section>
+  </div>
+  <div class="workspace-actions">
+    {operationId && <a class="button primary" href={'/dashboard/operations/' + encodeURIComponent(operationId)}>View operation</a>}
+    {team.role === 'owner' && <a href={settings}>Open configuration</a>}
+    <a href={apps}>Back to apps</a>
+  </div>
+</Workspace>
