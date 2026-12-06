@@ -105,7 +105,7 @@ Use disposable local databases or schemas for rebuild and reset tests. A hosted 
 
 **Gate.** All three platform variants reach an authorized outcome. Build, acquired release, verification, and app runtime are separate observations. [App launch](design-index.md#3-choose-a-platform-and-get-an-app-running) · [Build and artifacts](design-index.md#6-build-retain-artifacts-and-ship-changes)
 
-For P4.4, bring forward the first-party path for an approved free Starter Web OCI release on staging. Use its verified immutable artifacts and the product publication and acquisition paths. Broader publisher and access workflows remain P7.
+For P4.4, restore the approved first-party Starter Web OCI 0.1.1 publication from its original staging registry digest and pinned recipe. Verify both before committing the listing and release records together. Exercise the product catalog, acquisition and deployment through the existing spoke. Keep self-service publishing, visibility management, and coverage in P7.
 
 ## P5 · Daily operations and recovery
 

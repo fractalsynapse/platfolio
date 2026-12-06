@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
 import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, signToken } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
@@ -88,7 +89,8 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   const now = new Date().toISOString();
   const releaseId = 'fixture-starter-0.1.0';
   const composeDigest = 'sha256:' + 'b'.repeat(64);
-  t.mock.method(app.ctx.store, 'readMarketplaceCatalogPublications', async () => [{
+  const readPublications = app.ctx.store.readMarketplaceCatalogPublications.bind(app.ctx.store);
+  t.mock.method(app.ctx.store, 'readMarketplaceCatalogPublications', async () => [...await readPublications(), {
     platform: platform.value, descriptor, visibility: 'published', publisher: 'fixture-publisher', summary: 'Fixture source starter',
     releaseId, firstPublishedAt: now, publishedAt: now, delivery: 'source', composeDigest, acquisitions: 0,
   }]);
@@ -215,4 +217,48 @@ test('the spoke worker redeems one approved hub launch, reads its catalog, and o
   assert.ok(after);
   assert.equal(after.evidence?.some(({ reference }) => reference === 'marketplace-disconnected'), false);
   assert.deepEqual(await app.ctx.store.getInstallationJournal(hubTeamId, placement.actorId, intentId), originalDeployment);
+
+  const ociListingId = 'retained-fixture-platform';
+  const imageDigest = 'sha256:' + '3'.repeat(64);
+  const pin = `registry.fixture.test/releases/${ociListingId}/0.1.1/web:release@${imageDigest}`;
+  const oci = { platformId: ociListingId, version: '0.1.1', installer: 'compose-bundle@1', images: [pin],
+    bundle: { compose: 'services: {}', inventory: 'variables: []', offer: 'free' as const,
+      deployment: { configuration: 'platform: {}', services: { web: pin } } } };
+  assert.equal(await app.ctx.store.recoverMarketplaceCatalogRelease({
+    platform: { id: ociListingId, publisherTeamId: hubTeamId, slug: 'retained-fixture', title: 'Retained fixture', variant: 'hosted-application' },
+    descriptor: oci, summary: 'Reviewed immutable release', sourceCommit: '4'.repeat(40),
+  }), 'created');
+  const listing = (await rest.GET('/platforms/{listingId}', { params: { path: { listingId: ociListingId } } })).data;
+  const ociReleaseId = listing?.latestReleaseId;
+  assert.ok(ociReleaseId);
+  const release = (await rest.GET('/platforms/{listingId}/releases/{releaseId}', {
+    params: { path: { listingId: ociListingId, releaseId: ociReleaseId } },
+  })).data;
+  assert.ok(release);
+  assert.deepEqual(release.pin.images, [{ service: 'web', digest: imageDigest }]);
+  assert.equal(release.pin.digest, 'sha256:' + marketplacePlatformDescriptorDigest(oci));
+  assert.doesNotMatch(JSON.stringify(release), /registry\.fixture\.test/);
+
+  const mcp = new Client({ name: 'restored-catalog-verification', version: '0.1.0' },
+    { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  try {
+    await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', local), {
+      requestInit: { headers: { Authorization: 'Bearer ' + signToken(identity, {
+        audience: hub + '/mcp', scope: 'catalog:read', extra: { azp: 'fixture-mcp' },
+      }) } },
+    }));
+    const mcpRelease = await mcp.callTool({ name: 'platfolio_get_platform_release',
+      arguments: { listingId: ociListingId, releaseId: ociReleaseId } });
+    assert.deepEqual(mcpRelease.structuredContent, { ok: true, result: release });
+  } finally { await mcp.close(); }
+  const bought = await retried.acquireProduct({ releaseId: ociReleaseId }, 'fixture-oci-acquisition');
+  assert.equal(bought.status, 200);
+  assert.ok('body' in bought);
+  assert.deepEqual(bought.body.receipt.pin, release.pin);
+  assert.deepEqual(bought.body.acquisition.release.bundle, oci.bundle);
+  const preserved = await issue(proof.acquisitionProof(selection, renewedId));
+  assert.equal(preserved.status, 200);
+  assert.deepEqual(await preserved.json(), acquired);
+  assert.deepEqual(await app.ctx.store.getMarketplacePublisherRelease(hubTeamId, platform.value.id, '0.1.0'), descriptor);
+
 });

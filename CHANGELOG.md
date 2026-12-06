@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Recover an approved staging marketplace release from retained OCI storage (#288)
+
+The staging deploy verifies the original OCI graph and release recipe before
+restoring the catalog entry for acquisition. Repeat recovery preserves the
+existing release identity and pin.
+
 ### Added — Connect an existing registry to a private workspace (#288)
 
 Verify an exact image before saving its scoped pull credential in the workspace’s

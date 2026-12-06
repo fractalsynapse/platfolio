@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "23.0.0";
+var CONTRACT_VERSION = "23.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26109,6 +26109,12 @@ var MarketplacePlatformSchema = external_exports.object({
 var MarketplacePlatformAliasSchema = MarketplacePlatformSchema.pick({ id: true, variant: true }).extend({
   legacyTemplate: MarketplaceReleasePublicationSchema.shape.template
 });
+var RetainedCatalogReleaseSchema = external_exports.strictObject({
+  platform: MarketplacePublisherPlatformSchema,
+  descriptor: MarketplacePlatformDescriptorSchema,
+  summary: external_exports.string().trim().min(1).max(1200),
+  sourceCommit: MarketplaceReleaseSelectionSchema.shape.revision
+}).refine(({ platform, descriptor }) => platform.id === descriptor.platformId && platform.variant !== "starter-template" && Boolean(descriptor.bundle?.deployment));
 var MarketplacePlatformAcquisitionInputSchema = MarketplacePlatformReleaseSchema.pick({
   platformId: true,
   version: true,

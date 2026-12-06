@@ -10,3 +10,6 @@ policy:
   publicDiscovery: Published listings only. Unlisted and retired listings are available by direct identifier.
   publication: Storage records supply approved metadata and the same private release descriptor used by delivery.
   projection: Expose published metadata and immutable pins. Keep bundle contents, private source and registry coordinates out of this projection.
+  recovery: A reviewed first-party recovery can reattach an existing OCI namespace to its approved publisher.
+    Registry manifests and recipe must verify before storage. Commit the listing, immutable release and audit
+    together. Preserve existing IDs, descriptors, availability and receipts on retry.

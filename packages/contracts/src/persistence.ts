@@ -5,7 +5,7 @@ import type { MarketplaceReauthorization, MarketplaceReauthorizationRequest, Mar
 import type { DevelopmentAllocation, DevelopmentContributorCapacity, DevelopmentContributorProfile, DevelopmentPeriod, DevelopmentPrice, DevelopmentSubscription } from './development-subscription.ts';
 import type {
   MarketplacePlatformAcquisition, MarketplacePlatformAcquisitionInput, MarketplacePlatformAcquisitionRecord, MarketplacePlatformAlias, MarketplacePlatformCreation,
-  MarketplaceCatalogPublication, MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
+  MarketplaceCatalogPublication, RetainedCatalogRelease, CatalogRecoveryResult, MarketplacePlatformDescriptor, MarketplacePublishedPlatformRelease, MarketplacePublisherPlatform, MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import type { VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import type { InstallationJournal } from './installation-journal.ts';
@@ -604,6 +604,7 @@ export interface Store {
   getMarketplacePublisherPlatform(teamId: string, platformId: string): Promise<MarketplacePublisherPlatform | undefined>;
   publishMarketplacePlatformRelease(teamId: string, descriptor: MarketplacePlatformDescriptor): Promise<'created' | 'existing' | 'conflict' | 'not-found'>;
   listMarketplacePublishedPlatformReleases(): Promise<MarketplacePublishedPlatformRelease[]>;
+  recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease): Promise<CatalogRecoveryResult>;
   readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]>;
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
   saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;

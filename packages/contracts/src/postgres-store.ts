@@ -7,6 +7,7 @@ import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
 import { postgresAppBuilds } from './postgres-app-builds.ts';
+import { recoverMarketplaceCatalogRelease } from './postgres-catalog-recovery.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import { migrationLedgerIsCurrent } from './migrations.ts';
 import { staleProfile, type PersonProfile, type PersonProfileWrite, type ProfileSnapshot } from './person-profile.ts';
@@ -29,7 +30,7 @@ import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketpl
 import { MarketplaceRecoveryCheckpointSchema, sameRecoverySelection, type MarketplaceRecoveryCheckpoint } from './marketplace-recovery.ts';
 import {
   MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAliasSchema, MarketplacePlatformDescriptorSchema, MarketplacePublisherPlatformSchema, MarketplaceReleasePublicationSchema,
-  type MarketplaceCatalogPublication, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplaceReleasePublication,
+  type MarketplaceCatalogPublication, type RetainedCatalogRelease, type MarketplacePlatformAcquisitionInput, type MarketplacePlatformCreation, type MarketplacePlatformDescriptor, type MarketplaceReleasePublication,
 } from './marketplace-release.ts';
 import { MarketplaceInstallRecordSchema, type VerifiedMarketplaceInstall } from './marketplace-install.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
@@ -906,6 +907,12 @@ export class PostgresStore implements Store {
       platform: MarketplacePublisherPlatformSchema.parse(platform),
       descriptor: MarketplacePlatformDescriptorSchema.parse(descriptor),
     }));
+  }
+
+  async recoverMarketplaceCatalogRelease(input: RetainedCatalogRelease) {
+    return recoverMarketplaceCatalogRelease(this.pool, this.q.bind(this), input, async (client, entry) => {
+      if (!(await this.appendAuditRecord(client, entry)).ok) throw new Error('Cannot audit marketplace recovery');
+    });
   }
 
   async readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]> {
