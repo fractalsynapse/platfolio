@@ -59,9 +59,10 @@ if (Astro.request.method === 'POST' && installer && connected?.data) {
       <p class="workspace-kicker">Configure <span aria-hidden="true">›</span> Review <span aria-hidden="true">›</span> Launch</p>
       {eligible.length ? <form class="workspace-form" method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
-        <label>Workspace name <input name="name" placeholder="studio-sandbox" required minlength="2" maxlength="63" pattern="[a-z][a-z0-9\-]{1,62}" value={name} />
+        <p>Fields marked with an asterisk (*) are required.</p>
+        <label><span>Workspace name <span class="required-mark" aria-hidden="true">*</span></span><input name="name" placeholder="studio-sandbox" required minlength="2" maxlength="63" pattern="[a-z][a-z0-9\-]{1,62}" value={name} />
           <small>This name is also used for your Railway project.</small></label>
-        <label>Railway workspace <select name="connection" required>
+        <label><span>Railway workspace <span class="required-mark" aria-hidden="true">*</span></span><select name="connection" required>
           {eligible.map(({ id, label }) => <option value={id}>{label}</option>)}
         </select></label>
         <div class="workspace-actions"><button type="submit" class="button primary">Review launch</button><a href={base}>Cancel</a></div>
@@ -73,7 +74,7 @@ if (Astro.request.method === 'POST' && installer && connected?.data) {
     </div>
     <aside class="panel workspace-highlight">
       <h2>Installer</h2><strong>Platfolio {installer.version}</strong>
-      <p>Includes the site, API, Keycloak, OpenBao, and storage. Railway bills the connected account for its resources.</p>
+      <p>Includes the site, API, identity, a vault, and storage. Railway bills the connected account for its resources.</p>
     </aside>
   </section>}
 </Workspace>

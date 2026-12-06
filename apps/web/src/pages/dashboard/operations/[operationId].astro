@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import TeamNavigation from '../../../features/account/TeamNavigation.astro';
 import VerificationList from '../../../features/deployment/VerificationList.astro';
+import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import Workspace from '../../../layouts/Workspace.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -37,12 +38,12 @@ const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
 if (!team && !setup) return Astro.rewrite('/404');
-const fromSetup = Astro.url.searchParams.get('from') === 'setup';
+const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
 const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
 if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
 const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
-const base = team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : fromSetup ? setupLink : '/dashboard/administration';
+const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : '/dashboard/administration';
 if (team && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
@@ -65,6 +66,11 @@ if (team && Astro.request.method === 'POST') {
 const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
+const next = fromSetup && ready ? setupLink : undefined;
+if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
+  const verified = operation.evidence.filter(({ result }) => result === 'verified').length;
+  return Response.json({ working, next, verified, checks: operation.evidence.length }, { headers: { 'Cache-Control': 'no-store' } });
+}
 const canRetry = operation.retryable && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const update = operation.action === 'update_private_workspace';
@@ -73,7 +79,7 @@ const imageCheckFailed = build && operation.evidence.some(({ source, result }) =
 const title = build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : promotion ? 'Production promotion' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = build ? 'Build verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'OpenBao progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const progress = build ? 'Build verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const heading = ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
   : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
@@ -92,9 +98,9 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
   : starter ? (ready ? 'GitHub confirmed the starter commit and its CI workflows in the selected repository.'
     : 'Review the repository change before Platfolio creates the starter commit.')
   : preparedApp ? (ready ? 'The source is available to review in this workspace.' : 'Review the source issues before setting up deployment.')
-  : marketplace ? (ready ? 'Platfolio verified the hub team and private workspace. Return to setup to continue.'
+  : marketplace ? (ready ? 'Platfolio verified the hub team and private workspace.'
   : working ? 'Platfolio is checking the hub team’s marketplace access.' : 'Return to setup to retry or connect later.')
-  : vault ? (ready ? 'Return to setup to continue.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The OpenBao operation needs attention.')
+  : vault ? (ready ? 'Platfolio verified this vault step.' : working ? 'Platfolio is checking secret storage in this workspace.' : 'The vault operation needs attention.')
   : mail ? (ready ? 'Your installation sent the verification email and saved the relay.' : working
   ? 'Platfolio is sending the verification email.' : 'Platfolio couldn’t confirm the relay change.')
   : ready ? (domain ? 'Review the DNS and HTTPS evidence on the Domains page.' : 'Platfolio verified the production deployment on Railway.')
@@ -127,6 +133,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
   </header>
   <section class="workspace-block">
     {error && <p class="workspace-error" role="alert">{error}</p>}
+    <OperationProgress {working} {...(next ? { next } : {})} />
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build} />
     {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
@@ -142,7 +149,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {buildRun && <a href={buildRun}>Open GitHub run</a>}
       {deployment && operation.planId && <a href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>View deployment review</a>}
       {(ready || domain) && workspacePage && <a class="button primary" href={workspacePage}>{domain ? 'View domains' : 'View private workspace'}</a>}
-      {working && <a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a>}
+      {working && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}
       {operation.cancellable && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" name="action" value="cancel" class="button secondary">Cancel promotion</button>

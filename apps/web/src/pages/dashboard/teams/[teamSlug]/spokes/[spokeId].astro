@@ -1,10 +1,13 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
+import { recordedSpokePin } from '@platfolio/workspaces';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import SpokeFirstSignIn from '../../../../../features/setup/SpokeFirstSignIn.astro';
+import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
+import TeamNavigation from '../../../../../features/account/TeamNavigation.astro';
 import { installationRole } from '../../../../../server/installation.ts';
-import { firstSignInActionKey, redirect, sessionActionKey, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
+import { confirmFirstSignIn, firstSignInActionKey, redirect, resumeFirstSignIn, sessionActionKey, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { openProviderFlow } from '../../../../../server/provider-flow.ts';
 
@@ -25,32 +28,42 @@ const owner = team.role === 'owner';
 const setupKey = owner && spoke.site && spoke.state === 'succeeded' && firstSignInActionKey(Astro.cookies, spoke.id, Astro.url.pathname);
 const marketplaceDisconnected = spoke.evidence?.some(({ source, reference, result }) =>
   source === 'platfolio' && reference === 'marketplace-disconnected' && result === 'verified');
-const available = owner && spoke.state === 'succeeded'
-  ? (await client.GET('/spoke-packages').catch(() => null))?.data?.items[0] : undefined;
+const [installed, available] = await Promise.all([
+  client.GET('/spoke-packages/{releaseId}', { params: { path: { releaseId: spoke.packageReleaseId } } }).then(({ data }) => data).catch(() => undefined),
+  owner && spoke.state === 'succeeded' ? client.GET('/spoke-packages').then(({ data }) => data?.items[0]).catch(() => undefined) : undefined,
+]);
+const revision = (installed?.pin ?? recordedSpokePin(spoke.packageReleaseId))?.sourceCommit;
+const version = installed?.version;
+const installer = version && !version.startsWith('Build ') ? 'Platfolio ' + version
+  : revision ? 'Platfolio build ' + revision.slice(0, 8) : 'Pinned Platfolio build';
+const deploymentLabels: Partial<Record<typeof spoke.state, string>> = { succeeded: 'Deployment verified', failed: 'Deployment failed',
+  cancelled: 'Deployment cancelled', uncertain: 'Deployment needs attention' };
+const deployment = deploymentLabels[spoke.state] ?? 'Deployment in progress';
 const update = available && available.id !== spoke.packageReleaseId ? available : undefined;
 let error: string | undefined;
 let firstSignInError: string | undefined;
 let reconnect = false;
-let confirm = false;
 let firstSignIn: components['schemas']['BootstrapCredential'] | undefined;
+const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.url, setupKey);
 if (owner && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } };
   const action = form?.get('action');
-  if (action === 'confirm-identity') return startSignIn(Astro.cookies, Astro.url.pathname, true);
+  if (action === 'confirm-identity' && setupKey) return confirmFirstSignIn(Astro.cookies, Astro.url.pathname, setupKey);
   if (action === 'first-sign-in') {
     if (!setupKey) return sessionUnavailable();
     const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/first-sign-in', { params: {
       path: { teamId: team.id, spokeId: spoke.id }, header: { 'Idempotency-Key': setupKey },
     } }).catch(() => null);
     firstSignIn = result?.data;
-    confirm = result?.error?.code === 'verification_required';
+    const confirm = result?.error?.code === 'verification_required';
     if (!firstSignIn) firstSignInError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t show the first sign-in password.';
     if (Astro.request.headers.get('Accept') === 'application/json') {
       return Response.json({ credential: firstSignIn, error: firstSignInError, confirm }, {
         status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' },
       });
     }
+    if (confirm) return confirmFirstSignIn(Astro.cookies, Astro.url.pathname, setupKey);
     Astro.response.headers.set('Referrer-Policy', 'same-origin');
   } else if (action === 'reconnect') {
     const result = await client.POST('/teams/{teamId}/connections', { params,
@@ -79,18 +92,29 @@ if (owner && Astro.request.method === 'POST') {
 ---
 <Workspace title={spoke.name} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private Platfolio</p></header>
+  <TeamNavigation slug={team.slug} {owner} />
+  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
+  <p class="muted"><strong class="deployment-status" data-ready={spoke.state === 'succeeded'}>{deployment}</strong> {installer}</p>
   {owner && spoke.site && spoke.state === 'succeeded' &&
-    <SpokeFirstSignIn site={spoke.site} credential={firstSignIn} error={firstSignInError} confirm={confirm} />}
-  <section class="workspace-block">
-    <h2>Production</h2>
-    <p>{spoke.state === 'succeeded' ? 'Deployment verified' : 'Open the operation for progress and next steps.'}</p>
+    <SpokeFirstSignIn site={spoke.site} credential={firstSignIn} error={firstSignInError} {resume} />}
+  {spoke.site && <section class="workspace-block details-section">
+    <h2>Workspace address</h2>
+    <WorkspaceFacts>
+      <div><dt>Current address</dt><dd><a href={spoke.site}>{new URL(spoke.site).hostname}</a></dd></div>
+      {owner && <div><dt>Custom domain</dt><dd><a href={Astro.url.pathname + '/domains'}>Manage domains</a></dd></div>}
+    </WorkspaceFacts>
+  </section>}
+  <section class="workspace-block details-section">
+    <h2>Launch details</h2>
+    <WorkspaceFacts>
+      <div><dt>Workspace</dt><dd>{spoke.name}</dd></div>
+      <div><dt>Deployment</dt><dd>Production</dd></div>
+      <div><dt>Installer</dt><dd>{installer}</dd></div>
+    </WorkspaceFacts>
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    <p class="workspace-wrap-code">Installed package <code>{spoke.packageReleaseId}</code></p>
-    {update && <p>Platfolio {update.version} is available for this workspace.</p>}
+    {update && <p>A Platfolio update is available for this workspace.</p>}
     <div class="workspace-actions">
-      {spoke.site && <a class="button primary" href={spoke.site}>Open private workspace</a>}
-      {owner && spoke.site && <a class="button secondary" href={Astro.url.pathname + '/domains'}>Manage domains</a>}
+      {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site}>Open private workspace</a>}
       {owner && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
         <button type="submit" name="action" value="reauthorize-marketplace" class="button secondary">Reconnect marketplace</button>
       </form>}
@@ -109,3 +133,10 @@ if (owner && Astro.request.method === 'POST') {
     </div>
   </section>
 </Workspace>
+<style>
+  .deployment-status { display: inline-block; background: var(--attention-bg); color: var(--attention); border-radius: 1rem; padding: .1rem .55rem; margin-inline-end: .4rem; }
+  .deployment-status[data-ready="true"] { background: var(--success-bg); color: var(--success); }
+  .details-section { max-inline-size: none; }
+  .details-section > :is(h2, p) { margin-block-end: .5rem; }
+  .details-section > p, .details-section > .workspace-actions { margin-block-start: .75rem; }
+</style>

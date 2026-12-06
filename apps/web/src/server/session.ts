@@ -8,6 +8,7 @@ import { productClient } from './product.ts';
 
 const browserCookie = 'platfolio-authorization';
 const sessionCookie = 'platfolio-session';
+const firstSignInResumeCookie = 'platfolio-resume-first-sign-in';
 const handoffSeconds = 15 * 60;
 const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 
@@ -80,6 +81,17 @@ export function firstSignInActionKey(cookies: AstroCookies, spokeId: string, pat
   // This is an idempotency key, not the web session handle. Its path binds it to this workspace.
   cookies.set(name, current, { ...cookieOptions(), path, maxAge: operatorSessionSeconds });
   return current;
+}
+
+export function confirmFirstSignIn(cookies: AstroCookies, path: string, setupKey: string): Promise<Response> {
+  cookies.set(firstSignInResumeCookie, setupKey, { ...cookieOptions(), path, maxAge: handoffSeconds });
+  return startSignIn(cookies, path + '?resume=first-sign-in', true);
+}
+
+export function resumeFirstSignIn(cookies: AstroCookies, url: URL, setupKey: string): boolean {
+  if (url.searchParams.get('resume') !== 'first-sign-in' || cookies.get(firstSignInResumeCookie)?.value !== setupKey) return false;
+  cookies.delete(firstSignInResumeCookie, { ...cookieOptions(), path: url.pathname });
+  return true;
 }
 
 export async function startSignIn(cookies: AstroCookies, destination: string, confirm = false): Promise<Response> {

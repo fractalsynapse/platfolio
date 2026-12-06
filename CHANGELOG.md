@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Improved — Simplify private workspace setup (#288)
+
+Show a short installer label and open the password dialog after any required
+hub confirmation. Mark required fields, select SMTP encryption by standard
+port, and explain the two files needed for the vault. Setup checks update in
+place and continue to setup after verification.
+
 ### Fixed — Recover an interrupted private workspace password reveal (#288)
 
 The workspace page stays open when a password request is interrupted. The

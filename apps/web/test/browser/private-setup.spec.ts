@@ -23,48 +23,47 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(site + '/dashboard/setup');
   await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
 
+  const relayPort = page.getByRole('spinbutton', { name: 'Port', exact: true });
+  await expect(relayPort).toHaveValue('465');
+  await expect(page.getByText('Port 465 uses TLS automatically.')).toBeVisible();
+  await expect(page.getByText('Fields marked with an asterisk (*) are required.')).toBeVisible();
+  await expect(page.getByLabel('Encryption')).toBeHidden();
+  await relayPort.fill('587');
+  await expect(page.getByText('Port 587 uses STARTTLS automatically.')).toBeVisible();
+  await expect(page.getByLabel('Encryption')).toBeHidden();
+  await expect(page.getByLabel('SMTP host')).toHaveAttribute('required', '');
+
   async function submit(port: string) {
     await page.getByLabel('SMTP host').fill('mailpit');
-    await page.getByLabel('Port', { exact: true }).fill(port);
+    await relayPort.fill(port);
     await page.getByLabel('Encryption').selectOption('starttls');
     await page.getByLabel('Username').fill('fixture-mail');
-    await page.getByLabel('Password', { exact: true }).fill('fixture-relay-password');
+    await page.locator('input[name="password"]').fill('fixture-relay-password');
     await page.getByLabel('From email').fill('notifications@fixture.test');
     await page.getByRole('button', { name: 'Verify and save relay' }).click();
     await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
   }
   await submit('1099');
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByText('The relay did not send the verification email.', { exact: false }).count();
-  }).toBe(1);
+  await expect(page.getByText('The relay did not send the verification email.', { exact: false })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('link', { name: 'Return to setup' }).click();
   await expect(page.getByRole('heading', { name: 'Set up email' })).toBeVisible();
   await page.reload();
 
   await submit('1025');
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Mail relay verified' }).count();
-  }, { timeout: 20_000 }).toBe(1);
+  await expect(page.getByRole('heading', { name: 'Prepare secret storage' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/You need both files/)).toBeVisible();
   await expect.poll(async () => {
     const result = await fetch(mailpit + '/api/v1/search?' + new URLSearchParams({ query: 'to:owner@fixture.test' }));
     const inbox = await result.json() as { messages: { Subject: string }[] };
     return inbox.messages.some(({ Subject }) => Subject === 'Platfolio SMTP test');
   }).toBe(true);
-  await page.getByRole('link', { name: 'Return to setup' }).click();
-  await expect(page.getByRole('heading', { name: 'Prepare secret storage' })).toBeVisible();
   const ownerKey = info.outputPath('owner-key.json');
   const [keyFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download owner key' }).click()]);
   await keyFile.saveAs(ownerKey);
   await page.getByLabel('I saved the owner key').check();
-  await page.getByRole('button', { name: 'Initialize OpenBao' }).click();
+  await page.getByRole('button', { name: 'Initialize vault' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Recovery file ready' }).count();
-  }, { timeout: 45_000 }).toBe(1);
-  await page.getByRole('link', { name: 'Return to setup' }).click();
+  await expect(page.getByRole('heading', { name: 'Save the vault recovery file' })).toBeVisible({ timeout: 45_000 });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
   await page.reload();
@@ -74,17 +73,15 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   const recovery = info.outputPath('encrypted-recovery.json');
   const [recoveryFile] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download recovery file' }).click()]);
   await recoveryFile.saveAs(recovery);
+  await expect(page.getByLabel('Saved owner key')).toHaveAttribute('required', '');
+  const recoveryInput = page.getByLabel(/^Recovery file/);
+  await expect(recoveryInput).toHaveAttribute('required', '');
   await page.getByLabel('Saved owner key').setInputFiles(ownerKey);
-  await page.getByLabel('Recovery file', { exact: true }).setInputFiles(recovery);
-  await page.getByLabel('I saved the recovery file').check();
+  await recoveryInput.setInputFiles(recovery);
+  await page.getByLabel('I saved both the owner key and recovery file').check();
   await page.getByRole('button', { name: 'Verify secret storage' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Secret storage verified' }).count();
-  }, { timeout: 45_000 }).toBe(1);
-  await page.getByRole('link', { name: 'Return to setup' }).click();
-  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByText(`The ${external ? 'existing' : 'included'} private registry is configured for this workspace.`)).toBeVisible();
   await expect(page.getByText('Hub team Fixture team')).toBeVisible();
   await page.getByRole('button', { name: 'Finish setup and connect later' }).click();
@@ -94,26 +91,18 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('checkbox', { name: /Connect to the Platfolio marketplace/ }).check();
   await page.getByRole('button', { name: 'Save marketplace choice' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByText(/could not verify the marketplace/).count();
-  }).toBe(1);
+  await expect(page.getByText(/could not verify the marketplace/)).toBeVisible({ timeout: 20_000 });
   await page.getByRole('link', { name: 'Return to setup' }).click();
   await expect(page.getByRole('checkbox', { name: /Connect to the Platfolio marketplace/ })).toBeChecked();
   await page.getByRole('button', { name: 'Retry marketplace connection' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Marketplace connected' }).count();
-  }, { timeout: 20_000 }).toBe(1);
-  await page.getByRole('link', { name: 'Return to setup' }).click();
-  await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible();
+  await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await page.goto(site + '/dashboard/administration');
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible();
   await expect(page.getByLabel('SMTP host')).toHaveValue('mailpit');
-  await expect(page.getByLabel('Port', { exact: true })).toHaveValue('1025');
+  await expect(relayPort).toHaveValue('1025');
   await expect(page.getByLabel('Username')).toHaveValue('fixture-mail');
-  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+  await expect(page.locator('input[name="password"]')).toHaveValue('');
 
   const owner = 'owner@fixture.test';
   await page.goto(site + '/dashboard/account/emails');
@@ -284,10 +273,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('heading', { name: 'Reconnect marketplace' })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm marketplace connection' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\/.+\?from=setup/);
-  await expect.poll(async () => {
-    await page.reload();
-    return page.getByRole('heading', { name: 'Marketplace connected' }).count();
-  }).toBe(1);
+  await expect(page.getByText('Marketplace connected to Fixture team.')).toBeVisible({ timeout: 20_000 });
   await page.goto(marketplace);
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
