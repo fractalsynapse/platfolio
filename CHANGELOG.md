@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resume an interrupted release verification (#288)
+
+Resume an interrupted registry check from its operation page. The spoke
+reuses the saved receipt and reports success after verifying its acquired pin.
+
 ### Fixed — Verify and repair a retained release from its receipt (#288)
 
 Spoke owners can check a previously retained release again. If OCI content is

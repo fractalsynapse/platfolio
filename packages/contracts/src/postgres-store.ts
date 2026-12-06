@@ -1317,6 +1317,14 @@ export class PostgresStore implements Store {
     return row ? { ...row, createdAt: iso(row.createdAt) } as SpokeRetentionOperation : undefined;
   }
 
+  async reserveSpokeRetentionRetry(id: string, personId: string, requestDigest: string) {
+    if (!z.uuid().safeParse(id).success) return false;
+    const result = await this.pool.query(`INSERT INTO ${this.q('spoke_release_retention_retries')} (operation_id, request_digest)
+      SELECT r.id, $3 FROM ${this.q('spoke_release_retention')} r JOIN ${this.q('team_members')} m ON m.team_id = r.team_id
+      WHERE r.id = $1 AND m.person_id = $2 AND m.role = 'owner' ON CONFLICT DO NOTHING`, [id, personId, requestDigest]);
+    return result.rowCount === 1;
+  }
+
   async readSpokeAcquisition(teamId: string, receiptId: string) {
     const { rows: [row] } = await this.pool.query(
       `SELECT document FROM ${this.q('spoke_acquisitions')} WHERE team_id = $1 AND receipt_id = $2`, [teamId, receiptId]);

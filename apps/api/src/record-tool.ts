@@ -6,7 +6,7 @@ type RecordResult = { status: 200 | 201 | 202; body: object } |
   { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string; code?: ProductProblem['code'] };
 
 export function bindRecordTool(contract: ProductContract, operationId: string,
-  write: (args: Record<string, unknown>, personId: string) => Promise<RecordResult>, effect: 'record' | 'preview' | 'cancel' = 'record') {
+  write: (args: Record<string, unknown>, personId: string) => Promise<RecordResult>, effect: 'record' | 'preview' | 'cancel' | 'retry' = 'record') {
   if (contract.operations.get(operationId)?.policy.effect !== effect) {
     throw new Error(operationId + ' must declare a ' + effect + ' operation');
   }

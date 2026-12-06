@@ -642,6 +642,7 @@ export interface Store {
   saveSpokeAcquisition(input: SpokeAcquisitionRequest, acquired: SpokeAcquiredRelease): Promise<SpokeAcquisitionReservation>;
   listSpokeAcquisitions(teamId: string): Promise<SpokeAcquiredRelease[]>;
   reserveSpokeRetention(operation: SpokeRetentionOperation): Promise<SpokeRetentionOperation | undefined>;
+  reserveSpokeRetentionRetry(id: string, personId: string, requestDigest: string): Promise<boolean>;
   readSpokeRetention(id: string, personId: string): Promise<SpokeRetentionOperation | undefined>;
   readSpokeAcquisition(teamId: string, receiptId: string): Promise<SpokeAcquiredRelease | undefined>;
   findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string):

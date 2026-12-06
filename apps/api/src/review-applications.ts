@@ -4,6 +4,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import type { bindConnectionReviews } from './connection-reviews.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { bindWorkspaceLaunch } from './workspace-launch.ts';
+import type { bindSpokeAcquisitions } from './spoke-acquisitions.ts';
 import type { starterReviews } from '@platfolio/deployments/starter-review';
 import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { sourceBuilds } from '@platfolio/deployments/builds';
@@ -13,7 +14,7 @@ import { bindRecordTool } from './record-tool.ts';
 export function bindReviewApplications(contract: ProductContract, context: KernelContext,
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
-  builds?: ReturnType<typeof sourceBuilds>) {
+  builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation']) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -44,10 +45,16 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       return await workspace?.apply(review, saved, operator) ?? { status: 404 };
     }),
     retry: bindProtectedOperation(contract, context, 'retryOperation', async ({ path, operator, headers }) => {
+      const id = String(path.operationId);
+      const key = headers.get('Idempotency-Key')!;
+      if (operator.claims.clientId === 'platfolio-web' || operator.claims.scope.includes('plan:retry')) {
+        const retention = await retryRetention?.(operator.person.id, id, key);
+        if (retention) return retention;
+      }
       if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
-      const build = await builds?.retry(operator.person.id, String(path.operationId), headers.get('Idempotency-Key')!);
+      const build = await builds?.retry(operator.person.id, id, key);
       if (build) return build;
-      const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
+      const saved = await store.readWorkspaceReview(id, operator.person.id);
       const review = saved?.document as StoredReviewDocument | undefined;
       if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
