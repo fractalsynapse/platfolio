@@ -366,7 +366,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
-        ...(services?.publication?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
+        ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
@@ -436,7 +436,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
         ...(services ? [services.route] : []),
-        ...(services?.publication ? [services.publication.route] : []),
+        ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(sharedServiceBridge?.routes ?? []), ...setupRoutes]) {
@@ -483,6 +483,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (stopMarketplaceNotices) await stopMarketplaceNotices();
         if (stopNotificationDelivery) await stopNotificationDelivery();
         if (stopRelayExpiry) await stopRelayExpiry();
+        await services?.requests?.close();
         await mcp.close();
       };
     },

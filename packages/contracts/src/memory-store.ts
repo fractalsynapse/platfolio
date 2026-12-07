@@ -54,6 +54,7 @@ import { memoryRegistryHandovers } from './registry-handover-store.ts';
 import { memoryServiceDrafts } from './service-drafts.ts';
 import { memoryServiceAdvertisements } from './service-advertisements.ts';
 import { memoryServiceRelay } from './memory-service-relay.ts';
+import { memorySpokeServiceRequests } from './memory-spoke-service-requests.ts';
 import { memoryTeamBackupPolicy } from './team-backup-policy.ts';
 import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
@@ -93,6 +94,7 @@ export class MemoryStore implements Store {
   readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());
   readonly serviceDrafts = memoryServiceDrafts(this, () => this.clock());
   readonly serviceAdvertisements = memoryServiceAdvertisements((id) => this.closed ? undefined : this.marketplaceLinks.get(id));
+  readonly serviceRequests = memorySpokeServiceRequests(this);
   readonly serviceRelay = memoryServiceRelay((id) => this.closed ? undefined : this.marketplaceLinks.get(id),
     (id) => this.serviceAdvertisements.publication(id), () => Date.parse(this.clock()));
   readonly teamBackupPolicy = memoryTeamBackupPolicy();

@@ -17,6 +17,7 @@
     "./handover-subject": "./src/handover-subject.ts",
     "./service-drafts": "./src/service-drafts.ts",
     "./service-publications": "./src/service-publications.ts",
+    "./service-requests": "./src/service-requests.ts",
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",
     "./starter-review": "./src/starter-review.ts"

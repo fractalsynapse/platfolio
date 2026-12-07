@@ -29,6 +29,7 @@ export interface ServiceDrafts {
   save(intent: ServiceDraftIntent): Promise<SaveResult>;
   publish(proof: ServicePublicationProof, step?: ServicePublicationStep): Promise<ServiceDraft | undefined>;
   publication(installationId: string, personId: string, planId: string): Promise<ServiceDraft | undefined>;
+  publishedService(installationId: string, serviceId: string): Promise<ServiceDraft | undefined>;
   discover(installationId: string): Promise<ServiceDraft[]>;
 }
 
@@ -50,6 +51,9 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
     if (result.ok && (await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return result.value.role;
   }
   return {
+    async publishedService(installationId, serviceId) {
+      return structuredClone([...rows.values()].find((row) => row.installationId === installationId && row.id === serviceId && row.publication));
+    },
     async discover(installationId) {
       return structuredClone([...rows.values()].filter((row) => row.installationId === installationId && row.publication && row.input.audience === 'workspace'));
     },

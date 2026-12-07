@@ -1,0 +1,55 @@
+import type { Store } from './persistence.ts';
+import { sameServiceEnvironment } from './service-drafts.ts';
+import type { SpokeServiceRequest, SpokeServiceRequests } from './spoke-service-requests.ts';
+
+export function memorySpokeServiceRequests(store: Pick<Store, 'getTeamMember' | 'listAppEnvironments'>): SpokeServiceRequests {
+  const rows = new Map<string, SpokeServiceRequest>();
+  const address = (installationId: string, id: string) => JSON.stringify([installationId, id]);
+  const byKey = (installationId: string, key: string) => [...rows.values()].find((row) => row.scope.installationId === installationId && row.key === key);
+  let tail = Promise.resolve();
+  function write<T>(change: () => Promise<T>) {
+    const result = tail.then(change);
+    tail = result.then(() => undefined, () => undefined);
+    return result;
+  }
+  async function admitted({ scope }: SpokeServiceRequest, owner?: string) {
+    if (owner) {
+      const membership = await store.getTeamMember(scope.teamId, owner);
+      if (!membership.ok || membership.value.role !== 'owner') return false;
+    }
+    return (await store.listAppEnvironments(scope.teamId, scope.appId)).some(({ name }) => name === scope.environment);
+  }
+  return {
+    async get({ installationId, id }) { return structuredClone(rows.get(address(installationId, id))); },
+    async byKey(installationId, key) { return structuredClone(byKey(installationId, key)); },
+    async list(scope) {
+      return structuredClone([...rows.values()].filter((row) => sameServiceEnvironment(row.scope, scope) && row.direction === scope.direction &&
+        (!scope.serviceId || row.serviceId === scope.serviceId)));
+    },
+    async pending(installationId, time, limit) {
+      return structuredClone([...rows.values()].filter((row) => row.scope.installationId === installationId && row.outbox && (!row.retryAt || row.retryAt <= time))
+        .sort((a, b) => a.outbox!.envelope.expiresAt.localeCompare(b.outbox!.envelope.expiresAt)).slice(0, limit));
+    },
+    reserve(record, owner) {
+      return write(async () => {
+        if (!await admitted(record, owner)) return;
+        const prior = byKey(record.scope.installationId, record.key);
+        if (prior) return structuredClone(prior);
+        const id = address(record.scope.installationId, record.id);
+        if (rows.has(id)) return;
+        rows.set(id, structuredClone(record));
+        return structuredClone(record);
+      });
+    },
+    update({ installationId, id }, owner, change) {
+      return write(async () => {
+        const row = rows.get(address(installationId, id));
+        if (!row || !await admitted(row, owner)) return;
+        const next = change(structuredClone(row));
+        if (!next) return;
+        rows.set(address(installationId, id), structuredClone(next));
+        return next;
+      });
+    },
+  };
+}

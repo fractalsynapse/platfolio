@@ -10,6 +10,7 @@ import { customerMarketplaceConnection } from '../../../scripts/customer-marketp
 import type { MarketplaceGrant } from '../../../scripts/customer-openbao.ts';
 import { productGateway } from '../src/product.ts';
 import { verifyServiceRelayThroughHttp } from './fixtures/service-relay-acceptance.ts';
+import { verifySpokeServiceRequests } from './fixtures/spoke-service-request-acceptance.ts';
 
 test('live hub scope limits what a spoke worker can discover, with replay and disconnect checks', async (t) => {
   const identity = createIdentityFixture();
@@ -124,6 +125,8 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   assert.equal(workerEnrollment.keyWrites(), 1);
   const inbox = await workerEnrollment.worker.serviceRelay({ kind: 'inbox', limit: 1 });
   assert.deepEqual(inbox, { status: 200, body: { items: [] } });
+
+  await verifySpokeServiceRequests(t, await enroll('request-provider', true), await enroll('request-consumer', true), database);
 
   assert.ok(await store.revokeMarketplaceCredential(consumer.placement.spokeId, consumer.registryDigest));
   await verifyRelayRevoked();

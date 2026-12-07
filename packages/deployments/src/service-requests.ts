@@ -1,0 +1,215 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { paginateById } from '@platfolio/api-contract';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { Store } from '@platfolio/contracts';
+import { sameServiceEnvironment, type ServiceAddress } from '../../contracts/src/service-drafts.ts';
+import type { ServiceRelayPrepareSchema, ReceivedServiceRelaySchema } from '../../contracts/src/service-relay-crypto.ts';
+import type { PreparedServiceMessage, SpokeServiceRequest } from '../../contracts/src/spoke-service-requests.ts';
+import type { ServiceRelayReceipt } from '../../contracts/src/service-relay.ts';
+import type { z } from 'zod';
+
+type Types = components['schemas'];
+type Input = z.infer<typeof ServiceRelayPrepareSchema>;
+type Received = z.infer<typeof ReceivedServiceRelaySchema>;
+type Page = { items: Received[]; nextCursor?: string | undefined };
+type Relay = {
+  prepare(input: Input): Promise<{ status: 200; prepared: PreparedServiceMessage } | { status: 404 | 409 | 422 | 503 }>;
+  send(input: PreparedServiceMessage): Promise<{ status: 200; receipt: ServiceRelayReceipt } | { status: 422 | 503 }>;
+  read(cursor?: string): Promise<Page | undefined>;
+  acknowledge(id: string): Promise<void>;
+};
+type RequestsStore = Pick<Store, 'serviceRequests' | 'getTeamMember' | 'findAppDraft' | 'readTeamDirectory' | 'listAppEnvironments' |
+  'serviceDrafts' | 'latestAppDeployment' | 'hasAppRemovalFence'>;
+
+const digest = (parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const conflict = { status: 409, reason: 'This request already has different saved details. Open Dependencies to review it.' } as const;
+const unavailable = { status: 503, reason: 'The service directory is unavailable. Check the marketplace connection and try again.' } as const;
+
+function binding(record: SpokeServiceRequest): Types['Binding'] {
+  const { id, consumer, serviceId, decision, receipt, deliveryFailedAt } = record;
+  const state = decision?.choice === 'approve' ? 'approved' : decision || deliveryFailedAt ? 'failed' : 'requested';
+  const observedAt = decision?.at ?? receipt?.acceptedAt ?? deliveryFailedAt ?? record.startedAt;
+  const result = state === 'failed' ? 'failed' : decision || receipt ? 'verified' : 'pending';
+  return { id, consumer, serviceId, state, evidence: [{ source: 'platfolio', freshness: 'current', observedAt, result,
+    reference: decision?.messageId ?? receipt?.id ?? id }] };
+}
+
+function providerRequest(record: SpokeServiceRequest): Types['ServiceRequest'] {
+  const { id, consumer, serviceId, decision, receipt, deliveryFailedAt } = record;
+  const state = decision?.choice === 'approve' ? 'approved' : decision ? 'denied' : 'requested';
+  return { id, consumer, serviceId, state, evidence: { source: 'platfolio', freshness: 'current',
+    observedAt: receipt?.acceptedAt ?? deliveryFailedAt ?? decision?.at ?? record.startedAt,
+    result: deliveryFailedAt ? 'failed' : !decision || receipt ? 'verified' : 'pending',
+    reference: decision?.messageId ?? record.acceptedMessage ?? id } };
+}
+
+export function serviceRequests(store: RequestsStore, installationId: string, teamId: string, siteOrigin: string, relay: Relay, now = Date.now) {
+  const records = store.serviceRequests;
+  let pending: Promise<void> | undefined;
+  let inboxCursor: string | undefined;
+  const currentTime = () => new Date(now()).toISOString();
+
+  async function scopeOf(address: ServiceAddress, owner: boolean) {
+    if (address.installationId !== installationId || address.teamId !== teamId) return { status: 404 } as const;
+    const membership = await store.getTeamMember(teamId, address.personId);
+    if (!membership.ok) return { status: 404 } as const;
+    if (owner && membership.value.role !== 'owner') return { status: 403 } as const;
+    const [app, environments] = await Promise.all([store.findAppDraft(teamId, { id: address.appId }), store.listAppEnvironments(teamId, address.appId)]);
+    if (!app || !environments.some(({ name }) => name === address.environment)) return { status: 404 } as const;
+    return { status: 200, app } as const;
+  }
+
+  async function providerScope(serviceId: string, version?: string) {
+    const draft = await store.serviceDrafts.publishedService(installationId, serviceId);
+    if (draft && draft.teamId === teamId && draft.input.audience !== 'workspace' && draft.input.availability === 'connect_running' &&
+        (version === undefined || draft.input.version === version)) return draft;
+  }
+
+  async function deliver(record: SpokeServiceRequest) {
+    const message = record.outbox;
+    if (!message) return record;
+    const result = await relay.send(message).catch(() => ({ status: 503 } as const));
+    const receipt = result.status === 200 && result.receipt.id === message.id ? result.receipt : undefined;
+    const expired = result.status === 422 && Date.parse(message.envelope.expiresAt) <= now();
+    return await records.update({ installationId, id: record.id }, undefined, (known) => {
+      if (known.outbox?.id !== message.id) return known;
+      if (!receipt && !expired) return { ...known, retryAt: new Date(now() + 15_000).toISOString() };
+      const { outbox: _, retryAt: _retry, ...rest } = known;
+      return receipt ? { ...rest, receipt } : { ...rest, deliveryFailedAt: currentTime() };
+    }) ?? record;
+  }
+
+  async function receive(item: Received) {
+    const { payload, route, senderInstallationId: peerId } = item;
+    if (route.recipientInstallationId !== installationId || payload.purpose !== route.purpose || peerId === installationId) return false;
+    if (payload.purpose === 'request') {
+      if (payload.consumer.installationId !== peerId) return false;
+      const provider = await providerScope(route.serviceId, route.contractVersion);
+      if (!provider) return false;
+      const id = digest(['incoming', installationId, peerId, route.requestId]);
+      const scope = { installationId, teamId, appId: provider.appId, environment: provider.environment };
+      const saved = await records.reserve({ id, requestId: route.requestId, key: id, scope, direction: 'incoming',
+        consumer: payload.consumer, serviceId: route.serviceId, contractVersion: route.contractVersion, appName: payload.appName,
+        teamName: payload.teamName, peerId, peerKey: item.senderKey, acceptedMessage: item.id, startedAt: item.acceptedAt });
+      return saved?.acceptedMessage === item.id && saved.peerId === peerId && sameServiceEnvironment(saved.scope, scope);
+    }
+    const saved = await records.update({ installationId, id: route.requestId }, undefined, (record) => {
+      if (record.direction !== 'outgoing' || record.peerId !== peerId || record.serviceId !== route.serviceId ||
+          record.contractVersion !== route.contractVersion || !isDeepStrictEqual(record.consumer, payload.consumer)) return;
+      if (record.decision) return record.decision.messageId === item.id ? record : undefined;
+      return { ...record, decision: { choice: payload.decision, messageId: item.id, at: item.acceptedAt } };
+    });
+    return saved?.decision?.messageId === item.id;
+  }
+
+  async function exchange() {
+    const results = await Promise.allSettled([sendPending(), readInbox()]);
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
+  }
+
+  async function sendPending() {
+    await Promise.all((await records.pending(installationId, currentTime(), 16)).map(deliver));
+  }
+
+  async function readInbox() {
+    // Resume the scan next tick if an invalid message remains unacknowledged.
+    for (let page = 0; page < 4; page++) {
+      const result = await relay.read(inboxCursor);
+      if (!result) {
+        inboxCursor = undefined;
+        return;
+      }
+      for (const item of result.items) if (await receive(item)) await relay.acknowledge(item.id);
+      inboxCursor = result.nextCursor;
+      if (!inboxCursor) return;
+    }
+  }
+
+  return {
+    async listBindings(address: ServiceAddress, limit: number, cursor?: string) {
+      const allowed = await scopeOf(address, false);
+      if (allowed.status !== 200) return allowed;
+      const saved = await records.list({ ...address, direction: 'outgoing' });
+      const page = paginateById(saved.sort((a, b) => a.id.localeCompare(b.id)), limit, cursor,
+        ['service-bindings', installationId, teamId, address.appId, address.environment, address.personId]);
+      return { status: 200, body: { ...page, items: page.items.map(binding) } } as const;
+    },
+    async listRequests(address: ServiceAddress, serviceId: string, limit: number, cursor?: string) {
+      const allowed = await scopeOf(address, true);
+      if (allowed.status !== 200) return allowed;
+      const provider = await providerScope(serviceId);
+      if (!provider || !sameServiceEnvironment(address, provider)) return { status: 404 } as const;
+      const saved = await records.list({ ...address, direction: 'incoming', serviceId });
+      const page = paginateById(saved.sort((a, b) => a.id.localeCompare(b.id)), limit, cursor,
+        ['service-requests', installationId, teamId, address.appId, address.environment, serviceId, address.personId]);
+      return { status: 200, body: { ...page, items: page.items.map(providerRequest) } } as const;
+    },
+    async request(address: ServiceAddress, input: Types['BindingRequest'], requestKey: string) {
+      const allowed = await scopeOf(address, true);
+      if (allowed.status !== 200) return allowed;
+      const { serviceId, contractVersion } = input;
+      const consumer = { installationId, teamId, appId: address.appId, environment: address.environment };
+      const key = digest(['binding-request', teamId, address.personId, requestKey]);
+      const team = (await store.readTeamDirectory(address.personId)).find((entry) => entry.team.id === teamId);
+      if (!team || team.role !== 'owner') return { status: 404 } as const;
+      const location = new URL('/dashboard/teams/' + encodeURIComponent(team.team.name) + '/apps/' + encodeURIComponent(allowed.app.slug) +
+        '/environments/' + encodeURIComponent(address.environment) + '/dependencies', siteOrigin);
+      const respond = async (record: SpokeServiceRequest) => {
+        if (record.direction !== 'outgoing' || !sameServiceEnvironment(record.scope, consumer) || record.serviceId !== serviceId ||
+            record.contractVersion !== contractVersion) return conflict;
+        location.searchParams.set('binding', record.id);
+        return { status: 201, body: binding(await deliver(record)), location: location.href } as const;
+      };
+      const existing = await records.byKey(installationId, key);
+      if (existing) return respond(existing);
+      const id = randomUUID();
+      const appName = allowed.app.displayName;
+      const teamName = team.profile.displayName;
+      const encrypted = await relay.prepare({ id, requestId: id, serviceId, contractVersion,
+        payload: { purpose: 'request', consumer, appName, teamName } });
+      if (encrypted.status !== 200) return encrypted.status === 404 ? { status: 404 } as const : unavailable;
+      const { prepared } = encrypted;
+      if (prepared.id !== id || prepared.envelope.requestId !== id || prepared.envelope.serviceId !== serviceId ||
+          prepared.envelope.contractVersion !== contractVersion || prepared.envelope.purpose !== 'request') return unavailable;
+      const saved = await records.reserve({ id, requestId: id, key, direction: 'outgoing', scope: consumer, consumer, serviceId,
+        contractVersion, peerId: prepared.envelope.recipientInstallationId, appName, teamName, startedAt: currentTime(), outbox: prepared }, address.personId);
+      return saved ? respond(saved) : { status: 404 } as const;
+    },
+    async decide(address: ServiceAddress, serviceId: string, id: string, input: Types['BindingDecision']) {
+      const allowed = await scopeOf(address, true);
+      if (allowed.status !== 200) return allowed;
+      const prior = await records.get({ installationId, id });
+      if (!prior || prior.direction !== 'incoming' || prior.serviceId !== serviceId || !sameServiceEnvironment(prior.scope, address)) return { status: 404 } as const;
+      const provider = await providerScope(serviceId, prior.contractVersion);
+      if (!provider || !sameServiceEnvironment(provider, address) || !prior.peerKey) return { status: 404 } as const;
+      const decisionDigest = digest([input.decision, input.note ?? null]);
+      if (prior.decision) return prior.decision.choice === input.decision && prior.decision.digest === decisionDigest
+        ? { status: 200, body: providerRequest(await deliver(prior)) } as const : conflict;
+      if (input.decision === 'approve') {
+        const applied = await store.latestAppDeployment(address);
+        if (!applied?.observed?.length || applied.action === 'stop_keep_data' || applied.action === 'remove' ||
+            await store.hasAppRemovalFence(address.appId, address.environment)) return { status: 409, reason: 'Verify the provider environment before approving access.' } as const;
+      }
+      const messageId = randomUUID();
+      const encrypted = await relay.prepare({ id: messageId, requestId: prior.requestId, serviceId, contractVersion: prior.contractVersion,
+        recipient: { installationId: prior.peerId, key: prior.peerKey }, payload: { purpose: 'decision', consumer: prior.consumer, ...input } });
+      if (encrypted.status !== 200) return unavailable;
+      const { prepared } = encrypted;
+      if (prepared.id !== messageId || prepared.envelope.requestId !== prior.requestId || prepared.envelope.serviceId !== serviceId ||
+          prepared.envelope.contractVersion !== prior.contractVersion || prepared.envelope.purpose !== 'decision' ||
+          prepared.envelope.recipientInstallationId !== prior.peerId || prepared.envelope.recipientKeyId !== prior.peerKey.id) return unavailable;
+      const saved = await records.update({ installationId, id }, address.personId, (row) => {
+        if (row.acceptedMessage !== prior.acceptedMessage) return;
+        if (row.decision) return row.decision.digest === decisionDigest ? row : undefined;
+        return { ...row, decision: { choice: input.decision, messageId, at: currentTime(), digest: decisionDigest }, outbox: prepared };
+      });
+      return saved ? { status: 200, body: providerRequest(await deliver(saved)) } as const : conflict;
+    },
+    tick() {
+      pending ??= exchange().finally(() => { pending = undefined; });
+      return pending;
+    },
+    async close() { await pending?.catch(() => undefined); },
+  };
+}

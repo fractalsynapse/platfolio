@@ -78,7 +78,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
             ? await response.json().catch(() => undefined) : undefined;
           return { ok: false as const, status: response.status, detail };
         }
-        const body = action === 'hosting-observe' && response.status === 204 ? undefined : await response.json() as unknown;
+        const body = response.status === 204 ? undefined : await response.json() as unknown;
         return { ok: true as const, body };
       } catch { return { ok: false as const, status: undefined }; }
     },

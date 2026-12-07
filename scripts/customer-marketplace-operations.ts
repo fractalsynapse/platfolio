@@ -1,14 +1,16 @@
 import type { CustomerHostingCommand, HostingTarget, MarketplaceArtifactGrant, MarketplacePlatformAcquisition } from '../packages/contracts/src/index.ts';
 import type { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
 import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
+import { customerServiceRelay, type ServiceRelayCommand } from './customer-service-relay.ts';
 
 type MarketplaceCommand = Extract<CustomerHostingCommand, {
   action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
     | 'marketplace-verify-receipt' | 'marketplace-verify-install';
-}>;
+}> | ServiceRelayCommand;
 
 export function customerMarketplaceOperations(teamId: string, marketplace: ReturnType<typeof customerMarketplaceConnection>,
   retain?: (receipt: MarketplacePlatformAcquisition, pull: () => Promise<MarketplaceArtifactGrant>) => Promise<void>) {
+  const relay = customerServiceRelay(marketplace);
   async function verify(target: HostingTarget, receipt: MarketplacePlatformAcquisition) {
     const { platformId, version, descriptorDigest } = receipt.release;
     return verifyMarketplaceInstall(target, receipt, undefined, undefined,
@@ -22,6 +24,11 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
         return marketplace.sharedServices(command.body);
       case 'marketplace-publish-service':
         return marketplace.publishService(command.body.hubTeamId, command.body.requestKey, command.body.advertisement);
+      case 'marketplace-prepare-service-message':
+      case 'marketplace-send-service-message':
+      case 'marketplace-read-service-messages':
+      case 'marketplace-acknowledge-service-message':
+        return relay(command);
       case 'marketplace-product-acquire': {
         const { requestKey, releaseId, orderId } = command.body;
         return marketplace.acquireProduct({ releaseId, ...(orderId ? { orderId } : {}) }, requestKey);

@@ -24,6 +24,12 @@ export function postgresServiceDrafts(pool: Pool, tables: {
   const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
   return {
+    async publishedService(installationId, serviceId) {
+      if (!uuid.test(serviceId)) return;
+      const { rows } = await pool.query<Row>(`SELECT ${fields} FROM ${tables.drafts} s
+        WHERE s.id = $1 AND s.installation_id = $2 AND s.published_at IS NOT NULL`, [serviceId, installationId]);
+      if (rows[0]) return decode(rows[0]);
+    },
     async discover(installationId) {
       const { rows } = await pool.query<Row>(`SELECT ${fields} FROM ${tables.drafts} s
         WHERE s.installation_id = $1 AND s.published_at IS NOT NULL AND s.draft->>'audience' = 'workspace'`, [installationId]);

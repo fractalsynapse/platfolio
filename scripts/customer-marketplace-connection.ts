@@ -358,6 +358,14 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return response.status === 200 && isDeepStrictEqual(response.body, key) ? key : undefined;
   }
 
+  async function serviceRelayIdentity() {
+    if (!managed || await bao.status() !== 'ready') return;
+    const { grant } = await bao.readMarketplaceGrant();
+    if (matchesPlacement(grant) && grant.claimed && !grant.revokedBy && grant.serviceRelayKey) {
+      return { installationId: managed.spokeId, credential: grant.credential, keys: grant.serviceRelayKey };
+    }
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
@@ -375,5 +383,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
     canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, pullGrant,
-    serviceRelay, registerServiceRelay };
+    serviceRelay, registerServiceRelay, serviceRelayIdentity };
 }

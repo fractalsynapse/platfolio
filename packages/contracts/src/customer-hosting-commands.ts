@@ -13,6 +13,7 @@ import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts'
 import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.ts';
 import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
 import { ServiceAdvertisementSchema } from './service-advertisements.ts';
+import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -186,6 +187,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     hubTeamId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     requestKey: z.uuid(), advertisement: ServiceAdvertisementSchema,
   })),
+  command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
+  command('marketplace-send-service-message', PreparedServiceRelaySchema),
+  command('marketplace-read-service-messages', ServiceRelayPollSchema),
+  command('marketplace-acknowledge-service-message', ServiceRelayAckSchema),
   command('marketplace-product-acquire', z.strictObject({
     releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
     orderId: z.uuid().optional(), requestKey: z.string().min(16).max(160),

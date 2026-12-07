@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `10c3e17cbdf4c5e3`.
- * MAJOR 43.0.0 -> 44.0.0 (surface diff: 0 removed, 2 widened, 80 added, 0 reordered); acknowledged: The store owns durable hub service relay keys, encrypted delivery, and receipt retention. The gateway and store ship together.
+ * Derived from the baseline digest `f662a71c32a3d879`.
+ * MINOR 44.0.0 -> 44.1.0 (surface diff: 0 removed, 0 widened, 137 added, 2 reordered); acknowledged: The P6.1 spoke worker and gateway ship together. Add durable scoped request persistence and typed worker relay commands.
  */
-export const CONTRACT_VERSION: string = '44.0.0';
+export const CONTRACT_VERSION: string = '44.1.0';

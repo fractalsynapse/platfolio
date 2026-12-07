@@ -3,16 +3,36 @@ import { z } from 'zod';
 import type { ServiceRelayEnvelope, ServiceRelayKey } from './service-relay.ts';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
-const scope = z.strictObject({ installationId: id, teamId: id, appId: id, environment: id });
-const payload = z.discriminatedUnion('purpose', [
-  z.strictObject({ purpose: z.literal('request'), consumer: scope, appName: z.string().min(1).max(120), teamName: z.string().min(1).max(120) }),
-  z.strictObject({ purpose: z.literal('decision'), consumer: scope, decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional() }),
-]);
+export const ServiceConsumerScopeSchema = z.strictObject({ installationId: id, teamId: id, appId: id, environment: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
+export const ServiceRequestPayloadSchema = z.strictObject({ purpose: z.literal('request'), consumer: ServiceConsumerScopeSchema,
+  appName: z.string().min(1).max(120), teamName: z.string().min(1).max(120) });
+export const ServiceDecisionPayloadSchema = z.strictObject({ purpose: z.literal('decision'), consumer: ServiceConsumerScopeSchema,
+  decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional() });
+const payload = z.discriminatedUnion('purpose', [ServiceRequestPayloadSchema, ServiceDecisionPayloadSchema]);
 const message = z.strictObject({ context: z.string().max(3000), payload });
 
 export type ServiceRelayPayload = z.infer<typeof payload>;
 export type ServiceRelayKeyPair = { public: ServiceRelayKey; privateKey: string };
 export type ServiceRelayRoute = Omit<ServiceRelayEnvelope, 'ciphertext'>;
+export const ServiceRelayKeySchema = z.strictObject({ id, algorithm: z.literal('x25519-sealed-box-v1'), publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+export const ServiceRelayEnvelopeSchema = z.strictObject({ purpose: z.enum(['request', 'decision']), requestId: id,
+  serviceId: id, contractVersion: z.string().min(1).max(64), recipientInstallationId: id, recipientKeyId: id,
+  expiresAt: z.iso.datetime({ offset: true }), ciphertext: z.string().min(64).max(32768).regex(/^[A-Za-z0-9_-]+$/) });
+export const ServiceRelayReceiptSchema = z.strictObject({ id, acceptedAt: z.iso.datetime({ offset: true }) });
+export const ServiceRelayMessageSchema = ServiceRelayReceiptSchema.extend({ senderInstallationId: id, senderKey: ServiceRelayKeySchema, envelope: ServiceRelayEnvelopeSchema });
+export const ServiceRelayMessagePageSchema = z.strictObject({
+  items: ServiceRelayMessageSchema.array().max(100), nextCursor: z.string().max(2048).optional(),
+});
+export const ServiceRelayTargetSchema = z.strictObject({ serviceId: id, contractVersion: z.string().min(1).max(64), installationId: id, key: ServiceRelayKeySchema });
+export const ServiceRelayPrepareSchema = z.strictObject({ id, requestId: id, serviceId: id, contractVersion: z.string().min(1).max(64),
+  payload, recipient: z.strictObject({ installationId: id, key: ServiceRelayKeySchema }).optional() });
+export const PreparedServiceRelaySchema = z.strictObject({ id, senderKeyId: id, envelope: ServiceRelayEnvelopeSchema });
+export const ReceivedServiceRelaySchema = ServiceRelayMessageSchema.omit({ envelope: true }).extend({
+  route: ServiceRelayEnvelopeSchema.omit({ ciphertext: true }), payload,
+});
+export const ReceivedServiceRelayPageSchema = z.strictObject({ items: ReceivedServiceRelaySchema.array().max(100), nextCursor: z.string().max(2048).optional() });
+export const ServiceRelayPollSchema = z.strictObject({ limit: z.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(2048).optional() });
+export const ServiceRelayAckSchema = z.strictObject({ id });
 
 async function sodium() {
   const library = (await import('libsodium-wrappers-sumo')).default;

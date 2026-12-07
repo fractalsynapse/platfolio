@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import type { TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { components } from '@platfolio/api-contract/product-types';
+import { createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
+import { boot, configFromEnv } from '@platfolio/control-plane';
+import { createProductClient } from '@platfolio/ui/sdk';
+import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
+import { customerServiceRelay, type ServiceRelayCommand } from '../../../../scripts/customer-service-relay.ts';
+import { productGateway } from '../../src/product.ts';
+
+type Enrollment = {
+  placement: { spokeId: string; hubTeamId: string };
+  worker: ReturnType<typeof customerMarketplaceConnection>;
+};
+type Scope = { installationId: string; teamId: string; appId: string; environment: string };
+const digest = 'sha256:' + 'c'.repeat(64);
+
+async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollment: Enrollment, database?: string) {
+  const identity = createIdentityFixture();
+  const { spokeId: installationId } = enrollment.placement;
+  const schema = 'service_request_' + installationId.replaceAll('-', '');
+  const teamId = 'team-local-' + type;
+  const api = 'https://' + type + '-api.fixture.test';
+  const site = 'https://' + type + '.fixture.test';
+  const workerUrl = 'http://127.0.0.1:6018';
+  const workerKey = 'fixture-service-requests-worker-rpc-only';
+  const env = { PLATFOLIO_INSTALLATION_ID: installationId, PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_CROSS_SPOKE_SERVICES: 'on',
+    PLATFOLIO_API_ORIGIN: api, PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_ALLOWED_ORIGINS: site,
+    PLATFOLIO_LAUNCH_TEAM: teamId, PLATFOLIO_LAUNCH_WORKER_URL: workerUrl, PLATFOLIO_LAUNCH_WORKER_KEY: workerKey,
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0' };
+  const config = configFromEnv(env);
+  const relay = customerServiceRelay(enrollment.worker);
+  const sends: string[] = [];
+  const acks: string[] = [];
+  let dropSend = type === 'consumer';
+  let dropAck = type === 'provider';
+  const worker: typeof fetch = async (url, init) => {
+    if (String(url) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
+    assert.equal(String(url), workerUrl + '/launch');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
+    const command = JSON.parse(String(init?.body)) as ServiceRelayCommand;
+    assert.ok(command.action.startsWith('marketplace-'));
+    if (command.action === 'marketplace-send-service-message') sends.push(command.body.id);
+    if (command.action === 'marketplace-acknowledge-service-message') {
+      acks.push(command.body.id);
+      if (dropAck) { dropAck = false; return new Response(null, { status: 503 }); }
+    }
+    const result = await relay(command);
+    if (command.action === 'marketplace-send-service-message' && dropSend && result.status === 200) {
+      dropSend = false;
+      return new Response(null, { status: 503 });
+    }
+    return result.body === undefined ? new Response(null, { status: result.status }) : Response.json(result.body, { status: result.status });
+  };
+  const start = async () => {
+    const before = process.env.PLATFOLIO_DB_SCHEMA;
+    if (database) process.env.PLATFOLIO_DB_SCHEMA = schema;
+    try { return await boot(config, worker, [productGateway(config, env, worker)]); }
+    finally {
+      if (before === undefined) delete process.env.PLATFOLIO_DB_SCHEMA;
+      else process.env.PLATFOLIO_DB_SCHEMA = before;
+    }
+  };
+  let running = await start();
+  t.after(async () => { await running.stop(); if (database) await dropSchema(database, schema); });
+  const store = () => running.ctx.store;
+  const resolve = async (subject: string) => {
+    const found = await store().resolvePerson({ issuer: identity.issuer, subject });
+    assert.ok(found.ok);
+    return found.value.person.id;
+  };
+  const owner = await resolve('owner');
+  assert.ok((await store().seedInstallationTeam({ id: teamId, personId: owner, name: type, displayName: type + ' fixture team' })).ok);
+  assert.ok((await store().putTeamMember({ teamId, personId: await resolve('member'), role: 'member' })).ok);
+  const appId = randomUUID();
+  const slug = type === 'provider' ? 'shared-identity' : 'starter-web';
+  assert.ok(await store().reserveAppDraft({ id: appId, operationId: randomUUID(), teamId, authorId: owner,
+    slug, displayName: type === 'provider' ? 'Shared Identity' : 'Starter Web', kind: type === 'provider' ? 'shared_service' : 'hosted_application',
+    requestDigest: digest, inputDigest: digest, createdAt: new Date().toISOString(),
+    compose: { filename: 'compose.yaml', digest, text: 'services:\n  web:\n    image: example\n' } }));
+  for (const name of ['production', 'staging']) {
+    const envResult = await store().createAppEnvironment({ actorId: owner, key: randomUUID(), requestHash: digest,
+      draft: { teamId, appId, name, revision: 'initial', mappings: { definitionDigest: digest, services: [] } } });
+    assert.equal(envResult.status, 'saved');
+  }
+  const localOrigin = () => 'http://127.0.0.1:' + running.address.port;
+  const scope = { installationId, teamId, appId, environment: 'production' };
+  return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin,
+    path: { teamId, appId, environment: 'production' },
+    client: () => createProductClient({ baseUrl: localOrigin() + '/api/v2' }),
+    auth: (subject = 'owner', azp = 'platfolio-web') => ({
+      Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: { azp } }),
+    }),
+    async restart() { await running.stop(); running = await start(); },
+  };
+}
+
+async function publishLiveProvider(store: Pick<Store, 'serviceDrafts' | 'reserveWorkspaceReview' | 'approveWorkspaceReview' |
+  'reserveAppDeployment' | 'writeAppDeployment'>, scope: Scope, owner: string, provider: Enrollment, consumer: Enrollment) {
+  const address = { ...scope, personId: owner };
+  const advertisement = { name: 'Shared Identity', capability: 'oidc', version: '1.0', audience: 'allowed_teams' as const,
+    availability: 'connect_running' as const, allowedHubTeamIds: [consumer.placement.hubTeamId] };
+  const draft = await store.serviceDrafts.save({ ...address, id: randomUUID(), requestKey: digest, input: advertisement });
+  assert.equal(draft.status, 'saved');
+  const serviceId = draft.draft.id;
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.parse(createdAt) + 60_000).toISOString();
+  async function approve(document: object) {
+    const id = randomUUID();
+    const approvalId = randomUUID();
+    assert.ok(await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: owner, digest, requestKey: id,
+      intentDigest: digest, expiresAt, document }));
+    assert.ok(await store.approveWorkspaceReview(id, owner, digest, approvalId, createdAt));
+    return { id, approvalId };
+  }
+  const deployment = await approve({ kind: 'deployment', mappingRevision: 'initial', plan: { scope, action: 'deploy' } });
+  const reserved = await store.reserveAppDeployment({ ...scope, ...deployment, actorId: owner, mappingRevision: 'initial', action: 'deploy', createdAt });
+  assert.ok(reserved);
+  const active = await store.writeAppDeployment({ ...reserved, revision: 1, state: 'succeeded', observed: [{ service: 'web', digest, deploymentId: 'fixture-web' }] });
+  assert.ok(active);
+  const selection = { kind: 'service-publication', serviceId, deploymentId: active.id, deploymentRevision: active.revision,
+    hubTeamId: provider.placement.hubTeamId, plan: { scope } };
+  const approval = await approve(selection);
+  const input = { ...address, ...selection, planId: approval.id, approvalId: approval.approvalId, digest };
+  assert.ok((await store.serviceDrafts.publish(input, 'start_hub'))?.publicationAttempt);
+  assert.equal((await provider.worker.publishService(selection.hubTeamId, randomUUID(), { ...advertisement, serviceId, description: 'Private identity' })).status, 200);
+  assert.ok((await store.serviceDrafts.publish(input, 'verify_hub'))?.publication);
+  return { serviceId, contractVersion: advertisement.version };
+}
+
+async function until<T>(read: () => Promise<T | undefined>, description: string) {
+  for (let i = 0; i < 100; i++) {
+    const found = await read();
+    if (found !== undefined) return found;
+    await delay(250);
+  }
+  assert.fail(description);
+}
+
+export async function verifySpokeServiceRequests(t: TestContext, provider: Enrollment, consumer: Enrollment, database?: string) {
+  const publisher = await startSpoke(t, 'provider', provider, database);
+  const buyer = await startSpoke(t, 'consumer', consumer, database);
+  const input = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
+  const requestKey = randomUUID();
+  const request = (subject = 'owner', body = input, key = requestKey, environment = 'production') => buyer.client().POST(
+    '/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
+      headers: buyer.auth(subject), params: { path: { ...buyer.path, environment }, header: { 'Idempotency-Key': key } }, body,
+  });
+  assert.equal((await request('outsider')).response.status, 404);
+  assert.equal((await request('member')).response.status, 403);
+  const first = await request();
+  assert.equal(first.response.status, 201, JSON.stringify(first.error));
+  assert.equal(first.data?.state, 'requested');
+  assert.equal(first.data?.evidence?.[0]?.result, 'pending');
+  const bindingId = first.data!.id;
+  const record = { installationId: buyer.scope.installationId, id: bindingId };
+  assert.equal(first.response.headers.get('location'), buyer.site + '/dashboard/teams/consumer/apps/' + buyer.slug +
+    '/environments/production/dependencies?binding=' + bindingId);
+  assert.ok((await buyer.store().serviceRequests.get(record))?.outbox);
+  if (database) {
+    await buyer.restart();
+    assert.ok((await buyer.store().serviceRequests.get(record))?.outbox);
+    await until(async () => (await buyer.store().serviceRequests.get(record))?.receipt, 'Consumer did not deliver the saved request after restart');
+  }
+  const [replay, same] = await Promise.all([request(), request()]);
+  assert.equal(replay.data?.id, bindingId);
+  assert.deepEqual(same.data, replay.data);
+  assert.ok(buyer.sends.length > 1 && buyer.sends.every((id) => id === bindingId));
+  assert.equal((await request('owner', { ...input, contractVersion: '2.0' })).response.status, 409);
+  assert.equal((await buyer.store().serviceRequests.get(record))?.outbox, undefined);
+  const providerPath = { ...publisher.path, serviceId: input.serviceId };
+  const list = (subject = 'owner', environment = 'production') =>
+    publisher.client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests', {
+      headers: publisher.auth(subject), params: { path: { ...providerPath, environment } },
+    });
+  assert.equal((await list('member')).response.status, 403);
+  assert.equal((await list('owner', 'staging')).response.status, 404);
+  const incoming = await until(async () => (await list()).data?.items[0], 'Provider did not receive the durable request');
+  assert.deepEqual(incoming.consumer, buyer.scope);
+  assert.equal(incoming.state, 'requested');
+  await until(async () => publisher.acks.length >= 2 ? publisher.acks.length : undefined, 'Provider did not retry the unacknowledged request');
+  assert.deepEqual(publisher.acks, [bindingId, bindingId]);
+  assert.equal((await list()).data?.items.length, 1);
+
+  const decision = (choice: 'approve' | 'deny', azp = 'platfolio-web', requestId = incoming.id, environment = 'production') =>
+    publisher.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
+      headers: publisher.auth('owner', azp), params: { path: { ...providerPath, requestId, environment }, header: { 'Idempotency-Key': randomUUID() } },
+      body: { decision: choice, note: 'fixture private decision note' },
+    });
+  assert.equal((await decision('approve', 'automation-client')).response.status, 403);
+  assert.equal((await decision('approve', 'platfolio-web', incoming.id, 'staging')).response.status, 404);
+  const approved = await decision('approve');
+  assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
+  assert.equal(approved.data?.state, 'approved');
+  assert.deepEqual((await decision('approve')).data, approved.data);
+  assert.equal((await decision('deny')).response.status, 409);
+  const bindings = async (subject = 'owner', environment = 'production') =>
+    buyer.client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings', {
+      headers: buyer.auth(subject), params: { path: { ...buyer.path, environment } },
+    });
+  const result: components['schemas']['BindingPage'] = await until(async () => {
+    const response = await bindings('member');
+    return response.data?.items[0]?.state === 'approved' ? response.data : undefined;
+  }, 'Consumer did not receive the exact approval');
+  assert.equal(result.items[0]?.id, bindingId);
+  assert.ok(!JSON.stringify(result).includes('fixture private decision note'));
+  assert.equal((await bindings('outsider')).response.status, 404);
+  assert.deepEqual((await bindings('owner', 'staging')).data, { items: [] });
+
+  const mcp = new Client({ name: 'cross-spoke-acceptance', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => mcp.close());
+  const credential = signToken(buyer.identity, { subject: 'member', audience: buyer.api + '/mcp', scope: 'platfolio.user bindings:read' });
+  await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', buyer.localOrigin()), {
+    requestInit: { headers: { Authorization: 'Bearer ' + credential } },
+  }));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_list_service_bindings', arguments: buyer.path })).structuredContent,
+    { ok: true, result });
+
+  const second = await request('owner', input, randomUUID(), 'staging');
+  assert.equal(second.response.status, 201, JSON.stringify(second.error));
+  const staging = await until(async () => (await list()).data?.items.find(({ consumer }) => consumer.environment === 'staging'),
+    'Provider did not receive the staging request');
+  assert.equal((await decision('deny', 'platfolio-web', staging.id)).data?.state, 'denied');
+  const declined = await until(async () => {
+    const item = (await bindings('owner', 'staging')).data?.items[0];
+    return item?.state === 'failed' ? item : undefined;
+  }, 'Consumer did not receive the denial in staging');
+  assert.equal(declined.id, second.data?.id);
+  assert.deepEqual((await bindings()).data, result);
+}

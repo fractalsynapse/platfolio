@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Durable shared-service access requests on private workspaces (#288)
+
+Consumer workspaces save the exact app environment and encrypted request before
+dispatch. A provider owner can approve or decline the named request. The
+consumer sees the decision in its original environment, and repeated delivery
+recovers the same record after interruption.
+
 ### Added — Encrypted shared-service relay on the hub (#288)
 
 Enrolled workspaces can exchange encrypted request and decision messages from

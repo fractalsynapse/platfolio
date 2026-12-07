@@ -1,0 +1,32 @@
+contract: platfolio.service-requests
+scope: [ installation, team, app, environment ]
+request:
+  input: ../../../docs/openapi.yaml#/components/schemas/BindingRequest
+  projection: ../../../docs/openapi.yaml#/components/schemas/Binding
+  author: consumer_team_owner
+  route: [ service_id, contract_version, recipient_installation, recipient_key ]
+  retry:
+    keyScope: [ installation, consumer_team, consumer_actor ]
+    sameIntent: original_request
+    changedIntent: conflict
+provider:
+  projection: ../../../docs/openapi.yaml#/components/schemas/ServiceRequest
+  decisionInput: ../../../docs/openapi.yaml#/components/schemas/BindingDecision
+  actor: interactive_provider_team_owner
+  target: exact_published_running_service_environment
+  recheckForApproval: [ successful_deployment, no_removal_fence ]
+  retry:
+    sameDecision: original_decision
+    changedDecision: conflict
+relay:
+  keyCustody: spoke_vault
+  envelope: ../../../docs/openapi.yaml#/components/schemas/ServiceRelayEnvelope
+  storeOutgoingBeforeSend: true
+  retry: same_persisted_envelope
+  acknowledge: after_scoped_receipt_persists
+  authority: active_marketplace_enrollments
+  credentials: excluded
+evidence:
+  acceptance: hub_receipt
+  approval: authenticated_provider_decision
+  readiness: separate_verified_connectivity_and_credential_placement
