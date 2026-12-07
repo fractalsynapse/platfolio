@@ -8,6 +8,7 @@ export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
   await page.goto(environment);
   await openEnvironmentSection(page, 'Lifecycle');
   await expect(page.getByRole('heading', { name: 'Lifecycle', exact: true })).toBeVisible();
+  await verifyLifecycleEnvironmentPicker(page);
   const coverage = page.getByRole('region', { name: 'Backup coverage' });
   await expect(coverage.getByText('Off', { exact: true })).toBeVisible();
   await expect(coverage.getByText('No verified restore point', { exact: true })).toBeVisible();
@@ -25,6 +26,25 @@ export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
   await expect(page.getByRole('link', { name: 'Review point' })).toHaveCount(1);
   await verifyBackupPolicy(page, info);
   await page.goto(deployment);
+}
+
+async function verifyLifecycleEnvironmentPicker(page: Page) {
+  const lifecycle = page.url();
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 900 });
+  const nav = page.getByRole('navigation', { name: 'Environment navigation' });
+  await expect(nav.getByRole('link', { name: 'Lifecycle', exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Lifecycle', exact: true })).toHaveAttribute('aria-current', 'page');
+  const production = page.getByLabel('Environment: Production', { exact: true });
+  await production.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: 'Staging', exact: true }).click();
+  await expect(page).toHaveURL(lifecycle.replace('/production/lifecycle', '/staging/lifecycle'));
+  await page.getByLabel('Environment: Staging', { exact: true }).click();
+  await page.getByRole('link', { name: 'Production', exact: true }).click();
+  await expect(page).toHaveURL(lifecycle);
+  await expect(page.getByRole('heading', { name: 'Lifecycle', exact: true })).toBeVisible();
+  await page.setViewportSize(viewport);
 }
 
 async function verifyBackupPolicy(page: Page, info: TestInfo) {

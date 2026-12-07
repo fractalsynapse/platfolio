@@ -2,7 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
 import AppBackupCoverage from '../../../../../../../../features/deployment/AppBackupCoverage.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
@@ -88,16 +90,17 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
 <Workspace title={title} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={base}>{environmentName(environment)}</a> / <span aria-current="page">Lifecycle</span></nav>
-  <header class="workspace-heading workspace-heading-actions">
-    <div><h1 class="workspace-title">{title} {stopped && !review && !point && <StatusChip tone="neutral">Stopped</StatusChip>}</h1>
-      <p>{app.displayName} · {environmentName(environment)}</p></div>
-    {overview && verified && pin && !stopped && <a class="button primary" href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}
-    {stopped && pin && !review && !point && <form method="post">
-      <input type="hidden" name="requestKey" value={requestKey} />
-      <input type="hidden" name="pin" value={pin.digest} />
-      <button name="lifecycleAction" value="resume" class="button primary" type="submit">Review resume</button>
-    </form>}
-  </header>
+  <WorkspaceHeading {title} description={app.displayName + ' · ' + environmentName(environment)}>
+    <Fragment slot="status">{stopped && overview && <StatusChip tone="neutral">Stopped</StatusChip>}</Fragment>
+    {overview && <EnvironmentPicker {environment} environments={app.environments} destination={(name) => routes.environment(name) + '/lifecycle'}>
+      {verified && pin && !stopped && <a class="button primary" href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}
+      {stopped && pin && <form method="post">
+        <input type="hidden" name="requestKey" value={requestKey} />
+        <input type="hidden" name="pin" value={pin.digest} />
+        <button name="lifecycleAction" value="resume" class="button primary" type="submit">Review resume</button>
+      </form>}
+    </EnvironmentPicker>}
+  </WorkspaceHeading>
   <EnvironmentNavigation path={base} lifecycle />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {review ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">

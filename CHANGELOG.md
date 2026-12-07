@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep environment and page scope visible in app navigation (#288)
+
+Lifecycle can switch to another environment of the same app. Compact navigation
+keeps the current section visible and puts the remaining sections under More.
+
 ### Added — Show backup coverage on the environment’s Lifecycle page (#288)
 
 Owners can see their team’s policy and the selected environment’s verified restore

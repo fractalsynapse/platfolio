@@ -4,10 +4,10 @@ import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
-import LinkDisclosure from '../../../../../../../../features/account/LinkDisclosure.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import EnvironmentHealth from '../../../../../../../../features/deployment/EnvironmentHealth.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
 import { appKinds, appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
   environmentStatus, environmentName, lastProviderDeployment, sameAppliedPin, sourceRepositoryHref } from '../../../../../../../../features/deployment/app-overview.ts';
@@ -28,7 +28,6 @@ if (response?.response.status === 404) return Astro.rewrite('/404');
 if (!response?.data) return sessionUnavailable();
 const environment = response.data;
 const label = environmentName(environment.name);
-const destinations = app.environments.map((name) => ({ name: environmentName(name), href: routes.environment(name) }));
 const title = app.displayName + ' · ' + label;
 const status = environmentStatus(environment);
 const removed = environmentRemovalEvidence(environment);
@@ -99,15 +98,10 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> / <span aria-current="page">{label}</span></nav>
   <WorkspaceHeading {title} description={appKinds[app.kind]}>
     <StatusChip slot="status" tone={status.tone}>{status.label}</StatusChip>
-    <div class="environment-actions">
-      <div class="environment-picker">
-        <span class="muted">Environment</span>
-        {destinations.length > 1 ? <LinkDisclosure label={label} accessibleLabel={'Environment: ' + label} {destinations} current={path} />
-          : <span>{label}</span>}
-      </div>
+    <EnvironmentPicker environment={environment.name} environments={app.environments} destination={routes.environment}>
       {environment.state === 'healthy' && environment.webUrl &&
         <a class="button primary" href={environment.webUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
-    </div>
+    </EnvironmentPicker>
   </WorkspaceHeading>
   <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
   {(healthNotice || canCheck) && <section class:list={['health-action', { 'health-notice': healthNotice }]} data-tone={healthNotice?.tone} aria-label="Environment health">
@@ -165,9 +159,6 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
 
 <style>
   .environment-evidence :global(h2) { margin-block: 0 .6rem; font-size: 1.125rem; line-height: 1.333; }
-  .environment-actions { display: flex; gap: .75rem; align-items: end; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; }
-  .environment-picker { display: grid; gap: .25rem; min-inline-size: 7rem; max-inline-size: 100%; }
-  .environment-picker .muted { font-size: .8125rem; font-weight: 650; }
   .health-notice { color: var(--attention); background: var(--attention-bg); padding: .7rem .85rem; border-radius: var(--radius); }
   .health-notice[data-tone='danger'] { color: var(--danger); background: var(--danger-bg); }
   .health-notice[data-tone='success'] { color: var(--success); background: var(--success-bg); }

@@ -168,7 +168,13 @@ async function verifyEnvironmentNavigation(page: Page, info: TestInfo) {
   await page.keyboard.press('Enter');
   await nav.getByRole('link', { name: 'Domains', exact: true }).click();
   await expect(page).toHaveURL(staging + '/domains');
-  await expect(nav.getByLabel('More environment sections: Domains', { exact: true })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Domains', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Domains', exact: true })).toBeVisible();
+  await more.click();
+  await expect(nav.getByRole('link', { name: 'Domains', exact: true })).toHaveCount(1);
+  await nav.getByRole('link', { name: 'Configuration', exact: true }).focus();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
   await nav.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page).toHaveURL(staging);
   await page.setViewportSize(viewport);
