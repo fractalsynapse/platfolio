@@ -317,7 +317,7 @@ try {
       ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP: '1' } : {}),
       PLAYWRIGHT_REGISTRY_MODE: external ? 'existing' : 'included',
-      PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile, outageFile }) } });
+      PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, installationId: placement.spokeId, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile, outageFile }) } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {
     browser.once('exit', done);

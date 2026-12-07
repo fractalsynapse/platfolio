@@ -6,7 +6,10 @@ import WorkspaceCollectionFilters from '../../../../features/account/WorkspaceCo
 import WorkspaceCollectionSummary from '../../../../features/account/WorkspaceCollectionSummary.astro';
 import WorkspaceCollectionTable from '../../../../features/account/WorkspaceCollectionTable.astro';
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
-import { appRoutes, deploymentLabels, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
+import DeploymentStatusFilter from '../../../../features/deployment/DeploymentStatusFilter.astro';
+import { describeHistoryRow, historyState } from '../../../../features/deployment/deployment-history.ts';
+import { withDeploymentReturn } from '../../../../server/deployment-navigation.ts';
+import { appRoutes, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
 import { readProductCollection } from '../../../../server/collection.ts';
 import { installationRole } from '../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
@@ -22,9 +25,10 @@ const collection = base + '/deployments';
 const query = Astro.url.searchParams;
 const appId = query.get('appId');
 const environment = query.get('environment');
+const state = historyState(query);
 const cursor = query.get('cursor');
-const filters = { ...(appId ? { appId } : {}), ...(environment ? { environment } : {}) };
-const filtered = Boolean(appId || environment);
+const filters = { ...(appId ? { appId } : {}), ...(environment ? { environment } : {}), ...(state ? { state } : {}) };
+const filtered = Boolean(appId || environment || state);
 const filtersHref = collection + (filtered ? '?' + new URLSearchParams(filters) : '');
 const [apps, response] = await Promise.all([
   readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
@@ -40,53 +44,55 @@ apps.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.slug.localeC
 const byId = new Map(apps.map((app) => [app.id, app]));
 const environments = [...new Set(apps.flatMap((app) => app.environments))].sort();
 const { items, nextCursor } = response.data;
-const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, cursor }) : filtersHref;
+const returnTo = Astro.url.pathname + Astro.url.search;
 ---
 <Workspace title="Deployments" {team} {teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Deployments</span></nav>
   <WorkspaceHeading title="Deployments" description="Track work across the team’s apps and environments.">
     <a class="button" href={base + '/apps'}>Open team apps</a>
   </WorkspaceHeading>
-  <WorkspaceCollectionFilters action={collection} label="Deployment filters">
+  <WorkspaceCollectionFilters action={collection} label="Deployment filters" compactLead>
     <label>App<select name="appId"><option value="">All apps</option>
       {apps.map((app) => <option value={app.id} selected={app.id === appId}>{app.displayName}</option>)}
     </select></label>
     <label>Environment<select name="environment"><option value="">All environments</option>
       {environments.map((name) => <option value={name} selected={name === environment}>{environmentName(name)}</option>)}
     </select></label>
+    <DeploymentStatusFilter {state} />
   </WorkspaceCollectionFilters>
   <WorkspaceCollectionSummary count={items.length} item="deployment" clearHref={filtered ? collection : undefined} />
   {items.length ? <WorkspaceCollectionTable label="Team deployments">
       <thead><tr><th scope="col">App and change</th><th scope="col">Environment</th><th scope="col">Result</th>
         <th scope="col">Release or source</th><th scope="col">Updated</th></tr></thead>
-      <tbody>{items.map(({ id, scope, state, desired, applied, evidence }) => {
+      <tbody>{items.map((item) => {
+        const { id, scope, desired, applied, review, summary } = item;
         const app = scope.appId && byId.get(scope.appId);
-        const build = evidence.some(({ source }) => source === 'ci');
-        const at = evidence.find(({ observedAt }) => observedAt)?.observedAt;
+        const { attribution, at, status, action } = describeHistoryRow(item);
         const routes = app ? appRoutes(team.slug, app.slug) : undefined;
-        const detail = routes && scope.environment ? routes.environment(scope.environment) + '/deployments/' + encodeURIComponent(id) +
-          '?' + new URLSearchParams({ from: returnTo }) : undefined;
-        const pin = applied ?? desired;
-        const status = deploymentLabels[state];
+        const target = review ? '/dashboard/changes/' + encodeURIComponent(id)
+          : routes && scope.environment ? routes.environment(scope.environment) + '/deployments/' + encodeURIComponent(id) : undefined;
+        const detail = target && withDeploymentReturn(target, returnTo);
+        const pin = desired ?? applied;
         return <tr>
-          <th scope="row">{app && routes ? <a href={routes.app}>{app.displayName}</a> : 'App'}<small>{build ? 'Source build' : 'Deployment'}</small></th>
+          <th scope="row">{app && routes ? <a href={routes.app}>{app.displayName}</a> : 'App'}<small>{attribution}</small></th>
           <td><span class="compact-label">Environment</span>{scope.environment ? environmentName(scope.environment) : '—'}</td>
           <td><span class="compact-label">Result</span><div><StatusChip tone={status.tone}>{status.label}</StatusChip>
-            {detail && <a class="evidence-link" href={detail}>{state === 'failed' || state === 'uncertain' ? 'Open blocker' : 'View evidence'}</a>}</div></td>
+            {summary?.blocker && <small>{summary.blocker}</small>}
+            {detail && <a class="evidence-link" href={detail}>{action}</a>}</div></td>
           <td><span class="compact-label">Pin</span>{pin ? <code>{deploymentPin(pin)}</code> : '—'}</td>
           <td><span class="compact-label">Updated</span>{at ? <ObservationTime value={at} /> : '—'}</td>
         </tr>;
       })}</tbody>
   </WorkspaceCollectionTable> : <section class="panel panel-body">
     <h2>{filtered ? 'No deployments match these filters' : 'No deployments to show'}</h2>
-    {filtered && <><p>Choose another app or environment to review its history.</p>
+    {filtered && <><p>Choose another app, environment, or status.</p>
       <a class="button" href={collection}>Clear deployment filters</a></>}
   </section>}
   {(cursor || nextCursor) && <nav class="workspace-actions deployment-count" aria-label="Deployment pages">
     {cursor && <a href={filtersHref}>First page</a>}
     {nextCursor && <a href={collection + '?' + new URLSearchParams({ ...filters, cursor: nextCursor })}>Next page</a>}
   </nav>}
-  <p class="deployment-count"><a href={base + '/activity?' + new URLSearchParams({ from: returnTo, ...filters, type: 'deployment' })}>View deployment activity</a></p>
+  <p class="deployment-count"><a href={base + '/activity?' + new URLSearchParams({ from: returnTo, ...(appId ? { appId } : {}), ...(environment ? { environment } : {}), type: 'deployment' })}>View deployment activity</a></p>
 </Workspace>
 
 <style>

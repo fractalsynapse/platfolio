@@ -51,10 +51,11 @@ export type AppDeploymentIntent = AppDeploymentScope & Pick<AppDeploymentRecord,
 export type AppDeploymentAddress = Pick<AppDeploymentRecord, 'id' | 'teamId' | 'appId' | 'environment'> & { personId: string };
 
 export type AppWorkEntry = Pick<AppDeploymentRecord, 'id' | 'appId' | 'environment' | 'createdAt'> & {
-  kind: 'build' | 'deployment';
+  kind: 'build' | 'deployment' | 'review';
 };
 export type AppWorkWindow = { teamId: string; personId: string; appId?: string; environment?: string;
   states?: readonly (AppBuild['state'] | AppDeploymentRecord['state'])[];
+  reviews?: { installationId: string; now: string };
   before?: Pick<AppWorkEntry, 'createdAt' | 'id'>; limit: number };
 
 export function queuedAppDeployment({ id, teamId, actorId, appId, environment, action, createdAt, previous }: AppDeploymentIntent): AppDeploymentRecord {

@@ -176,6 +176,7 @@ export class PostgresStore implements Store {
     this.appBuilds = postgresAppBuilds(this.pool, { builds: this.q('app_builds'), apps: this.q('app_drafts'),
       environments: this.q('app_environments'), membership: this.q('team_members') }, recordActivity);
     this.listAppWork = postgresAppWork(this.pool, { deployments: this.q('app_deployments'), builds: this.q('app_builds'),
+      reviews: this.q('workspace_reviews'),
       membership: this.q('team_members') });
     this.listTeamActivity = postgresTeamActivity(this.pool, { audit: this.q('audit_log'), membership: this.q('team_members') });
     // Execution can spend minutes at the provider and still needs ordinary store reads/writes.

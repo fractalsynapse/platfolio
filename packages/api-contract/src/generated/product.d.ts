@@ -4152,6 +4152,21 @@ export interface components {
             webUrl?: components["schemas"]["WebUrl"];
             workerProcessing?: components["schemas"]["WorkerProcessingObservation"][];
         };
+        /** @enum {string} */
+        DeploymentHistoryState: "needs_attention" | "waiting" | "queued" | "applying" | "verifying" | "succeeded" | "failed" | "uncertain" | "cancelled";
+        DeploymentHistorySummary: {
+            /** @enum {string} */
+            change: "build_source" | "deploy" | "redeploy" | "apply_configuration" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "remove";
+            updatedAt: components["schemas"]["Timestamp"];
+            blocker?: string;
+            actorName?: string;
+            /** @enum {string} */
+            origin?: "github_actions";
+        };
+        DeploymentHistoryReview: {
+            /** @enum {string} */
+            status: "awaiting_approval" | "approved" | "blocked";
+        };
         Deployment: {
             id: components["schemas"]["Id"];
             scope: components["schemas"]["Scope"];
@@ -4159,6 +4174,8 @@ export interface components {
             desired?: components["schemas"]["Pin"];
             applied?: components["schemas"]["Pin"];
             operationId?: components["schemas"]["Id"];
+            summary?: components["schemas"]["DeploymentHistorySummary"];
+            review?: components["schemas"]["DeploymentHistoryReview"];
             buildRun?: components["schemas"]["WebUrl"];
             evidence: components["schemas"]["Observation"][];
         };
@@ -8929,6 +8946,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 appId?: components["schemas"]["Id"];
                 environment?: components["schemas"]["Slug"];
+                /** @description Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action. */
+                state?: components["schemas"]["DeploymentHistoryState"];
             };
             header?: never;
             path: {
@@ -8960,6 +8979,8 @@ export interface operations {
             query?: {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
+                /** @description Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action. */
+                state?: components["schemas"]["DeploymentHistoryState"];
             };
             header?: never;
             path: {

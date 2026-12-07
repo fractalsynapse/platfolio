@@ -4,7 +4,11 @@ import StatusChip from '../../../../../../../../../features/account/StatusChip.a
 import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
 import EnvironmentNavigation from '../../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
-import { appRoutes, deploymentLabels, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../../features/deployment/app-overview.ts';
+import DeploymentStatusFilter from '../../../../../../../../../features/deployment/DeploymentStatusFilter.astro';
+import WorkspaceCollectionFilters from '../../../../../../../../../features/account/WorkspaceCollectionFilters.astro';
+import { describeHistoryRow, historyState } from '../../../../../../../../../features/deployment/deployment-history.ts';
+import { withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
+import { appRoutes, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 
@@ -17,15 +21,19 @@ const routes = appRoutes(team.slug, app.slug);
 const path = routes.environment(environment);
 const collection = path + '/deployments';
 const cursor = Astro.url.searchParams.get('cursor');
+const state = historyState(Astro.url.searchParams);
+const filters = state ? { state } : {};
+const filteredHref = state ? collection + '?' + new URLSearchParams({ state }) : collection;
+const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, cursor }) : filteredHref;
 const address = { teamId: team.id, appId: app.id, environment };
 const [response, snapshot] = await Promise.all([
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
-    params: { path: address, query: { limit: 30, ...(cursor ? { cursor } : {}) } },
+    params: { path: address, query: { limit: 30, ...filters, ...(cursor ? { cursor } : {}) } },
   }),
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path: address } }),
 ]).catch(() => []);
 if (response?.response.status === 404 || snapshot?.response.status === 404) return Astro.rewrite('/404');
-if (cursor && response?.response.status === 400) return redirect(collection);
+if (cursor && response?.response.status === 400) return redirect(filteredHref);
 if (!response?.data || !snapshot?.data) return sessionUnavailable();
 const { items, nextCursor } = response.data;
 const active = lastProviderDeployment(snapshot.data)?.reference;
@@ -38,26 +46,31 @@ const description = app.displayName + ' · ' + environmentName(environment);
   <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
   <section aria-labelledby="recent-deployments">
     <h2 id="recent-deployments">Recent deployments</h2>
+    <WorkspaceCollectionFilters action={collection} label="Deployment filters">
+      <DeploymentStatusFilter {state} />
+    </WorkspaceCollectionFilters>
     {items.length ? <ul class="panel workspace-list deployment-history">
-      {items.map(({ id, state, desired, applied, evidence }) => {
-        const build = evidence.some(({ source }) => source === 'ci');
+      {items.map((item) => {
+        const { id, desired, applied, review, summary } = item;
         const revision = applied ?? desired;
-        const at = evidence.find(({ observedAt }) => observedAt)?.observedAt;
-        const status = deploymentLabels[state];
+        const { status, attribution, at, action, build } = describeHistoryRow(item);
+        const target = (review ? '/dashboard/changes/' : collection + '/') + encodeURIComponent(id);
         return <li>
           <div><strong>{revision ? deploymentPin(revision) : build ? 'Source build' : 'Deployment'}</strong>
-            <span>{id === active ? 'Applied deployment' : build ? 'Source build' : 'Deployment'}</span></div>
+            <span>{id === active ? 'Applied deployment' : attribution}</span></div>
           <div><StatusChip tone={status.tone}>{status.label}</StatusChip>
+            {summary?.blocker && <span>{summary.blocker}</span>}
             {at && <span><ObservationTime value={at} /></span>}</div>
-          <a href={collection + '/' + encodeURIComponent(id) + (cursor ? '?' + new URLSearchParams({ cursor }) : '')}>
-            {build ? 'View build' : 'View deployment'}</a>
+          <a href={withDeploymentReturn(target, cursor || state || review ? returnTo : undefined)}>
+            {review || action === 'Open blocker' ? action : build ? 'View build' : 'View deployment'}</a>
         </li>;
       })}
-    </ul> : <p>No builds or deployments have been recorded for this environment.</p>}
+    </ul> : <p>{state ? 'No deployments match this status.' : 'No builds or deployments have been recorded for this environment.'}
+      {state && <> <a href={collection}>Clear status filter</a>.</>}</p>}
   </section>
   {(cursor || nextCursor) && <nav class="workspace-actions" aria-label="Deployment pages">
-    {cursor && <a href={collection}>First page</a>}
-    {nextCursor && <a href={collection + '?' + new URLSearchParams({ cursor: nextCursor })}>Next page</a>}
+    {cursor && <a href={filteredHref}>First page</a>}
+    {nextCursor && <a href={collection + '?' + new URLSearchParams({ ...filters, cursor: nextCursor })}>Next page</a>}
   </nav>}
 </Workspace>
 

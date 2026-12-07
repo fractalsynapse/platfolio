@@ -16,7 +16,8 @@ const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
-const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections';
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections';
 const path = { teamId: team.id };
 const page = Astro.url.pathname;
 const attachMode = Astro.url.searchParams.has('connect');
@@ -177,11 +178,14 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
   {host && <section class="workspace-block workspace-full">
     <h2>Use your registry</h2>
     <p class="muted">Sign in from Docker or Podman using a scoped key.</p>
-    <details class="registry-instructions"><summary>Docker and Podman instructions</summary>
-      <p>Use the key’s username and enter the token when prompted. Pull a release by the exact image digest.</p>
+    <details id="pull-instructions" open={Astro.url.searchParams.has('instructions')} class="registry-instructions"><summary>Docker and Podman instructions</summary>
+      <p>Create a <strong>Pull only</strong> key for the image repository. Sign in with the issued username and enter the token when prompted.</p>
+      <p>Copy the full reference under <a href={teamPath + '/marketplace/acquisitions'}>Acquisitions</a> and replace the example reference in the pull command.</p>
       <div class="panel workspace-list">
-        <div><code class="workspace-wrap-code">docker login {host}</code></div>
-        <div><code class="workspace-wrap-code">podman login {host}</code></div>
+        <div><strong>Docker</strong><br /><code class="workspace-wrap-code">docker login --username YOUR_REGISTRY_USERNAME {host}</code>
+          <br /><code class="workspace-wrap-code">docker pull {host}/path/to/image@sha256:RECORDED_DIGEST</code></div>
+        <div><strong>Podman</strong><br /><code class="workspace-wrap-code">podman login --username YOUR_REGISTRY_USERNAME {host}</code>
+          <br /><code class="workspace-wrap-code">podman pull {host}/path/to/image@sha256:RECORDED_DIGEST</code></div>
       </div>
     </details>
   </section>}

@@ -135,6 +135,7 @@ if (Astro.request.method === 'POST') {
       : 'Review which apps use this Railway connection and which actions require fresh access.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
+  {returnTo?.kind === 'history' && <p><a href={returnTo.href}>{returnTo.label}</a></p>}
   {(restore || removing) && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + '/lifecycle'} />}
   <section class:list={['workspace-block', (rollback || lifecycle || removingSpoke || configuring) && 'workspace-full', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}

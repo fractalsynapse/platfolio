@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.9
+  version: 0.1.10
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -3656,6 +3656,10 @@ paths:
           name: environment
           required: false
           schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: state
+          description: Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action.
+          schema: { $ref: "#/components/schemas/DeploymentHistoryState" }
       responses:
         "200":
           description: Result
@@ -3692,6 +3696,10 @@ paths:
           schema: { $ref: "#/components/schemas/Slug" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
+        - in: query
+          name: state
+          description: Filter before pagination. Needs attention includes blocked or uncertain work and current reviews needing owner action.
+          schema: { $ref: "#/components/schemas/DeploymentHistoryState" }
       responses:
         "200":
           description: Result
@@ -9782,6 +9790,27 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/WorkerProcessingObservation" }
+    DeploymentHistoryState:
+      type: string
+      enum: [ needs_attention, waiting, queued, applying, verifying, succeeded, failed, uncertain, cancelled ]
+    DeploymentHistorySummary:
+      type: object
+      additionalProperties: false
+      required: [ change, updatedAt ]
+      properties:
+        change:
+          type: string
+          enum: [ build_source, deploy, redeploy, apply_configuration, stage_release, promote_release, rollback_images, restore, stop_keep_data, resume, remove ]
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        blocker: { type: string, minLength: 1, maxLength: 500 }
+        actorName: { type: string, minLength: 1, maxLength: 120 }
+        origin: { type: string, enum: [ github_actions ] }
+    DeploymentHistoryReview:
+      type: object
+      additionalProperties: false
+      required: [ status ]
+      properties:
+        status: { type: string, enum: [ awaiting_approval, approved, blocked ] }
     Deployment:
       type: object
       additionalProperties: false
@@ -9793,6 +9822,8 @@ components:
         desired: { $ref: "#/components/schemas/Pin" }
         applied: { $ref: "#/components/schemas/Pin" }
         operationId: { $ref: "#/components/schemas/Id" }
+        summary: { $ref: "#/components/schemas/DeploymentHistorySummary" }
+        review: { $ref: "#/components/schemas/DeploymentHistoryReview" }
         buildRun: { $ref: "#/components/schemas/WebUrl" }
         evidence:
           type: array

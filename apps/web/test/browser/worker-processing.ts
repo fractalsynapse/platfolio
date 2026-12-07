@@ -8,7 +8,7 @@ import { captureLayout } from './capture-layout.ts';
 
 export async function verifyWorkerProcessingCheck(page: Page, info: TestInfo) {
   const from = page.url();
-  const fixture = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE!) as { database: string; teamId: string };
+  const fixture = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE!) as { database: string; installationId: string; teamId: string };
   const store = new PostgresStore({ connectionString: fixture.database });
   const team = await store.getTeam(fixture.teamId);
   assert.ok(team.ok);
@@ -39,7 +39,7 @@ export async function verifyWorkerProcessingCheck(page: Page, info: TestInfo) {
       draft: { teamId: scope.teamId, appId: scope.appId, name: scope.environment, revision: mappingRevision,
         mappings: { definitionDigest: digest, connectionId: 'railway', services: [] } } });
     assert.equal(saved.status, 'saved');
-    const plan = { id, scope, action: 'deploy', digest, expiresAt, approval: 'human', blockers: [], changes: [], proposed: pin };
+    const plan = { id, scope: { ...scope, installationId: fixture.installationId }, action: 'deploy', digest, expiresAt, approval: 'human', blockers: [], changes: [], proposed: pin };
     assert.ok(await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId, requestKey: randomUUID(),
       intentDigest: digest, digest, expiresAt, document: { kind: 'deployment', mappingRevision, providerPlan, plan } }));
     const approvalId = randomUUID();

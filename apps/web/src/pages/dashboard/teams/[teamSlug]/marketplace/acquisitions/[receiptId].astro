@@ -1,4 +1,5 @@
 ---
+import CopyText from '@platfolio/ui/components/CopyText.astro';
 import { randomUUID } from 'node:crypto';
 import { receiptLabel } from '../../../../../../features/deployment/receipt-label.ts';
 import WorkspaceFacts from '../../../../../../features/account/WorkspaceFacts.astro';
@@ -78,11 +79,13 @@ const ready = retained?.status === 'verified_offline';
         {!!retainedImages?.length && <details class="receipt-image-references">
           <summary>Show retained image references</summary>
           <ul class="panel workspace-list" aria-label="Retained image references">
-            {retainedImages.map(({ service, repository, digest }) => <li><div>
-              <strong>{service}</strong><code class="workspace-wrap-code">{repository + '@' + digest}</code>
+            {retainedImages.map(({ service, repository, digest }, index) => <li><div>
+              <strong>{service}</strong><code id={'retained-image-' + index} class="workspace-wrap-code">{repository + '@' + digest}</code>
+              <CopyText target={'retained-image-' + index} label={'Copy image reference for ' + service} text="Copy image reference" />
               {owner && <a href={teamPath + '/connections/registry?repository=' + encodeURIComponent(repository!.slice(repository!.indexOf('/') + 1)) + '#create-key'}>Create pull key</a>}
             </div></li>)}
           </ul>
+          {owner && <a href={teamPath + '/connections/registry?instructions=1#pull-instructions'}>Docker and Podman instructions</a>}
         </details>}
         <div class="workspace-actions receipt-delivery-actions">
           {owner && retentionAction && <form method="post">

@@ -17,13 +17,14 @@ test('history uses the same build states as the operator view and scopes the cur
     findAppDraft: async () => ({ id: scope.appId, teamId: scope.teamId, authorId: scope.personId, operationId: first.id,
       slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application', createdAt: first.createdAt, inputDigest: '', requestDigest: '' }),
     listAppEnvironments: async () => [],
+    readWorkspaceReview: async () => undefined,
     async listAppWork(window) {
       windows.push(window);
       if (window.states?.includes('running')) return window.before ? [older] : [first, older];
       return [];
     },
   }, async ({ id }) => ({ summary, deployment: { id, state: id === first.id ? 'applying' : 'succeeded', evidence: [],
-    scope: { installationId: 'fixture-spoke', teamId: scope.teamId, appId: scope.appId, environment: scope.environment } } }));
+    scope: { installationId: 'fixture-spoke', teamId: scope.teamId, appId: scope.appId, environment: scope.environment } } }), 'fixture-spoke');
   const options = { exactEnvironment: false, limit: 1, state: 'applying' } as const;
   const page = await history(scope, options);
   assert.deepEqual(windows[0]?.states, ['applying', 'dispatching', 'running']);

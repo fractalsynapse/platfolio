@@ -60,6 +60,13 @@ export async function verifyColdRedeploy(options: {
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...scope, requestKey, input } })).structuredContent,
     { ok: true, result: review.data });
   const competing = await preview(randomUUID());
+  const filtered = await client().GET('/teams/{teamId}/deployments', {
+    headers, params: { path: { teamId: scope.teamId }, query: { state: 'needs_attention' } },
+  });
+  assert.equal(filtered.response.status, 200, JSON.stringify(filtered.error));
+  assert.equal(filtered.data?.items.find(({ id }) => id === review.data?.id)?.review?.status, 'awaiting_approval');
+  assert.equal(filtered.data?.items.find(({ id }) => id === missing.data?.id)?.review?.status, 'blocked');
+
 
   async function submit(plan: components['schemas']['Plan']) {
     const path = { planId: plan.id };

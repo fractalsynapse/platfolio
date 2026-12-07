@@ -199,14 +199,27 @@ export class MemoryStore implements Store {
     return current && copy(current);
   }
 
-  async listAppWork({ teamId, personId, appId, environment, states, before, limit }: AppWorkWindow): Promise<AppWorkEntry[]> {
-    if (!this.members.has(teamId + '\u0000' + personId)) return [];
+  async listAppWork({ teamId, personId, appId, environment, states, before, limit, reviews }: AppWorkWindow): Promise<AppWorkEntry[]> {
+    const member = this.members.get(teamId + '\u0000' + personId);
+    if (!member) return [];
+    const inScope = (entry: Pick<AppWorkEntry, 'appId' | 'environment' | 'createdAt' | 'id'>) =>
+      (!appId || entry.appId === appId) && (!environment || entry.environment === environment) &&
+      (!before || entry.createdAt < before.createdAt || (entry.createdAt === before.createdAt && entry.id < before.id));
     const selected = (entries: Iterable<AppBuild | AppDeploymentRecord>, kind: AppWorkEntry['kind']) =>
-      [...entries].filter((entry) => entry.teamId === teamId && (!appId || entry.appId === appId) &&
-        (!environment || entry.environment === environment) && (!states || states.includes(entry.state)) && (!before || entry.createdAt < before.createdAt ||
-          (entry.createdAt === before.createdAt && entry.id < before.id)))
+      [...entries].filter((entry) => entry.teamId === teamId && inScope(entry) && (!states || states.includes(entry.state)))
         .map(({ id, appId, environment, createdAt }) => ({ id, appId, environment, createdAt, kind }));
-    return [...selected(this.appBuilds.values(), 'build'), ...selected(this.appDeployments.values(), 'deployment')]
+    const pending = reviews && member.role === 'owner' ? [...this.workspaceReviews.values()].flatMap((row): AppWorkEntry[] => {
+      if (row.teamId !== teamId || row.actorId !== personId || row.completedAt ||
+          Date.parse(row.expiresAt) <= Date.parse(reviews.now) || this.appDeployments.has(row.id)) return [];
+      const document = row.document as { kind?: string; plan?: { scope?: { teamId?: string; installationId?: string; appId?: string; environment?: string } } };
+      const scope = document.plan?.scope;
+      if (document.kind !== 'deployment' || scope?.installationId !== reviews.installationId || scope.teamId !== teamId ||
+          !scope.appId || !scope.environment) return [];
+      const createdAt = this.workspaceReviewCreation.get(row.id)!;
+      const entry = { id: row.id, appId: scope.appId, environment: scope.environment, createdAt, kind: 'review' as const };
+      return inScope(entry) ? [entry] : [];
+    }) : [];
+    return [...selected(this.appDeployments.values(), 'deployment'), ...selected(this.appBuilds.values(), 'build'), ...pending]
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id)).slice(0, limit);
   }
 
@@ -262,6 +275,7 @@ export class MemoryStore implements Store {
   private readonly appEnvironmentEdits = new Map<string, AppEnvironmentCreate>();
   private readonly installationJournals = new Map<string, InstallationJournal>();
   private readonly workspaceReviews = new Map<string, StoredWorkspaceReview>();
+  private readonly workspaceReviewCreation = new Map<string, string>();
   private readonly setupOperations = new Map<string, SetupOperation>();
   private readonly setupPreferences = new Map<string, Map<string, SetupPreference>>();
   private readonly marketplaceLinks = new Map<string, {
@@ -697,6 +711,7 @@ export class MemoryStore implements Store {
     if (previous) return previous.intentDigest === input.intentDigest ? copy(previous) : undefined;
     if (this.workspaceReviews.has(input.id)) return;
     this.workspaceReviews.set(input.id, copy(input));
+    this.workspaceReviewCreation.set(input.id, new Date().toISOString());
     return copy(input);
   }
 

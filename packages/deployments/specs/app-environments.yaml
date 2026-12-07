@@ -78,11 +78,11 @@ deploymentHistory:
   http: listDeployments, listEnvironmentDeployments
   mcp: platfolio_list_deployments
   scope: A current member reads only the named team. An environment history requires an environment owned by the selected app and team.
-  order: Creation time and operation identity define a stable newest-first page across build and deployment journals.
-  statusSelection: The internal history reader selects matching build and deployment states before pagination. Its cursor is bound to the selected status as well as the current actor and scope. Product status filtering awaits contract approval.
-  rowSummary: An authorized row uses the journal action, requester ID, and last recorded update, including before there is provider evidence. A failed or uncertain row uses a fixed description of its recorded cause. The summary excludes operation messages, plans, and provider logs. Adding the summary to product responses awaits contract approval.
+  order: Creation time and operation identity define a stable newest-first page across build, deployment and current owner review journals.
+  statusSelection: Filter before pagination. Needs attention groups current owner reviews, failed builds or deployments, and uncertain operations. Cursors bind the installation, caller, team, app, environment and status.
+  rowSummary: An authorized row uses the journal action, requester ID, and last recorded update, including before there is provider evidence. A failed or uncertain row uses a fixed description of its recorded cause. The summary excludes operation messages, plans, and provider logs. A pending review is visible to its initiating current owner within the approved scope, and applying it replaces the review row under the same identity.
   evidence: Build verification preserves the desired pin. Only a deployment with verified provider read-back reports its applied pin.
-  custody: History returns the same public projection as a scoped deployment detail. It never exposes the stored provider plan or worker credentials.
+  custody: Applied rows share the scoped deployment detail projection. Pending rows contain only the requested pin, review state and safe summary. It never exposes the stored provider plan or worker credentials.
 coldRedeploy:
   authority: A spoke owner reviews the latest applied pin. HTTP and MCP share the same review. The interactive owner applies it.
   placement: The journal binds the previous verified deployment and the provider workspace to the submitted review.

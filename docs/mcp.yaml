@@ -1,6 +1,6 @@
 # Locked contract. MCP tool definitions linked to the target OpenAPI operations.
 contract: platfolio.mcp
-version: 0.1.5
+version: 0.1.6
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -835,6 +835,7 @@ tools:
         teamId: { $ref: openapi.yaml#/components/schemas/Id }
         appId: { $ref: openapi.yaml#/components/schemas/Id }
         environment: { $ref: openapi.yaml#/components/schemas/Slug }
+        state: { $ref: openapi.yaml#/components/schemas/DeploymentHistoryState }
         cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
         limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
     argumentBindings:
@@ -842,6 +843,7 @@ tools:
         teamId: path:teamId,
         appId: path:appId,
         environment: path:environment,
+        state: query:state,
         cursor: query:cursor,
         limit: query:limit
       }

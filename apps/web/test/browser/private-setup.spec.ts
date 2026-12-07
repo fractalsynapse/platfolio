@@ -361,7 +361,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
   await verifyDailyOperations(page, info, ociReceipt);
   await verifyWorkerProcessingCheck(page, info);
-  await verifyColdRedeployFromEvidence(page);
+  await verifyColdRedeployFromEvidence(page, info);
   const acquiredPin = await verifyAcquiredStaging(page, info);
   await verifyHeaderLabelReview(page, info);
   if (process.env.PLAYWRIGHT_RECOVERY_PIN_FILE) {

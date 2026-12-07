@@ -322,7 +322,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           (backupService ? await backupService.readOperation(personId, operationId) : undefined) ?? await recovery?.readOperation(personId, operationId) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
-      const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
+      const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context, id,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);

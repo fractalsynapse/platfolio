@@ -1,8 +1,8 @@
 ---
-interface Props { action: string; label: string }
-const { action, label } = Astro.props;
+interface Props { action: string; label: string; compactLead?: boolean }
+const { action, label, compactLead } = Astro.props;
 ---
-<form class="panel collection-filters workspace-form" method="get" {action} data-collection-filters aria-label={label}>
+<form class="panel collection-filters workspace-form" method="get" {action} data-collection-filters data-compact-lead={compactLead || undefined} aria-label={label}>
   <slot />
   <noscript><button class="button" type="submit">Apply filters</button></noscript>
 </form>
@@ -11,6 +11,10 @@ const { action, label } = Astro.props;
   .collection-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); max-inline-size: none;
     background: var(--subtle); padding: .75rem; gap: .65rem; }
   .collection-filters :global(label) { font-size: .875rem; }
+  @container (width < 40rem) {
+    .collection-filters[data-compact-lead] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .collection-filters[data-compact-lead] :global(label:first-child) { grid-column: 1 / -1; }
+  }
 </style>
 
 <script>

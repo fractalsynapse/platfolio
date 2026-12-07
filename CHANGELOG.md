@@ -5,6 +5,17 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Filter deployments that need attention (#288)
+
+Team and environment history show owner reviews, blocked work, and exact status
+filters. Operators can return to the same filtered list after opening a review
+or a blocker. The existing MCP history tool accepts the same status filter.
+
+### Added — Explain how to pull retained images with Docker and Podman (#288)
+
+Acquisitions link to scoped pull keys and the registry’s CLI instructions.
+Operators can copy a retained image reference with its full digest.
+
 ### Fixed — Keep environment and page scope visible in app navigation (#288)
 
 Lifecycle can switch to another environment of the same app. Compact navigation

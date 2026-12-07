@@ -346,6 +346,12 @@ The next operator opens the package, verifies checksums and the pinned image, re
 
 The provider observations, backup, and export archive are simulated. Contract review needs to confirm the export package and access model, protected backup references, and how an operator records verification performed outside Platfolio. [Leaving and handover design](../06-billing-and-lifecycle.md) · [Draft sitemap](../../sitemap.yaml) · [Draft OpenAPI](../../openapi.yaml)
 
+### Registry-first handover
+
+The maintainer approved this recipient view. The recipient opens the destination workspace and acquires the exact published release. The destination retains the verified images and deploys from its private registry. The handover shows the pinned registry reference with a copy action, Docker and Podman instructions, backup cutoff, and destination checks. The original environment stays online until the operator verifies the destination. The **Open destination workspace** action requires a verified destination link.
+
+[Light](dashboard/operations/export-workbench-staging/registry-handover/light.png) · [Dark](dashboard/operations/export-workbench-staging/registry-handover/dark.png) · [Contract proposal](../../design-index.md#application-handover-proposal) · [Pull instructions](../../workflows.md#pull-a-retained-image-with-docker-or-podman)
+
 ## Round 26 · From source to a running app
 
 The **Product Engineering** team creates **Studio Web** from **Starter Web 0.1.0** in Fractal Studio. The example continues the earlier source starter mockup, including its private GitHub destination, `product-studio/studio-web`. The starter version identifies where the source came from. After creation, the project’s own commit and verified image digest identify what runs in each environment. [Earlier starter selection](#marketplace-and-starter-templates) · [Starter workflow](../../workflows.md#start-a-new-source-project-from-a-starter-template)

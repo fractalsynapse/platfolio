@@ -96,7 +96,7 @@ export async function verifyNotificationInbox(page: Page, info: TestInfo) {
     await expect(page).toHaveURL(/event=incident_opened/);
     await outage.getByRole('button', { name: 'Open environment' }).click();
     await expect(page).toHaveURL(/environments\/production\?from=/);
-    await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+    await expect(page.locator('.workspace-heading').getByText('Unavailable', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Back to notifications' }).click();
     await expect(page).toHaveURL(/\/dashboard\/notifications\?event=incident_opened$/);
     await rm(fixture.outageFile, { force: true });

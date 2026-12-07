@@ -208,9 +208,35 @@ The developer or coding agent starts in the app's repository, runs the same Comp
 
 At setup, offer **Use the included Platfolio registry** as a checkbox with a **Connect an existing registry** alternative. For the included option, Platfolio provisions and configures the registry for that spoke, verifies that its worker and hosting provider can reach it, and handles ordinary credential wiring automatically. If a team brings a registry, connect and verify it once on the spoke, then reuse it for eligible workloads. Show the active registry and any blocked readiness check. When CI or an operator needs direct access, issue revocable credentials scoped to the relevant image repository and action. Give operators standard Docker and Podman instructions, digest references, sync status, and controls to rotate or revoke keys. Private builds stay in the spoke's selected registry until explicit publication. **Done when** a clean client and the approved provider can pull the intended digest with separate scoped credentials, and a revoked or unrelated key is denied. [Private registry](design/22-maintained-releases-phase-three.md#integrated-private-registry) · [Spoke-owned publication](design/22-maintained-releases-phase-three.md#spoke-owned-images-and-publication)
 
+#### Pull a retained image with Docker or Podman
+
+1. In the private workspace, open **Marketplace → Acquisitions**, choose the exact release, and open **Delivery and recovery**. If the release is not available offline yet, choose **Sync to spoke registry** and wait for **Ready to deploy**.
+2. Open **Show retained image references**. Copy the complete registry, repository, and `@sha256:…` reference for the service you need. A multi-service release lists each image separately.
+3. Select **Create pull key** beside that image, or ask a workspace owner to create a short-lived **Pull only** key scoped to that repository. Save the issued username and token. Platfolio shows the token once.
+
+Use the spoke registry host shown under **Connections → Container registry**. Replace the placeholder host, username, and image reference with the values from your private workspace. Enter the token at the password prompt.
+
+```sh
+registry='registry.example.com'
+registry_user='your-registry-username'
+image="$registry/path/to/image@sha256:replace-with-the-recorded-digest"
+
+docker login --username "$registry_user" "$registry"
+docker pull "$image"
+```
+
+For Podman, use the same values.
+
+```sh
+podman login --username "$registry_user" "$registry"
+podman pull "$image"
+```
+
+Run the pull for each needed image. Use `docker logout "$registry"` or `podman logout "$registry"` to remove credentials from that client. Revoke temporary keys under **Container registry → Access keys** when their work is complete. [Docker login](https://docs.docker.com/reference/cli/docker/login/) · [Docker pull](https://docs.docker.com/reference/cli/docker/image/pull/) · [Podman login](https://docs.podman.io/en/latest/markdown/podman-login.1.html) · [Podman pull](https://docs.podman.io/en/latest/markdown/podman-pull.1.html)
+
 ### Sync or retain an acquired release
 
-From the saved acquisition, request a verified spoke-owned copy of the recipe and image set. Show whether the source is the hub, a public upstream, an approved private upstream, or an existing local copy. Resume an interrupted transfer from verified content and keep the receipt bound to the original release. Show **Pulls from upstream** separately from **Available offline**. A proxy-only release still depends on the upstream. A customer-supplied private upstream and delegated pulls require verified provider support wherever the configured path is offered. **Done when** a fresh pull from the retained copy resolves the exact original digest and the app is ready to recover without the hub. [Upstream delivery](design/22-maintained-releases-phase-three.md#upstream-registry-delivery)
+When a private workspace acquires a published release, it uses its scoped acquisition to pull OCI content through the hub registry. It verifies the recipe and image digests and retains the images in its own registry. The hosting provider pulls those exact images from the destination spoke’s registry using its deployment credential. Operators can inspect the same retained references and [pull them with Docker or Podman](#pull-a-retained-image-with-docker-or-podman). Show whether the source is the hub, a public upstream, an approved private upstream, or an existing local copy. Resume an interrupted transfer from verified content and keep the receipt bound to the original release. Show **Pulls from upstream** separately from **Available offline**. A proxy-only release still depends on the upstream. A customer-supplied private upstream and delegated pulls require verified provider support wherever the configured path is offered. **Done when** a fresh pull from the retained copy resolves the exact original digest and the app is ready to recover without the hub. [Upstream delivery](design/22-maintained-releases-phase-three.md#upstream-registry-delivery)
 
 ### Review a newer release and stage it
 
@@ -240,7 +266,7 @@ An app owner reviews **Keep data** with the app, provider target, affected envir
 
 ### Export or move an app to another operator or provider
 
-Gather the reviewed Compose recipe, platform settings, source or image pins, public DNS instructions, secret inventory by name, and customer-owned backup references. Show anything the operator must restore or reauthorize at the destination. Verify a standalone run or an approved target before switching public traffic or revoking the old connection. Keep the source bound until the owner can verify data, identity, and app health at the destination. The portable inputs exist in the delivery design. A guided cross-provider move with one-click export and cutover is still a design target. **Done when** the team can run the app independently and identify which Platfolio and provider grants can be retired. [Leaving and handover](design/06-billing-and-lifecycle.md)
+Gather the reviewed Compose recipe, platform settings, source revision or exact OCI pull references, public DNS instructions, secret inventory by name, and customer-owned backup references. For a published OCI release, the destination spoke acquires and verifies the same release from the hub registry, retains it in its own private registry, and deploys from there. For an unpublished OCI app, use an explicitly authorized pull from the source spoke’s registry and verify the destination’s copy before deployment. Operators use standard registry clients to pull by digest. Show anything the operator must restore or reauthorize at the destination. Verify a standalone run or an approved target before switching public traffic or revoking the old connection. Keep the source bound until the owner can verify data, identity, and app health at the destination. The portable inputs exist in the delivery design. A guided cross-provider move with one-click export and cutover is still a design target. **Done when** the team can run the app independently and identify which Platfolio and provider grants can be retired. [Leaving and handover](design/06-billing-and-lifecycle.md)
 
 ### Permanently remove an app or private installation
 

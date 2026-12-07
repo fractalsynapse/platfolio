@@ -26,14 +26,24 @@ export async function proveAppWorkHistory(store: Store, draft: AppDraft, outside
   const deployment = { id: randomUUID(), teamId, appId, environment: environment.name, actorId: personId,
     action: 'deploy' as const, mappingRevision: environment.revision, createdAt: '2026-01-01T00:00:02.000Z' };
   const expiresAt = '2099-01-01T00:00:00.000Z';
+  const reviews = { installationId: 'fixture-spoke', now: '2026-12-01T00:00:00.000Z' };
   assert.ok(await store.reserveWorkspaceReview({ id: deployment.id, teamId, actorId: personId, requestKey: randomUUID(),
     intentDigest: 'a'.repeat(64), digest: 'b'.repeat(64), expiresAt,
     document: { kind: 'deployment', mappingRevision: environment.revision,
-      plan: { action: deployment.action, scope: { teamId, appId, environment: environment.name } } } }));
+      plan: { action: deployment.action, scope: { installationId: reviews.installationId, teamId, appId, environment: environment.name } } } }));
+  const attention = { ...scope, states: ['failed', 'uncertain'] as const, reviews };
+  const [review] = await store.listAppWork(attention);
+  assert.equal(review?.id, deployment.id);
+  assert.equal(review.kind, 'review');
+  assert.deepEqual((await store.listAppWork({ ...attention, before: review })).map(({ id }) => id), [first.id]);
+  const scopedOut = [{ ...reviews, installationId: 'other-spoke' }, { ...reviews, now: expiresAt }];
+  for (const reviews of scopedOut) assert.deepEqual((await store.listAppWork({ ...attention, reviews })).map(({ id }) => id), [first.id]);
   const approvalId = randomUUID();
   assert.ok(await store.approveWorkspaceReview(deployment.id, personId, 'b'.repeat(64), approvalId, deployment.createdAt));
   const queued = await store.reserveAppDeployment({ ...deployment, approvalId });
   assert.ok(queued);
+  assert.deepEqual((await store.listAppWork({ ...scope, limit: 10, reviews })).filter(({ id }) => id === deployment.id)
+    .map(({ kind }) => kind), ['deployment']);
   assert.ok(await store.writeAppDeployment({ ...queued, state: 'failed', revision: 1 }));
   const failed = { ...scope, states: ['failed'] as const };
   const [latestFailed] = await store.listAppWork(failed);
