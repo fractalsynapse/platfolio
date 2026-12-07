@@ -415,7 +415,7 @@ try {
         'offline-spoke-restore.spec.ts', '--project', 'wide-light', '--output', join(directory, 'offline-browser')], interruption.signal, browserEnv),
       stopRuntime: () => stopRuntime(runtime),
       startRecovered: (state) => startRuntime(state, '-recovered'),
-      async verifyRecovered(state) {
+      async verifyRecovered(state, handoff) {
         await assert.rejects(fetch(hubOrigin + '/readyz'));
         const recovered = customerOpenBao(origin(vaultPort), workerSecret, state);
         assert.deepEqual(await recovered.identity.read('inputs', 'restart-fixture', 'production'), { version: 1, grant: marker });
@@ -423,7 +423,7 @@ try {
         const probe = await run('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
           'spoke-recovery.spec.ts', '--project', 'wide-light', '--output', join(directory, 'recovered-browser')],
           interruption.signal, { PLAYWRIGHT_SPOKE_RECOVERY_FIXTURE: '1', PLAYWRIGHT_BASE_URL: additionalSite,
-            PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin });
+            PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin, ...handoff });
         assert.ok(probe.stdout.includes('1 passed'));
       },
     });

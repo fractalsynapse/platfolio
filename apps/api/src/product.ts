@@ -273,7 +273,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return StateSnapshotSchema.safeParse(response.body).data ?? false;
         },
       });
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal);
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery);
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,

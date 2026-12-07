@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,6 +51,19 @@ test('an owner publishes current verification evidence without disclosing archiv
   assert.ok(covered.body.gaps.some(({ code }) => code === 'provider_state_uncertain'));
   assert.equal(covered.body.lastVerifiedAt, checked.observedAt);
   assert.ok(covered.body.potentialDataLossSince);
+
+  const target = { id: randomUUID(), pointId: original.id, project: 'fresh-destination', digest: 'sha256:' + 'f'.repeat(64),
+    origin: 'http://127.50.60.70:7010', expiresAt: new Date(Date.now() + 60_000).toISOString() };
+  const publishTarget = (override: Partial<typeof target>) => publishRecoveryInventory(directory, workspace, archiveKey, signer, inventory, {
+    target: { ...target, ...override },
+  });
+  await assert.rejects(publishTarget({ origin: 'http://127.outside.test:7010' }));
+  await assert.rejects(publishTarget({ pointId: damaged.id }), /failed verification/);
+  await publishTarget({});
+  const fresh = spokeRecoveryStatus(workspace, inventory, publicKey);
+  assert.deepEqual((await fresh.handoff(original.id, target.id))?.target, target);
+  assert.equal(await fresh.handoff(another.id, target.id), undefined);
+  assert.equal(await service.handoff(original.id, target.id), undefined, 'an expired target does not invalidate the backup inventory');
 
   await writeFile(inventory, file.replace(original.id, damaged.id));
   await assert.rejects(read(new Date()), /authenticity or workspace/);

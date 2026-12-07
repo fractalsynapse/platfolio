@@ -1,11 +1,11 @@
 import { InvalidCursor, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { identifyOperator } from './operator.ts';
+import { identifyOperator, type Operator } from './operator.ts';
 import { describeProblem, productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 
-type Reader = (personId: string, input: Groups) => Promise<
+type Reader = (personId: string, input: Groups, operator?: Operator) => Promise<
   | { status: 200 | 201 | 202; body: object; etag?: string; location?: string }
   | { status: 400 | 403 | 404 | 409 | 412 | 422 | 503; reason?: string }
 >;
@@ -17,11 +17,11 @@ export function bindOperatorReader(contract: ProductContract, context: KernelCon
   }
   const parameters = declaredParameters(contract.api, op);
 
-  async function call(personId: string, raw: Groups) {
+  async function call(personId: string, raw: Groups, operator?: Operator) {
     const checked = validateParameters(contract.api, parameters, raw);
     if (!checked.valid) return { status: 400, body: describeProblem(400, 'Check the ' + checked.name + ' parameter') };
     try {
-      const result = await read(personId, checked.input);
+      const result = await read(personId, checked.input, operator);
       if (!('body' in result)) return { status: result.status, body: describeProblem(result.status, result.reason) };
       if (!validateResponse(contract.api, name, result.status, result.body).ok) {
         return { status: 503, body: describeProblem(503) };
@@ -40,7 +40,7 @@ export function bindOperatorReader(contract: ProductContract, context: KernelCon
       try {
         const identity = await identifyOperator(context, request);
         if (identity.status !== 200) return productProblem(identity.status);
-        const reply = await call(identity.operator.person.id, input);
+        const reply = await call(identity.operator.person.id, input, identity.operator);
         return Response.json(reply.body, { status: reply.status, headers: {
           'Cache-Control': 'no-store', 'Content-Type': reply.status < 300 ? 'application/json' : 'application/problem+json',
           ...('etag' in reply && reply.etag ? { ETag: reply.etag } : {}),

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review workspace recovery before opening the owner runner (#288)
+
+From a verified restore point, the local owner can review a fresh Compose
+destination that the owner runner has checked. The runner opens on the selected
+point after owner verification and checks the destination again before approval.
+
 ### Added — Review and verify private workspace removal (#288)
 
 Hub team owners can review the exact Railway project and its storage, confirm

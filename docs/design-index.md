@@ -433,6 +433,8 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Product MCP** [`platfolio_get_restore_point`](mcp.yaml#L1269) · [`platfolio_get_retained_release`](mcp.yaml#L1368) · [`platfolio_plan_deployment`](mcp.yaml#L1777) · [`platfolio_apply_approved_change`](mcp.yaml#L2271)
 
+**Whole-workspace handoff** The running spoke uses the local-owner `planSpokeRestore` operation for a signed Compose preflight. The owner opens the independent recovery runner for approval and restore. [Owner recovery instructions](MAINTAINING.md#open-the-independent-browser-recovery-runner)
+
 **Accept when** The expected data and exact release are verified using the spoke's local recovery resources with the hub offline.
 
 #### 7.4 Stop an app and resume from retained storage

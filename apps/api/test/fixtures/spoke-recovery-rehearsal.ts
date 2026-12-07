@@ -3,7 +3,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { publishRecoveryInventory } from '@platfolio/workspaces/recovery-inventory';
-import { verifyOfflineRestore } from './offline-restore-browser.ts';
+import { verifyOfflineRestore, withOfflineRunner } from './offline-restore-browser.ts';
 
 type Run = (command: string, args: string[]) => Promise<{ stdout: string }>;
 
@@ -33,7 +33,8 @@ export async function initializeRecoveryStore(directory: string, workspace: stri
 export async function rehearseSpokeRecovery({ directory, config, project, workspace, workerState, additionalSite, run,
   stopRuntime, startRecovered, verifyRecovered, runOfflineBrowser, inventory }: {
   directory: string; config: string; project: string; workspace: string; workerState: string; additionalSite: string; run: Run;
-  stopRuntime(): Promise<void>; startRecovered(workerState: string): Promise<void>; verifyRecovered(workerState: string): Promise<void>;
+  stopRuntime(): Promise<void>; startRecovered(workerState: string): Promise<void>;
+  verifyRecovered(workerState: string, handoff: NodeJS.ProcessEnv): Promise<void>;
   runOfflineBrowser(env: NodeJS.ProcessEnv): Promise<{ stdout: string }>;
   inventory: Awaited<ReturnType<typeof prepareRecoveryInventory>>;
 }) {
@@ -78,7 +79,18 @@ export async function rehearseSpokeRecovery({ directory, config, project, worksp
     await assert.rejects(recovery('restore', point, ...destination), /empty destination storage/);
     await compose(targetConfig, target, 'up', '--no-build', '--pull', 'never', '--wait');
     await startRecovered(targetState);
-    await verifyRecovered(targetState);
+    const handoffProject = project + '-handoff';
+    const handoffWorker = join(directory, 'handoff-worker');
+    await mkdir(handoffWorker, { mode: 0o700 });
+    try {
+      await compose(targetConfig, handoffProject, 'create', '--no-build', '--pull', 'never');
+      await withOfflineRunner({ workspace, backup: bundle, key, point, configuration: targetConfig, project: handoffProject,
+        worker: handoffWorker, recoveredOrigin: additionalSite, preflight: inventory }, ({ origin, accessCode }) =>
+        verifyRecovered(targetState, { PLAYWRIGHT_HANDOFF_ORIGIN: origin, PLAYWRIGHT_HANDOFF_CODE: accessCode, PLAYWRIGHT_HANDOFF_PROJECT: handoffProject }));
+      assert.equal((await compose(targetConfig, handoffProject, 'ps', '--status', 'running', '-q')).stdout.trim(), '');
+    } finally {
+      await compose(targetConfig, handoffProject, 'down', '--volumes');
+    }
     assert.equal((await compose(config, project, 'ps', '--status', 'running', '-q')).stdout.trim(), '');
     console.log('The independent workspace recovered the local owner, database, Vault, worker state, and retained registry while the original remained offline.');
   } finally {

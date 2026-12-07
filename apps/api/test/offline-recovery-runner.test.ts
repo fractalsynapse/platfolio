@@ -22,14 +22,16 @@ test('the independently bound browser approval authorizes exactly one reviewed r
   const point = await capture(workspace);
   const outsider = await capture('another-workspace');
   const reviewed = 'sha256:' + 'b'.repeat(64);
+  let currentDigest = reviewed;
   let applies = 0;
   let complete: () => void = () => undefined;
   const transfer = new Promise<void>((resolve) => { complete = resolve; });
-  const runner = await openRecoveryRunner({ directory, workspace, project: 'restored-fixture', ownerKey, selection: {
+  const runner = await openRecoveryRunner({ directory, workspace, project: 'restored-fixture', ownerKey,
+    handoff: { pointId: point.id, digest: reviewed }, selection: {
     async review(path, key) {
       assert.equal(path, join(directory, point.id));
       assert.deepEqual(key, ownerKey);
-      return { point, digest: reviewed };
+      return { point, digest: currentDigest };
     },
     async apply(path, key, approval) {
       assert.equal(path, join(directory, point.id));
@@ -59,6 +61,7 @@ test('the independently bound browser approval authorizes exactly one reviewed r
   assert.equal((await post('/owner', access, 'http://localhost:1281')).status, 403);
   const login = await post('/owner', access);
   assert.equal(login.status, 303);
+  assert.equal(login.headers.get('location'), '/points/' + point.id);
   const setCookie = login.headers.get('set-cookie')!;
   assert.match(setCookie, /HttpOnly/i);
   assert.match(setCookie, /SameSite=Strict/i);
@@ -71,6 +74,10 @@ test('the independently bound browser approval authorizes exactly one reviewed r
   assert.equal((await post('/review', { point: outsider.id })).status, 404);
   const request = { point: point.id, digest: reviewed, confirm: 'yes' };
   assert.equal((await post('/apply', request)).status, 409);
+  currentDigest = 'sha256:' + 'c'.repeat(64);
+  assert.equal((await post('/review', { point: point.id })).status, 409);
+  assert.equal(applies, 0);
+  currentDigest = reviewed;
   assert.equal((await post('/review', { point: point.id })).status, 200);
   assert.equal((await post('/apply', { ...request, confirm: 'no' })).status, 409);
   assert.equal((await post('/apply', { ...request, digest: 'changed' })).status, 409);

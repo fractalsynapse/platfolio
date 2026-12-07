@@ -27,6 +27,16 @@ installationRecovery:
       An observed point is distinct from an enabled scheduled backup policy.
     browser: Administration shows coverage, a paged restore point list, and read-only point details.
       Offline Compose restoration uses the owner's independently retained copy and recovery command.
+  runningWorkspaceHandoff:
+    http: planSpokeRestore
+    authority: The interactive local owner can review an exact point and fresh Compose destination
+      published by the owner-operated recovery runner. An expiring signed inventory identifies the
+      destination and binds its fingerprint to the authenticated copy.
+    handoff: Administration opens the signed loopback runner address for the selected point. The
+      running spoke records a read-only review. The independent runner authenticates the owner with
+      its one-time code and rechecks the selected point and destination before approval and apply.
+    custody: The running spoke receives neither the one-time code nor the archive key. It sends no
+      credentials to the runner. Existing domains and workloads stay untouched during preflight.
   scheduledCopies:
     http: setSpokeBackupPolicy
     authority: Only the interactive local owner can change the cadence and retention for its

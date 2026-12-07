@@ -16,14 +16,16 @@ import type { AppDomainReview } from '@platfolio/deployments/domains';
 import type { WorkspaceRemovalReview } from '@platfolio/workspaces/removal';
 import type { workspaceRemoval } from './workspace-removal.ts';
 import { bindRecordTool } from './record-tool.ts';
+import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 
-export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview | WorkspaceRemovalReview;
+export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
+  WorkspaceRemovalReview | SpokeRestoreReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const release = spokePackage(config.installation?.configuration, config.build);
@@ -72,11 +74,12 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     return { status: 201, body: view, location: view.review!.href };
   });
 
-  const reader = bindOperatorReader(contract, context, 'getPlan', async (personId, { path }) => {
+  const reader = bindOperatorReader(contract, context, 'getPlan', async (personId, { path }, operator) => {
     const stored = await store.readWorkspaceReview(String(path.planId), personId);
     if (!stored) return { status: 404 };
     const review = stored.document as StoredReviewDocument;
     if ('kind' in review) {
+      if (review.kind === 'spoke-restore') return await recovery?.readPlan(operator, review) ?? { status: 404 };
       if (review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
       if (review.kind !== 'domain') return { status: 200, body: review.plan };
       return review.command.action === 'probe' ? { status: 404 } : { status: 200, body: presentDomainReview(review, siteOrigin) };
@@ -90,6 +93,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
+    if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };
     if ('kind' in review && review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
     if ('kind' in review && review.kind === 'deployment') {
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the deployment blockers before requesting approval' };

@@ -37,9 +37,9 @@ function detail(error: unknown, fallback: string) {
 
 export async function openRecoveryRunner(config: {
   directory: string; workspace: string; project: string; ownerKey: Buffer;
-  selection: RecoverySelection; recoveredOrigin?: string;
+  selection: RecoverySelection; recoveredOrigin?: string; handoff?: { pointId: string; digest: string };
 }) {
-  const { directory, workspace, project, ownerKey, selection, recoveredOrigin } = config;
+  const { directory, workspace, project, ownerKey, selection, recoveredOrigin, handoff } = config;
   // Cookie scope is host-based, so each local runner uses its own loopback address.
   const host = '127.' + [...randomBytes(3)].map((part) => 1 + part % 254).join('.');
   const accessCode = randomBytes(18).toString('base64url');
@@ -54,6 +54,7 @@ export async function openRecoveryRunner(config: {
   let pending: Promise<unknown> | undefined;
   let origin = '';
   const app = new Hono();
+  const firstPage = handoff ? '/points/' + encodeURIComponent(handoff.pointId) : '/points';
   function ownerSession(context: Context) {
     const token = getCookie(context, browserSession);
     return Boolean(token && session && session.expires > Date.now() && timingSafeEqual(digest(token), session.proof));
@@ -79,7 +80,7 @@ export async function openRecoveryRunner(config: {
     return context.body(await readFile(asset.location));
   });
   app.get('/', (context) => ownerSession(context)
-    ? context.redirect(applied || applying || restoreError ? '/result' : '/points', 303) : context.html(ownerEntry()));
+    ? context.redirect(applied || applying || restoreError ? '/result' : firstPage, 303) : context.html(ownerEntry()));
   app.post('/owner', async (context) => {
     const body = await context.req.parseBody();
     const granted = entryCode && Date.now() < entryExpiry && typeof body.code === 'string' && timingSafeEqual(digest(body.code.trim()), entryCode);
@@ -88,7 +89,7 @@ export async function openRecoveryRunner(config: {
     const token = randomBytes(32).toString('base64url');
     session = { proof: digest(token), expires: Date.now() + interval };
     setCookie(context, browserSession, token, { httpOnly: true, sameSite: 'Strict', path: '/', maxAge: interval / 1000 });
-    return context.redirect('/points', 303);
+    return context.redirect(firstPage, 303);
   });
   const entries = () => listSpokeRecoveryEntries(directory, workspace, ownerKey);
   const findPoint = async (id: string) => pointId.safeParse(id).success ?
@@ -113,7 +114,11 @@ export async function openRecoveryRunner(config: {
       try {
         const next = selection.review(join(directory, point.id), ownerKey);
         pending = next;
-        review = { ...await next, expires: Date.now() + interval };
+        const verified = await next;
+        if (handoff?.pointId === verified.point.id && handoff.digest !== verified.digest) {
+          return context.html(pointPage(point, { project, error: 'The copy or destination changed. Restart the runner to publish a fresh preflight.' }), 409);
+        }
+        review = { ...verified, expires: Date.now() + interval };
         return context.html(pointPage(review.point, { project, digest: review.digest }));
       } catch (error) {
         return context.html(pointPage(point, { project, error: detail(error, 'The copy or its recovery destination could not be verified.') }), 409);
@@ -152,7 +157,7 @@ export async function openRecoveryRunner(config: {
     listening.once('error', reject);
   });
   return {
-    origin, accessCode,
+    origin, accessCode, expiresAt: new Date(entryExpiry).toISOString(),
     async close() {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
       await pending?.catch(() => undefined);

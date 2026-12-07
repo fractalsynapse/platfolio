@@ -23,12 +23,20 @@ export const SpokeRecoveryManifestSchema = z.strictObject({
 
 export const spokeRecoveryInventoryLimit = 4000;
 const inventoryPoint = z.strictObject({ id: z.uuid(), capturedAt: z.iso.datetime(), uncoveredCount: z.number().int().min(0).max(100) });
+const loopback = z.string().refine((origin) => {
+  const url = URL.parse(origin);
+  return Boolean(url && url.origin === origin && url.protocol === 'http:' && url.port && /^127(?:\.\d{1,3}){3}$/.test(url.hostname));
+});
 export const SpokeRecoveryInventorySchema = z.strictObject({
   format: z.literal('platfolio-spoke-recovery-inventory-v1'),
   workspace: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
   observedAt: z.iso.datetime(),
   unverifiedCount: z.number().int().min(0),
   points: z.array(inventoryPoint).max(spokeRecoveryInventoryLimit),
+  target: z.strictObject({
+    id: z.uuid(), pointId: z.uuid(), project: SpokeRecoveryIndexSchema.shape.project,
+    digest: image, origin: loopback, expiresAt: z.iso.datetime(),
+  }).optional(),
 });
 export const SpokeRecoveryInventoryEnvelopeSchema = z.strictObject({
   inventory: SpokeRecoveryInventorySchema,

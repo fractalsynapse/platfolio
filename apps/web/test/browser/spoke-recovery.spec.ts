@@ -35,6 +35,25 @@ test('the existing local owner signs in to the restored workspace at its rehears
   await expect(page.getByRole('heading', { name: 'Backup record' })).toBeVisible();
   await expect(page.getByText('Verified copy', { exact: true })).toBeVisible();
   await captureLayout(page, info, 'workspace-backup-point');
+  if (process.env.PLAYWRIGHT_HANDOFF_ORIGIN) {
+    await page.getByRole('button', { name: 'Review workspace restore' }).click();
+    await expect(page.getByRole('heading', { name: 'Review workspace restore' })).toBeVisible();
+    await expect(page.getByText(process.env.PLAYWRIGHT_HANDOFF_PROJECT! + ' · Local Compose', { exact: true })).toBeVisible();
+    await captureLayout(page, info, 'workspace-recovery-handoff');
+    const opened = page.waitForEvent('popup');
+    await page.getByRole('link', { name: 'Open owner recovery runner' }).click();
+    const runner = await opened;
+    try {
+      await expect(runner).toHaveURL(process.env.PLAYWRIGHT_HANDOFF_ORIGIN! + '/');
+      await runner.getByLabel('Owner recovery code').fill(process.env.PLAYWRIGHT_HANDOFF_CODE!);
+      await runner.getByRole('button', { name: 'Verify as workspace owner' }).click();
+      await expect(runner).toHaveURL(/\/points\/[0-9a-f-]+$/);
+      await runner.getByRole('button', { name: 'Review workspace restore' }).click();
+      await expect(runner.getByRole('heading', { name: 'Exact runtime images' })).toBeVisible({ timeout: 30_000 });
+      await expect(runner.getByRole('button', { name: 'Restore workspace storage' })).toBeVisible();
+    } finally { await runner.close(); }
+    await page.getByRole('link', { name: 'Back to restore point', exact: true }).click();
+  }
   await page.getByRole('link', { name: 'Open owner recovery instructions' }).click();
   await expect(page.getByRole('heading', { name: 'Owner recovery instructions' })).toBeVisible();
   const saved = page.waitForEvent('download');

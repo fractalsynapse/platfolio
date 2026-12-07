@@ -2,6 +2,8 @@ import { parseArgs } from 'node:util';
 import { basename, dirname, join, resolve } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { SpokeRecoveryIndexSchema } from '../packages/contracts/src/spoke-recovery-bundle.ts';
 import { captureSpokeRecovery, loadSpokeRecoveryKey, recoveryPathOutside, verifySpokeRecovery }
   from '../packages/workspaces/src/recovery-bundle.ts';
 import { composeRecoveryVolumes } from './spoke-compose-volumes.ts';
@@ -15,7 +17,7 @@ export async function runSpokeRecovery(args: string[]) {
     directory: { type: 'string' }, key: { type: 'string' }, 'worker-state': { type: 'string' },
     'signing-key': { type: 'string' }, output: { type: 'string' },
     'policy-directory': { type: 'string' },
-    'recovered-origin': { type: 'string' },
+    'recovered-origin': { type: 'string' }, point: { type: 'string' },
   } });
   const { config, project, workspace, directory, key: keyFile, 'worker-state': worker } = values;
   if (!workspace || !/^[a-zA-Z0-9_-]{1,128}$/.test(workspace)) throw new Error('Select the installation with --workspace');
@@ -55,15 +57,26 @@ export async function runSpokeRecovery(args: string[]) {
           (entry.protocol !== 'https:' && !(entry.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(entry.hostname))))) {
         throw new Error('Use an HTTPS recovered origin or a local rehearsal address');
       }
+      const { point } = values;
+      if ((point || signingKey || output) && (!SpokeRecoveryIndexSchema.shape.id.safeParse(point).success || !signingKey || !output)) {
+        throw new Error('Publishing a recovery preflight needs --point, --signing-key and --output together');
+      }
+      const selection = composeSpokeRestore(config, project, workspace, workerDirectory);
+      const handoff = point ? { pointId: point, digest: (await selection.review(join(bundle, point), key)).digest } : undefined;
       const { openRecoveryRunner } = await import('../apps/api/src/recovery-runner/index.ts');
       const runner = await openRecoveryRunner({ directory: bundle, project, workspace, ownerKey: key,
-        selection: composeSpokeRestore(config, project, workspace, workerDirectory), ...(entry ? { recoveredOrigin: entry.origin } : {}) });
-      console.log(JSON.stringify({ origin: runner.origin, accessCode: runner.accessCode }));
-      let close: () => void;
+        selection, ...(handoff ? { handoff } : {}), ...(entry ? { recoveredOrigin: entry.origin } : {}) });
+      let close: (() => void) | undefined;
       try {
+        if (handoff && signingKey && output) {
+          await publishRecoveryInventory(bundle, workspace, key, signingKey, output, {
+            target: { ...handoff, id: randomUUID(), project, origin: runner.origin, expiresAt: runner.expiresAt },
+          });
+        }
+        console.log(JSON.stringify({ origin: runner.origin, accessCode: runner.accessCode }));
         await new Promise<void>((resolve) => { close = resolve; process.once('SIGTERM', close); process.once('SIGINT', close); });
       } finally {
-        process.off('SIGTERM', close!); process.off('SIGINT', close!);
+        if (close) { process.off('SIGTERM', close); process.off('SIGINT', close); }
         await runner.close();
       }
       return;

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
-import { recoveryInventoryReader, type RecoveryInventory } from './recovery-inventory.ts';
+import { recoveryInventoryReader, type RecoveryInventory, type RecoveryTarget } from './recovery-inventory.ts';
 import type { spokeRecoveryPolicies } from './recovery-policy.ts';
 import { spokeRecoveryStorage } from '../../contracts/src/spoke-recovery-policy.ts';
 
@@ -26,7 +26,8 @@ export function spokeRecoveryStatus(workspace: string, file: string | undefined,
     const last = inventory?.points[0];
     const stale = Boolean(last && inventory && now.getTime() - Date.parse(inventory.observedAt) > backupStatus.cadenceMinutes * 60_000);
     const overdue = Boolean(current?.policy.enabled && now.getTime() - Date.parse(last?.capturedAt ?? current.savedAt) >= current.policy.cadenceMinutes * 60_000);
-    return { inventory, last, stale, overdue, current, policyUnavailable: policy?.unavailable };
+    const target = inventory?.target && Date.parse(inventory.target.expiresAt) > now.getTime() ? inventory.target : undefined;
+    return { inventory, last, stale, overdue, target, current, policyUnavailable: policy?.unavailable };
   }
 
   return {
@@ -51,18 +52,27 @@ export function spokeRecoveryStatus(workspace: string, file: string | undefined,
         etag: policies?.etag(current) ?? '"' + createHash('sha256').update(JSON.stringify(body)).digest('base64url') + '"' };
     },
     async list(cursor: string | undefined, limit: number) {
-      const { inventory, stale } = await observe();
-      const points = (inventory?.points ?? []).map((point) => restorePoint(workspace, point, inventory!.observedAt, stale));
+      const { inventory, stale, target } = await observe();
+      const points = (inventory?.points ?? []).map((point) => restorePoint(workspace, point, inventory!.observedAt, stale, target));
       return { status: 200 as const, body: paginateById(points, limit, cursor, ['spoke-recovery', workspace]) };
+    },
+    async handoff(pointId: string, targetId: string) {
+      const { target, inventory } = await observe();
+      const point = inventory?.points.find(({ id }) => id === pointId);
+      if (!point || target?.pointId !== pointId || target.id !== targetId) return;
+      return { point, target, observedAt: inventory!.observedAt };
     },
   };
 }
 
-function restorePoint(workspace: string, point: RecoveryInventory['points'][number], observedAt: string, stale: boolean): Types['RestorePoint'] {
+function restorePoint(workspace: string, point: RecoveryInventory['points'][number], observedAt: string, stale: boolean,
+  target: RecoveryTarget | undefined): Types['RestorePoint'] {
   return {
     id: point.id, scope: { installationId: workspace }, capturedAt: point.capturedAt, status: 'verified',
     dataScopes: scopes, evidence: [{
       source: 'worker', result: 'verified', freshness: stale ? 'stale' : 'current', observedAt, reference: 'Owner recovery inventory',
-    }],
+    }, ...(target?.pointId === point.id ? [{ source: 'worker', freshness: 'current', result: 'verified', observedAt,
+      reference: target.id, link: { rel: 'owner-recovery-runner', label: target.project, href: target.origin },
+    } as const] : [])],
   };
 }

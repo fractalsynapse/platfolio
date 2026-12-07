@@ -1,10 +1,12 @@
 ---
+import { randomUUID } from 'node:crypto';
 import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import ObservationTime from '../../../features/deployment/ObservationTime.astro';
 import RecoveryPolicy from '../../../features/setup/RecoveryPolicy.astro';
+import SpokeRecoveryHandoff from '../../../features/setup/SpokeRecoveryHandoff.astro';
 import { installationRole } from '../../../server/installation.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
@@ -16,11 +18,15 @@ const client = productClient(Astro.request, identity.access);
 const href = '/dashboard/administration/recovery';
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const selected = Astro.url.searchParams.get('point');
+const reviewId = Astro.url.searchParams.get('review');
 const requirements = Astro.url.searchParams.get('view') === 'requirements';
-const editing = Astro.request.method === 'POST' || Astro.url.searchParams.get('view') === 'policy';
-const [status, list] = await Promise.all([
+const form = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : undefined;
+const preparing = form?.get('action') === 'review-restore';
+const editing = !preparing && (Astro.request.method === 'POST' || Astro.url.searchParams.get('view') === 'policy');
+const [status, list, recoveryReview] = await Promise.all([
   client.GET('/recovery/backup-status').catch(() => null),
   client.GET('/recovery/restore-points', { params: { query: cursor ? { cursor } : {} } }).catch(() => null),
+  reviewId ? client.GET('/plans/{planId}', { params: { path: { planId: reviewId } } }).catch(() => null) : undefined,
 ]);
 if ([status, list].some((result) => [403, 404, 405].includes(result?.response.status ?? 0))) return Astro.rewrite('/404');
 if (!status?.data || !list?.data) return sessionUnavailable();
@@ -31,9 +37,16 @@ if (!revision) return sessionUnavailable();
 let draft = policy;
 let error: string | undefined;
 let requestKey: string | undefined;
-if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData().catch(() => null);
-  const field = (key: string) => String(form?.get(key) ?? '');
+const field = (key: string) => String(form?.get(key) ?? '');
+if (preparing) {
+  const created = await client.POST('/recovery/spoke-restore-plans', {
+    params: { header: { 'Idempotency-Key': field('requestKey') } },
+    body: { restorePointId: field('point'), recoveryTargetId: field('target') },
+  }).catch(() => null);
+  if (created?.data) return redirect(href + '?' + new URLSearchParams({ review: created.data.id, ...(cursor ? { cursor } : {}) }));
+  Astro.response.status = created?.response.status ?? 503;
+  error = created?.error?.title ?? 'Platfolio couldn’t prepare the restore review.';
+} else if (Astro.request.method === 'POST') {
   requestKey = field('requestKey');
   draft = { enabled: field('enabled') === 'yes', cadenceMinutes: Number(field('cadence')), retentionDays: Number(field('retention')),
     coverage: [], storageConnectionId: field('storage') };
@@ -53,7 +66,10 @@ const point = selected ? items.find(({ id }) => id === selected) : undefined;
 if (selected && !point) return Astro.rewrite('/404');
 const page = cursor ? href + '?' + new URLSearchParams({ cursor }) : href;
 const review = (id: string) => href + '?' + new URLSearchParams({ point: id, ...(cursor ? { cursor } : {}) });
-const title = point ? 'Restore point' : requirements ? 'Owner recovery instructions' : editing ? 'Backup policy' : 'Backup and recovery';
+const handoff = point?.evidence?.find(({ link }) => link?.rel === 'owner-recovery-runner');
+const restorePlan = recoveryReview?.data?.action === 'restore_private_workspace' ? recoveryReview.data : undefined;
+if (reviewId && !restorePlan && recoveryReview?.response.status !== 409) return Astro.rewrite('/404');
+const title = reviewId ? 'Review workspace restore' : point ? 'Restore point' : requirements ? 'Owner recovery instructions' : editing ? 'Backup policy' : 'Backup and recovery';
 const ownerNeeds = [
   ['Owner-held recovery key', 'Keep the key for this encrypted copy separately in storage the owner can reach.'],
   ['Backup storage access', 'Keep the encrypted recovery copy outside this workspace.'],
@@ -79,7 +95,8 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
     </div>
     <a class="button secondary" href={href + '?view=requirements'}>View recovery requirements</a>
   </div>}
-  {editing ? <RecoveryPolicy policy={draft} {revision} {href} {...(error ? { error } : {})} {...(requestKey ? { requestKey } : {})} />
+  {reviewId ? <SpokeRecoveryHandoff plan={restorePlan} error={recoveryReview?.error?.title} back={restorePlan?.restorePointId ? review(restorePlan.restorePointId) : page} />
+  : editing ? <RecoveryPolicy policy={draft} {revision} {href} {...(error ? { error } : {})} {...(requestKey ? { requestKey } : {})} />
   : requirements ? <section class="workspace-block">
     <h2>What the owner needs</h2>
     <ul class="panel recovery-list">
@@ -99,7 +116,18 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
         <div><dt>Scope</dt><dd>{point.dataScopes?.join(', ')}</dd></div>
         <div><dt>Data change after restore</dt><dd>Writes after <ObservationTime value={point.capturedAt} /> may be absent.</dd></div>
       </WorkspaceFacts>
-      <div class="workspace-actions"><a class="button primary" href={href + '?view=requirements'}>Open owner recovery instructions</a><a href={page}>Back to restore points</a></div>
+      {error && <p class="workspace-error" role="alert">{error}</p>}
+      <div class="workspace-actions">
+        {handoff?.reference && <form method="post">
+          <input type="hidden" name="action" value="review-restore" />
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <input type="hidden" name="point" value={point.id} />
+          <input type="hidden" name="target" value={handoff.reference} />
+          <button class="button primary" type="submit">Review workspace restore</button>
+        </form>}
+        <a class:list={['button', handoff ? 'secondary' : 'primary']} href={href + '?view=requirements'}>Open owner recovery instructions</a>
+        <a href={page}>Back to restore points</a>
+      </div>
     </section>
     <aside class="panel recovery-card">
       <h2>Recovery notes</h2>

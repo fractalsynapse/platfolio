@@ -241,6 +241,16 @@ the new workspace and verify owner sign-in, Vault access, and a retained image p
 rehearsal address before changing DNS. Close the runner from the terminal when finished.
 The owner key remains on the machine running the command. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
 
+To review a destination from the running spoke, add `--point`, `--signing-key`,
+and `--output` to the same `serve` command. Use the verified restore point ID
+and the same inventory output and key used for workspace backups. The runner
+checks the encrypted copy and the empty Compose destination, then publishes a
+signed preflight. In the spoke, open the restore point and select **Review
+workspace restore**. Use the owner browser on the machine running the command.
+The review opens that runner, where you enter the terminal code and approve
+the exact copy and destination. Restart the runner and reopen the restore point
+if its preflight expires or the destination changes.
+
 ### Show recovery copies in Administration
 
 Create a separate Ed25519 signing key on the owner’s recovery runner. Keep it there with the

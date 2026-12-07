@@ -9,6 +9,7 @@ import { readSpokeRecoveryIndex, verifySpokeRecovery } from './recovery-bundle.t
 const maxSize = 1024 * 1024;
 const pointId = SpokeRecoveryIndexSchema.shape.id;
 export type RecoveryInventory = ReturnType<typeof SpokeRecoveryInventorySchema.parse>;
+export type RecoveryTarget = NonNullable<RecoveryInventory['target']>;
 
 async function readBounded(path: string, limit: number, privateFile = false) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -66,7 +67,7 @@ export async function recoverUnpublishedPoint(directory: string, workspace: stri
 }
 
 export async function publishRecoveryInventory(directory: string, workspace: string, archiveKey: Buffer, signingKey: string, output: string,
-  capture?: { verifiedPoint: string; expiry: () => Promise<number | undefined> }) {
+  options?: { verifiedPoint?: string; expiry?: () => Promise<number | undefined>; target?: RecoveryTarget }) {
   const signer = await readSigningKey(signingKey);
   const points: RecoveryInventory['points'] = [];
   let unverifiedCount = 0;
@@ -78,16 +79,19 @@ export async function publishRecoveryInventory(directory: string, workspace: str
     } catch { unverifiedCount++; }
   }
   points.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt) || a.id.localeCompare(b.id));
-  if (capture && !points.some(({ id }) => id === capture.verifiedPoint)) {
+  const requested = options?.verifiedPoint ?? options?.target?.pointId;
+  if (requested && !points.some(({ id }) => id === requested)) {
     throw new Error('The new recovery copy failed verification');
   }
-  const expireBefore = await capture?.expiry();
+  const expireBefore = await options?.expiry?.();
   const expired = expireBefore !== undefined ? points.filter(({ id, capturedAt }) =>
-    id !== capture?.verifiedPoint && Date.parse(capturedAt) < expireBefore) : [];
+    id !== requested && Date.parse(capturedAt) < expireBefore) : [];
   const expiredIds = new Set(expired.map(({ id }) => id));
   const retained = points.filter(({ id }) => !expiredIds.has(id)).slice(0, spokeRecoveryInventoryLimit);
+  if (options?.target && (!retained.some(({ id }) => id === options.target?.pointId) ||
+    Date.parse(options.target.expiresAt) <= Date.now())) throw new Error('The reviewed recovery target expired or its point is unavailable');
   const inventory = SpokeRecoveryInventorySchema.parse({ format: 'platfolio-spoke-recovery-inventory-v1', workspace,
-    observedAt: new Date().toISOString(), unverifiedCount, points: retained });
+    observedAt: new Date().toISOString(), unverifiedCount, points: retained, ...(options?.target ? { target: options.target } : {}) });
   const signature = sign(null, Buffer.from(JSON.stringify(inventory)), signer).toString('hex');
   const partial = join(dirname(output), '.pending-inventory-' + randomUUID());
   try {
@@ -105,7 +109,9 @@ export function recoveryInventoryReader(workspace: string, path: string, publicK
     const { inventory, signature } = SpokeRecoveryInventoryEnvelopeSchema.parse(JSON.parse((await readBounded(path, maxSize)).toString('utf8')));
     const time = Date.parse(inventory.observedAt);
     if (inventory.workspace !== workspace || time > now.getTime() ||
-        inventory.points.some((point) => Date.parse(point.capturedAt) > time) ||
+        inventory.points.some((point) => Date.parse(point.capturedAt) > time) || (inventory.target &&
+          (!inventory.points.some(({ id }) => id === inventory.target?.pointId) ||
+            Date.parse(inventory.target.expiresAt) - time > 30 * 60_000)) ||
         !verify(null, Buffer.from(JSON.stringify(inventory)), verifier, Buffer.from(signature, 'hex'))) {
       throw new Error('Inventory authenticity or workspace does not match');
     }
