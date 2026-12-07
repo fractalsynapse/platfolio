@@ -5,7 +5,7 @@ import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astr
 import WorkspaceFacts from '../../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../../features/account/StatusChip.astro';
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
-import { appRoutes, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
+import { appRoutes, backupCadence, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
 import { readProductCollection } from '../../../../server/collection.ts';
 import { installationRole } from '../../../../server/installation.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
@@ -60,7 +60,7 @@ const results = editing ? [] : await Promise.all(appEnvironments.map(async ({ ap
 })));
 const points = results.flatMap(({ label, href, result }) => result?.data?.items[0] ? [{ label, href, point: result.data.items[0] }] : []);
 const incomplete = results.some(({ result }) => !result?.data);
-const cadence = policy.cadenceMinutes === 1440 ? 'Daily' : policy.cadenceMinutes === 10080 ? 'Weekly' : 'Every ' + policy.cadenceMinutes + ' minutes';
+const cadence = backupCadence(policy.cadenceMinutes);
 ---
 <Workspace title="Backups and restore points" {team} {teams}>
   <WorkspaceHeading title="Backups and restore points" description="Review coverage and recovery evidence for this team.">

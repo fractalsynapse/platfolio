@@ -2536,11 +2536,11 @@ Show the first recorded blocker and its next action when the viewer can read the
 
 **Parent** [Environment overview](#environment)
 
-**OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`listRestorePoints`](openapi.yaml#L4651) · [`getRestorePoint`](openapi.yaml#L4732) · [`requestCheckpoint`](openapi.yaml#L4686) · [`planEnvironmentChange`](openapi.yaml#L3794)
+**OpenAPI operations** [`getEnvironment`](openapi.yaml#L3194) · [`getBackupStatus`](openapi.yaml#L4421) · [`listRestorePoints`](openapi.yaml#L4651) · [`getRestorePoint`](openapi.yaml#L4732) · [`requestCheckpoint`](openapi.yaml#L4686) · [`planEnvironmentChange`](openapi.yaml#L3794)
 
 **MCP tools pointing to this surface** [`platfolio_list_restore_points`](mcp.yaml#L1229) · [`platfolio_get_restore_point`](mcp.yaml#L1269)
 
-**MCP tools bound to the same operation** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_plan_deployment`](mcp.yaml#L1777)
+**MCP tools bound to the same operation** [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_backup_status`](mcp.yaml#L1200) · [`platfolio_plan_deployment`](mcp.yaml#L1777)
 
 | Mockup state | Example path | Desktop | Compact |
 | --- | --- | --- | --- |
@@ -3257,7 +3257,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 | OpenAPI operation | Method and path | Placement · actor · effect | Page references | Workflows | MCP bindings |
 | --- | --- | --- | --- | --- | --- |
-| [`getBackupStatus`](openapi.yaml#L4421) | `GET /teams/{teamId}/backups` | `spoke` · `member` · `read` | [Backups and restore points](#team-backups) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | [`platfolio_get_backup_status`](mcp.yaml#L1200) |
+| [`getBackupStatus`](openapi.yaml#L4421) | `GET /teams/{teamId}/backups` | `spoke` · `member` · `read` | [Backups and restore points](#team-backups) · [Lifecycle](#lifecycle) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | [`platfolio_get_backup_status`](mcp.yaml#L1200) |
 | [`setBackupPolicy`](openapi.yaml#L4458) | `PUT /teams/{teamId}/backups/policy` | `spoke` · `owner` · `record` | [Backups and restore points](#team-backups) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |
 | [`getSpokeBackupStatus`](openapi.yaml#L4504) | `GET /recovery/backup-status` | `spoke` · `local_owner` · `read` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) · [10.3](#103-release-the-hub-and-rehearse-a-deployment-before-promotion) | — |
 | [`setSpokeBackupPolicy`](openapi.yaml#L4536) | `PUT /recovery/backup-policy` | `spoke` · `local_owner` · `record` | [Private workspace recovery](#installation-recovery) | [7.2](#72-protect-a-spoke-and-its-apps-with-continuous-backups) | — |

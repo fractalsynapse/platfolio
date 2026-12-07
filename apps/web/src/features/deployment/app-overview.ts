@@ -52,6 +52,12 @@ export function environmentName(name: string) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
+export function backupCadence(minutes: number) {
+  if (minutes === 1440) return 'Daily';
+  if (minutes === 10080) return 'Weekly';
+  return `Every ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
+
 export function lastProviderDeployment(environment: Environment) {
   // The environment's provider observation identifies the applied deployment journal entry.
   return environment.evidence.find(({ source, reference, result }) => source === 'provider' &&

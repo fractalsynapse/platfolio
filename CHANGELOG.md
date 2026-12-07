@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Show backup coverage on the environment’s Lifecycle page (#288)
+
+Owners can see their team’s policy and the selected environment’s verified restore
+point together. Restore points show the recorded data and expiry alongside the
+review action, and owners can open team backup policy from the same page.
+
 ### Changed — Test the assembled private spoke before publishing images (#288)
 
 Image CI boots the packaged API and worker with their own database, identity,

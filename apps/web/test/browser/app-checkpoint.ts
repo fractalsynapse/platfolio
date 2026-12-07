@@ -8,6 +8,9 @@ export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
   await page.goto(environment);
   await openEnvironmentSection(page, 'Lifecycle');
   await expect(page.getByRole('heading', { name: 'Lifecycle', exact: true })).toBeVisible();
+  const coverage = page.getByRole('region', { name: 'Backup coverage' });
+  await expect(coverage.getByText('Off', { exact: true })).toBeVisible();
+  await expect(coverage.getByText('No verified restore point', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Create checkpoint', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Create checkpoint', exact: true })).toBeVisible();
   await expect(page.getByText('web · assets', { exact: true })).toBeVisible();
@@ -27,7 +30,8 @@ export async function verifyAppCheckpoint(page: Page, info: TestInfo) {
 async function verifyBackupPolicy(page: Page, info: TestInfo) {
   const lifecycle = page.url();
   const backups = lifecycle.split('/apps/')[0] + '/backups';
-  await page.goto(backups);
+  await page.getByRole('link', { name: 'Manage backup policy' }).click();
+  await expect(page).toHaveURL(backups);
   await expect(page.getByRole('heading', { name: 'Backups and restore points' })).toBeVisible();
   await page.getByRole('link', { name: 'Edit backup policy' }).click();
   await page.getByLabel('Enable scheduled backups').check();
@@ -40,4 +44,13 @@ async function verifyBackupPolicy(page: Page, info: TestInfo) {
   await captureLayout(page, info, 'team-backups');
   await page.goto(lifecycle);
   await expect(page.getByRole('link', { name: 'Review point' })).toHaveCount(2);
+  const coverage = page.getByRole('region', { name: 'Backup coverage' });
+  const restored = page.getByRole('region', { name: 'Restore points' });
+  await expect(coverage.getByText('Daily', { exact: true })).toBeVisible();
+  await expect(coverage.getByText('6 days', { exact: true })).toBeVisible();
+  await expect(coverage.getByText('web.assets', { exact: true })).toBeVisible();
+  const verifiedAt = await restored.locator('time[datetime]').first().getAttribute('datetime');
+  await expect(coverage.locator('time')).toHaveAttribute('datetime', verifiedAt!);
+  await expect(coverage.getByText(/production/i)).toHaveCount(0);
+  await captureLayout(page, info, 'environment-backup-coverage');
 }

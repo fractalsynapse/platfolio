@@ -1,0 +1,35 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import { backupCadence } from './app-overview.ts';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  appId: string;
+  policy: components['schemas']['BackupPolicy'] | undefined;
+  recent: components['schemas']['RestorePoint'][] | undefined;
+  olderPoints: boolean;
+  policyUrl: string;
+}
+const { appId, policy, recent, olderPoints, policyUrl } = Astro.props;
+const selected = policy?.enabled && (policy.coverage.length === 0 || policy.coverage.includes(appId));
+const schedule = !policy ? 'Unconfirmed' : !policy.enabled ? 'Off' : selected ? backupCadence(policy.cadenceMinutes) : 'App excluded';
+const verified = recent?.filter(({ status }) => status === 'verified')
+  .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0];
+---
+<section class="workspace-block workspace-full backup-coverage-panel" aria-labelledby="backup-coverage">
+  <h2 id="backup-coverage">Backup coverage</h2>
+  {policy && <a href={policyUrl}>Manage backup policy</a>}
+  <WorkspaceFacts stacked>
+    <div><dt>Policy schedule</dt><dd>{schedule}</dd></div>
+    <div><dt>Last verified</dt><dd>{verified ? <ObservationTime value={verified.capturedAt} />
+      : !recent ? 'Restore points unavailable' : olderPoints ? 'No verified point in recent history' : 'No verified restore point'}</dd></div>
+    {selected && policy && <div><dt>Policy retention</dt><dd>{policy.retentionDays} {policy.retentionDays === 1 ? 'day' : 'days'}</dd></div>}
+    <div><dt>Data in verified point</dt><dd>{verified?.dataScopes?.join(', ') || 'Unconfirmed'}</dd></div>
+    <div><dt>Separate recovery</dt><dd>Shared services and external data follow their own backup policies.</dd></div>
+  </WorkspaceFacts>
+</section>
+
+<style>
+  .backup-coverage-panel > a { display: inline-block; margin-block-end: .55rem; }
+</style>
