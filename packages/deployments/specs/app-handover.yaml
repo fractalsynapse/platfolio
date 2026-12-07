@@ -22,3 +22,4 @@ acceptance:
   statefulCompose: Restore an independently transferred PostgreSQL backup into a fresh destination.
   evidence: Verify the reviewed OCI digest, the expected application data through the running app,
     and the continued operation of the source while the hub is absent.
+  identity: When an app uses Shared Identity, configure the destination client separately. Verify its login and callback with a destination account. Confirm the source login still works and its session does not grant access at the destination.

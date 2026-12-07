@@ -53,8 +53,9 @@ Keycloak verifies the address before prompting for the first password.
 
 ### Rehearse a stateful app handover
 
-Run from the Platfolio repository with a local Docker socket and a checkout of
-Starter Web that contains the approved recovery-probe source.
+Run from the Platfolio repository with a local Docker engine that supports host
+networking, Playwright Chromium, and a Starter Web checkout containing the
+approved recovery-probe source.
 
 ```sh
 pnpm exec tsx packages/deployments/test/fixtures/stateful-handover.ts /path/to/platfolio-starter-web
@@ -65,9 +66,13 @@ It reads the transferred ZIP back from disk, checks the approved SHA-256 digest,
 and validates the complete file manifest before unpacking destination inputs.
 It restores the database backup separately into a fresh Compose project with
 new credentials. Both apps must report the same saved record and the
-destination must run the reviewed image.
-The fixture removes its two projects, volumes, and loopback registry. It uses
-PostgreSQL's custom archive format for the local transfer. [PostgreSQL backup and restore](https://www.postgresql.org/docs/17/app-pgdump.html)
+destination must run the reviewed image. Playwright signs in through separate
+Keycloak realms and checks that the source session and callback cannot be
+reused at the destination. Identity and database credentials are supplied
+separately from the ZIP.
+The fixture removes its two projects, volumes, local identity service, and
+loopback registry. It uses PostgreSQL's custom archive format for the local
+transfer. [PostgreSQL backup and restore](https://www.postgresql.org/docs/17/app-pgdump.html) · [Keycloak realm import](https://www.keycloak.org/server/importExport)
 
 ### Rehearse private workspace launch
 

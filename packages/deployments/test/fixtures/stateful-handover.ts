@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { strFromU8 } from 'fflate';
-import { renderProdOverlay } from '@platfolio/manifest';
+import { renderProdOverlay, SHARED_IDENTITY_RELEASE } from '@platfolio/manifest';
 import type { AppDraft } from '../../../contracts/src/app-draft.ts';
 import type { AppCheckpointJob } from '../../../contracts/src/app-checkpoint-journal.ts';
 import { assembleAppHandover, handoverSource } from '../../src/handover-package.ts';
 import { verifyAppHandoverArchive } from '../../src/handover-archive.ts';
+import { prepareHandoverIdentity, verifyHandoverIdentity, waitForHandoverIdentity } from './handover-identity.ts';
 
 // The approved recovery-probe source and original schema from Starter Web PR #5.
 const sourceCommit = 'd627037c2c09cfa3893c5a2bfd632a80678bfb66';
@@ -28,15 +29,23 @@ function runDocker(...args: string[]) {
 const start = ['up', '-d', '--wait', '--wait-timeout', '60', '--no-build'];
 type Compose = (...command: string[]) => Promise<string>;
 type Probe = { schema: string; recordDigest: string };
+type Identity = Awaited<ReturnType<typeof prepareHandoverIdentity>>['source'];
 
-async function fixtureProject(directory: string, project: string) {
+async function fixtureProject(directory: string, project: string, identity: Identity) {
   const password = randomBytes(18).toString('hex');
   const overlay = join(directory, 'compose.rehearsal.json');
   await writeFile(overlay, JSON.stringify({
     services: {
-      web: { environment: { DATABASE_URL: `postgresql://starter:${password}@app-db:5432/starter` } },
+      web: {
+        network_mode: 'host',
+        environment: { ...identity.environment, HOST: '127.0.0.1', PORT: String(identity.port),
+          DATABASE_URL: `postgresql://starter:${password}@127.0.0.1:${identity.databasePort}/starter` },
+        healthcheck: { test: ['CMD', 'node', '-e', `fetch('${identity.origin}/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))`],
+          interval: '1s', retries: 30 },
+      },
       'app-db': {
         image: 'postgres:17.11',
+        ports: [{ target: 5432, published: String(identity.databasePort), host_ip: '127.0.0.1' }],
         environment: { POSTGRES_USER: 'starter', POSTGRES_DB: 'starter', POSTGRES_PASSWORD: password },
         volumes: ['app-data:/var/lib/postgresql/data'],
         healthcheck: { test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'starter'], interval: '1s', retries: 30 },
@@ -50,18 +59,17 @@ async function fixtureProject(directory: string, project: string) {
   return { compose, password, cleanup: () => docker(...args, 'down', '--volumes') };
 }
 
-async function probe(compose: Compose, method: 'GET' | 'POST'): Promise<Probe> {
-  const script = `const res = await fetch('http://127.0.0.1:8080/api/recovery-probe', { method: '${method}' });
-    if (!res.ok) throw Error('Starter Web could not read its recovery record: ' + res.status);
-    console.log(JSON.stringify(await res.json()));`;
-  const evidence = JSON.parse(await compose('exec', '-T', 'web', 'node', '--input-type=module', '-e', script)) as Probe;
+async function probe(origin: string, method: 'GET' | 'POST'): Promise<Probe> {
+  const response = await fetch(`${origin}/api/recovery-probe`, { method, signal: AbortSignal.timeout(5000) });
+  assert.equal(response.status, 200, 'Starter Web could not read its recovery record.');
+  const evidence = await response.json() as Probe;
   assert.equal(evidence.schema, 'starter-web-1');
   assert.match(evidence.recordDigest, /^[a-f0-9]{64}$/);
   return evidence;
 }
 
 async function writeHandover(source: string, destination: string, tag: string, digest: string, data: Probe,
-  backupId: string, capturedAt: string, privateValues: string[]) {
+  backupId: string, capturedAt: string, credentials: { identityNames: string[]; privateValues: string[] }) {
   const text = await readFile(join(source, 'compose.yaml'), 'utf8');
   const composeDigest = 'sha256:' + sha256(text);
   const id = randomUUID();
@@ -86,7 +94,8 @@ async function writeHandover(source: string, destination: string, tag: string, d
     now: Date.now(), checkpoint, domains: [], recipe: {
       name: 'staging', databases: [{ name: 'app-db', kind: 'postgres' }], buckets: [], domains: [], services: [{
         name: 'web', image: tag, digest, port: 8080, healthPath: '/healthz', replicas: 1, limits: { cpu: 1, memoryMB: 512 },
-        env: [], secrets: [], references: [{ variable: 'DATABASE_URL', database: 'app-db' }],
+        env: [], secrets: credentials.identityNames.map((name) => ({ name, source: 'customer-held' })),
+        references: [{ variable: 'DATABASE_URL', database: 'app-db' }],
       }],
     },
   });
@@ -94,7 +103,8 @@ async function writeHandover(source: string, destination: string, tag: string, d
   await writeFile(transfer, bundle.archive, { flag: 'wx', mode: 0o600 });
   const files = verifyAppHandoverArchive(await readFile(transfer), bundle.digest);
   assert.equal(strFromU8(files['compose.yaml']!), text);
-  assert.equal(strFromU8(files['.env.example']!), 'DATABASE_URL=\n');
+  const expectedInputs = ['DATABASE_URL', ...credentials.identityNames].sort().map((name) => `${name}=\n`).join('');
+  assert.equal(strFromU8(files['.env.example']!), expectedInputs);
   const backup = JSON.parse(strFromU8(files['backup.json']!));
   assert.deepEqual(backup.data, data);
   assert.equal(backup.cutoff, capturedAt);
@@ -103,7 +113,7 @@ async function writeHandover(source: string, destination: string, tag: string, d
   assert.equal(JSON.parse(strFromU8(files['hosting.json']!)).destination, 'local-compose-handover');
   assert.deepEqual(Object.keys(files).sort(), [...bundle.files, 'SHA256SUMS'].sort());
   for (const [name, bytes] of Object.entries(files)) {
-    assert.ok(privateValues.every((value) => !strFromU8(bytes).includes(value)), 'Keep database credentials outside the handover');
+    assert.ok(credentials.privateValues.every((value) => !strFromU8(bytes).includes(value)), 'Keep identity and database credentials outside the handover');
     await writeFile(join(destination, name), bytes, { flag: 'wx', mode: 0o600 });
   }
 }
@@ -116,6 +126,8 @@ async function rehearse(repository: string) {
   const destination = join(root, 'destination');
   const prefix = 'platfolio-handover-' + randomBytes(5).toString('hex');
   const registry = prefix + '-registry';
+  const identityName = prefix + '-identity';
+  const realms = join(root, 'realms');
   const transfer = '/tmp/handover.dump';
   const cleanup: (() => Promise<unknown>)[] = [];
   console.log('Running local handover rehearsal ' + prefix);
@@ -123,6 +135,11 @@ async function rehearse(repository: string) {
     await Promise.all([mkdir(source), mkdir(destination)]);
     await execute('git', ['-C', repository, 'archive', '--output', join(root, 'starter.tar'), sourceCommit]);
     await execute('tar', ['-xf', join(root, 'starter.tar'), '-C', source]);
+    const identity = await prepareHandoverIdentity(realms);
+    await runDocker('run', '-d', '--name', identityName, '-p', `127.0.0.1:${identity.identityPort}:8080`,
+      '-v', `${realms}:/opt/keycloak/data/import:ro`, SHARED_IDENTITY_RELEASE.image,
+      'start-dev', '--import-realm', `--hostname=${identity.keycloak}`);
+    cleanup.push(() => docker('rm', '-f', '-v', identityName));
     await runDocker('run', '-d', '--name', registry, '-p', '127.0.0.1::5000', 'registry:3');
     cleanup.push(() => docker('rm', '-f', '-v', registry));
     const tag = (await runDocker('port', registry, '5000/tcp')) + '/starter-web:handover';
@@ -135,19 +152,26 @@ async function rehearse(repository: string) {
     await writeFile(join(source, 'compose.pinned.yaml'), renderProdOverlay(text, {
       web: { image: tag.slice(0, -':handover'.length), tag: 'handover', digest },
     }));
-    const origin = await fixtureProject(source, prefix + '-source');
+    await waitForHandoverIdentity([identity.source, identity.destination], interruption.signal);
+    const origin = await fixtureProject(source, prefix + '-source', identity.source);
     cleanup.push(origin.cleanup);
     await origin.compose(...start, 'app-db');
     await origin.compose(...start, 'web');
-    const saved = await probe(origin.compose, 'POST');
+    const sourceWeb = await origin.compose('ps', '-q', 'web');
+    const sourceStarted = await runDocker('inspect', sourceWeb, '--format', '{{.State.StartedAt}}');
+    const saved = await probe(identity.source.origin, 'POST');
     const capturedAt = new Date().toISOString();
     await origin.compose('exec', '-T', 'app-db', 'pg_dump', '-U', 'starter', '-Fc', '-f', transfer, 'starter');
     const sourceDatabase = await origin.compose('ps', '-q', 'app-db');
     const dump = join(root, 'handover.dump');
     await runDocker('cp', sourceDatabase + ':' + transfer, dump);
     const backupId = 'sha256:' + sha256(await readFile(dump));
-    const target = await fixtureProject(destination, prefix + '-destination');
-    await writeHandover(source, destination, tag, digest, saved, backupId, capturedAt, [origin.password, target.password]);
+    const target = await fixtureProject(destination, prefix + '-destination', identity.destination);
+    await writeHandover(source, destination, tag, digest, saved, backupId, capturedAt, {
+      identityNames: Object.keys(identity.source.environment),
+      privateValues: [origin.password, target.password, identity.source.user.password, identity.destination.user.password,
+        identity.source.environment.OIDC_CLIENT_SECRET, identity.destination.environment.OIDC_CLIENT_SECRET],
+    });
     cleanup.push(target.cleanup);
     const expectedImage = tag + '@' + digest;
     assert.ok((await target.compose('config', '--images')).split('\n').includes(expectedImage));
@@ -162,9 +186,14 @@ async function rehearse(repository: string) {
     await target.compose('pull', 'web');
     await target.compose(...start, 'web');
     assert.equal(await runDocker('inspect', await target.compose('ps', '-q', 'web'), '--format', '{{.Config.Image}}'), expectedImage);
-    assert.deepEqual(await probe(target.compose, 'GET'), saved);
-    assert.deepEqual(await probe(origin.compose, 'GET'), saved);
+    assert.deepEqual(await probe(identity.destination.origin, 'GET'), saved);
+    assert.deepEqual(await probe(identity.source.origin, 'GET'), saved);
     console.log('Starter Web restored the same saved record in a fresh Compose project and the original app still serves it.');
+    interruption.signal.throwIfAborted();
+    await verifyHandoverIdentity(identity.source, identity.destination);
+    assert.equal(await origin.compose('ps', '-q', 'web'), sourceWeb);
+    assert.equal(await runDocker('inspect', sourceWeb, '--format', '{{.State.StartedAt}}'), sourceStarted);
+    console.log('Source and restored Starter Web signed in with separate Keycloak clients and isolated sessions.');
   } finally {
     let failedCleanup = false;
     for (const clean of cleanup.reverse()) {
