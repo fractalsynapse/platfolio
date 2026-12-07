@@ -3,8 +3,12 @@ import { sealServiceBindingCredential } from '../packages/contracts/src/service-
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerSharedIdentity } from './customer-shared-identity.ts';
-import type { ServiceBindingConsumerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
-import type { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
+import type { ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
+import type { privateRailwayExecution } from '../apps/control-plane/src/private-railway-execution.ts';
+import type { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
+import { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
+import { customerServiceBindingSuccessor } from './customer-service-binding-successor.ts';
+import { customerBindingTransport } from './customer-binding-transport.ts';
 import { customerIdentityProvider } from './customer-identity-provider.ts';
 import { publicHttpsRequest } from './public-https.ts';
 
@@ -31,8 +35,8 @@ export function customerServiceBindingProvider(team: string, identity: ReturnTyp
 }
 
 type Reply = (status: number, body: unknown) => void;
-export function customerIdentityCommands(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>,
-  consume: ReturnType<typeof customerServiceBindingConsumer>) {
+export function customerIdentityCommands(team: string, bao: ReturnType<typeof customerOpenBao>, marketplace: ReturnType<typeof customerMarketplaceConnection>,
+  hosting: Pick<ReturnType<typeof privateRailwayExecution>, 'configureIdentity' | 'configureIdentitySuccessor'>) {
   const publicRealm = publicHttpsRequest(['GET', 'POST', 'PUT']);
   const peerIdentity = customerSharedIdentity(bao.identity, (input, init) => {
     // Local Keycloak fixtures use the same realm client without public DNS.
@@ -42,6 +46,9 @@ export function customerIdentityCommands(team: string, identity: ReturnType<type
   });
   const reconcile = customerServiceBindingProvider(team, peerIdentity, bao.identity);
   const setup = customerIdentityProvider(team, bao);
+  const identity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
+  const consume = customerServiceBindingConsumer(team, marketplace, bao.identity, hosting.configureIdentity);
+  const successor = customerServiceBindingSuccessor(team, bao.identity, hosting.configureIdentitySuccessor, customerBindingTransport(marketplace));
   return {
     async direct(input: unknown, reply: Reply) {
       const parsed = IdentityClientRequestSchema.safeParse(input);
@@ -55,6 +62,10 @@ export function customerIdentityCommands(team: string, identity: ReturnType<type
     },
     async consume(input: ServiceBindingConsumerCommand, reply: Reply) {
       const result = await consume(input);
+      reply(result.status, 'body' in result ? result.body : null);
+    },
+    async successor(input: ServiceBindingSuccessorCommand, reply: Reply) {
+      const result = await successor(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
     async setup(input: ServiceIdentityProviderCommand, reply: Reply) {

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "45.4.0";
+var CONTRACT_VERSION = "45.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26059,6 +26059,102 @@ function reportableWorkerServices(environment3) {
   return environment3.services.filter((service2) => service2.port === void 0 && !publicServices.has(service2.name) && !reportNames.some((name2) => service2.env.some((entry) => entry.name === name2) || service2.secrets.some((entry) => entry.name === name2) || service2.references?.some((entry) => entry.variable === name2))).map(({ name: name2 }) => name2);
 }
 
+// packages/contracts/src/service-binding-peer.ts
+var id = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var publicKey = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
+var clientSecretInput = "OIDC_CLIENT_SECRET";
+function bindingCallback(raw) {
+  try {
+    const url3 = new URL(raw);
+    if ((url3.protocol === "https:" && !url3.port || url3.protocol === "http:" && url3.hostname === "127.0.0.1") && !url3.username && !url3.password && !url3.search && !url3.hash && url3.pathname === "/auth/callback" && url3.href === raw) return url3;
+  } catch {
+  }
+}
+var ServiceBindingAccessSchema = external_exports.strictObject({
+  callback: external_exports.string().max(1024).refine((raw) => Boolean(bindingCallback(raw))),
+  publicKey
+});
+var ServiceBindingApiOriginSchema = external_exports.string().max(512).refine((raw) => {
+  const url3 = URL.parse(raw);
+  return Boolean(url3 && url3.origin === raw && (url3.protocol === "https:" && !url3.port || url3.protocol === "http:" && url3.hostname === "127.0.0.1"));
+});
+var ServiceBindingPeerIntentSchema = external_exports.strictObject({
+  action: external_exports.enum(["check", "place", "revoke"]),
+  approvalId: id,
+  consumerInstallationId: id,
+  callback: ServiceBindingAccessSchema.shape.callback,
+  expiresAt: external_exports.iso.datetime({ offset: true })
+});
+var ServiceBindingPeerResultSchema = external_exports.strictObject({
+  state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
+  clientId: id.optional(),
+  credentialEnvelope: external_exports.string().min(64).max(16384).regex(/^[A-Za-z0-9_-]+$/).optional()
+});
+var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
+var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
+  state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired"]),
+  observedAt: external_exports.iso.datetime({ offset: true }).optional()
+});
+var successorIdentityInputs = ["OIDC_SUCCESSOR_CLIENT", "OIDC_SUCCESSOR_CHECK"];
+var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
+  providerApiOrigin: ServiceBindingApiOriginSchema,
+  action: ServiceBindingPeerIntentSchema.shape.action,
+  approvalId: id,
+  installationId: id,
+  requestId: id,
+  operationKey: external_exports.string().min(16).max(160),
+  callback: ServiceBindingAccessSchema.shape.callback,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024),
+  environment: external_exports.enum(["production", "staging"])
+});
+var ServiceBindingProviderCommandSchema = external_exports.strictObject({
+  action: ServiceBindingPeerIntentSchema.shape.action,
+  teamId: id,
+  bindingId: id,
+  requestId: id,
+  approvalId: id,
+  providerAppId: id,
+  providerEnvironment: external_exports.enum(["production", "staging"]),
+  consumerEnvironment: external_exports.enum(["production", "staging"]),
+  approvedAt: external_exports.iso.datetime({ offset: true }),
+  callback: ServiceBindingAccessSchema.shape.callback,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024),
+  recipient: external_exports.strictObject({ id, algorithm: external_exports.literal("x25519-sealed-box-v1"), publicKey })
+});
+var realmProviderScope = external_exports.strictObject({
+  teamId: id,
+  appId: external_exports.uuid(),
+  environment: ServiceBindingProviderCommandSchema.shape.providerEnvironment,
+  deploymentId: external_exports.uuid(),
+  origin: ServiceBindingApiOriginSchema,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024)
+});
+var ServiceIdentityProviderCommandSchema = external_exports.discriminatedUnion("action", [
+  realmProviderScope.extend({ action: external_exports.literal("read") }),
+  realmProviderScope.extend({
+    action: external_exports.literal("configure"),
+    realm: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+    requestKey: external_exports.string().regex(/^[\x21-\x7e]{16,160}$/),
+    encryptedHandoff: external_exports.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
+  })
+]);
+var ServiceRealmCredentialSchema = external_exports.strictObject({
+  clientId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+  clientSecret: external_exports.string().min(24).max(180)
+});
+var ServiceBindingCredentialSchema = external_exports.strictObject({
+  requestId: id,
+  approvalId: id,
+  callback: ServiceBindingAccessSchema.shape.callback,
+  configuration: external_exports.strictObject({
+    OIDC_ISSUER: external_exports.url({ protocol: /^https?$/ }).max(1024),
+    OIDC_JWKS_URI: external_exports.url({ protocol: /^https?$/ }).max(1024),
+    OIDC_CLIENT_ID: id,
+    OIDC_REDIRECT_URI: ServiceBindingAccessSchema.shape.callback,
+    [clientSecretInput]: external_exports.string().min(1).max(1024)
+  })
+});
+
 // packages/contracts/src/railway-project.ts
 async function readRailwayProjectPlacement({ transport, credential }, projectId, workspaceId) {
   const { project } = await transport.graphql({
@@ -26733,55 +26829,55 @@ var MarketplaceRecoveryBlocked = class extends Error {
 };
 
 // packages/contracts/src/app-recovery.ts
-var id = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+var id2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
 var AppRestoreCheckpointSchema = MarketplaceRecoveryCheckpointSchema.extend({ pin: MarketplaceReleasePinSchema });
 var AppBackupPlacementSchema = external_exports.strictObject({
   scope: external_exports.string().min(1).max(200),
-  serviceId: id,
-  volumeId: id,
-  volumeInstanceId: id,
+  serviceId: id2,
+  volumeId: id2,
+  volumeInstanceId: id2,
   mountPath: external_exports.string().startsWith("/").max(512)
 });
 var BackupScheduleKindSchema = external_exports.enum(["DAILY", "WEEKLY", "MONTHLY"]);
 var BackupScheduleSchema = external_exports.strictObject({
   kind: BackupScheduleKindSchema,
-  id,
+  id: id2,
   retentionSeconds: external_exports.number().int().positive().optional()
 });
 var BackupScheduleChangeSchema = external_exports.strictObject({
   volume: AppBackupPlacementSchema,
   kind: BackupScheduleKindSchema,
-  removeId: id.optional()
+  removeId: id2.optional()
 });
 var BackupScheduleResultSchema = external_exports.strictObject({
   schedules: BackupScheduleSchema.array().max(10),
-  createdId: id.optional()
+  createdId: id2.optional()
 });
 var placements = external_exports.array(AppBackupPlacementSchema).max(100);
 var AppBackupInventorySchema = external_exports.strictObject({
-  projectId: id,
-  environmentId: id,
+  projectId: id2,
+  environmentId: id2,
   volumes: external_exports.array(AppBackupPlacementSchema.extend({ schedules: BackupScheduleSchema.array().max(10) })).max(100),
   uncovered: external_exports.string().min(1).max(200).array().max(100)
 });
 var PreparedAppCheckpointSchema = AppBackupInventorySchema.extend({ data: MarketplaceRecoveryProbeSchema.optional() });
 var AppCheckpointIntentSchema = external_exports.strictObject({
   id: external_exports.uuid(),
-  environmentId: id,
+  environmentId: id2,
   volumes: placements.min(1),
   mode: external_exports.enum(["submit", "verify"]),
   data: MarketplaceRecoveryProbeSchema.optional()
 });
 var AppCheckpointResultSchema = external_exports.strictObject({
-  projectId: id,
-  environmentId: id,
+  projectId: id2,
+  environmentId: id2,
   volumes: external_exports.array(AppBackupPlacementSchema.extend({ backup: MarketplaceRecoveryBackupSchema.optional() })).max(100),
   data: MarketplaceRecoveryProbeSchema.optional()
 });
 var ScheduledAppBackupInventorySchema = AppBackupInventorySchema.extend({
   volumes: external_exports.array(AppBackupPlacementSchema.extend({
     schedules: BackupScheduleSchema.array().max(10),
-    backups: MarketplaceRecoveryBackupSchema.extend({ scheduleId: id }).array().max(50)
+    backups: MarketplaceRecoveryBackupSchema.extend({ scheduleId: id2 }).array().max(50)
   })).max(100)
 });
 function appBackupScopes(environment3) {
@@ -26797,23 +26893,23 @@ function appBackupScopes(environment3) {
 }
 
 // packages/contracts/src/railway-retained-lifecycle.ts
-var id2 = external_exports.string().min(1).max(160);
+var id3 = external_exports.string().min(1).max(160);
 var imageReference = external_exports.string().max(600).regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/-]*(?:@sha256:[a-f0-9]{64})?$/);
 var RailwayRetainedPlacementSchema = external_exports.strictObject({
-  projectId: id2,
-  environmentId: id2,
+  projectId: id3,
+  environmentId: id3,
   workloads: external_exports.array(external_exports.strictObject({
-    name: id2,
-    serviceId: id2,
-    instanceId: id2,
+    name: id3,
+    serviceId: id3,
+    instanceId: id3,
     sourceImage: imageReference,
     image: imageReference,
-    deploymentId: id2
+    deploymentId: id3
   }).refine(({ sourceImage, image: image2 }) => image2.includes("@") && (sourceImage.includes("@") ? sourceImage === image2 : image2.startsWith(sourceImage + "@")))).min(1).max(100),
   volumes: external_exports.array(external_exports.strictObject({
-    id: id2,
-    volumeId: id2,
-    serviceId: id2,
+    id: id3,
+    volumeId: id3,
+    serviceId: id3,
     mountPath: external_exports.string().startsWith("/").max(500)
   })).max(100)
 });
@@ -26881,17 +26977,17 @@ function requireRetainedState(saved, instances, beforeStart = false) {
 }
 
 // packages/contracts/src/railway-environment-removal.ts
-var id3 = external_exports.string().min(1).max(160);
+var id4 = external_exports.string().min(1).max(160);
 var RailwayEnvironmentRemovalSchema = external_exports.strictObject({
   placement: RailwayRetainedPlacementSchema,
   hostnames: external_exports.array(external_exports.string().min(1).max(253)).max(100)
 });
 var RailwayEnvironmentRemovalResultSchema = external_exports.strictObject({
-  projectId: id3,
-  environmentId: id3,
-  workloadsRemaining: external_exports.array(id3).max(100),
-  volumesRemaining: external_exports.array(id3).max(100),
-  volumesPendingDeletion: external_exports.array(id3).max(100)
+  projectId: id4,
+  environmentId: id4,
+  workloadsRemaining: external_exports.array(id4).max(100),
+  volumesRemaining: external_exports.array(id4).max(100),
+  volumesPendingDeletion: external_exports.array(id4).max(100)
 });
 function scopedRemovalEvidence(saved, inventory) {
   const { placement, hostnames } = saved;
@@ -28077,7 +28173,17 @@ var RailwayInfraProvider = class {
   }
   /** Verify or configure identity on the approved image and exact application callback. */
   async configureIdentityClient(input2) {
-    const names = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
+    await this.placeIdentity(input2);
+  }
+  async configureIdentitySuccessor(input2) {
+    if (!input2.checkOnly && !input2.verifyOnly && (!input2.variables || !input2.expectedDeploymentId)) {
+      throw new Error("Review the hosted deployment before placing a successor");
+    }
+    return this.placeIdentity(input2, true);
+  }
+  async placeIdentity(input2, successor = false) {
+    const activeNames = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
+    const names = successor ? successorIdentityInputs : activeNames;
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!this.project || this.project.instanceId !== input2.instanceId || !project || !this.ownsBoundProject(project) || (input2.projectId ? project.id !== input2.projectId : project.description !== this.projectDescription(input2.planHash))) {
       throw new Error("Apply the pinned plan before changing identity configuration");
@@ -28088,23 +28194,30 @@ var RailwayInfraProvider = class {
     if (!environment3 || !service2) throw new Error("The pinned web service is missing from this environment");
     const credential = await this.credentials.forEnvironment(project.id, environment3.name);
     const active = await this.instanceStatus(project.id, environment3.id, service2.id, credential);
-    const callback = new URL(input2.callback);
+    const callback = bindingCallback(input2.callback);
     const digest6 = input2.image.split("@").at(-1);
-    if (active?.status !== "live" || active.image !== input2.image || active.observedDeployment?.digest !== digest6 || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
+    if (active?.status !== "live" || active.image !== input2.image || !active.observedDeployment || active.observedDeployment.digest !== digest6 || !callback || callback.protocol !== "https:" || !active.domainHosts.includes(callback.hostname) || input2.expectedDeploymentId && input2.expectedDeploymentId !== active.observedDeployment.id) {
       throw new Error("The running image or callback does not match the pinned deployment");
     }
-    if (input2.checkOnly) return;
     const scope = { projectId: project.id, environmentId: environment3.id, serviceId: service2.id };
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
+    if (successor) {
+      const present2 = await readNames();
+      if (!["OIDC_APP_ACCOUNTS", ...activeNames].every((name2) => present2.includes(name2))) {
+        throw new Error("Configure the live application account policy before preparing a successor");
+      }
+    }
+    if (input2.checkOnly) return active.observedDeployment.id;
     if (input2.verifyOnly) {
       const present2 = await readNames();
       if (!names.every((name2) => present2.includes(name2))) throw new Error("Railway could not verify the bound identity inputs");
-      return;
+      return active.observedDeployment.id;
     }
     if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
-      if (!names.slice(0, 4).every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
+      const required2 = successor ? names : activeNames.slice(0, 4);
+      if (!required2.every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || !successor && input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
       await writeRailwayServiceVariables({ transport: this.transport, credential }, scope, input2.variables);
     } else {
       const existing = await readNames();
@@ -28126,9 +28239,10 @@ var RailwayInfraProvider = class {
     if (!result.verified) throw new Error("Railway did not verify a new web deployment");
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
-    if (settled.status !== "live" || observed?.image !== input2.image || observed.observedDeployment?.digest !== digest6) {
+    if (settled.status !== "live" || observed?.image !== input2.image || !observed.observedDeployment || observed.observedDeployment.digest !== digest6 || successor && observed.observedDeployment.id === active.observedDeployment.id) {
       throw new Error("The pinned web deployment did not become healthy");
     }
+    return observed.observedDeployment.id;
   }
   async secretPresence(input2) {
     const out = {};
@@ -29577,7 +29691,7 @@ var IdentityConfigSchema = external_exports.object({
 }).strict();
 
 // packages/contracts/src/spoke-acquisition.ts
-var id4 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var id5 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var slug = external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 var digest = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
 var artifact = external_exports.strictObject({
@@ -29594,18 +29708,18 @@ var pin = external_exports.discriminatedUnion("kind", [
     composeDigest: digest,
     images: external_exports.array(artifact).max(100).optional()
   }),
-  external_exports.strictObject({ kind: external_exports.literal("release"), digest, releaseId: id4, recipeDigest: digest, images: external_exports.array(artifact).max(100).optional() })
+  external_exports.strictObject({ kind: external_exports.literal("release"), digest, releaseId: id5, recipeDigest: digest, images: external_exports.array(artifact).max(100).optional() })
 ]);
 var SpokeAcquiredReleaseSchema = external_exports.strictObject({
   receipt: external_exports.strictObject({
-    id: id4,
-    teamId: id4,
-    releaseId: id4,
+    id: id5,
+    teamId: id5,
+    releaseId: id5,
     acquiredAt: external_exports.iso.datetime(),
     pin,
     platformTitle: external_exports.string().trim().min(1).max(140).optional(),
     version: external_exports.string().min(1).max(80).optional(),
-    orderId: id4.optional(),
+    orderId: id5.optional(),
     coverageUntil: external_exports.iso.datetime().optional()
   }),
   acquisition: MarketplaceAcquisitionReceiptSchema
@@ -29615,11 +29729,11 @@ var SpokeAcquiredReleaseSchema = external_exports.strictObject({
   return receipt.pin.kind === "source" ? descriptor.source?.revision === receipt.pin.sourceCommit : !!descriptor.bundle && receipt.pin.releaseId === receipt.releaseId;
 }, { message: "Receipt and descriptor must identify the same verified release" });
 var SpokeAcquisitionRequestSchema = external_exports.strictObject({
-  teamId: id4,
-  personId: id4,
+  teamId: id5,
+  personId: id5,
   requestDigest: digest,
-  releaseId: id4,
-  orderId: id4.optional()
+  releaseId: id5,
+  orderId: id5.optional()
 });
 
 // packages/contracts/src/app-deployment.ts
@@ -29681,7 +29795,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
 });
 
 // packages/contracts/src/app-environment.ts
-var id5 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var id6 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var namedInput = external_exports.string().min(1).max(128);
 var nonsecretValue = external_exports.strictObject({ name: namedInput, value: external_exports.string().min(1).max(4096) });
 var digest2 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
@@ -29689,7 +29803,7 @@ var serviceName2 = external_exports.string().min(1).max(128).regex(/^[a-zA-Z0-9_
 var runtime = external_exports.enum(["container", "managed_postgres", "managed_redis"]);
 var AppHostingMappingsSchema = external_exports.strictObject({
   definitionDigest: digest2,
-  connectionId: id5.optional(),
+  connectionId: id6.optional(),
   services: external_exports.array(external_exports.strictObject({
     service: serviceName2,
     runtime,
@@ -29706,12 +29820,12 @@ var AppHostingMappingsSchema = external_exports.strictObject({
     ])).max(100),
     volumes: external_exports.array(external_exports.union([
       external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("new") }),
-      external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("existing"), resourceId: id5 })
+      external_exports.strictObject({ volume: serviceName2, storage: external_exports.literal("existing"), resourceId: id6 })
     ])).max(100)
   })).max(100)
 });
 var AppEnvironmentDraftSchema = external_exports.strictObject({
-  teamId: id5,
+  teamId: id6,
   appId: external_exports.uuid(),
   name: external_exports.string().min(1).max(63).regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   revision: external_exports.string().min(1).max(180),
@@ -30500,97 +30614,6 @@ var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescriptio
   releaseId: identifier2.optional()
 }).refine(({ audience, allowedHubTeamIds, availability, releaseId }) => audience === "allowed_teams" === Boolean(allowedHubTeamIds?.length) && availability === "deploy_release" === Boolean(releaseId));
 
-// packages/contracts/src/service-binding-peer.ts
-var id6 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
-var publicKey = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
-var clientSecretInput = "OIDC_CLIENT_SECRET";
-function bindingCallback(raw) {
-  try {
-    const url3 = new URL(raw);
-    if ((url3.protocol === "https:" && !url3.port || url3.protocol === "http:" && url3.hostname === "127.0.0.1") && !url3.username && !url3.password && !url3.search && !url3.hash && url3.pathname === "/auth/callback" && url3.href === raw) return url3;
-  } catch {
-  }
-}
-var ServiceBindingAccessSchema = external_exports.strictObject({
-  callback: external_exports.string().max(1024).refine((raw) => Boolean(bindingCallback(raw))),
-  publicKey
-});
-var ServiceBindingApiOriginSchema = external_exports.string().max(512).refine((raw) => {
-  const url3 = URL.parse(raw);
-  return Boolean(url3 && url3.origin === raw && (url3.protocol === "https:" && !url3.port || url3.protocol === "http:" && url3.hostname === "127.0.0.1"));
-});
-var ServiceBindingPeerIntentSchema = external_exports.strictObject({
-  action: external_exports.enum(["check", "place", "revoke"]),
-  approvalId: id6,
-  consumerInstallationId: id6,
-  callback: ServiceBindingAccessSchema.shape.callback,
-  expiresAt: external_exports.iso.datetime({ offset: true })
-});
-var ServiceBindingPeerResultSchema = external_exports.strictObject({
-  state: external_exports.enum(["unconfigured", "pending", "placed", "revoked"]),
-  clientId: id6.optional(),
-  credentialEnvelope: external_exports.string().min(64).max(16384).regex(/^[A-Za-z0-9_-]+$/).optional()
-});
-var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
-var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
-  providerApiOrigin: ServiceBindingApiOriginSchema,
-  action: ServiceBindingPeerIntentSchema.shape.action,
-  approvalId: id6,
-  installationId: id6,
-  requestId: id6,
-  operationKey: external_exports.string().min(16).max(160),
-  callback: ServiceBindingAccessSchema.shape.callback,
-  controlPlaneIssuer: external_exports.string().min(1).max(1024),
-  environment: external_exports.enum(["production", "staging"])
-});
-var ServiceBindingProviderCommandSchema = external_exports.strictObject({
-  action: ServiceBindingPeerIntentSchema.shape.action,
-  teamId: id6,
-  bindingId: id6,
-  requestId: id6,
-  approvalId: id6,
-  providerAppId: id6,
-  providerEnvironment: external_exports.enum(["production", "staging"]),
-  consumerEnvironment: external_exports.enum(["production", "staging"]),
-  approvedAt: external_exports.iso.datetime({ offset: true }),
-  callback: ServiceBindingAccessSchema.shape.callback,
-  controlPlaneIssuer: external_exports.string().min(1).max(1024),
-  recipient: external_exports.strictObject({ id: id6, algorithm: external_exports.literal("x25519-sealed-box-v1"), publicKey })
-});
-var realmProviderScope = external_exports.strictObject({
-  teamId: id6,
-  appId: external_exports.uuid(),
-  environment: ServiceBindingProviderCommandSchema.shape.providerEnvironment,
-  deploymentId: external_exports.uuid(),
-  origin: ServiceBindingApiOriginSchema,
-  controlPlaneIssuer: external_exports.string().min(1).max(1024)
-});
-var ServiceIdentityProviderCommandSchema = external_exports.discriminatedUnion("action", [
-  realmProviderScope.extend({ action: external_exports.literal("read") }),
-  realmProviderScope.extend({
-    action: external_exports.literal("configure"),
-    realm: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
-    requestKey: external_exports.string().regex(/^[\x21-\x7e]{16,160}$/),
-    encryptedHandoff: external_exports.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
-  })
-]);
-var ServiceRealmCredentialSchema = external_exports.strictObject({
-  clientId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
-  clientSecret: external_exports.string().min(24).max(180)
-});
-var ServiceBindingCredentialSchema = external_exports.strictObject({
-  requestId: id6,
-  approvalId: id6,
-  callback: ServiceBindingAccessSchema.shape.callback,
-  configuration: external_exports.strictObject({
-    OIDC_ISSUER: external_exports.url({ protocol: /^https?$/ }).max(1024),
-    OIDC_JWKS_URI: external_exports.url({ protocol: /^https?$/ }).max(1024),
-    OIDC_CLIENT_ID: id6,
-    OIDC_REDIRECT_URI: ServiceBindingAccessSchema.shape.callback,
-    [clientSecretInput]: external_exports.string().min(1).max(1024)
-  })
-});
-
 // packages/contracts/src/service-relay-crypto.ts
 var id7 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var ServiceConsumerScopeSchema = external_exports.strictObject({ installationId: id7, teamId: id7, appId: id7, environment: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
@@ -30676,6 +30699,12 @@ var IdentityHostingTargetSchema = HostingTargetSchema.extend({
 var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
   target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
 });
+var ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
+  mode: external_exports.enum(["stage", "observe"]),
+  planId: external_exports.uuid(),
+  deploymentId: external_exports.uuid(),
+  previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true })
+}).refine(({ requestId, previous }) => requestId !== previous.requestId);
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
 var target = external_exports.object({ projectId: external_exports.string().min(1), deploymentId: external_exports.string().min(1) }).strict();
@@ -30844,6 +30873,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
   command("service-binding-provider", ServiceBindingProviderCommandSchema),
   command("service-binding-consumer", ServiceBindingConsumerCommandSchema),
+  command("service-binding-successor", ServiceBindingSuccessorCommandSchema),
   command("service-identity-provider", ServiceIdentityProviderCommandSchema),
   command("marketplace-send-service-message", PreparedServiceRelaySchema),
   command("marketplace-read-service-messages", ServiceRelayPollSchema),

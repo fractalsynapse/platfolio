@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { customerLaunchRun } from './customer-launch-run.ts';
 import { customerOpenBao } from './customer-openbao.ts';
 import { customerIdentityCommands } from './customer-service-binding-provider.ts';
-import { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
-import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-shared-identity.ts';
+import { SharedIdentityWorkerError } from './customer-shared-identity.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
@@ -133,9 +132,7 @@ const hosting = privateRailwayExecution(team, async () => {
     return { username: ticket.username, password: ticket.password };
   },
 }, undefined, workerKey);
-const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
-const identityCommands = customerIdentityCommands(team, sharedIdentity, bao,
-  customerServiceBindingConsumer(team, marketplace, bao.identity, hosting.configureIdentity));
+const identityCommands = customerIdentityCommands(team, bao, marketplace, hosting);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
 const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);
 const expected = Buffer.from('Bearer ' + workerKey);
@@ -269,6 +266,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'service-binding-provider': return identityCommands.peer(command.body, reply);
       case 'service-binding-consumer': return identityCommands.consume(command.body, reply);
+      case 'service-binding-successor': return identityCommands.successor(command.body, reply);
       case 'service-identity-provider': return identityCommands.setup(command.body, reply);
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
       case 'redeploy':

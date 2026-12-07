@@ -270,6 +270,19 @@ async function runSmoke() {
     return id;
   }
   if (peerOnly) {
+    stage = 'check the assembled successor worker boundary';
+    const successorCommand = { mode: 'observe', planId: randomUUID(), deploymentId: randomUUID(), installationId: 'local-fixture',
+      approvalId: randomUUID(), requestId: randomUUID(), providerApiOrigin: 'https://next-provider.fixture.test', operationKey: 'successor-test-scope-only',
+      controlPlaneIssuer: createIdentityFixture().issuer, callback: 'https://starter.fixture.test/auth/callback', environment: 'staging',
+      previous: { approvalId: randomUUID(), requestId: randomUUID(), providerApiOrigin: 'https://prior-provider.fixture.test' } };
+    const readSuccessor = (targetTeam: string) => http(workerOrigin + '/launch', {
+      method: 'POST', headers: { authorization: 'Bearer ' + workerKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'service-binding-successor', body: { ...successorCommand,
+        target: { teamId: targetTeam, id: randomUUID(), name: 'starter-web', provider: 'railway', workspaceId: 'local-fixture',
+          projectId: 'fixture-project', planHash: 'reviewed-plan', image: 'registry.fixture.test/starter-web@sha256:' + 'a'.repeat(64) } } }),
+    });
+    await requireStatus(await readSuccessor('unrelated-team'), 404, 'refuse a successor from another team');
+    await requireStatus(await readSuccessor(teamId), 409, 'refuse a successor without a private preparation record');
     stage = 'verify the direct provider worker with real Keycloak and OpenBao';
     const providerAppId = randomUUID();
     const manager = { issuer, clientId: managementId, clientSecret: managementSecret };

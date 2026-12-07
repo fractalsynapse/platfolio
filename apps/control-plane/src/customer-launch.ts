@@ -62,7 +62,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
-            : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' ? privateOperationTimeoutMs
+            : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' ? privateOperationTimeoutMs
             : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
             : action === 'hosting-app-backups' ? 120_000
             : action === 'hosting-secret-presence' ? 3500

@@ -33,6 +33,13 @@ export const ServiceBindingPeerResultSchema = z.strictObject({
 });
 export const ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
 export type ServiceBindingConsumerResult = z.infer<typeof ServiceBindingConsumerResultSchema>;
+export const ServiceBindingSuccessorResultSchema = z.strictObject({
+  state: z.enum(['pending', 'verified', 'account_mismatch', 'role_mismatch', 'expired']),
+  observedAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type ServiceBindingSuccessorResult = z.infer<typeof ServiceBindingSuccessorResultSchema>;
+export const successorIdentityInputs = ['OIDC_SUCCESSOR_CLIENT', 'OIDC_SUCCESSOR_CHECK'] as const;
+export type SuccessorIdentityInputs = Readonly<Record<typeof successorIdentityInputs[number], string>>;
 export type ServiceBindingPeerIntent = z.infer<typeof ServiceBindingPeerIntentSchema>;
 export type ServiceBindingPeerResult = z.infer<typeof ServiceBindingPeerResultSchema>;
 export type ServiceBindingAccess = z.infer<typeof ServiceBindingAccessSchema>;

@@ -13,6 +13,7 @@ import type { IdentityHostingTarget } from '../../../packages/contracts/src/cust
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { workerReportGrants, workerReportVariables } from '../../../packages/contracts/src/worker-report-grant.ts';
+import type { SuccessorIdentityInputs } from '../../../packages/contracts/src/service-binding-peer.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -32,6 +33,8 @@ type BuildStaging = Extract<CustomerHostingCommand, { action: 'hosting-stage-bui
 type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote-build' }>['body'];
 type VolumeCheck = Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body'];
 type VolumeChoices = Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body'];
+type IdentityPlacement = Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0], 'variables' | 'checkOnly' | 'verifyOnly'>;
+type SuccessorPlacement = { mode: 'inspect' | 'verify' } | { mode: 'place'; variables: SuccessorIdentityInputs; expectedDeploymentId: string };
 
 export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
   command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' | 'hosting-stage-build' | 'hosting-rollback-images' }>) {
@@ -49,6 +52,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       value?: string): ReturnType<RailwayInfraProvider['appSecretConfiguration']>;
     configureIdentity(target: IdentityHostingTarget, environment: string, callback: string,
       variables?: Readonly<Record<string, string>> | 'check' | 'verify'): Promise<void>;
+    configureIdentitySuccessor(target: IdentityHostingTarget, environment: string, callback: string, placement: SuccessorPlacement): Promise<string>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
       bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
@@ -161,6 +165,26 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       const credential = await retained.credential();
       for (const image of local) credentials.set(image, credential);
     }
+  }
+
+  async function withIdentityDeployment<T>(target: IdentityHostingTarget, environment: string, callback: string, writing: boolean,
+    run: (driver: RailwayInfraProvider, input: IdentityPlacement) => Promise<T>) {
+    const { artifact, build } = target;
+    if (target.teamId !== team || artifact && build || !(artifact?.images.includes(target.image) ||
+        build?.images.some((image) => buildImageName(image) + '@' + image.digest === target.image))) throw new Error('Invalid hosting scope');
+    return perform(target, async (driver, credentials) => {
+      const retained = artifact && await sources.retained(artifact);
+      const alias = retained?.images.get(target.image);
+      const services = alias ? await observed(driver, target) : [];
+      const web = services.find((service) => service.environment === environment && service.name === physicalServiceName('web', environment));
+      const image = alias && web?.image === alias ? alias : target.image;
+      if (writing) {
+        if (artifact) await authorize(artifact, retained, [image], credentials);
+        else if (sources.built) credentials.set(image, await sources.built(target));
+      }
+      return run(driver, { instanceId: target.id, environment, image, planHash: target.planHash, callback,
+        ...(target.projectId ? { projectId: target.projectId } : {}) });
+    });
   }
 
   function aliasServices(artifact: Artifact, retained: RetainedSource, services: readonly ServicePlan[]) {
@@ -331,24 +355,15 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     },
     restoreRecovery: privateAppRestore(team, { perform, sources, aliasServices, authorize }),
     async configureIdentity(target, environment, callback, variables) {
-      const { artifact, build } = target;
-      if (target.teamId !== team || artifact && build || !(artifact?.images.includes(target.image) ||
-          build?.images.some((image) => buildImageName(image) + '@' + image.digest === target.image))) throw new Error('Invalid hosting scope');
-      const readOnly = variables === 'check' || variables === 'verify';
-      await perform(target, async (driver, credentials) => {
-        const retained = artifact && await sources.retained(artifact);
-        const alias = retained?.images.get(target.image);
-        const services = alias ? await observed(driver, target) : [];
-        const web = services.find((service) => service.environment === environment && service.name === physicalServiceName('web', environment));
-        const image = alias && web?.image === alias ? alias : target.image;
-        if (!readOnly) {
-          if (artifact) await authorize(artifact, retained, [image], credentials);
-          else if (sources.built) credentials.set(image, await sources.built(target));
-        }
-        await driver.configureIdentityClient({ instanceId: target.id, environment, image, planHash: target.planHash, callback,
-          ...(target.projectId ? { projectId: target.projectId } : {}),
-          ...(variables === 'check' ? { checkOnly: true } : variables === 'verify' ? { verifyOnly: true } : variables ? { variables } : {}) });
-      });
+      return withIdentityDeployment(target, environment, callback, typeof variables !== 'string', (driver, input) =>
+        driver.configureIdentityClient({ ...input,
+          ...(variables === 'check' ? { checkOnly: true } : variables === 'verify' ? { verifyOnly: true } : variables ? { variables } : {}) }));
+    },
+    async configureIdentitySuccessor(target, environment, callback, placement) {
+      return withIdentityDeployment(target, environment, callback, placement.mode === 'place', (driver, input) =>
+        driver.configureIdentitySuccessor({ ...input, ...(placement.mode === 'place'
+          ? { variables: placement.variables, expectedDeploymentId: placement.expectedDeploymentId }
+          : placement.mode === 'inspect' ? { checkOnly: true } : { verifyOnly: true }) }));
     },
     bindInstance(target) {
       if (target.provider !== 'railway' || target.teamId !== team || target.artifact && target.build) return undefined;

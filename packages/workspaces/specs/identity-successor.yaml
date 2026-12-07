@@ -1,5 +1,14 @@
 contract: platfolio.identity-successor
 scope: [ installation, team, app, environment, applied_deployment, image, active_binding_approval, successor_binding_approval ]
+placement:
+  authority: private_installation_worker_after_owner_approval
+  custody: consumer_vault_and_selected_web_service
+  candidateInputs: [ OIDC_SUCCESSOR_CLIENT, OIDC_SUCCESSOR_CHECK ]
+  activeInputs: preserved
+  accountPolicy: must_already_be_configured_on_the_active_deployment
+  journal: before_provider_registration_and_placement
+  registry: original_image_pin
+  reconcile: compare_the_live_challenge_and_recorded_hosting_deployment
 application:
   start: /auth/verify-successor
   callback: /auth/callback
