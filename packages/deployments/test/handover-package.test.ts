@@ -75,7 +75,7 @@ test('the package preserves exact Compose bytes and image pins, scoped backup an
   assert.equal(result.filename, 'source-app-staging-handover.zip');
   assert.equal(result.digest, 'sha256:' + hash(result.archive));
   assert.deepEqual(assembleAppHandover(input).archive, result.archive);
-  assert.equal(result.cutoff, capturedAt);
+  assert.equal(result.cutoff, new Date(capturedAt).toISOString());
   const files = unzipSync(result.archive);
   const read = (name: string) => strFromU8(files[name]!);
   assert.equal(read('compose.yaml'), compose);
@@ -97,6 +97,23 @@ test('the package preserves exact Compose bytes and image pins, scoped backup an
     const [digest, name] = row.split('  ');
     assert.equal(hash(files[name!]!), digest);
   }
+});
+
+test('the data cutoff follows the first capture instant across provider offsets', () => {
+  const { input } = setup();
+  const checkpoint = input.checkpoint!;
+  const [first] = checkpoint.result!.volumes;
+  assert.ok(first?.backup);
+  input.now = Date.parse('2026-11-20T13:15:00Z');
+  input.recipe.volumes!.push({ name: 'state', service: 'api', mountPath: '/state', existingVolumeId: 'fixture-state' });
+  first.backup.createdAt = '2026-11-20T08:00:00-05:00';
+  checkpoint.result!.volumes.push({ ...first, scope: 'api.state', mountPath: '/state', volumeId: 'fixture-state',
+    volumeInstanceId: 'fixture-state-placement', backup: { id: 'fixture-state-backup', createdAt: '2026-11-20T14:30:00+02:00' } });
+  const result = assembleAppHandover(input);
+  assert.equal(result.cutoff, '2026-11-20T12:30:00.000Z');
+  const files = unzipSync(result.archive);
+  assert.deepEqual(JSON.parse(strFromU8(files['backup.json']!)).backups.map(({ capturedAt: instant }: { capturedAt: string }) => instant),
+    ['2026-11-20T13:00:00.000Z', '2026-11-20T12:30:00.000Z']);
 });
 
 test('an expired or foreign backup, changed source bytes, and image or credential mismatches block export', () => {

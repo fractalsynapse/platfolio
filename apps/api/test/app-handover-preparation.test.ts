@@ -106,6 +106,8 @@ test('preparation binds an acquired package to the verified release, registry, o
   assert.equal(reviewed.archiveDigest, ready.bundle.digest);
   assert.equal(reviewed.filename, ready.bundle.filename);
   assert.equal(reviewed.deploymentRevision, applied.revision);
+  assert.deepEqual(reviewed.source, { kind: 'release', version: '0.1.0' });
+  assert.deepEqual(reviewed.images, [{ service: 'web', digest }]);
   assert.ok(!('archive' in reviewed));
   assert.equal((await handover.preview(address, { ...selection, destination: 'different-destination' }, 'handover-first-preview')).status, 409);
   const approvalId = randomUUID();
@@ -122,7 +124,10 @@ test('preparation binds an acquired package to the verified release, registry, o
   const result = await handover.publish(address, id, approvalId);
   assert.equal(result.status, 200);
   assert.deepEqual((await archives.read(download))?.archive, ready.bundle.archive);
+  assert.deepEqual((await archives.read({ ...download, personId: owner }))?.archive, ready.bundle.archive);
   assert.equal(await archives.read({ ...download, personId: teammate }), undefined);
+  const originalSummary = await archives.summarize(download);
+  assert.deepEqual(originalSummary, { id, selection: reviewed, publishedAt: clock() });
   const confirmed = await archives.recordDestination(download, { archiveDigest: reviewed.archiveDigest, destination: reviewed.destination,
     checks: { checksums: true, data: 'not-applicable', identity: 'not-applicable', health: true } });
   assert.ok(confirmed);
@@ -136,6 +141,7 @@ test('preparation binds an acquired package to the verified release, registry, o
   connected = false;
   time += 60 * 60_000;
   assert.deepEqual(await handover.publish(address, id, approvalId), result);
+  assert.deepEqual(await archives.summarize(download), { ...originalSummary, verification: confirmed });
   assert.equal((await handover.publish(address, expiring.review.id, expiringApproval)).status, 409);
   assert.equal(await archives.read({ ...download, id: expiring.review.id }), undefined);
   connected = true;

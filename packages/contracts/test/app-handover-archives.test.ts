@@ -58,8 +58,9 @@ async function fixture(store: Store, hasRestorePoint = false) {
   const archiveDigest = 'sha256:' + createHash('sha256').update(archive).digest('hex');
   const document = AppHandoverReviewSchema.parse({ kind: 'app-handover', appId, environment, recipientId,
     destination: 'recovery-host', deploymentId: active.id, deploymentRevision: active.revision, archiveDigest,
-    appliedDigest: composeDigest, filename: 'starter-web-staging-handover.zip',
-    ...(hasRestorePoint ? { restorePointId: randomUUID(), cutoff: at } : {}) });
+    appliedDigest: composeDigest, filename: 'starter-web-staging-handover.zip', source: { kind: 'release', version: '0.1.0' },
+    images: [{ service: 'web', digest: composeDigest }],
+    ...(hasRestorePoint ? { restorePointId: randomUUID(), cutoff: at, backupSchema: 'starter-v1' } : {}) });
   const { approve, ...ready } = await review(document);
   const input = { ...ready, archive, archiveDigest };
   const address = { ...scope, id: ready.id, personId: recipientId };
@@ -70,6 +71,7 @@ async function fixture(store: Store, hasRestorePoint = false) {
   const { archive: _archive, ...approval } = input;
   assert.equal(await store.appHandoverArchives.published(approval), false);
   assert.equal(await store.appHandoverArchives.read(address), undefined);
+  assert.equal(await store.appHandoverArchives.summarize(address), undefined);
   assert.equal(await store.appHandoverArchives.recordDestination(address, confirmation), undefined);
   assert.equal(await store.appHandoverArchives.publish({ ...input, archive: Uint8Array.of(1) }), false);
   assert.equal(await store.appHandoverArchives.publish({ ...input, approvalId: randomUUID() }), false);
@@ -77,7 +79,7 @@ async function fixture(store: Store, hasRestorePoint = false) {
   const stale = await review({ ...document, deploymentRevision: 0 });
   await stale.approve();
   assert.equal(await store.appHandoverArchives.publish({ ...input, id: stale.id, approvalId: stale.approvalId }), false);
-  return { input, address, teammateId, outsiderTeam: outsider.value.id, confirmation };
+  return { input, address, teammateId, outsiderTeam: outsider.value.id, confirmation, document };
 }
 
 type HandoverFixture = Awaited<ReturnType<typeof fixture>>;
@@ -110,7 +112,7 @@ async function recordVerification(store: Store, concurrent: Store, { address, co
   return first;
 }
 
-async function assertCustody(store: Store, { input, address, teammateId, outsiderTeam, confirmation }: HandoverFixture) {
+async function assertCustody(store: Store, { input, address, teammateId, outsiderTeam, confirmation, document }: HandoverFixture) {
   const { archive: _archive, ...approval } = input;
   assert.equal(await store.appHandoverArchives.published(approval), true);
   assert.equal(await store.appHandoverArchives.published({ ...approval, actorId: teammateId }), false);
@@ -125,15 +127,32 @@ async function assertCustody(store: Store, { input, address, teammateId, outside
   assert.equal(await store.appHandoverArchives.read({ ...address, environment: 'production' }), undefined);
   assert.equal(await store.appHandoverArchives.read({ ...address, teamId: outsiderTeam }), undefined);
   const ownerView = { ...address, personId: input.actorId };
+  const ownerArchive = await store.appHandoverArchives.read(ownerView);
+  assert.deepEqual(ownerArchive?.archive, Uint8Array.from(input.archive));
   const record = await store.appHandoverArchives.readDestination(ownerView);
   assert.ok(record);
+  const summary = await store.appHandoverArchives.summarize(address);
+  assert.deepEqual(summary, { id: address.id, publishedAt: stored.createdAt, selection: document, verification: record });
+  assert.deepEqual(await store.appHandoverArchives.summarize(ownerView), summary);
+  assert.equal(await store.appHandoverArchives.summarize({ ...address, environment: 'production' }), undefined);
+  assert.equal(await store.appHandoverArchives.summarize({ ...address, appId: randomUUID() }), undefined);
+  assert.equal(await store.appHandoverArchives.summarize({ ...address, teamId: outsiderTeam }), undefined);
   assert.equal((await store.changeTeamMember(address.teamId, input.actorId, address.personId, null)).ok, true);
   assert.equal(await store.appHandoverArchives.read(address), undefined);
   assert.equal(await store.appHandoverArchives.readDestination(address), undefined);
+  assert.equal(await store.appHandoverArchives.summarize(address), undefined);
   assert.equal(await store.appHandoverArchives.recordDestination(address, confirmation), undefined);
   assert.deepEqual(await store.appHandoverArchives.readDestination(ownerView), record);
   assert.equal(await store.appHandoverArchives.publish(input), false);
   assert.equal(await store.appHandoverArchives.published(approval), false);
+  assert.ok((await store.putTeamMember({ teamId: address.teamId, personId: teammateId, role: 'owner' })).ok);
+  const coOwner = { ...address, personId: teammateId };
+  assert.equal(await store.appHandoverArchives.read(coOwner), undefined);
+  assert.equal(await store.appHandoverArchives.summarize(coOwner), undefined);
+  assert.deepEqual(await store.appHandoverArchives.summarize(ownerView), summary);
+  assert.ok((await store.changeTeamMember(address.teamId, teammateId, input.actorId, 'member')).ok);
+  assert.equal(await store.appHandoverArchives.summarize(ownerView), undefined);
+  assert.equal(await store.appHandoverArchives.read(ownerView), undefined);
 }
 
 test('memory archive custody keeps one reviewed copy and rechecks recipient access', async () => {

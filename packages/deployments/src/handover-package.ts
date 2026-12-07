@@ -90,7 +90,7 @@ function backupReferences(input: AppHandoverPackageInput) {
       throw new Error('Choose a backup that still covers every reviewed mount.');
     }
     return { scope: item.scope, backupId: backup.id, volumeId: target.volumeId, volumeInstanceId: target.volumeInstanceId,
-      mountPath: target.mountPath, capturedAt: backup.createdAt, ...(backup.expiresAt ? { expiresAt: backup.expiresAt } : {}) };
+      mountPath: target.mountPath, capturedAt: new Date(backup.createdAt).toISOString(), ...(backup.expiresAt ? { expiresAt: backup.expiresAt } : {}) };
   });
   return { required: true, restorePointId: checkpoint.id, environmentId: result.environmentId, backups,
     cutoff: backups.map(({ capturedAt }) => capturedAt).sort()[0], ...(result.data ? { data: result.data } : {}) };

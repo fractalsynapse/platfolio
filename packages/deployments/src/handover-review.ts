@@ -24,6 +24,7 @@ function reviewSelection(address: DeploymentAddress, selection: AppHandoverSelec
     destination: selection.destination, recipientId: selection.recipientId, restorePointId: selection.restorePointId,
     deploymentId: prepared.deploymentId, deploymentRevision: prepared.deploymentRevision, appliedDigest: prepared.pin.digest,
     archiveDigest: prepared.bundle.digest, filename: prepared.bundle.filename, cutoff: prepared.bundle.cutoff,
+    source: prepared.source, images: prepared.images, backupSchema: prepared.backupSchema,
   });
 }
 

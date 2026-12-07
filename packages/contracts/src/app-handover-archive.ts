@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Store } from './persistence.ts';
+import { AppDeploymentServiceSchema } from './app-deployment.ts';
+import { MarketplaceRecoveryDeclarationSchema } from './marketplace-recovery.ts';
 import { appHandoverVerificationInput, sameHandoverVerification,
   type AppHandoverVerification, type AppHandoverVerificationInput } from './app-handover-verification.ts';
 
@@ -15,18 +17,26 @@ export const AppHandoverReviewSchema = address.omit({ id: true, teamId: true, pe
   kind: z.literal('app-handover'), recipientId: z.string().min(1).max(160), destination: z.string().min(1).max(160),
   deploymentId: z.uuid(), deploymentRevision: z.number().int().nonnegative(), archiveDigest: sha256,
   appliedDigest: sha256, filename: z.string().regex(/^[a-z0-9-]+-(production|staging)-handover\.zip$/).max(128),
-  restorePointId: z.uuid().optional(), cutoff: z.iso.datetime().optional(),
+  source: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('source'), commit: z.string().min(1).max(64) }),
+    z.strictObject({ kind: z.literal('release'), version: z.string().min(1).max(160) }),
+  ]),
+  images: AppDeploymentServiceSchema.pick({ service: true, digest: true }).array().min(1).max(100),
+  restorePointId: z.uuid().optional(), cutoff: z.iso.datetime().optional(), backupSchema: MarketplaceRecoveryDeclarationSchema.shape.schema.optional(),
 });
 
 type ArchiveRead = z.infer<typeof address>;
 type ArchiveApproval = z.infer<typeof publication>;
 type ArchivePublication = ArchiveApproval & { archive: Uint8Array };
 export type AppHandoverArchive = { archive: Uint8Array; digest: string; createdAt: string };
+export type AppHandoverSummary = { id: string; selection: z.infer<typeof AppHandoverReviewSchema>;
+  publishedAt: string; verification?: AppHandoverVerification };
 
 export interface AppHandoverArchives {
   publish(input: ArchivePublication): Promise<boolean>;
   published(input: ArchiveApproval): Promise<boolean>;
   read(input: ArchiveRead): Promise<AppHandoverArchive | undefined>;
+  summarize(input: ArchiveRead): Promise<AppHandoverSummary | undefined>;
   recordDestination(input: ArchiveRead, verification: AppHandoverVerificationInput): Promise<AppHandoverVerification | undefined>;
   readDestination(input: ArchiveRead): Promise<AppHandoverVerification | undefined>;
 }
@@ -52,8 +62,8 @@ export function verifiedHandoverArchive(archive: Uint8Array, expectedDigest: str
 
 export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceReview' | 'latestAppDeployment' | 'getTeamMember'>,
   now: () => string): AppHandoverArchives {
-  const archives = new Map<string, AppHandoverArchive & { scope: Omit<ArchiveRead, 'personId'>; recipientId: string; ownerId: string;
-    destination: string; hasRestorePoint: boolean; verification?: AppHandoverVerification }>();
+  const archives = new Map<string, AppHandoverArchive & { teamId: string; ownerId: string; selection: AppHandoverSummary['selection'];
+    verification?: AppHandoverVerification }>();
 
   async function approval({ id, teamId, actorId, approvalId, archiveDigest }: ArchiveApproval) {
     const review = await store.readWorkspaceReview(id, actorId);
@@ -74,9 +84,9 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
     if (!parsed.success) return;
     const { id, teamId, appId, environment, personId } = parsed.data;
     const row = archives.get(id);
-    if (row?.scope.teamId !== teamId || row.scope.appId !== appId || row.scope.environment !== environment) return;
+    if (row?.teamId !== teamId || row.selection.appId !== appId || row.selection.environment !== environment) return;
     const member = await store.getTeamMember(teamId, personId);
-    if (member.ok && (personId === row.recipientId || ownerMayRead && personId === row.ownerId && member.value.role === 'owner')) return row;
+    if (member.ok && (personId === row.selection.recipientId || ownerMayRead && personId === row.ownerId && member.value.role === 'owner')) return row;
   }
 
   return {
@@ -87,7 +97,7 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
       const granted = await approval(candidate);
       if (!granted) return false;
       const { review, approved } = granted;
-      const { appId, environment, recipientId, deploymentId, deploymentRevision, destination, restorePointId } = approved;
+      const { appId, environment, recipientId, deploymentId, deploymentRevision } = approved;
       const scope = { id, teamId, appId, environment };
       const [allowed, active] = await Promise.all([authorized(teamId, actorId, recipientId), store.latestAppDeployment(scope)]);
       if (!allowed) return false;
@@ -95,8 +105,7 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
       if (previous) return previous.digest === archiveDigest;
       const createdAt = now();
       if (Date.parse(review.expiresAt) <= Date.parse(createdAt) || active?.id !== deploymentId || active.revision !== deploymentRevision) return false;
-      archives.set(id, { archive, digest: archiveDigest, createdAt, scope, recipientId, ownerId: actorId,
-        destination, hasRestorePoint: Boolean(restorePointId) });
+      archives.set(id, { archive, digest: archiveDigest, createdAt, teamId, ownerId: actorId, selection: approved });
       return true;
     },
     async published(input) {
@@ -107,17 +116,22 @@ export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceRevie
       return archives.get(parsed.data.id)?.digest === parsed.data.archiveDigest;
     },
     async read(input) {
-      const row = await scopedArchive(input, false);
+      const row = await scopedArchive(input, true);
       if (row) return verifiedHandoverArchive(row.archive, row.digest, row.createdAt);
+    },
+    async summarize(input) {
+      const row = await scopedArchive(input, true);
+      if (row) return structuredClone({ id: input.id, selection: row.selection, publishedAt: row.createdAt,
+        ...(row.verification ? { verification: row.verification } : {}) });
     },
     async recordDestination(input, confirmation) {
       const parsed = appHandoverVerificationInput(confirmation);
       if (!parsed.success) return;
       const row = await scopedArchive(input, false);
       const { archiveDigest, destination, checks } = parsed.data;
-      if (!row || row.digest !== archiveDigest || row.destination !== destination ||
-          row.hasRestorePoint !== (checks.data === 'confirmed')) return;
-      row.verification ??= { ...parsed.data, recipientId: row.recipientId, recordedAt: now() };
+      if (!row || row.digest !== archiveDigest || row.selection.destination !== destination ||
+          Boolean(row.selection.restorePointId) !== (checks.data === 'confirmed')) return;
+      row.verification ??= { ...parsed.data, recipientId: row.selection.recipientId, recordedAt: now() };
       if (sameHandoverVerification(row.verification, parsed.data)) return structuredClone(row.verification);
     },
     async readDestination(input) {

@@ -26,13 +26,14 @@ export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceRev
     AND r.document->>'archiveDigest' = a.archive_digest`;
   const recipient = `r.document->>'recipientId' = m.person_id`;
   const approver = `(r.actor_id = m.person_id AND m.role = 'owner')`;
+  const readers = `(${recipient} OR ${approver})`;
   const scopedArchive = `FROM ${tables.archives} a JOIN ${tables.reviews} r ON r.id = a.id ${membership} WHERE ${scope}`;
   const verificationFields = `a.archive_digest, r.document->>'destination' AS destination, r.document->>'recipientId' AS recipient_id,
     a.destination_checks, a.destination_verified_at`;
   const scopeArgs = ({ id, teamId, appId, environment, personId }: ArchiveRead) => [id, teamId, appId, environment, personId];
 
   async function selectVerification(input: ArchiveRead, ownerMayRead: boolean) {
-    const policy = ownerMayRead ? `(${recipient} OR ${approver})` : recipient;
+    const policy = ownerMayRead ? readers : recipient;
     const { rows } = await pool.query<VerificationRow>(
       `SELECT ${verificationFields} ${scopedArchive} AND ${policy}`, scopeArgs(input));
     return verification(rows[0]);
@@ -72,9 +73,20 @@ export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceRev
       const parsed = appHandoverReadAddress(input);
       if (!parsed.success) return;
       const { rows } = await pool.query<{ archive: Buffer; archive_digest: string; created_at: Date }>(
-        `SELECT a.archive, a.archive_digest, a.created_at ${scopedArchive} AND ${recipient}`, scopeArgs(parsed.data));
+        `SELECT a.archive, a.archive_digest, a.created_at ${scopedArchive} AND ${readers}`, scopeArgs(parsed.data));
       const row = rows[0];
       if (row) return verifiedHandoverArchive(row.archive, row.archive_digest, row.created_at.toISOString());
+    },
+    async summarize(input) {
+      const parsed = appHandoverReadAddress(input);
+      if (!parsed.success) return;
+      const { rows: [row] } = await pool.query<VerificationRow & { document: unknown; created_at: Date }>(
+        `SELECT r.document, a.created_at, ${verificationFields} ${scopedArchive} AND ${readers}`, scopeArgs(parsed.data));
+      if (!row) return;
+      const approved = AppHandoverReviewSchema.safeParse(row.document);
+      if (!approved.success) return;
+      const check = verification(row);
+      return { id: parsed.data.id, selection: approved.data, publishedAt: row.created_at.toISOString(), ...(check ? { verification: check } : {}) };
     },
     async recordDestination(input, confirmation) {
       const address = appHandoverReadAddress(input);

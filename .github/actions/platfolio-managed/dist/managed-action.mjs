@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "35.3.0";
+var CONTRACT_VERSION = "35.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30716,8 +30716,14 @@ var AppHandoverReviewSchema = address2.omit({ id: true, teamId: true, personId: 
   archiveDigest: sha256,
   appliedDigest: sha256,
   filename: external_exports.string().regex(/^[a-z0-9-]+-(production|staging)-handover\.zip$/).max(128),
+  source: external_exports.discriminatedUnion("kind", [
+    external_exports.strictObject({ kind: external_exports.literal("source"), commit: external_exports.string().min(1).max(64) }),
+    external_exports.strictObject({ kind: external_exports.literal("release"), version: external_exports.string().min(1).max(160) })
+  ]),
+  images: AppDeploymentServiceSchema.pick({ service: true, digest: true }).array().min(1).max(100),
   restorePointId: external_exports.uuid().optional(),
-  cutoff: external_exports.iso.datetime().optional()
+  cutoff: external_exports.iso.datetime().optional(),
+  backupSchema: MarketplaceRecoveryDeclarationSchema.shape.schema.optional()
 });
 
 // packages/contracts/src/team-backup-policy.ts

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Reopen a published app handover (#288)
+
+The spoke can show the original source version, image digests, backup cutoff,
+and recorded destination checks without reading the ZIP. The approving owner
+and named recipient can retrieve the package while they retain access.
+
 ### Added — Record destination checks for a reviewed app handover (#288)
 
 The spoke records the named recipient’s checks against the published package and
