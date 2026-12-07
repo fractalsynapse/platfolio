@@ -2,6 +2,7 @@ name: App handover
 workflow: ../../../docs/workflows.md#export-or-move-an-app-to-another-operator-or-provider
 authorization:
   prepare: An owner selects one applied environment, intended operator, rehearsal destination, and compatible backup.
+  freshness: After collecting image and DNS evidence, recheck the selected deployment, its hosting connection, and both parties' current team access before returning the package. If any changed, show the owner what to review again.
   custody: Store the immutable package and review evidence on the source spoke. Keep the running app and source grants in place.
   delivery: Resolve the package by operation and current local membership. Authenticate the requester at every download.
   verification: Record checks from the recipient against the approved package digest and destination.

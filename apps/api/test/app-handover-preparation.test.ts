@@ -44,21 +44,25 @@ test('preparation binds an acquired package to the verified release, registry, o
       return role ? { ok: true, value: { teamId, personId, role, addedAt: at } }
         : { ok: false, code: 'not-found', what: 'member', id: personId };
     },
-    async latestAppDeployment() { return applied; },
-    async readAppDeploymentEvidence({ id }) { if (id === deploymentId) return { record: applied, review }; },
+    async latestAppDeployment() { return current; },
+    async readAppDeploymentEvidence({ id }) { if (id === current.id) return { record: current, review }; },
     async findAppDraft() { return app; },
     async readSpokeAcquisition() { return acquired; },
     async readAppBuild() { return undefined; },
     appCheckpoints: memoryAppCheckpoints(),
   };
   let verified = false;
+  let current = applied;
+  let connected = true;
+  let duringVerification: (() => void) | undefined;
   const alias = 'registry.fixture.test/retained/starter-web:0.1.0';
   const prepare = prepareAppHandover(store, {
-    connection: async () => ({ id: 'railway', integrationId: 'railway', teamId, status: 'verified', allowedResources: ['fixture-workspace'] }),
+    connection: async () => connected ? { id: 'railway', integrationId: 'railway', teamId, status: 'verified', allowedResources: ['fixture-workspace'] } : undefined,
     domains: async () => [],
     images: async (subject) => {
       assert.equal(subject.target.artifact?.receiptId, acquired.receipt.id);
       assert.equal(subject.pin.services[0]?.digest, digest);
+      duringVerification?.();
       return verified ? { web: alias + '@' + digest } : undefined;
     },
   });
@@ -77,4 +81,28 @@ test('preparation binds an acquired package to the verified release, registry, o
   assert.ok(ready.bundle.files.includes('publisher-hosting.yaml'));
   assert.match(ready.bundle.digest, /^sha256:[a-f0-9]{64}$/);
   assert.deepEqual((await prepare(address, selection)), ready);
+
+  duringVerification = () => { current = { ...applied, id: 'ccfa9485-f867-40d5-ad94-57c21d15228e' }; };
+  assert.deepEqual(await prepare(address, selection), {
+    status: 409, reason: 'Open the current applied deployment and review the handover again.',
+  });
+  duringVerification = () => { current = { ...applied, revision: applied.revision + 1 }; };
+  current = applied;
+  assert.deepEqual(await prepare(address, selection), {
+    status: 409, reason: 'Open the current applied deployment and review the handover again.',
+  });
+  duringVerification = () => { connected = false; };
+  current = applied;
+  current = applied;
+  assert.deepEqual(await prepare(address, selection), {
+    status: 422, reason: 'Reconnect the original hosting workspace before preparing the handover.',
+  });
+  duringVerification = () => { roles.delete('fixture-recipient'); };
+  connected = true;
+  assert.deepEqual(await prepare(address, selection), {
+    status: 422, reason: 'Choose a current member of this team as the next operator.',
+  });
+  duringVerification = () => { roles.delete('fixture-owner'); };
+  roles.set('fixture-recipient', 'member');
+  assert.deepEqual(await prepare(address, selection), { status: 404 });
 });

@@ -23,16 +23,21 @@ export type AppHandoverSelection = {
 };
 
 export function prepareAppHandover(store: HandoverStore, readers: Readers, now = Date.now) {
-  return async (address: DeploymentAddress, selection: AppHandoverSelection) => {
-    const { teamId, personId, environment } = address;
-    if (environment !== 'production' && environment !== 'staging') return { status: 404 } as const;
+  async function accessFailure({ teamId, personId }: DeploymentAddress, recipientId: string) {
     const [owner, recipient] = await Promise.all([
       store.getTeamMember(teamId, personId),
-      store.getTeamMember(teamId, selection.recipientId),
+      store.getTeamMember(teamId, recipientId),
     ]);
     if (!owner.ok) return { status: 404 } as const;
     if (owner.value.role !== 'owner') return { status: 403 } as const;
     if (!recipient.ok) return { status: 422, reason: 'Choose a current member of this team as the next operator.' } as const;
+  }
+
+  return async (address: DeploymentAddress, selection: AppHandoverSelection) => {
+    const { teamId, personId, environment } = address;
+    if (environment !== 'production' && environment !== 'staging') return { status: 404 } as const;
+    const denied = await accessFailure(address, selection.recipientId);
+    if (denied) return denied;
     const active = await store.latestAppDeployment(address);
     if (!active) return { status: 422, reason: 'Verify a deployment in this environment before preparing a handover.' } as const;
     const subject = await checkpointSubject(store, readers.connection, { ...address, environment }, personId, active.id).catch(() => undefined);
@@ -59,6 +64,16 @@ export function prepareAppHandover(store: HandoverStore, readers: Readers, now =
       readers.images({ target, plan, pin }).catch(() => undefined),
       recipe.domains.length ? readers.domains(address).catch(() => undefined) : [],
     ]);
+    const current = await checkpointSubject(store, readers.connection, { ...address, environment }, personId, active.id).catch(() => undefined);
+    const accessChanged = await accessFailure(address, selection.recipientId);
+    if (accessChanged) return accessChanged;
+    if (!current) return { status: 503, reason: 'Recheck the source deployment before preparing the handover.' } as const;
+    if ('reason' in current && current.reason === 'provider') {
+      return { status: 422, reason: 'Reconnect the original hosting workspace before preparing the handover.' } as const;
+    }
+    if ('reason' in current || current.matched.record.revision !== matched.record.revision) {
+      return { status: 409, reason: 'Open the current applied deployment and review the handover again.' } as const;
+    }
     if (!deliveryImages || recipe.services.some(({ name, digest }) => !deliveryImages[name]?.endsWith('@' + digest))) {
       return { status: 422, reason: 'Verify the applied image digests in the private registry before exporting.' } as const;
     }
