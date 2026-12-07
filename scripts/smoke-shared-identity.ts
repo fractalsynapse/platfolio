@@ -15,6 +15,8 @@ import { customerLaunch } from '../apps/control-plane/src/customer-launch.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from './customer-installation-topology.ts';
 import { createServiceRelayKey, openServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
 import { verifyStarterWebIdentity } from './shared-identity-app-smoke.ts';
+import { realmManagerSlot } from './customer-identity-provider.ts';
+import { verifyRealmManager } from './keycloak-application-realm.ts';
 import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '../packages/contracts/src/service-binding-peer.ts';
 
 const checkout = process.argv[2];
@@ -270,9 +272,9 @@ async function runSmoke() {
   if (peerOnly) {
     stage = 'verify the direct provider worker with real Keycloak and OpenBao';
     const providerAppId = randomUUID();
-    await requireStatus(await vault(mount + 'providers/' + providerAppId + '/production', {
-      data: { issuer, clientId: managementId, clientSecret: managementSecret },
-    }), 200, 'save the exact provider realm manager');
+    const manager = { issuer, clientId: managementId, clientSecret: managementSecret };
+    assert.equal(await verifyRealmManager(manager, createIdentityFixture().issuer, fetch), true, 'The real service account has only application client management');
+    await requireStatus(await vault(mount + 'state/' + realmManagerSlot(providerAppId) + '/production', { data: manager }), 200, 'save the exact provider realm manager');
     await vaultPut('sys/policies/acl/platfolio-launcher', { policy: policy(true) });
     const { image, digest } = await buildStarter();
     stage = 'register a client for the pinned Starter Web';

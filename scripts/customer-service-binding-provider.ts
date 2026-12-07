@@ -1,16 +1,17 @@
-import { ServiceBindingCredentialSchema, type ServiceBindingPeerResult, type ServiceBindingProviderCommand } from '../packages/contracts/src/service-binding-peer.ts';
+import { ServiceBindingCredentialSchema, type ServiceBindingPeerResult, type ServiceBindingProviderCommand, type ServiceIdentityProviderCommand } from '../packages/contracts/src/service-binding-peer.ts';
 import { sealServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
-import type { customerSharedIdentity } from './customer-shared-identity.ts';
+import { customerSharedIdentity } from './customer-shared-identity.ts';
 import type { ServiceBindingConsumerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import type { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
+import { customerIdentityProvider } from './customer-identity-provider.ts';
+import { publicHttpsRequest } from './public-https.ts';
 
 export function customerServiceBindingProvider(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
   return async (input: ServiceBindingProviderCommand): Promise<ServiceBindingPeerResult | undefined> => {
     const { action, teamId, bindingId, providerAppId, providerEnvironment, consumerEnvironment, controlPlaneIssuer, callback, approvedAt } = input;
     if (teamId !== team) return;
-    if (action !== 'revoke' && !(await bao.read('providers', providerAppId, providerEnvironment)).grant) return { state: 'unconfigured' };
     const placement = await identity({
       action: action === 'check' ? 'status' : action,
       target: { teamId, consumerInstanceId: bindingId, providerInstanceId: providerAppId, environment: consumerEnvironment,
@@ -30,9 +31,17 @@ export function customerServiceBindingProvider(team: string, identity: ReturnTyp
 }
 
 type Reply = (status: number, body: unknown) => void;
-export function customerIdentityCommands(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity'],
+export function customerIdentityCommands(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>,
   consume: ReturnType<typeof customerServiceBindingConsumer>) {
-  const reconcile = customerServiceBindingProvider(team, identity, bao);
+  const publicRealm = publicHttpsRequest(['GET', 'POST', 'PUT']);
+  const peerIdentity = customerSharedIdentity(bao.identity, (input, init) => {
+    // Local Keycloak fixtures use the same realm client without public DNS.
+    const endpoint = typeof input === 'string' ? new URL(input) : undefined;
+    return endpoint?.protocol === 'http:' && endpoint.hostname === '127.0.0.1'
+      ? fetch(input, { ...init, redirect: 'error' }) : publicRealm(input, init);
+  });
+  const reconcile = customerServiceBindingProvider(team, peerIdentity, bao.identity);
+  const setup = customerIdentityProvider(team, bao);
   return {
     async direct(input: unknown, reply: Reply) {
       const parsed = IdentityClientRequestSchema.safeParse(input);
@@ -46,6 +55,10 @@ export function customerIdentityCommands(team: string, identity: ReturnType<type
     },
     async consume(input: ServiceBindingConsumerCommand, reply: Reply) {
       const result = await consume(input);
+      reply(result.status, 'body' in result ? result.body : null);
+    },
+    async setup(input: ServiceIdentityProviderCommand, reply: Reply) {
+      const result = await setup(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
   };

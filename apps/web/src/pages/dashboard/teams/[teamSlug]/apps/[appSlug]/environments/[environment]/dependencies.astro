@@ -7,12 +7,14 @@ import WorkspaceHeading from '../../../../../../../../features/account/Workspace
 import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
+import IdentityProviderSetup from '../../../../../../../../features/deployment/IdentityProviderSetup.astro';
 import ServiceAccessQueue from '../../../../../../../../features/deployment/ServiceAccessQueue.astro';
 import ServiceDraftForm from '../../../../../../../../features/deployment/ServiceDraftForm.astro';
 import SharedServiceDiscovery from '../../../../../../../../features/deployment/SharedServiceDiscovery.astro';
 import SharedServiceRequest from '../../../../../../../../features/deployment/SharedServiceRequest.astro';
 import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppWithEnvironments } from '../../../../../../../../server/app.ts';
+import { productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 
 const scope = await readAppWithEnvironments(Astro);
@@ -40,6 +42,10 @@ const { items, nextCursor } = result.data;
 const canDiscover = system?.data?.capabilities.includes('cross_spoke_services');
 const canReview = owner && canDiscover;
 const query = Astro.url.searchParams;
+const canSetUpIdentity = canReview && app.kind === 'shared_service';
+const setupIdentity = canSetUpIdentity && query.has('identity');
+const identity = Astro.locals.identity;
+const identityClient = setupIdentity && identity.state === 'authenticated' ? productClient(Astro.request, identity.access, 30_000) : undefined;
 const requestId = canReview ? query.get('request') : null;
 const providerId = canReview ? query.get('requests') : null;
 const selectedId = providerId ? query.get('review') : null;
@@ -86,7 +92,13 @@ if (Astro.request.method === 'POST') {
   const value = (field: string) => String(form.get(field) ?? '').trim();
   const header = { 'Idempotency-Key': value('key') };
   const action = value('action');
-  if (action === 'send-access-request' && requestId && service) {
+  if (action === 'configure-identity-provider' && identityClient) {
+    const configured = await identityClient.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider', {
+      params: { path, header }, body: { deploymentId: value('deploymentId'), realm: value('realm'), encryptedHandoff: value('encryptedHandoff') },
+    }).catch(() => null);
+    if (configured?.data) return redirect(page + '?identity=1&saved=1');
+    error = configured?.error?.detail ?? configured?.error?.title ?? 'Platfolio couldn’t verify the application realm.';
+  } else if (action === 'send-access-request' && requestId && service) {
     const prior = bindings?.data?.items.find((row) => row.serviceId === requestId && ['requested', 'approved', 'verifying', 'ready'].includes(row.state));
     if (prior) return redirect(page + '?binding=' + encodeURIComponent(prior.id));
     const version = value('contractVersion');
@@ -117,7 +129,7 @@ if (Astro.request.method === 'POST') {
     if (decided?.data) return redirect(page + '?' + new URLSearchParams({ requests: providerId, review: selected.id,
       ...(requestCursor ? { requestCursor } : {}), ...(cursor ? { cursor } : {}) }));
     key = value('key');
-    error = decided?.error?.detail ?? 'Platfolio couldn’t save this decision. Try again.';
+    error = decided?.error?.detail ?? decided?.error?.title ?? 'Platfolio couldn’t save this decision. Try again.';
   } else if (action === 'publication-review' && canReview) {
     const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/service-publication-plans', {
       params: { path, header }, body: { serviceId: value('serviceId'), contractVersion: value('contractVersion') },
@@ -146,10 +158,13 @@ if (Astro.request.method === 'POST') {
 const availability = { connect_running: 'Connect to a running service', deploy_release: 'Deploy a shared release', independent: 'Run independently' };
 const audience = { workspace: 'This workspace', allowed_teams: 'Selected hub teams', public: 'Public discovery' };
 const publicationState = { draft: 'Draft', published: 'Published', retired: 'Retired' };
+const identitySetup = await identityClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider',
+  { params: { path } }).catch(() => null);
+if (identitySetup?.response.status === 404 || identitySetup?.response.status === 403) return Astro.rewrite('/404');
 const onlyContract = items.length === 1 ? items[0] : undefined;
 const headerState = onlyContract?.publicationState ?? (items.length === 0 ? 'draft' : undefined);
 const published = headerState === 'published';
-const title = discovering ? 'Find a shared service' : requestId || selected ? 'Review access request'
+const title = setupIdentity ? 'Shared Identity setup' : discovering ? 'Find a shared service' : requestId || selected ? 'Review access request'
   : provider ? 'Service access requests' : binding ? 'Dependencies' : 'Provided services';
 const reviewDestination = (next: string) => routes.environment(next) + '/dependencies' +
   (requestId ? '?' + new URLSearchParams({ request: requestId }) : '');
@@ -163,9 +178,13 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
     {(requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
   </WorkspaceHeading>
   <EnvironmentNavigation path={environment} lifecycle={owner} />
-  {discovering ? <SharedServiceDiscovery {page} {capability} {owner} items={found?.data?.items} nextCursor={found?.data?.nextCursor} />
-  : provider && requests?.data ? <ServiceAccessQueue {page} service={provider} items={requests.data.items} {selected}
-    cursor={requestCursor} serviceCursor={cursor} nextCursor={requests.data.nextCursor} requestKey={key} {error} />
+  {setupIdentity ? <IdentityProviderSetup setup={identitySetup?.data} {page} {...path} requestKey={key} saved={query.has('saved')} {error} />
+  : discovering ? <SharedServiceDiscovery {page} {capability} {owner} items={found?.data?.items} nextCursor={found?.data?.nextCursor} />
+  : provider && requests?.data ? <>
+    <ServiceAccessQueue {page} service={provider} items={requests.data.items} {selected}
+      cursor={requestCursor} serviceCursor={cursor} nextCursor={requests.data.nextCursor} requestKey={key} {error} />
+    {canSetUpIdentity && error && <p><a href={page + '?identity=1'}>Open Shared Identity setup</a></p>}
+  </>
   : requestId || binding ? <SharedServiceRequest {page} {owner} app={app.displayName} appHref={routes.app} team={team.displayName}
     workspace={system?.data?.name ?? 'Private Platfolio'} environment={label} {service} {binding} requestKey={key} {error} /> : <>
   <p class:list={['workspace-notice', published && 'publication-published']} role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
@@ -220,6 +239,7 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
     </section>}
     {(owner || canDiscover) && <div class="workspace-actions">
       {owner && <a class="button primary" href={page + '?provide=1'}>Draft a service</a>}
+      {canSetUpIdentity && <a href={page + '?identity=1'}>Set up Shared Identity</a>}
       {canDiscover && <a href={page + '?discover=1'}>Find a shared service</a>}
     </div>}
   </>}

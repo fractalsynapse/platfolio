@@ -9,10 +9,11 @@ import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { buildImageName } from '../../../../packages/contracts/src/spoke-registry-key.ts';
 import { verifiedBuildPin } from '../../../../packages/deployments/src/verified-build.ts';
+import { encryptRealmManager } from '../../../../packages/workspaces/src/recovery-crypto.ts';
 import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
 import { customerServiceRelay, type ServiceRelayCommand } from '../../../../scripts/customer-service-relay.ts';
 import { productGateway } from '../../src/product.ts';
-import { fixtureBindingProvider, fixtureCallback, verifyBindingPeer } from './service-binding-provider-acceptance.ts';
+import { adminSecret, fixtureBindingProvider, fixtureCallback, issuer, providerOrigin, verifyBindingPeer } from './service-binding-provider-acceptance.ts';
 import { fixtureConsumerDelivery, verifyConsumerDelivery } from './service-binding-consumer-acceptance.ts';
 
 type Enrollment = {
@@ -57,6 +58,10 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     if (command.action === 'service-binding-consumer') {
       assert.ok(delivery);
       const result = await delivery.execute(command.body);
+      return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
+    }
+    if (command.action === 'service-identity-provider') {
+      const result = await provider.setup(command.body);
       return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
     }
     assert.ok(command.action.startsWith('marketplace-'));
@@ -168,10 +173,14 @@ async function publishLiveProvider(store: Pick<Store, 'serviceDrafts' | 'reserve
     assert.ok(await store.approveWorkspaceReview(id, owner, digest, approvalId, createdAt));
     return { id, approvalId };
   }
-  const deployment = await approve({ kind: 'deployment', mappingRevision: 'initial', plan: { scope, action: 'deploy' } });
+  const providerPlan = { provider: 'railway', teamId: scope.teamId, instanceId: scope.appId, environments: [{ name: scope.environment,
+    services: [{ name: 'keycloak', digest }], domains: [{ service: 'keycloak' }] }] };
+  const deployment = await approve({ kind: 'deployment', mappingRevision: 'initial', providerPlan,
+    plan: { scope, action: 'deploy', proposed: { kind: 'release', digest, releaseId: 'shared-identity-0-1-1', recipeDigest: digest } } });
   const reserved = await store.reserveAppDeployment({ ...scope, ...deployment, actorId: owner, mappingRevision: 'initial', action: 'deploy', createdAt });
   assert.ok(reserved);
-  const active = await store.writeAppDeployment({ ...reserved, revision: 1, state: 'succeeded', observed: [{ service: 'web', digest, deploymentId: 'fixture-web' }] });
+  const active = await store.writeAppDeployment({ ...reserved, revision: 1, state: 'succeeded', projectId: 'provider-project',
+    providerHostname: new URL(providerOrigin).hostname, observed: [{ service: 'keycloak', digest, deploymentId: 'fixture-keycloak' }] });
   assert.ok(active);
   const selection = { kind: 'service-publication', serviceId, deploymentId: active.id, deploymentRevision: active.revision,
     hubTeamId: provider.placement.hubTeamId, plan: { scope } };
@@ -180,7 +189,57 @@ async function publishLiveProvider(store: Pick<Store, 'serviceDrafts' | 'reserve
   assert.ok((await store.serviceDrafts.publish(input, 'start_hub'))?.publicationAttempt);
   assert.equal((await provider.worker.publishService(selection.hubTeamId, randomUUID(), { ...advertisement, serviceId, description: 'Private identity' })).status, 200);
   assert.ok((await store.serviceDrafts.publish(input, 'verify_hub'))?.publication);
-  return { serviceId, contractVersion: advertisement.version };
+  return { contract: { serviceId, contractVersion: advertisement.version }, deploymentId: active.id };
+}
+
+async function verifyProviderSetup(publisher: Awaited<ReturnType<typeof startSpoke>>, deploymentId: string) {
+  const endpoint = '/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider';
+  const path = publisher.path;
+  const environments = await publisher.client().GET('/teams/{teamId}/apps/{appId}/environments', { headers: publisher.auth(),
+    params: { path: { teamId: path.teamId, appId: path.appId } } });
+  assert.equal(environments.response.status, 200, JSON.stringify(environments.error));
+  const view = (actor = 'owner', environment = path.environment, client = 'platfolio-web') => publisher.client().GET(endpoint, {
+    headers: publisher.auth(actor, client), params: { path: { ...path, environment } },
+  });
+  assert.equal((await view('outsider')).response.status, 404);
+  assert.equal((await view('member')).response.status, 403);
+  assert.equal((await view('owner', path.environment, 'automation-client')).response.status, 403);
+  assert.deepEqual((await view('owner', 'staging')).data, { state: 'needs_deployment' });
+  const pending = (await view()).data;
+  assert.ok(pending?.workerPublicKey);
+  assert.equal(pending.state, 'unconfigured');
+  assert.equal(pending.deploymentId, deploymentId);
+  assert.equal(pending.origin, providerOrigin);
+  const configure = async (requestKey: string, credential: string, { realm = 'shared', pin = deploymentId, client = 'platfolio-web',
+    sealFor = pin }: { realm?: string; pin?: string; client?: string; sealFor?: string } = {}) => {
+    const encryptedHandoff = await encryptRealmManager(pending.workerPublicKey!, { ...path, deploymentId: sealFor, realm, requestKey },
+      { clientId: 'manager', clientSecret: credential });
+    const submit = () => publisher.client().PUT(endpoint, { headers: publisher.auth('owner', client),
+      params: { path, header: { 'Idempotency-Key': requestKey } }, body: { deploymentId: pin, realm, encryptedHandoff } });
+    return { submit, result: await submit() };
+  };
+  assert.equal((await configure(randomUUID(), adminSecret, { client: 'automation-client' })).result.response.status, 403);
+  assert.equal((await configure(randomUUID(), adminSecret, { pin: randomUUID() })).result.response.status, 409);
+  assert.equal((await configure(randomUUID(), adminSecret, { sealFor: randomUUID() })).result.response.status, 422);
+  assert.equal((await configure(randomUUID(), adminSecret, { realm: 'master' })).result.response.status, 422);
+  assert.equal((await configure(randomUUID(), 'wrong-fixture-manager-credential')).result.response.status, 422);
+  publisher.provider.grant(['manage-clients', 'manage-users']);
+  assert.equal((await configure(randomUUID(), adminSecret)).result.response.status, 422);
+  publisher.provider.grant(['manage-clients']);
+  assert.equal((await view()).data?.state, 'unconfigured');
+  const key = randomUUID();
+  const { submit, result } = await configure(key, adminSecret);
+  assert.equal(result.response.status, 200, JSON.stringify(result.error));
+  assert.equal(result.data?.state, 'ready');
+  assert.equal(result.data?.issuer, issuer);
+  assert.deepEqual((await submit()).data, result.data);
+  assert.equal((await configure(key, adminSecret)).result.response.status, 409);
+  assert.equal((await configure(randomUUID(), 'wrong-fixture-manager-credential')).result.response.status, 422);
+  assert.equal((await configure(randomUUID(), adminSecret)).result.response.status, 200);
+  assert.equal((await submit()).response.status, 409);
+  const saved = (await view()).data;
+  assert.equal(saved?.state, 'ready');
+  assert.ok(!JSON.stringify([result.data, saved]).includes(adminSecret));
 }
 
 async function until<T>(read: () => Promise<T | undefined>, description: string) {
@@ -197,7 +256,8 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   const delivery = fixtureConsumerDelivery('team-local-consumer', consumer.worker, publisher.api, publisher.localOrigin);
   const buyer = await startSpoke(t, 'consumer', consumer, database, delivery);
   const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner);
-  const input = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
+  const { contract: input, deploymentId } = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
+  await verifyProviderSetup(publisher, deploymentId);
   const requestKey = randomUUID();
   const request = (subject = 'owner', body = input, key = requestKey, environment = 'production') => buyer.client().POST(
     '/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
@@ -248,6 +308,9 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
     });
   assert.equal((await decision('approve', 'automation-client')).response.status, 403);
   assert.equal((await decision('approve', 'platfolio-web', incoming.id, 'staging')).response.status, 404);
+  publisher.provider.authorize(false);
+  assert.equal((await decision('approve')).response.status, 409);
+  publisher.provider.authorize(true);
   const approved = await decision('approve');
   assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
   assert.equal(approved.data?.state, 'approved');

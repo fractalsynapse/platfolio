@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { readBoundedBody } from '../packages/api-contract/src/avatars.ts';
 import type { IdentityHostingTarget, ServiceBindingConsumerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
 import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema, signServiceBindingPeer,
   type ServiceBindingPeerIntent } from '../packages/contracts/src/service-binding-peer.ts';
@@ -8,16 +7,11 @@ import { openServiceBindingCredential } from '../packages/contracts/src/service-
 import type { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { publicHttpsRequest } from './public-https.ts';
+import { applicationRealm, identityResponse, verifyRealmDiscovery } from './keycloak-application-realm.ts';
 
 type Checkpoint = { scope: string; state: 'placing' | 'placed' | 'revoking' | 'revoked'; clientId?: string };
 type Deliver = (target: IdentityHostingTarget, environment: string, callback: string,
   values?: Readonly<Record<string, string>> | 'check' | 'verify') => Promise<void>;
-
-async function json(response: Response, maxBytes: number) {
-  if (!response.ok) { await response.body?.cancel(); return; }
-  const bytes = await readBoundedBody(response.body, maxBytes);
-  if (bytes) return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
-}
 
 export function customerServiceBindingConsumer(team: string, marketplace: ReturnType<typeof customerMarketplaceConnection>,
   vault: ReturnType<typeof customerOpenBao>['identity'], deliver: Deliver, request = publicHttpsRequest(['GET', 'POST'])) {
@@ -35,17 +29,9 @@ export function customerServiceBindingConsumer(team: string, marketplace: Return
   }
 
   async function validateIssuer(issuer: string, jwks: string, controlPlaneIssuer: string) {
-    const url = URL.parse(issuer);
-    if (!url || url.href !== issuer || url.protocol !== 'https:' || url.port || url.username || url.password || url.search || url.hash ||
-        !/^\/realms\/(?!master$)[A-Za-z0-9_-]{1,100}$/i.test(url.pathname) || issuer === controlPlaneIssuer) return false;
-    const protocol = issuer + '/protocol/openid-connect';
-    if (jwks !== protocol + '/certs') return false;
-    const metadata = await json(await request(issuer + '/.well-known/openid-configuration', {
-      redirect: 'error', signal: AbortSignal.timeout(8000),
-    }), 48_000);
-    return !!metadata && typeof metadata === 'object' && 'issuer' in metadata && metadata.issuer === issuer &&
-      'jwks_uri' in metadata && metadata.jwks_uri === jwks && 'token_endpoint' in metadata && metadata.token_endpoint === protocol + '/token' &&
-      'authorization_endpoint' in metadata && metadata.authorization_endpoint === protocol + '/auth';
+    const realm = applicationRealm(issuer, controlPlaneIssuer);
+    return Boolean(realm && issuer.startsWith('https://') && !new URL(realm.origin).port &&
+      jwks === realm.jwks && await verifyRealmDiscovery(realm, request));
   }
 
   async function verifyApp(callback: string, issuer: string, clientId: string) {
@@ -92,7 +78,7 @@ export function customerServiceBindingConsumer(team: string, marketplace: Return
       const start = action !== 'check' && previous?.state !== phase;
       if (start) await vault.write('state', requestId, environment, { scope, state: phase }, saved.version);
       const response = await peer(input, keys.privateKey);
-      const output = ServiceBindingPeerResultSchema.safeParse(await json(response, 20_480)).data;
+      const output = ServiceBindingPeerResultSchema.safeParse(await identityResponse(response, 20_480)).data;
       if (!output) return { status: response.status === 409 ? 409 : 503 } as const;
       const version = saved.version + Number(start);
       if (action === 'check') return { status: 200, body: { state: output.state } } as const;

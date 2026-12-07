@@ -3721,6 +3721,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Read Shared Identity setup for the exact provider environment */
+        get: operations["getIdentityProviderSetup"];
+        /**
+         * Verify and save an application realm credential to the provider spoke
+         * @description The owner encrypts the credential to the provider worker. Only the worker can read it. Bind the handoff to the named app, environment, realm, current deployment and request key.
+         */
+        put: operations["configureIdentityProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5630,6 +5655,20 @@ export interface components {
         ServiceRelayReceipt: {
             id: components["schemas"]["Id"];
             acceptedAt: components["schemas"]["Timestamp"];
+        };
+        IdentityProviderSetup: {
+            /** @enum {string} */
+            state: "needs_deployment" | "unconfigured" | "ready" | "unavailable";
+            deploymentId?: components["schemas"]["Id"];
+            origin?: components["schemas"]["WebUrl"];
+            issuer?: components["schemas"]["WebUrl"];
+            verifiedAt?: components["schemas"]["Timestamp"];
+            workerPublicKey?: string;
+        };
+        IdentityProviderSetupWrite: {
+            deploymentId: components["schemas"]["Id"];
+            realm: string;
+            encryptedHandoff: string;
         };
     };
     responses: {
@@ -14038,6 +14077,74 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getIdentityProviderSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Local provider setup and safe readiness evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProviderSetup"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    configureIdentityProvider: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityProviderSetupWrite"];
+            };
+        };
+        responses: {
+            /** @description Verified realm in the selected provider workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityProviderSetup"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

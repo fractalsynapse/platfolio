@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "45.2.0";
+var CONTRACT_VERSION = "45.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30557,6 +30557,27 @@ var ServiceBindingProviderCommandSchema = external_exports.strictObject({
   controlPlaneIssuer: external_exports.string().min(1).max(1024),
   recipient: external_exports.strictObject({ id: id6, algorithm: external_exports.literal("x25519-sealed-box-v1"), publicKey })
 });
+var realmProviderScope = external_exports.strictObject({
+  teamId: id6,
+  appId: external_exports.uuid(),
+  environment: ServiceBindingProviderCommandSchema.shape.providerEnvironment,
+  deploymentId: external_exports.uuid(),
+  origin: ServiceBindingApiOriginSchema,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024)
+});
+var ServiceIdentityProviderCommandSchema = external_exports.discriminatedUnion("action", [
+  realmProviderScope.extend({ action: external_exports.literal("read") }),
+  realmProviderScope.extend({
+    action: external_exports.literal("configure"),
+    realm: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+    requestKey: external_exports.string().regex(/^[\x21-\x7e]{16,160}$/),
+    encryptedHandoff: external_exports.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/)
+  })
+]);
+var ServiceRealmCredentialSchema = external_exports.strictObject({
+  clientId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+  clientSecret: external_exports.string().min(24).max(180)
+});
 var ServiceBindingCredentialSchema = external_exports.strictObject({
   requestId: id6,
   approvalId: id6,
@@ -30823,6 +30844,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
   command("service-binding-provider", ServiceBindingProviderCommandSchema),
   command("service-binding-consumer", ServiceBindingConsumerCommandSchema),
+  command("service-identity-provider", ServiceIdentityProviderCommandSchema),
   command("marketplace-send-service-message", PreparedServiceRelaySchema),
   command("marketplace-read-service-messages", ServiceRelayPollSchema),
   command("marketplace-acknowledge-service-message", ServiceRelayAckSchema),

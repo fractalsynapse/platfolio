@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.16
+  version: 0.1.17
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -8981,6 +8981,71 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - name: appId
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - name: environment
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Slug" }
+    get:
+      operationId: getIdentityProviderSetup
+      summary: Read Shared Identity setup for the exact provider environment
+      tags: [ Bindings ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: bindings:read, effect: read }
+      responses:
+        "200":
+          description: Local provider setup and safe readiness evidence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityProviderSetup" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: configureIdentityProvider
+      summary: Verify and save an application realm credential to the provider spoke
+      description: The owner encrypts the credential to the provider worker. Only the worker can read it.
+        Bind the handoff to the named app, environment, realm, current deployment and request key.
+      tags: [ Bindings ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: bindings:plan, effect: handoff }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IdentityProviderSetupWrite" }
+      responses:
+        "200":
+          description: Verified realm in the selected provider workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentityProviderSetup" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     Operator:
@@ -12483,3 +12548,22 @@ components:
       properties:
         id: { $ref: "#/components/schemas/Id" }
         acceptedAt: { $ref: "#/components/schemas/Timestamp" }
+    IdentityProviderSetup:
+      type: object
+      additionalProperties: false
+      required: [ state ]
+      properties:
+        state: { type: string, enum: [ needs_deployment, unconfigured, ready, unavailable ] }
+        deploymentId: { $ref: "#/components/schemas/Id" }
+        origin: { $ref: "#/components/schemas/WebUrl" }
+        issuer: { $ref: "#/components/schemas/WebUrl" }
+        verifiedAt: { $ref: "#/components/schemas/Timestamp" }
+        workerPublicKey: { type: string, minLength: 1, maxLength: 2048, pattern: "^[A-Za-z0-9+/=]+$" }
+    IdentityProviderSetupWrite:
+      type: object
+      additionalProperties: false
+      required: [ deploymentId, realm, encryptedHandoff ]
+      properties:
+        deploymentId: { $ref: "#/components/schemas/Id" }
+        realm: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
+        encryptedHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }

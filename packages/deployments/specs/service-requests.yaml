@@ -53,3 +53,12 @@ consumerPlacement:
   verification: [ vault_read_back, provider_variable_presence, app_oidc_redirect ]
   retry: original_review_target_and_peer_operation_key
   revoke: [ disable_provider_client, remove_provider_variables, erase_consumer_vault_copy ]
+providerSetup:
+  projection: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetup
+  input: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetupWrite
+  authority: interactive_provider_team_owner
+  observedTarget: applied_keycloak_deployment_with_verified_https
+  handoffScope: [ team, app, environment, deployment, realm, request_key ]
+  verifyBeforeSave: [ exact_issuer_discovery, role_limited_service_account, authorized_client_management_read ]
+  credentialCustody: provider_spoke_vault
+  approvalPrerequisite: ready_application_realm_for_shared_identity

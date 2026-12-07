@@ -56,7 +56,7 @@ export function bindServiceBindingPeer(contract: ProductContract, { store, ident
               !['identity', 'oidc'].includes(service.input.capability)) return productProblem(404);
           if ((scope.environment !== 'production' && scope.environment !== 'staging') ||
               (consumer.environment !== 'production' && consumer.environment !== 'staging')) return productProblem(409);
-          if (intent.action === 'place') {
+          if (intent.action !== 'revoke') {
             const applied = await store.latestAppDeployment(scope);
             if (record.placement === 'revoking' || record.placement === 'revoked' || !applied?.observed?.length ||
                 applied.action === 'remove' || applied.action === 'stop_keep_data' ||

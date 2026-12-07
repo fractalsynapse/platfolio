@@ -4,22 +4,27 @@ import { signServiceBindingPeer, ServiceBindingPeerResultSchema, type ServiceBin
 import { openServiceBindingCredential, type ServiceRelayKeyPair } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { customerServiceBindingProvider } from '../../../../scripts/customer-service-binding-provider.ts';
 import { customerSharedIdentity } from '../../../../scripts/customer-shared-identity.ts';
-import type { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
+import { customerIdentityProvider } from '../../../../scripts/customer-identity-provider.ts';
+import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 
 export const fixtureCallback = 'https://app-fixture.up.railway.app/auth/callback';
-export const issuer = 'https://realm.fixture.test/realms/shared';
+export const providerOrigin = 'https://shared-fixture.up.railway.app';
+export const issuer = providerOrigin + '/realms/shared';
 const protocol = issuer + '/protocol/openid-connect';
-const clients = 'https://realm.fixture.test/admin/realms/shared/clients';
-const adminSecret = 'fixture-keycloak-manager-secret-1234';
+const clients = providerOrigin + '/admin/realms/shared/clients';
+export const adminSecret = 'fixture-keycloak-manager-secret-1234';
 const clientSecret = 'fixture-keycloak-app-secret-1234';
 
 export function fixtureBindingProvider(team: string) {
   const vault = new Map<string, { version: number; grant: unknown }>();
+  const key = customerOpenBao('http://127.0.0.1:8200', 'fixture-provider', '/unused-fixture');
   type IdentityVault = ReturnType<typeof customerOpenBao>['identity'];
   let ready = true;
+  let authorized = true;
+  let roles = ['manage-clients'];
   const bao: IdentityVault = {
     async read<T>(kind: Parameters<IdentityVault['read']>[0], id: string, environment: string) {
-      if (kind === 'providers') return { version: 1, grant: ready ? { issuer, clientId: 'manager', clientSecret: adminSecret } as T : undefined };
+      if (kind === 'state' && id.startsWith('realm-manager-') && !ready) return { version: 0, grant: undefined };
       const saved = vault.get(JSON.stringify([kind, id, environment]));
       return { version: saved?.version ?? 0, grant: saved?.grant as T | undefined };
     },
@@ -32,17 +37,23 @@ export function fixtureBindingProvider(team: string) {
   };
   const registered = new Map<string, { id: string; enabled: boolean }>();
   const writes = { create: 0, issue: 0, revoke: 0 };
+  const token = () => 'fixture.' + Buffer.from(JSON.stringify({ iss: issuer, azp: 'manager', resource_access: {
+    'realm-management': { roles },
+  } })).toString('base64url') + '.signature';
   const keycloak: typeof fetch = async (input, init) => {
     const url = String(input);
     if (url === issuer + '/.well-known/openid-configuration') {
       return Response.json({ issuer, jwks_uri: protocol + '/certs', token_endpoint: protocol + '/token', authorization_endpoint: protocol + '/auth' });
     }
     if (url === protocol + '/token') {
-      assert.equal(new URLSearchParams(String(init?.body)).get('client_secret'), adminSecret);
-      return Response.json({ access_token: 'fixture-admin-token' });
+      if (!authorized || new URLSearchParams(String(init?.body)).get('client_secret') !== adminSecret) return new Response(null, { status: 401 });
+      return Response.json({ access_token: token() });
     }
-    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-admin-token');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + token());
     if (url.startsWith(clients + '?search=false&clientId=')) {
+      if (new URL(url).searchParams.get('clientId') === 'manager') return Response.json([{ clientId: 'manager', enabled: true,
+        publicClient: false, serviceAccountsEnabled: true, fullScopeAllowed: false, standardFlowEnabled: false,
+        directAccessGrantsEnabled: false, implicitFlowEnabled: false }]);
       const client = registered.get(new URL(url).searchParams.get('clientId')!);
       return Response.json(client ? [client] : []);
     }
@@ -66,7 +77,9 @@ export function fixtureBindingProvider(team: string) {
     assert.fail('Unexpected Keycloak request');
   };
   const reconcile = customerServiceBindingProvider(team, customerSharedIdentity(bao, keycloak), bao);
-  return { reconcile, writes, ready(value: boolean) { ready = value; } };
+  const setup = customerIdentityProvider(team, { ...key, identity: bao, status: async () => 'ready' }, keycloak);
+  return { reconcile, writes, setup, ready(value: boolean) { ready = value; }, authorize(value: boolean) { authorized = value; },
+    grant(value: string[]) { roles = value; } };
 }
 
 export async function verifyBindingPeer({ localOrigin, api, requestId, approvalId, consumerInstallationId, signingKey, keys, provider,
@@ -94,6 +107,17 @@ export async function verifyBindingPeer({ localOrigin, api, requestId, approvalI
   assert.equal(ServiceBindingPeerResultSchema.parse(await (await request(intent)).json()).state, 'unconfigured');
   assert.equal(await protectedProvider(), false);
   provider.ready(true);
+  const check = { ...intent, action: 'check' } as const;
+  provider.authorize(false);
+  assert.equal((await request(check)).status, 503);
+  assert.equal(await protectedProvider(), false);
+  assert.deepEqual(writes, { create: 0, issue: 0, revoke: 0 });
+  provider.authorize(true);
+  provider.grant(['manage-clients', 'manage-users']);
+  assert.equal((await request(check)).status, 503);
+  assert.deepEqual(writes, { create: 0, issue: 0, revoke: 0 });
+  provider.grant(['manage-clients']);
+  assert.equal(ServiceBindingPeerResultSchema.parse(await (await request(check)).json()).state, 'pending');
   const placed = await request(intent);
   assert.equal(placed.status, 200);
   const wire = await placed.text();

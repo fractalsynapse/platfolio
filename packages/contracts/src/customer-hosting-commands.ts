@@ -14,7 +14,7 @@ import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.t
 import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
 import { ServiceAdvertisementSchema } from './service-advertisements.ts';
 import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
-import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema } from './service-binding-peer.ts';
+import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -199,6 +199,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
   command('service-binding-provider', ServiceBindingProviderCommandSchema),
   command('service-binding-consumer', ServiceBindingConsumerCommandSchema),
+  command('service-identity-provider', ServiceIdentityProviderCommandSchema),
   command('marketplace-send-service-message', PreparedServiceRelaySchema),
   command('marketplace-read-service-messages', ServiceRelayPollSchema),
   command('marketplace-acknowledge-service-message', ServiceRelayAckSchema),

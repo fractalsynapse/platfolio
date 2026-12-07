@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Configure Shared Identity from the provider spoke (#288)
+
+Owners verify a Keycloak application realm from Dependencies. The private
+worker validates the encrypted service account and saves it to Vault before
+the provider approves app connections.
+
 ### Added — Apply approved Shared Identity connections on the consumer spoke (#288)
 
 Owners review the app environment, callback, and exact image before placing the

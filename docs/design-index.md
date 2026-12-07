@@ -269,7 +269,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Pages and handoffs** [App overview](#app) · [App dependencies](#app-dependencies) · [Environment dependencies](#dependencies) · [Platform](#marketplace-listing) · [Review change](#review-plan) · [Operation](#operation)
 
-**Relevant OpenAPI operations** [`listProvidedServices`](openapi.yaml#L4203) · [`getService`](openapi.yaml#L4171) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975)
+**Relevant OpenAPI operations** [`listProvidedServices`](openapi.yaml#L4203) · [`getService`](openapi.yaml#L4171) · [`getIdentityProviderSetup`](openapi.yaml#L8999) · [`configureIdentityProvider`](openapi.yaml#L9019) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`approvePlan`](openapi.yaml#L4935) · [`applyPlan`](openapi.yaml#L4975)
 
 **Product MCP** [`platfolio_get_shared_service`](mcp.yaml#L1166) · [`platfolio_plan_service_publication`](mcp.yaml#L1963) · [`platfolio_apply_approved_change`](mcp.yaml#L2273)
 
@@ -2501,7 +2501,7 @@ Show the first recorded blocker and its next action when the viewer can read the
 
 **Parent** [Environment overview](#environment)
 
-**OpenAPI operations** [`listBindings`](openapi.yaml#L4338) · [`listProvidedServices`](openapi.yaml#L4203) · [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`listServiceRequests`](openapi.yaml#L4374) · [`requestBinding`](openapi.yaml#L4414) · [`decideBindingRequest`](openapi.yaml#L4460) · [`planBindingChange`](openapi.yaml#L4510)
+**OpenAPI operations** [`listBindings`](openapi.yaml#L4338) · [`listProvidedServices`](openapi.yaml#L4203) · [`getIdentityProviderSetup`](openapi.yaml#L8999) · [`configureIdentityProvider`](openapi.yaml#L9019) · [`discoverServices`](openapi.yaml#L4128) · [`getService`](openapi.yaml#L4171) · [`draftService`](openapi.yaml#L4238) · [`planServicePublication`](openapi.yaml#L4286) · [`listServiceRequests`](openapi.yaml#L4374) · [`requestBinding`](openapi.yaml#L4414) · [`decideBindingRequest`](openapi.yaml#L4460) · [`planBindingChange`](openapi.yaml#L4510)
 
 **Related OpenAPI operations** [`discoverSpokeSharedServices`](openapi.yaml#L6756) · [`receiveSharedService`](openapi.yaml#L6795) · [Cross-spoke relay](#approved-relay-contract)
 
@@ -3500,7 +3500,11 @@ Separate receipt of approval, credential placement, and live verification in the
 
 The consumer review checks the retained artifact or verified build, the exact applied image and callback, and the live provider and consumer targets. Apply journals the approved operation before dispatch and uses the app deployment lock so a second identity connection cannot take over the same environment. The worker verifies issuer discovery, stores the named inputs in the consumer Vault, and places them in the approved web service. Dependencies shows the verified app redirect, a retryable operation, or confirmed revocation. The redirect establishes readiness for user sign-in. A browser session with an app user verifies the rest of the flow. [Consumer review](../packages/deployments/src/service-binding-changes.ts) · [Worker placement](../scripts/customer-service-binding-consumer.ts) · [Consumer acceptance](../apps/api/test/fixtures/service-binding-consumer-acceptance.ts)
 
-Provider setup must make a usable application-realm manager available to the provider worker before owners approve access. The local smoke provisions this manager inside its fixture. The next product slice needs the owner’s setup and verification path. For replacement, review both bindings and their exact environments, verify the successor before revoking the previous client, and keep the provider-removal fence until all dependent environments are accounted for. Use the existing review operations to expose the approval and progress. [Provider workflow](#51-expose-and-share-a-service-contract) · [Replacement review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Provider worker](../scripts/customer-service-binding-provider.ts)
+Provider setup verifies the application-realm manager before the owner can approve access. For replacement, review both bindings and their exact environments, verify the successor before revoking the previous client, and keep the provider-removal fence until all dependent environments are accounted for. Use the existing review operations to expose approval and progress. [Provider setup contract](#approved-provider-setup-contract) · [Replacement review](design/mockups/dashboard/changes/replace-workbench-identity-staging/light.webp) · [Provider worker](../scripts/customer-service-binding-provider.ts)
+
+#### Approved provider setup contract
+
+The maintainer approved the interactive-owner read and write in OpenAPI `0.1.17`. Use the existing Dependencies route and the deployed provider’s verified HTTPS address. The owner selects a realm and submits the role-limited service-account credential encrypted to this spoke's worker. Bind the envelope to the team, app, environment, and current deployment. The worker validates the exact realm discovery, checks the client-management grant against Keycloak, and persists it in this spoke's Vault only after verification. Reject the control-plane issuer and the Keycloak `master` realm. Return setup state and safe verification evidence to the owner. Apply and verify any resubmission in the original scope and preserve the prior usable credential if validation fails. The hub and MCP receive no management credential. [Read setup](openapi.yaml#L8999) · [Configure the provider](openapi.yaml#L9019) · [Provider workflow](#51-expose-and-share-a-service-contract) · [Existing encrypted secret handoff](openapi.yaml#L3587) · [Keycloak realm-specific roles](https://www.keycloak.org/docs/latest/server_admin/index.html#realm-specific-roles)
 
 #### Approved direct worker placement contract
 

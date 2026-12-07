@@ -160,7 +160,9 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
       const review: ServiceBindingReview = { kind: 'service-binding', bindingId: record.id, intent, plan, selection: selected, approval, providerOrigin, details };
       if (intent === 'bind') {
         const check = await worker(fromReview(review, record, 'check')).catch(() => undefined);
-        if (!check || check.state === 'unconfigured' || check.state === 'revoked') plan.blockers.push(unreachable);
+        if (check?.state === 'unconfigured') plan.blockers.push({ code: 'integration_unverified',
+          message: 'Ask the provider owner to verify the application realm before you connect.' });
+        else if (!check || check.state === 'revoked') plan.blockers.push(unreachable);
       }
       plan.digest = 'sha256:' + hash([plan.digest, plan.blockers]);
       const saved = await store.reserveWorkspaceReview({ id, actorId: address.personId, teamId, requestKey, intentDigest, expiresAt,

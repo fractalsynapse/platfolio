@@ -60,7 +60,8 @@ function providerRequest(record: SpokeServiceRequest): Types['ServiceRequest'] {
 }
 
 export function serviceRequests(store: RequestsStore, installationId: string, teamId: string, siteOrigin: string,
-  apiOrigin: string, workspaceName: string, relay: Relay, now = Date.now) {
+  apiOrigin: string, workspaceName: string, relay: Relay, now = Date.now,
+  identityReady?: (address: ServiceAddress, deploymentId: string) => Promise<boolean>) {
   const records = store.serviceRequests;
   let pending: Promise<void> | undefined;
   let inboxCursor: string | undefined;
@@ -214,6 +215,10 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
         const applied = await store.latestAppDeployment(address);
         if (!applied?.observed?.length || applied.action === 'stop_keep_data' || applied.action === 'remove' ||
             await store.hasAppRemovalFence(address.appId, address.environment)) return { status: 409, reason: 'Verify the provider environment before approving access.' } as const;
+        if (allowed.app.kind === 'shared_service' && ['identity', 'oidc'].includes(provider.input.capability) &&
+            identityReady && !await identityReady(address, applied.id)) {
+          return { status: 409, reason: 'Verify the application realm in Shared Identity setup before approving access.' } as const;
+        }
         providerDeployment = { id: applied.id, revision: applied.revision };
       }
       const messageId = randomUUID();

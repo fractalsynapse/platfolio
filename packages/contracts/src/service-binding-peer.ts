@@ -53,6 +53,18 @@ export const ServiceBindingProviderCommandSchema = z.strictObject({
   recipient: z.strictObject({ id, algorithm: z.literal('x25519-sealed-box-v1'), publicKey }),
 });
 export type ServiceBindingProviderCommand = z.infer<typeof ServiceBindingProviderCommandSchema>;
+const realmProviderScope = z.strictObject({
+  teamId: id, appId: z.uuid(), environment: ServiceBindingProviderCommandSchema.shape.providerEnvironment,
+  deploymentId: z.uuid(), origin: ServiceBindingApiOriginSchema, controlPlaneIssuer: z.string().min(1).max(1024),
+});
+export const ServiceIdentityProviderCommandSchema = z.discriminatedUnion('action', [
+  realmProviderScope.extend({ action: z.literal('read') }),
+  realmProviderScope.extend({ action: z.literal('configure'), realm: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+    requestKey: z.string().regex(/^[\x21-\x7e]{16,160}$/), encryptedHandoff: z.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/) }),
+]);
+export type ServiceIdentityProviderCommand = z.infer<typeof ServiceIdentityProviderCommandSchema>;
+export const ServiceRealmCredentialSchema = z.strictObject({ clientId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
+  clientSecret: z.string().min(24).max(180) });
 export const ServiceBindingCredentialSchema = z.strictObject({
   requestId: id, approvalId: id, callback: ServiceBindingAccessSchema.shape.callback,
   configuration: z.strictObject({

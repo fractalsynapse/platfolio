@@ -134,14 +134,13 @@ const hosting = privateRailwayExecution(team, async () => {
   },
 }, undefined, workerKey);
 const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
-const identityCommands = customerIdentityCommands(team, sharedIdentity, bao.identity,
+const identityCommands = customerIdentityCommands(team, sharedIdentity, bao,
   customerServiceBindingConsumer(team, marketplace, bao.identity, hosting.configureIdentity));
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
 const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);
 const expected = Buffer.from('Bearer ' + workerKey);
 const replyError = { error: 'launcher-setup-unavailable', message: 'Check OpenBao and Railway connection, then try again.' };
 let changingDomain = false;
-
 async function selectedRelease(runner: ReturnType<typeof customerLaunchRun>, selection: MarketplaceReleaseSelection | undefined) {
   if (!runner.needsRelease()) return;
   if (!selection) return registryOrigin ? null : undefined;
@@ -270,6 +269,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       }
       case 'service-binding-provider': return identityCommands.peer(command.body, reply);
       case 'service-binding-consumer': return identityCommands.consume(command.body, reply);
+      case 'service-identity-provider': return identityCommands.setup(command.body, reply);
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
       case 'redeploy':
       case 'template-redeploy': {
