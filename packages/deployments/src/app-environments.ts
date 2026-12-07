@@ -6,6 +6,7 @@ import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
 import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
+import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 import { workerProcessingEvidence } from './worker-processing.ts';
@@ -150,7 +151,10 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     }
     if (state !== 'stopped') evidence.push(...managedDatabaseEvidence(current, availability, now));
     const { retainedPlacement, plan } = review;
-    const processing = state === 'stopped' ? [] : await workerProcessingEvidence(store, current, now);
+    const environmentPlan = review.providerPlan?.environments.find(({ name }) => name === address.environment);
+    const workers = new Set(state !== 'stopped' && environmentPlan ? reportableWorkerServices(environmentPlan) : []);
+    const processing = workers.size
+      ? (await workerProcessingEvidence(store, current, now)).filter(({ service }) => workers.has(service)) : undefined;
     if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
       const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;
       evidence.push({ ...proof, link: { rel: 'retained-lifecycle', href: plan.review.href },
@@ -164,7 +168,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     return { ...result, state, applied,
       ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}),
       ...(state !== 'stopped' && current.providerHostname ? { webUrl: 'https://' + current.providerHostname } : {}),
-      ...(processing.length ? { workerProcessing: processing } : {}),
+      ...(processing ? { workerProcessing: processing } : {}),
       evidence: evidence.slice(0, 100) };
   }
 

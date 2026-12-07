@@ -45,16 +45,22 @@ const recordedAt = observed?.observedAt;
 const applied = environment.applied;
 const desired = sameAppliedPin(environment.desired, applied) ? undefined : environment.desired;
 const canCheck = team.role === 'owner' && applied && !removed && environment.state !== 'stopped';
+const canCheckWorkers = canCheck && environment.workerProcessing !== undefined;
+const canCheckEndpoint = canCheck && (!canCheckWorkers || Boolean(environment.webUrl || endpointCheck));
 let checkError: string | undefined;
 let requestKey = randomUUID().toString();
 if (Astro.request.method === 'POST') {
   if (!canCheck) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
-  if (form?.get('intent') !== 'health') return Astro.rewrite('/404');
+  if (!form) return Astro.rewrite('/404');
+  const intent = form.get('intent');
+  const kind = intent === 'worker_processing' && canCheckWorkers ? 'worker_processing'
+    : intent === 'health' && canCheckEndpoint ? 'health' : undefined;
+  if (!kind) return Astro.rewrite('/404');
   const key = String(form.get('requestKey') ?? '');
   const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
     params: { path: { teamId: team.id, appId: app.id, environment: name }, header: { 'Idempotency-Key': key } },
-    body: { kind: 'health' },
+    body: { kind },
   }).catch(() => null);
   if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
   if (!result || result.response.status === 503) requestKey = key;
@@ -112,7 +118,8 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
     </div>}
     {canCheck && <form method="post">
       <input type="hidden" name="requestKey" value={requestKey} />
-      <button class="button secondary" type="submit" name="intent" value="health">Check health</button>
+      {canCheckEndpoint && <button class="button secondary" type="submit" name="intent" value="health">Check health</button>}
+      {canCheckWorkers && <button class="button secondary" type="submit" name="intent" value="worker_processing">Check processing</button>}
     </form>}
   </section>}
   {checkError && <p class="workspace-error" role="alert">{checkError}</p>}
@@ -167,7 +174,7 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
   .health-notice h2 { font-size: 1rem; margin-block: 0 .25rem; }
   .health-notice p { margin: 0; }
   .health-action { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-block-end: 1rem; }
-  .health-action form { margin-inline-start: auto; }
+  .health-action form { display: flex; gap: .5rem; flex-wrap: wrap; margin-inline-start: auto; }
   .applied-summary { display: flex; gap: .45rem .6rem; align-items: center; flex-wrap: wrap; padding: .6rem .8rem; margin-block-end: 1rem; }
   .applied-summary .muted { font-weight: 650; }
   .primary-evidence { display: grid; gap: 1rem; min-inline-size: 0; }

@@ -12,7 +12,7 @@ import { appHealth } from '../src/app-health.ts';
 import type { DeploymentReview, ReadConnection } from '../src/deployment-reviews.ts';
 import { verifiedBuildPin } from '../src/verified-build.ts';
 
-async function deployedEnvironment() {
+async function deployedEnvironment(privateApi = false) {
   const memory = new MemoryStore();
   const owner = await memory.resolvePerson({ issuer: 'https://identity.example.test', subject: 'owner' });
   const team = await memory.createTeam({ name: 'fixture-team' });
@@ -40,7 +40,8 @@ async function deployedEnvironment() {
     planHash: '1'.repeat(64), manifestRef: { template: 'fixture', version: '0.1.0' }, environments: [{
       name: scope.environment, databases: [], buckets: [], services: artifacts.map((entry) => ({ name: entry.service,
         image: buildImageName(entry), digest, healthPath: '/ready', replicas: 1, limits: { cpu: 1, memoryMB: 512 }, env: [], secrets: [] })),
-      domains: artifacts.map(({ service }) => ({ service, port: 8080, host: service + '.example.test', verificationName: service })),
+      domains: artifacts.filter(({ service }) => !privateApi || service !== 'api')
+        .map(({ service }) => ({ service, port: 8080, host: service + '.example.test', verificationName: service })),
     }] };
   const review: DeploymentReview = { kind: 'deployment', mappingRevision: 'fixture', buildId: build.id, providerTarget: 'fixture-workspace', providerPlan,
     plan: { id: record.id, scope, action: 'deploy', digest, expiresAt: time, approval: 'human', blockers: [], changes: [],
@@ -58,8 +59,41 @@ async function deployedEnvironment() {
     readAppBuild: async () => build,
     notificationInbox: { ...memory.notificationInbox, availability: async () => ({ deploymentId: record.id, at: time, failedSamples: 0 }) },
   });
-  return { store, address, hosting, time, now, pin };
+  return { store, address, hosting, time, now, pin, record };
 }
+
+test('owners check only fresh reports scoped to the applied private worker and retain the endpoint evidence', async () => {
+  const { store, address, record, time, now, pin } = await deployedEnvironment(true);
+  const health = appHealth(store, address.installationId, 'https://spoke.example.test', address.teamId,
+    async () => assert.fail('Worker reports do not require a Railway connection'),
+    async () => assert.fail('Worker reports must not probe a URL'), () => now);
+  const request = (key = randomUUID()) => health.request(address, 'worker_processing', key);
+  const requestKey = randomUUID();
+  const missing = await request(requestKey);
+  assert.equal(missing.status, 202, JSON.stringify(missing));
+  assert.equal(missing.body.state, 'uncertain');
+  assert.equal(missing.body.action, 'check_worker_processing');
+  assert.deepEqual(missing.body.before, pin);
+  const outdated = new Date(now - 240_000).toISOString();
+  await store.workerProcessingReports.record(record.id, 'api', { ready: false, completedJobs: 4, observedAt: outdated });
+  const stale = await request();
+  assert.equal(stale.status, 202);
+  assert.equal(stale.body.state, 'uncertain');
+  assert.equal(stale.body.evidence[0]?.observedAt, outdated);
+  const failedAt = new Date(now - 5000).toISOString();
+  await store.workerProcessingReports.record(record.id, 'api', { ready: false, completedJobs: 4, observedAt: failedAt });
+  const failed = await request();
+  assert.equal(failed.status, 202);
+  assert.equal(failed.body.state, 'failed');
+  await store.workerProcessingReports.record(record.id, 'api', { ready: true, completedJobs: 0, observedAt: time });
+  const ready = await request();
+  assert.equal(ready.status, 202);
+  assert.equal(ready.body.state, 'succeeded');
+  assert.equal(ready.body.evidence[0]?.observedAt, time);
+  assert.deepEqual(await request(requestKey), missing);
+  assert.deepEqual(await health.read(address.personId, ready.body.id), ready);
+  assert.equal(await store.latestAppHealthExecution(address, record.id), undefined);
+});
 
 test('a confirmed endpoint failure survives an incomplete check while deployment drift invalidates the result', async () => {
   const { store, address, hosting, time, pin } = await deployedEnvironment();

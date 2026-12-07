@@ -194,6 +194,10 @@ sends a notification email and restarts OpenBao. The worker reads the original
 secret using local credentials and still reports the revocation. The fixture
 then stops registry storage and verifies that the worker reports degraded health.
 
+The daily operations browser check also opens a recorded private worker deployment.
+It exercises missing, overdue, and current processing reports, the owner’s check,
+and the return to the same environment and pin. This UI case uses fixture reports.
+
 Run the owner setup rehearsal with `PLAYWRIGHT_REGISTRY_MODE=existing` to
 exercise a preconfigured OCI backend behind an authenticated TLS proxy. The
 fixture uses curl to verify the backend rejects an anonymous client. A clean

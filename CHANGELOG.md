@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Check private worker processing from the environment (#288)
+
+Owners can check the selected deployment’s private worker reports and reopen a
+record of the result. Missing or old reports show processing as unconfirmed.
+
 ### Added — Provision worker reporting with a private deployment (#288)
 
 Reviewed deployments stage the spoke report address and a write-only credential

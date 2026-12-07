@@ -15,7 +15,15 @@ export async function verifyWorkerProcessing({ client, mcp, owner, outside, scop
   const read = (headers: Authorization = owner) => client.GET(path, { headers, params: { path: scope } });
   const before = (await read()).data;
   assert.ok(before?.applied);
-  assert.equal(before.workerProcessing, undefined);
+  assert.deepEqual(before.workerProcessing, []);
+  const check = (key = randomUUID(), headers = owner) => client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
+    headers, params: { path: scope, header: { 'Idempotency-Key': key } }, body: { kind: 'worker_processing' },
+  });
+  assert.equal((await check(randomUUID(), outside)).response.status, 404);
+  const waitingKey = randomUUID();
+  const waiting = await check(waitingKey);
+  assert.equal(waiting.response.status, 202);
+  assert.equal(waiting.data?.state, 'uncertain');
   const grant = { Authorization: 'Bearer ' + credential };
   const observedAt = new Date().toISOString();
   const sample = { observedAt, ready: true, completedJobs: 3 };
@@ -37,6 +45,16 @@ export async function verifyWorkerProcessing({ client, mcp, owner, outside, scop
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_environment', arguments: scope })).structuredContent,
     { ok: true, result: after });
   assert.equal(JSON.stringify(after).includes(credential), false);
+  assert.deepEqual((await check(waitingKey)).data, waiting.data);
+  const checked = await check();
+  assert.equal(checked.response.status, 202);
+  assert.equal(checked.data?.action, 'check_worker_processing');
+  assert.equal(checked.data?.state, 'succeeded');
+  assert.deepEqual(checked.data?.before, before.applied);
+  assert.equal(checked.data?.evidence[0]?.observedAt, sample.observedAt);
+  const operation = await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: checked.data!.id } });
+  assert.deepEqual(operation.structuredContent, { ok: true, result: checked.data });
+  assert.ok((await read()).data?.evidence.every(({ reference }) => reference !== 'Private worker processing report'));
   return after.workerProcessing;
 }
 

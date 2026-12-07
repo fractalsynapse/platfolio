@@ -71,6 +71,10 @@ const databases = observations.flatMap((entry) => {
         {observedAt && <> · <ObservationTime value={observedAt} compact /></>}</small></div>
       <StatusChip {tone}>{status}</StatusChip>
     </li>)}
+    {processing?.length === 0 && <li>
+      <div><strong>Worker processing</strong><small class="muted">Waiting for a report from the applied worker.</small></div>
+      <StatusChip tone="attention">Unconfirmed</StatusChip>
+    </li>}
     {processing?.map(({ service, report, freshness }) => <li>
       <div><strong>{service} · Worker processing</strong><small class="muted">
         Worker report · {report.completedJobs.toLocaleString()} {report.completedJobs === 1 ? 'job' : 'jobs'} completed · <ObservationTime value={report.observedAt} compact />

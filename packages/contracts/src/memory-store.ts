@@ -759,8 +759,8 @@ export class MemoryStore implements Store {
 
   async latestAppHealthExecution({ teamId, appId, environment }: AppDeploymentScope, deploymentId: string) {
     const matches = [...this.workspaceReviews.values()].flatMap((row) => {
-      const doc = row.document as { kind?: string; appId?: string; environment?: string; deploymentId?: string };
-      return row.teamId === teamId && row.appHealthExecution && doc.kind === 'app-health' && doc.appId === appId &&
+      const doc = row.document as { kind?: string; probe?: string; appId?: string; environment?: string; deploymentId?: string };
+      return row.teamId === teamId && row.appHealthExecution && doc.kind === 'app-health' && doc.probe !== 'worker_processing' && doc.appId === appId &&
         doc.environment === environment && doc.deploymentId === deploymentId ? [row.appHealthExecution] : [];
     });
     return copy(matches.sort((a, b) => b.observedAt.localeCompare(a.observedAt))[0]);

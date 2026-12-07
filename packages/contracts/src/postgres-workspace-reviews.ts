@@ -107,7 +107,8 @@ export function postgresWorkspaceReviews(pool: Pool, tables: { reviews: string; 
     async latestAppHealthExecution({ teamId, appId, environment }, deploymentId) {
       const { rows } = await pool.query<{ app_health_execution: unknown }>(`SELECT app_health_execution FROM ${tables.reviews}
         WHERE team_id = $1 AND document->>'appId' = $2 AND document->>'environment' = $3 AND document->>'deploymentId' = $4
-          AND document->>'kind' = 'app-health' AND app_health_execution IS NOT NULL
+          AND document->>'kind' = 'app-health' AND document->>'probe' IS DISTINCT FROM 'worker_processing'
+          AND app_health_execution IS NOT NULL
         ORDER BY app_health_execution->>'observedAt' DESC LIMIT 1`, [teamId, appId, environment, deploymentId]);
       if (rows[0]) return AppHealthExecutionSchema.parse(rows[0].app_health_execution);
     },
