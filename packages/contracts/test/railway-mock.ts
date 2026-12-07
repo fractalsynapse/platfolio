@@ -25,6 +25,8 @@ export interface MockOptions {
   secretsPresent?: boolean;
   /** Polls before a deployment settles; lets the timeout path be tested. */
   settleAfter?: number;
+  /** The listed domains have a working route while ownership verification is pending. */
+  verifiedRoutingFor?: readonly string[];
   /** Status a deployment settles at. */
   outcome?: 'SUCCESS' | 'FAILED' | 'CRASHED';
   /** Buckets that exist when the project is deleted, to prove orphan reporting is honest. */
@@ -169,6 +171,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
     this.options = {
       simulateScheduledBackup: options.simulateScheduledBackup ?? false,
       simulateDatabaseVolume: options.simulateDatabaseVolume ?? false,
+      verifiedRoutingFor: options.verifiedRoutingFor ?? [],
       completedOnly: options.completedOnly ?? false,
       allowWorkspaceServiceActions: options.allowWorkspaceServiceActions ?? false,
       templateRevealAfter: options.templateRevealAfter ?? 2,
@@ -813,6 +816,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
                   // Nothing is published by the mock, so the honest default is "not yet verified":
                   // a fresh attach must look like work the tenant still has to do.
                   const verified = instance.verifiedDomains === true;
+                  const routed = verified || this.options.verifiedRoutingFor?.includes(domain);
                   const label = domain.split('.')[0] ?? domain;
                   const zone = domain.split('.').slice(-2).join('.');
                   return {
@@ -828,8 +832,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
                         fqdn: domain, hostlabel: label, zone,
                         recordType: 'DNS_RECORD_TYPE_CNAME',
                         requiredValue: 'verify-target.up.railway.app',
-                        ...(verified ? { currentValue: 'verify-target.up.railway.app' } : {}),
-                        status: verified ? 'DNS_RECORD_STATUS_PROPAGATED' : 'DNS_RECORD_STATUS_REQUIRES_UPDATE',
+                        ...(routed ? { currentValue: 'verify-target.up.railway.app' } : {}),
+                        status: routed ? 'DNS_RECORD_STATUS_PROPAGATED' : 'DNS_RECORD_STATUS_REQUIRES_UPDATE',
                         purpose: 'DNS_RECORD_PURPOSE_TRAFFIC_ROUTE',
                       }],
                     },

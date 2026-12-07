@@ -84,7 +84,7 @@ const signInConfigured = (domain: NonNullable<typeof domains.data>['items'][numb
         value: domain.identityVerified ? undefined : configured ? 'Waiting for sign-in' : 'Use the Railway address to sign in' },
     ]} />
     <h2 class="workspace-domain-record-title">DNS records</h2>
-    <DomainRecords records={domain.records} prefix={domain.id} />
+    <DomainRecords records={domain.records} prefix={domain.id} hostname={domain.hostname} />
     <form class="workspace-domain-actions" method="post">
       <input type="hidden" name="key" value={randomUUID()} />
       <input type="hidden" name="domainId" value={domain.id} />

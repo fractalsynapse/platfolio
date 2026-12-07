@@ -84,7 +84,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
         <a href={page}>Check again</a> or <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections'}>check the Railway connection</a>.</p>}
       {!adding && attached.map((domain) => <section class="workspace-block domain-records-block">
           {attached.length > 1 && <AppDomainStatus {domain} {owner} />}
-          <DomainRecords records={domain.records} prefix={domain.id} />
+          <DomainRecords records={domain.records} prefix={domain.id} hostname={domain.hostname} />
           {owner && <button form={'app-domain-action-' + domain.id} type="submit" class="button secondary" name="action" value="detach">Review removal</button>}
         </section>)}
       {adding && <form class="panel workspace-form domain-form" method="post">

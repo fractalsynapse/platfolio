@@ -5,9 +5,11 @@ import type { createProductClient } from '@platfolio/ui/sdk';
 import type { CustomerHostingCommand } from '@platfolio/contracts';
 
 const hostname = 'starter-web.example.test';
-const domain = { id: 'fixture-domain', host: hostname, dnsStatus: 'verified', certificateStatus: 'pending', endpoint: 'pending',
+const domain = { id: 'fixture-domain', host: hostname, dnsStatus: 'pending', certificateStatus: 'pending', endpoint: 'pending',
   records: [{ type: 'CNAME', host: 'starter-web', fqdn: hostname, zone: 'example.test', value: 'route-fixture.up.railway.app',
-    status: 'propagated', purpose: 'traffic' }] };
+    status: 'propagated', purpose: 'traffic' }, { type: 'TXT', host: '_railway-verify.starter-web',
+    fqdn: '_railway-verify.' + hostname, zone: 'example.test', value: 'fixture-ownership',
+    status: 'requires-update', purpose: 'ownership' }] };
 
 export function domainWorker() {
   let attached = false;
@@ -113,11 +115,12 @@ export async function verifyAppDomains(client: ReturnType<typeof createProductCl
   assert.deepEqual(readOperation.data, operation);
   const listing = await read();
   assert.deepEqual(listing.data?.items.map(({ dns, https, endpoint }) => ({ dns, https, endpoint })),
-    [{ dns: 'verified', https: 'pending', endpoint: 'pending' }]);
-  assert.deepEqual(listing.data?.items[0]?.records[0], {
+    [{ dns: 'pending', https: 'pending', endpoint: 'pending' }]);
+  assert.deepEqual(listing.data?.items[0]?.records, [{
     type: 'CNAME', name: 'starter-web', value: 'route-fixture.up.railway.app',
     zone: 'example.test', fullName: hostname, status: 'verified',
-  });
+  }, { type: 'TXT', name: '_railway-verify.starter-web', value: 'fixture-ownership',
+    zone: 'example.test', fullName: '_railway-verify.' + hostname, status: 'action_needed' }]);
   assert.deepEqual(listing.data?.providerAddresses, [{
     url: 'https://fixture.up.railway.app', service: 'web', https: 'ready', observedAt: '2026-12-06T12:00:00.000Z',
   }]);

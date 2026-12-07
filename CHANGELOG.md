@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Guide the operator to the unfinished DNS record (#288)
+
+App Domains shows when the routing CNAME is verified and the TXT ownership record
+still needs attention. Record headings explain their purpose alongside exact copy values.
+
 ### Added — Check a deployed app’s HTTPS health (#288)
 
 An owner can check the applied environment from its overview. The spoke records

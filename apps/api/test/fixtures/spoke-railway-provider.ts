@@ -9,7 +9,7 @@ assert.equal(callback.hostname, '127.0.0.1');
 assert.equal(process.env.PLATFOLIO_RAILWAY_OAUTH_CLIENT, 'local-fixture');
 const fetchLocal = globalThis.fetch;
 const provider = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0,
-  simulateScheduledBackup: true, simulateDatabaseVolume: true });
+  simulateScheduledBackup: true, simulateDatabaseVolume: true, verifiedRoutingFor: ['starter-web.example.test'] });
 const records = new Map<string, string>();
 const snapshotRecords = new Map<string, string>();
 const record = (environment: string) => records.get(environment) ?? 'original Starter Web fixture record';

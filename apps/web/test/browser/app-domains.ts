@@ -19,10 +19,13 @@ export async function verifyAppDomains(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'View domains' }).click();
   await expect(page).toHaveURL(domainPage);
   const records = page.getByRole('list', { name: 'Required DNS records' });
-  await expect(records).toContainText('verify-target.up.railway.app');
-  await expect(records).toContainText('TXT · _railway-verify.starter-web');
-  await expect(records).toContainText('_railway-verify.starter-web.example.test');
-  await expect(records.getByText('Action needed', { exact: true })).toHaveCount(2);
+  const routing = records.getByRole('listitem', { name: 'Route traffic' });
+  const ownership = records.getByRole('listitem', { name: 'Verify ownership' });
+  await expect(routing).toContainText('verify-target.up.railway.app');
+  await expect(routing.getByText('Verified', { exact: true })).toBeVisible();
+  await expect(ownership).toContainText('_railway-verify.starter-web.example.test');
+  await expect(ownership.getByText('Action needed', { exact: true })).toBeVisible();
+  await expect(page.getByText(/The routing CNAME is verified\. Check the TXT ownership record/)).toBeVisible();
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await records.getByRole('button', { name: 'Copy CNAME full name for starter-web' }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('starter-web.example.test');
