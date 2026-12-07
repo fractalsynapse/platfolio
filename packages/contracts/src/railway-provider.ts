@@ -16,8 +16,9 @@ import { observeRailwayAppDomains, railwayIngress } from './railway-app-domains.
 import { redactCredentialShaped } from './managed-action.ts';
 import { configureRailwayService, createRailwayServiceDomain, deployRailwayService, writeRailwayVariable } from './railway-service.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
-import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
+import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
+import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
@@ -863,25 +864,107 @@ export class RailwayInfraProvider implements InfraProvider {
     return (await this.inspectRetainedEnvironment(instanceId, pin, recipe)).placement;
   }
 
-  private async inspectRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
-    saved?: RailwayRetainedPlacement) {
+  private async retainedEnvironmentScope(instanceId: string, pin: ImageSwitchPin) {
     const project = await this.findProject(this.projectName({ instanceId }));
-    if (!project || project.id !== pin.projectId || !this.ownsBoundProject(project) || recipe.name !== pin.environment) {
+    if (!project || project.id !== pin.projectId || !this.ownsBoundProject(project)) {
       throw new Error('The reviewed Railway project or environment changed');
     }
     const workspace = await this.credentials.workspace();
-    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === pin.environment);
+    const environments = await this.environments(project.id, workspace, true);
+    const environment = environments.find(({ name }) => name === pin.environment);
     if (!environment) throw new Error('The reviewed Railway environment is unavailable');
     const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    return { project, environment, workspace, credential };
+  }
+
+  private async inspectRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    saved?: RailwayRetainedPlacement) {
+    if (recipe.name !== pin.environment) throw new Error('The reviewed Railway environment changed');
+    const scope = await this.retainedEnvironmentScope(instanceId, pin);
+    const { project, environment, workspace, credential } = scope;
     const [inventory, instances, volumes] = await Promise.all([
       this.listServices(project.id, workspace),
-      this.environmentInstances(project.id, environment.id, credential),
+      this.environmentInstances(project.id, environment.id, credential, true),
       this.volumeInstances(project.id, environment.id, credential),
     ]);
     const idFor = (name: string) => inventory.find((entry) => entry.name === physicalServiceName(name, environment.name))?.id;
     const placement = readRetainedPlacement({ projectId: project.id, environmentId: environment.id,
       pin, recipe, idFor, instances, volumes, ...(saved ? { saved } : {}) });
-    return { environment, credential, placement, instances };
+    return { ...scope, placement, instances };
+  }
+
+  async reviewEnvironmentRemoval(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    stopped?: RailwayRetainedPlacement) {
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin, recipe, stopped);
+    const { placement, instances } = scope;
+    const reviewed = RailwayEnvironmentRemovalSchema.parse({
+      placement, hostnames: [...new Set([...instances.values()].flatMap(({ domainHosts }) => domainHosts))].sort(),
+    });
+    const inventory = await this.readEnvironmentRemoval(scope);
+    const evidence = scopedRemovalEvidence(reviewed, inventory);
+    if (evidence.workloadsRemaining.length !== placement.workloads.length ||
+        evidence.volumesRemaining.length !== placement.volumes.length) {
+      throw new Error('The reviewed Railway removal scope changed');
+    }
+    return reviewed;
+  }
+
+  async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval) {
+    const scope = await this.retainedEnvironmentScope(instanceId, pin);
+    const { project, environment, workspace, credential } = scope;
+    const read = () => this.readEnvironmentRemoval(scope);
+    let inventory = await read();
+    let evidence = scopedRemovalEvidence(reviewed, inventory);
+    const locked = reviewed.placement;
+    if (evidence.workloadsRemaining.length) {
+      const workloads = locked.workloads.filter(({ serviceId }) => inventory.workloads.has(serviceId));
+      await stopRailwayDeployments({
+        transport: this.transport, credential, sleep: this.sleep,
+        read: () => this.readRemovableDeployments(project.id, environment.id, credential, { ...locked, workloads }),
+        attempts: Math.max(1, Math.ceil(this.deployTimeoutMs / this.pollIntervalMs)), intervalMs: this.pollIntervalMs,
+      });
+    }
+    for (const volume of locked.volumes) {
+      inventory = await read();
+      evidence = scopedRemovalEvidence(reviewed, inventory);
+      if (evidence.volumesRemaining.includes(volume.volumeId)) {
+        if ([...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) {
+          throw new Error('A reviewed workload is still running');
+        }
+        await requestRailwayVolumeDeletion(this.transport, workspace, volume.volumeId);
+      }
+    }
+    // Services with attached disks stay stopped until Railway removes those volumes.
+    for (const workload of [...locked.workloads].reverse()) {
+      inventory = await read();
+      evidence = scopedRemovalEvidence(reviewed, inventory);
+      if (!evidence.workloadsRemaining.includes(workload.serviceId) ||
+          inventory.volumes.some(({ serviceId }) => serviceId === workload.serviceId)) continue;
+      if (!inventory.workloads.get(workload.serviceId)?.deploymentsStopped) throw new Error('The reviewed workload is still running');
+      await this.deleteServiceWithRetry(environment, { id: workload.serviceId, name: workload.name }, workspace).catch(() => undefined);
+    }
+    return scopedRemovalEvidence(reviewed, await read());
+  }
+
+  private async readEnvironmentRemoval(scope: Awaited<ReturnType<RailwayInfraProvider['retainedEnvironmentScope']>>) {
+    const { project, environment, workspace, credential } = scope;
+    const environments = await this.environments(project.id, workspace, true);
+    if (!environments.some(({ id, name }) => id === environment.id && name === environment.name)) {
+      throw new Error('The reviewed Railway environment changed');
+    }
+    const [workloads, volumes, allVolumes, siblings] = await Promise.all([
+      this.environmentInstances(project.id, environment.id, credential, true),
+      this.volumeInstances(project.id, environment.id, credential),
+      this.listVolumes(project.id, workspace),
+      Promise.all(environments.filter(({ id }) => id !== environment.id).map(async ({ id, name }) => {
+        const token = await this.credentials.forEnvironment(project.id, name);
+        return Promise.all([this.environmentInstances(project.id, id, token, true), this.volumeInstances(project.id, id, token)]);
+      })),
+    ]);
+    return { projectId: project.id, environmentId: environment.id, workloads, volumes,
+      projectVolumes: new Set(allVolumes.map(({ id }) => id)),
+      otherWorkloads: new Set(siblings.flatMap(([instances]) => [...instances.keys()])),
+      otherVolumes: new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId))) };
   }
 
   async stopRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
@@ -1128,13 +1211,7 @@ export class RailwayInfraProvider implements InfraProvider {
     const accepted: string[] = [];
     const failures: NonNullable<DeleteResult['failures']> = [];
     for (const volume of volumes) {
-      const deleted = await this.transport.graphql<{ volumeDelete: boolean }>({
-        operation: 'volumeDelete',
-        credential,
-        query: 'mutation ($volumeId: String!) { volumeDelete(volumeId: $volumeId) }',
-        variables: { volumeId: volume.id },
-      }).catch(() => undefined);
-      if (deleted?.volumeDelete === true) accepted.push(`volume:${volume.name}`);
+      if (await requestRailwayVolumeDeletion(this.transport, credential, volume.id)) accepted.push(`volume:${volume.name}`);
     }
     for (const { environment, service } of placements) {
       const step = `service:${environment.name}/${service.name}`;
@@ -1621,14 +1698,23 @@ export class RailwayInfraProvider implements InfraProvider {
     });
   }
 
-  private async environments(projectId: string, credential: RailwayCredential): Promise<EnvironmentNode[]> {
-    const data = await this.transport.graphql<{ project: { environments: { edges: { node: { id: string; name: string } }[] } } }>({
+  private async environments(projectId: string, credential: RailwayCredential, requireComplete = false): Promise<EnvironmentNode[]> {
+    const data = await this.transport.graphql<{ project: { environments: {
+      edges: { node: EnvironmentNode }[]; pageInfo: { hasNextPage: boolean };
+    } } }>({
       operation: 'project.environments',
       credential,
-      query: 'query ($projectId: String!) { project(id: $projectId) { environments { edges { node { id name } } } } }',
+      query: 'query ($projectId: String!) { project(id: $projectId) { environments(first: 100) { edges { node { id name } } pageInfo { hasNextPage } } } }',
       variables: { projectId },
     });
-    return data.project.environments.edges.map((e) => e.node);
+    const page = data.project.environments;
+    const environments = page.edges.map(({ node }) => node);
+    if (requireComplete && (page.pageInfo?.hasNextPage !== false || environments.some(({ id, name }) => !id || !name) ||
+      new Set(environments.map(({ id }) => id)).size !== environments.length ||
+      new Set(environments.map(({ name }) => name)).size !== environments.length)) {
+      throw new Error('Railway environment inventory is incomplete');
+    }
+    return environments;
   }
 
   /**
@@ -2098,19 +2184,28 @@ export class RailwayInfraProvider implements InfraProvider {
    * reject. Instances hang off `Environment`, so one query per environment serves every service in it,
    * keyed by service id.
    */
-  private async environmentInstances(projectId: string, environmentId: string, credential: RailwayCredential): Promise<Map<string, InstanceInfo>> {
-    const data = await this.transport.graphql<{ environment: { serviceInstances: { edges: { node: Record<string, unknown> }[] } | null } | null }>({
+  private async environmentInstances(projectId: string, environmentId: string, credential: RailwayCredential, requireComplete = false): Promise<Map<string, InstanceInfo>> {
+    const data = await this.transport.graphql<{ environment: { serviceInstances: {
+      edges: { node: Record<string, unknown> }[]; pageInfo: { hasNextPage: boolean };
+    } | null } | null }>({
       operation: 'environment.serviceInstances',
       credential,
       // `CustomDomain.status` is an OBJECT (verified + certificateStatus enum), not a scalar -- a mock
       // that accepted a string here hid it for a whole test cycle. Measured 2026-11-08.
-      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances { edges { node { id serviceId numReplicas source { image repo } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } } } }',
+      query: 'query ($projectId: String!, $environmentId: String!) { environment(projectId: $projectId, id: $environmentId) { serviceInstances(first: 100) { edges { node { id serviceId numReplicas source { image repo } latestDeployment { id status meta } activeDeployments { id status } domains { customDomains { id domain syncStatus status { verified certificateStatus verificationDnsHost verificationToken dnsRecords { fqdn hostlabel zone recordType requiredValue currentValue status purpose } } } serviceDomains { id domain syncStatus } } } } pageInfo { hasNextPage } } } }',
       variables: { projectId, environmentId },
     });
+    const page = data.environment?.serviceInstances;
+    if (requireComplete && (!Array.isArray(page?.edges) || page.pageInfo?.hasNextPage !== false)) {
+      throw new Error('Railway service placement inventory is incomplete');
+    }
     const out = new Map<string, InstanceInfo>();
-    for (const edge of data.environment?.serviceInstances?.edges ?? []) {
+    for (const edge of page?.edges ?? []) {
       const node = edge.node;
       const serviceId = typeof node.serviceId === 'string' ? node.serviceId : '';
+      if (requireComplete && (!serviceId || out.has(serviceId) || typeof node.id !== 'string' || !Array.isArray(node.activeDeployments))) {
+        throw new Error('Railway returned incomplete service placement details');
+      }
       if (!serviceId) continue;
       const deployment = node.latestDeployment as { id?: string; status?: string; meta?: { imageDigest?: unknown } } | null;
       const active = node.activeDeployments as Array<{ id?: string; status?: string }> | undefined;
@@ -2723,6 +2818,8 @@ export class RailwayInfraProvider implements InfraProvider {
     type Row = { id: string; name?: string };
     const volumes: { id: string; name: string }[] = [];
     let after: string | null = null;
+    const cursors = new Set<string>();
+    const seen = new Set<string>();
     do {
       const data: { project: { volumes: { edges: { node: Row }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } | null } =
         await this.transport.graphql({
@@ -2732,11 +2829,18 @@ export class RailwayInfraProvider implements InfraProvider {
           variables: { projectId, after },
         });
       const page = data.project?.volumes;
-      if (!page) throw new Error('Railway project volume inventory is unavailable');
-      volumes.push(...page.edges.map(({ node }) => ({ id: node.id, name: node.name ?? node.id })));
+      if (!Array.isArray(page?.edges) || typeof page.pageInfo?.hasNextPage !== 'boolean') {
+        throw new Error('Railway project volume inventory is incomplete');
+      }
+      for (const { node } of page.edges) {
+        if (!node?.id || seen.has(node.id)) throw new Error('Railway project volume inventory is incomplete');
+        seen.add(node.id);
+        volumes.push({ id: node.id, name: node.name ?? node.id });
+      }
       if (!page.pageInfo.hasNextPage) return volumes;
       const cursor: string | null = page.pageInfo.endCursor;
-      if (!cursor || cursor === after) throw new Error('Incomplete Railway volume inventory');
+      if (!cursor || cursors.has(cursor)) throw new Error('Railway project volume inventory is incomplete');
+      cursors.add(cursor);
       after = cursor;
     } while (after);
     return volumes;

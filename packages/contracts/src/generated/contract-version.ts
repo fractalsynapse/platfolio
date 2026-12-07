@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `884d3431a9ab1b8a`.
- * MAJOR 31.1.0 -> 32.0.0 (surface diff: 2 removed, 0 widened, 9 added, 0 reordered); acknowledged: Coordinate the spoke gateway and installation worker when adding the reviewed stop and resume actions to the internal deployment journal.
+ * Derived from the baseline digest `e80cbbadf8630a6b`.
+ * MINOR 32.0.0 -> 32.1.0 (surface diff: 0 removed, 0 widened, 61 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '32.0.0';
+export const CONTRACT_VERSION: string = '32.1.0';

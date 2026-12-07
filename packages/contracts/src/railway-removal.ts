@@ -4,6 +4,18 @@ import type { RailwayCredential, RailwayTransport } from './railway-transport.ts
 export type RailwayDeployment = { id: string; status: string };
 export type RailwayRemovalFailure = { step: string; code: string; message: string };
 
+export async function requestRailwayVolumeDeletion(
+  transport: RailwayTransport, credential: RailwayCredential, volumeId: string,
+): Promise<boolean> {
+  const result = await transport.graphql<{ volumeDelete: boolean }>({
+    operation: 'volumeDelete',
+    credential,
+    query: 'mutation ($volumeId: String!) { volumeDelete(volumeId: $volumeId) }',
+    variables: { volumeId },
+  }).catch(() => undefined);
+  return result?.volumeDelete === true;
+}
+
 const stopped = new Set(['FAILED', 'CRASHED', 'REMOVED', 'SKIPPED']);
 const wipeReadbackDelays = [0, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000];
 

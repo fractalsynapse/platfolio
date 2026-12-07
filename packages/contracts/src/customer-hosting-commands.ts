@@ -10,6 +10,7 @@ import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
 import { AppCheckpointIntentSchema, BackupScheduleChangeSchema } from './app-recovery.ts';
 import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
+import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -98,6 +99,12 @@ export const RetainedLifecycleCommandSchema = z.discriminatedUnion('mode', [
     bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }),
 ]);
 export type RetainedLifecycleCommand = z.infer<typeof RetainedLifecycleCommandSchema>;
+
+export const EnvironmentRemovalCommandSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...appBackupInput, mode: z.literal('review_remove'), stopped: RailwayRetainedPlacementSchema.optional() }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('remove'), removal: RailwayEnvironmentRemovalSchema }),
+]);
+export type EnvironmentRemovalCommand = z.infer<typeof EnvironmentRemovalCommandSchema>;
 
 export const AppBackupCommandSchema = z.discriminatedUnion('mode', [
   z.strictObject({ ...appBackupInput, mode: z.literal('inventory') }),

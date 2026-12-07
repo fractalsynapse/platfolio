@@ -404,7 +404,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         if (!this.projects.has(v.projectId as string)) throw new Error(`railway project.environments: Project not found [INTERNAL_SERVER_ERROR]`);
         const projectId = v.projectId as string;
         const nodes = [...this.environments.values()].filter((e) => e.projectId === projectId).map((node) => ({ node }));
-        return { project: { environments: { edges: nodes } } } as T;
+        return { project: { environments: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
       }
       case 'environmentCreate': {
         const input = v.input as { projectId: string; name: string; sourceEnvironmentId?: string };
@@ -842,7 +842,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           });
           void svc;
         }
-        return { environment: { serviceInstances: { edges: nodes } } } as T;
+        return { environment: { serviceInstances: { edges: nodes, pageInfo: { hasNextPage: false } } } } as T;
       }
       case 'serviceDomainCreate': {
         const input = v.input as { environmentId: string; serviceId: string };

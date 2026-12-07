@@ -88,3 +88,69 @@ test('a changed environment, storage mount, or missing binding blocks the review
   await assert.rejects(provider.resumeRetainedEnvironment(instanceId, pin, recipe, retained), /placement changed/);
   assert.equal(mock.deploys, deploys);
 });
+
+test('scoped removal waits for scheduled storage deletion and reconciles an interrupted Railway reply', async () => {
+  const { provider, mock, snapshot, instanceId, pin, recipe, retained } = await applied();
+  const production = snapshot.services.filter(({ environment }) => environment === 'production');
+  const plan = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  assert.deepEqual(plan.placement, retained);
+  const [disk] = retained.volumes;
+  assert.ok(disk);
+  let requests = 0;
+  const request = mock.graphql.bind(mock);
+  mock.graphql = async (call) => {
+    if (call.operation === 'volumeDelete') {
+      assert.equal(call.variables?.volumeId, disk.volumeId);
+      requests++;
+      const volume = mock.volumes.find(({ id }) => id === disk.volumeId)!;
+      volume.pendingDeletion = true;
+      throw new Error('Railway scheduled deletion, but the response was lost');
+    }
+    return request(call) as never;
+  };
+  const pending = await provider.removeAppEnvironment(instanceId, pin, plan);
+  assert.deepEqual(pending.volumesPendingDeletion, [disk.volumeId]);
+  assert.equal(pending.workloadsRemaining.length, 1, 'the database keeps its placement while its volume is scheduled');
+  assert.deepEqual(await provider.removeAppEnvironment(instanceId, pin, plan), pending);
+  assert.equal(requests, 1, 'retry verifies pending deletion without scheduling it again');
+  mock.volumes = mock.volumes.filter(({ id }) => id !== disk.volumeId);
+  const complete = await provider.removeAppEnvironment(instanceId, pin, plan);
+  assert.deepEqual(complete, { projectId: pin.projectId, environmentId: retained.environmentId,
+    volumesRemaining: [], volumesPendingDeletion: [], workloadsRemaining: [] });
+  assert.deepEqual(await provider.removeAppEnvironment(instanceId, pin, plan), complete);
+  const final = await provider.readState(instanceId);
+  assert.deepEqual(final.services, production);
+  assert.equal(mock.projects.size, 1);
+  assert.equal(mock.volumes.length, 1);
+  assert.notEqual(mock.volumes[0]!.environmentId, retained.environmentId);
+});
+
+test('scoped removal refuses a sibling attachment, an unplaced disk, or missing provider inventory', async () => {
+  const { provider, mock, snapshot, instanceId, pin, recipe, retained } = await applied();
+  const plan = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  const [disk] = retained.volumes;
+  const volume = mock.volumes.find(({ id }) => id === disk?.volumeId)!;
+  const sibling = mock.volumes.find(({ environmentId }) => environmentId !== retained.environmentId)!;
+  volume.environmentId = sibling.environmentId;
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /removal scope changed/);
+  volume.environmentId = 'unlisted-environment';
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /removal scope changed/);
+  volume.environmentId = retained.environmentId;
+  const request = mock.graphql.bind(mock);
+  mock.graphql = async (call) => call.operation === 'environment.serviceInstances' &&
+    call.variables?.environmentId === retained.environmentId
+    ? { environment: null } as never : request(call) as never;
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /inventory is incomplete/);
+  mock.graphql = async (call) => {
+    const result = await request<{ project: { environments: { pageInfo: { hasNextPage: boolean } } } }>(call);
+    if (call.operation === 'project.environments') result.project.environments.pageInfo.hasNextPage = true;
+    return result as never;
+  };
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /environment inventory is incomplete/);
+  mock.graphql = async (call) => call.operation === 'project.volumes'
+    ? { project: { volumes: { edges: [] } } } as never : request(call) as never;
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /volume inventory is incomplete/);
+  mock.graphql = request;
+  assert.deepEqual((await provider.readState(instanceId)).services, snapshot.services);
+  assert.equal(mock.volumes.length, 2);
+});
