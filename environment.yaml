@@ -782,6 +782,13 @@ variables:
     required: false
     deployedTo: local:compose-overlay
     note: "Base64 DER Ed25519 public verification key for the spoke recovery inventory."
+  - name: PLATFOLIO_RECOVERY_POLICY_DIR
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: local:compose-overlay
+    note: "Owner-controlled policy directory writable by the spoke API and readable by the independent runner."
   - name: PLATFOLIO_LAUNCH_TEAM
     kind: value
     secret: false

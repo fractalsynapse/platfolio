@@ -221,8 +221,25 @@ the inventory directory read-only into that API and set `PLATFOLIO_RECOVERY_INVE
 the inventory file inside the mount. The API service account needs read access to the document.
 Mount the directory so that an atomic replacement is visible to a running API. Open
 **Administration → Backup and recovery** as the original local owner to read the results.
-The page shows the last inventory verification and warns after 24 hours. The owner manages
-capture timing and retention for these manual copies. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
+The page shows the last inventory verification and warns after 24 hours.
+
+To schedule copies, give the API a dedicated writable policy directory through
+`PLATFOLIO_RECOVERY_POLICY_DIR`. Give the external runner read access to that same directory.
+Publish an inventory before enabling the policy. An empty signed inventory verifies the initial
+storage connection before the runner creates its first copy. The owner can set cadence and
+retention in **Backup and recovery → Edit backup policy**. The application reports backup
+coverage when the runner supplies verified captures. An enabled policy also reports an overdue
+capture when the latest copy falls outside the chosen cadence.
+
+Run `spoke:recovery due` with the installation ID, `--policy-directory`, `--signing-key`, and
+`--output` from the existing owner maintenance timer. It returns `due` or `not_due` without
+touching Compose. On a due result, use the approved maintenance process to stop the Compose
+project and any separately running worker. Call `spoke:recovery tick` with those same options
+plus the capture arguments above. The runner checks cadence again, verifies the new copy, and
+publishes a fresh inventory. Only expired authenticated copies for that workspace are removed,
+after successful verification. Restart the source and its writers at the end of the maintenance
+job even if capture fails. Run the timer outside the spoke so its stop step leaves the runner
+alive. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
 
 ### Dispatch a source build from a spoke
 

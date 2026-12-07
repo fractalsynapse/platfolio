@@ -37,6 +37,7 @@ const rollback = operation.action === 'rollback_images';
 const checkpoint = operation.action === 'create_checkpoint';
 const restore = operation.action === 'restore';
 const backupPolicy = operation.action === 'set_backup_policy';
+const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || stage || promotion || rollback || restore;
 const build = operation.action === 'build_source';
 const retention = operation.action === 'retain_release';
@@ -46,13 +47,14 @@ const preparedApp = operation.action === 'prepare_app' || starter;
 const disconnectName = connectionChangeName(operation.action);
 const disconnect = Boolean(disconnectName);
 const setup = mail || vault || marketplace;
-if (!team && !setup) return Astro.rewrite('/404');
+if (!team && !setup && !workspaceBackup) return Astro.rewrite('/404');
 const fromSetup = setup && installationRole() === 'spoke' && Astro.url.searchParams.get('from') === 'setup';
 const authorization = marketplace && fromSetup ? marketplaceAuthorization(Astro.url) : undefined;
 if (authorization) Astro.response.headers.set('Referrer-Policy', 'same-origin');
 const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Administration');
 const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
 const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : '/dashboard/administration';
+const backupsPage = workspaceBackup ? base + '/recovery' : base + '/backups';
 if (team && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
@@ -102,7 +104,8 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
   : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected commit.')
   : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
-  : backupPolicy ? ready ? 'Review the latest coverage and any gaps on the team’s Backups page.' : 'The spoke is checking which app storage Railway can protect.'
+  : backupPolicy ? workspaceBackup ? 'Review the schedule and latest evidence in Backup and recovery.'
+      : ready ? 'Review the latest coverage and any gaps on the team’s Backups page.' : 'The spoke is checking which app storage Railway can protect.'
   : checkpoint ? ready ? 'The spoke confirmed the exact images and the backups for the selected storage.'
     : working ? 'The spoke is checking the exact release and waiting for Railway backup evidence.' : 'Review the issue before using this checkpoint.'
   : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
@@ -144,7 +147,7 @@ const reviewed = (disconnect || restore) && operation.planId && await client.GET
 const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
 const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
-const navigationPath = backupPolicy ? base + '/backups' : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
+const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
@@ -205,7 +208,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
       </form>}
-      {backupPolicy && <a class="button primary" href={base + '/backups'}>Back to backups</a>}
+      {backupPolicy && <a class="button primary" href={backupsPage}>Back to backups</a>}
       {restoreLink && !ready && operation.state !== 'cancelled' && <a href={restoreLink} target="_blank" rel="noreferrer">Open Railway</a>}
       {lifecyclePage && (!restore || !ready) && <a href={lifecyclePage}>Back to Lifecycle</a>}
       {operation.cancellable && <form method="post">

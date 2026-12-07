@@ -141,9 +141,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const backupService = backupsEnabled && customer && worker && teamBackups(context.store, customer.teamId, id, siteOrigin, readHosting,
         (input) => worker.call('hosting-app-backups', input), () => context.logger.warn('Could not verify team backup coverage.'));
       const backups = backupService ? bindTeamBackups(contract, context, backupService) : undefined;
-      const recoveryRoutes = backupsEnabled && customer && customer.ownerSubject
-        ? bindSpokeRecovery(contract, context, id, { issuer: config.issuer, subject: customer.ownerSubject, teamId: customer.teamId }, env)
-        : [];
+      const recovery = backupsEnabled && customer && customer.ownerSubject
+        ? bindSpokeRecovery(contract, context, id, { issuer: config.issuer, subject: customer.ownerSubject, teamId: customer.teamId }, env, siteOrigin)
+        : undefined;
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
@@ -292,7 +292,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const operationId = String(path.operationId);
         return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
           await applications.readOperation(personId, operationId) ?? (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
-          (backupService ? await backupService.readOperation(personId, operationId) : undefined) ??
+          (backupService ? await backupService.readOperation(personId, operationId) : undefined) ?? await recovery?.readOperation(personId, operationId) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
@@ -388,7 +388,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
-        ...(backups ? [backups.route] : []), ...recoveryRoutes,
+        ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }

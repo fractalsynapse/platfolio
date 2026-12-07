@@ -61,6 +61,13 @@ test('only the interactive local owner can read signed whole-spoke backup eviden
   assert.equal((await product.GET('/recovery/restore-points', { headers: auth(subject, 'another-client') })).response.status, 403);
   assert.equal((await status()).data?.lastVerifiedAt, undefined);
   assert.deepEqual((await listing()).data?.items, []);
+  const policy = { enabled: true, cadenceMinutes: 30, retentionDays: 7, coverage: [], storageConnectionId: 'owner-recovery-storage' };
+  const savePolicy = (revision: string, key: string, body = policy, input = headers) => product.PUT('/recovery/backup-policy', {
+    headers: input, params: { header: { 'If-Match': revision, 'Idempotency-Key': 'recovery-test-' + key } }, body,
+  });
+  const initial = (await status()).response.headers.get('etag');
+  assert.ok(initial);
+  assert.equal((await savePolicy(initial, 'owner-schedule')).response.status, 422);
 
   const archiveKey = randomBytes(32);
   const image = 'sha256:' + 'b'.repeat(64);
@@ -75,6 +82,18 @@ test('only the interactive local owner can read signed whole-spoke backup eviden
   assert.equal(current.data?.lastVerifiedAt, published.observedAt);
   assert.ok(current.data?.coverage.includes('Local identity'));
   assert.equal(current.data?.policy.enabled, false);
+  const [update, replay] = await Promise.all([savePolicy(initial, 'owner-schedule'), savePolicy(initial, 'owner-schedule')]);
+  assert.equal(update.response.status, 202);
+  assert.equal(replay.response.status, 202);
+  assert.ok(update.data?.id);
+  assert.equal(replay.data?.id, update.data.id);
+  assert.equal((await savePolicy(initial, 'stale-request')).response.status, 412);
+  assert.equal((await savePolicy(initial, 'owner-schedule', { ...policy, retentionDays: 8 })).response.status, 409);
+  assert.equal((await savePolicy(initial, 'outside-owner', policy, auth('another-owner'))).response.status, 404);
+  assert.deepEqual((await status()).data?.policy, policy);
+  const operation = { path: { operationId: update.data.id } };
+  assert.equal((await product.GET('/operations/{operationId}', { headers, params: operation })).data?.state, 'succeeded');
+  assert.equal((await product.GET('/operations/{operationId}', { headers: auth('another-owner'), params: operation })).response.status, 404);
   const first = await listing();
   const cursor = first.data?.nextCursor;
   assert.ok(cursor);

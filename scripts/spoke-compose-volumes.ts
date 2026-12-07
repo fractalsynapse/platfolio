@@ -100,10 +100,10 @@ export function composeRecoveryVolumes(config: string, project: string, workerDi
 
   return {
     inspect,
-    async reserveTarget() {
+    async reserve(purpose: 'restore' | 'backup') {
       const id = await docker(['create', '--pull', 'never', '--network', 'none', '--read-only', '--name',
-        project + '-restore-lock', '--entrypoint', 'true', image]).catch(() => {
-        throw new Error('Could not reserve the restore target. Check for another recovery process for this project.');
+        project + '-recovery-lock', '--entrypoint', 'true', image]).catch(() => {
+        throw new Error('Could not reserve project storage for ' + purpose + '. Check for another recovery process for this project.');
       });
       return async () => { await docker(['rm', '-v', id]); };
     },

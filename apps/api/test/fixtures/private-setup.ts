@@ -23,7 +23,7 @@ import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
 import { interruptedRegistryProxy } from './interrupted-registry.ts';
 import { browserBuildReport } from './build-report-browser.ts';
-import { prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
+import { initializeRecoveryStore, prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
@@ -283,6 +283,7 @@ try {
   }
   const runtime: ChildProcess[] = [];
   const recoveryInventory = wholeSpoke ? await prepareRecoveryInventory(directory) : undefined;
+  if (recoveryInventory) await initializeRecoveryStore(directory, placement.spokeId, recoveryInventory);
   async function startRuntime(launchState: string, suffix = '') {
     const state = { ...env, PLATFOLIO_LAUNCH_STATE_DIR: launchState };
     runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
@@ -310,6 +311,7 @@ try {
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
+      ...(wholeSpoke ? { PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP: '1' } : {}),
       PLAYWRIGHT_REGISTRY_MODE: external ? 'existing' : 'included',
       PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile, outageFile }) } });
   processes.push(browser);

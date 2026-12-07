@@ -69,7 +69,7 @@ export async function captureSpokeRecovery(directory: string, source: SpokeRecov
   }
 }
 
-async function indexAt(directory: string, key: Buffer) {
+export async function readSpokeRecoveryIndex(directory: string, key: Buffer) {
   const path = join(directory, manifestFile);
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
@@ -99,7 +99,7 @@ async function decrypt(directory: string, name: SpokeRecoveryPart, member: Compo
 }
 
 export async function verifySpokeRecovery(directory: string, key: Buffer) {
-  const index = await indexAt(directory, key);
+  const index = await readSpokeRecoveryIndex(directory, key);
   const encryptionKey = keyFor(key, index.id);
   for (const part of spokeRecoveryParts) {
     await decrypt(directory, part, index.archives[part], encryptionKey, new Writable({ write(_chunk, _encoding, callback) { callback(); } }));

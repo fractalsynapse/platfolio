@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 
@@ -27,7 +28,8 @@ test('the existing local owner signs in to the restored workspace at its rehears
   await expect(page.getByRole('heading', { name: 'Backup and recovery' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Backup coverage' })).toBeVisible();
   await expect(page.getByText('Application projects and external storage need their own recovery points.')).toBeVisible();
-  await expect(page.getByText('Manual recovery copies')).toBeVisible();
+  await expect(page.getByText('Every 30 minutes', { exact: true })).toBeVisible();
+  await expect(page.getByText('7 days', { exact: true })).toBeVisible();
   await captureLayout(page, info, 'workspace-backup-coverage');
   await page.getByRole('link', { name: 'Review point' }).click();
   await expect(page.getByRole('heading', { name: 'Backup record' })).toBeVisible();
@@ -42,4 +44,13 @@ test('the existing local owner signs in to the restored workspace at its rehears
   const text = await readFile((await instructions.path())!, 'utf8');
   expect(text).toContain('Check sign-in, Vault and a retained image pull');
   await captureLayout(page, info, 'workspace-recovery-instructions');
+
+  const policyDirectory = join(dirname(process.env.PLAYWRIGHT_RECOVERY_PIN_FILE!), 'recovery-policy');
+  await rename(policyDirectory, policyDirectory + '.offline');
+  try {
+    await page.getByRole('link', { name: 'Back to backup and recovery' }).click();
+    await expect(page.getByRole('status')).toContainText('The last verified restore point is still available.');
+    await expect(page.getByRole('link', { name: 'Review point' })).toBeVisible();
+    await captureLayout(page, info, 'workspace-recovery-policy-unavailable');
+  } finally { await rename(policyDirectory + '.offline', policyDirectory); }
 });

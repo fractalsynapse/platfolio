@@ -2,41 +2,53 @@ import { createHash } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import { recoveryInventoryReader, type RecoveryInventory } from './recovery-inventory.ts';
+import type { spokeRecoveryPolicies } from './recovery-policy.ts';
+import { spokeRecoveryStorage } from '../../contracts/src/spoke-recovery-policy.ts';
 
 type Types = components['schemas'];
 const scopes = ['Workspace configuration', 'Local identity', 'Secret storage', 'Retained images', 'Private worker configuration'];
 const backupStatus = { enabled: false, cadenceMinutes: 1440, retentionDays: 30, coverage: [] };
-const storageConnectionId = 'owner-recovery-storage';
 
-export function spokeRecoveryStatus(workspace: string, file: string | undefined, key: string | undefined, clock = () => new Date()) {
+export function spokeRecoveryStatus(workspace: string, file: string | undefined, key: string | undefined, clock = () => new Date(),
+  policies?: ReturnType<typeof spokeRecoveryPolicies>) {
   const configured = Boolean(file || key);
   let read: ReturnType<typeof recoveryInventoryReader> | undefined;
   try { if (file && key) read = recoveryInventoryReader(workspace, file, key); } catch { /* Report unavailable evidence to the owner. */ }
 
   async function observe() {
     const now = clock();
-    const inventory = await read?.(now).catch(() => undefined);
+    const [inventory, policy] = await Promise.all([
+      read?.(now).catch(() => undefined),
+      policies?.current().then((current) => ({ current, unavailable: false }))
+        .catch(() => ({ current: undefined, unavailable: true })),
+    ]);
+    const current = policy?.current;
     const last = inventory?.points[0];
     const stale = Boolean(last && inventory && now.getTime() - Date.parse(inventory.observedAt) > backupStatus.cadenceMinutes * 60_000);
-    return { inventory, last, stale };
+    const overdue = Boolean(current?.policy.enabled && now.getTime() - Date.parse(last?.capturedAt ?? current.savedAt) >= current.policy.cadenceMinutes * 60_000);
+    return { inventory, last, stale, overdue, current, policyUnavailable: policy?.unavailable };
   }
 
   return {
+    async storeVerified() { return Boolean(await read?.(clock()).catch(() => undefined)); },
     async status() {
-      const { inventory, last, stale } = await observe();
+      const { inventory, last, stale, overdue, current, policyUnavailable } = await observe();
       const gaps: Types['Issue'][] = [];
-      if (configured && !inventory) gaps.push({ code: 'integration_unverified', message: 'The owner’s recovery inventory could not be verified. Check the storage mount, installation ID and public key.' });
+      if (policyUnavailable) gaps.push({ code: 'provider_unavailable', field: 'policy', message: 'The backup policy cannot be read. Check the owner’s policy directory.' });
+      if (configured && !inventory) gaps.push({ code: 'integration_unverified', field: 'storageConnectionId', message: 'The owner’s recovery inventory could not be verified. Check the storage mount, installation ID and public key.' });
       if (!last) gaps.push({ code: 'integration_unverified', message: 'No workspace recovery point has been verified. Save and verify a recovery copy from the owner’s recovery runner.' });
-      if (stale) gaps.push({ code: 'provider_state_uncertain', message: 'The latest inventory check is more than a day old. Verify the owner’s recovery storage again.' });
+      if (stale) gaps.push({ code: 'provider_state_uncertain', field: 'inventory', message: 'The latest inventory check is more than a day old. Verify the owner’s recovery storage again.' });
+      if (overdue) gaps.push({ code: 'provider_state_uncertain', field: 'schedule', message: 'The scheduled backup is overdue. Check the owner recovery runner and its latest capture.' });
       if (inventory?.unverifiedCount) gaps.push({ code: 'integration_unverified', message: `${inventory.unverifiedCount} recovery copies could not be verified for this workspace.` });
       if (last) gaps.push({ code: 'unsupported_capability', message: 'Application projects and external storage need their own recovery points.' });
       if (last?.uncoveredCount) gaps.push({ code: 'unsupported_capability', message: `${last.uncoveredCount} additional workspace mounts need their own recovery points.` });
       const body: Types['BackupStatus'] = {
-        policy: { ...backupStatus, ...(configured ? { storageConnectionId } : {}) },
+        policy: current?.policy ?? { ...backupStatus, ...(configured ? { storageConnectionId: spokeRecoveryStorage } : {}) },
         coverage: last ? scopes : [], gaps,
         ...(last && inventory ? { lastVerifiedAt: inventory.observedAt, potentialDataLossSince: last.capturedAt } : {}),
       };
-      return { status: 200 as const, body, etag: '"' + createHash('sha256').update(JSON.stringify(body)).digest('base64url') + '"' };
+      return { status: 200 as const, body,
+        etag: policies?.etag(current) ?? '"' + createHash('sha256').update(JSON.stringify(body)).digest('base64url') + '"' };
     },
     async list(cursor: string | undefined, limit: number) {
       const { inventory, stale } = await observe();

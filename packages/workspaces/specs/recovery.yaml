@@ -14,7 +14,7 @@ installationRecovery:
       never-started Compose project with the exact runtime images and empty owned storage. Restore
       bytes, but leave service startup and DNS cutover to the owner. A partial apply requires a fresh
       target. Verify owner sign-in, saved configuration, Vault access and a cold registry pull before cutover.
-    boundary: This is the offline Compose adapter. A native Railway restore, online scheduling,
+    boundary: This is the offline Compose adapter. A native Railway restore, online snapshots,
       external stores, and browser-owned recovery placement require their own observations.
   runningWorkspaceInventory:
     http: [getSpokeBackupStatus, listSpokeRestorePoints]
@@ -27,6 +27,18 @@ installationRecovery:
       An observed point is distinct from an enabled scheduled backup policy.
     browser: Administration shows coverage, a paged restore point list, and read-only point details.
       Offline Compose restoration uses the owner's independently retained copy and recovery command.
+  scheduledCopies:
+    http: setSpokeBackupPolicy
+    authority: Only the interactive local owner can change the cadence and retention for its
+      operator-configured recovery store. A signed inventory from that store must be readable before
+      enabling a schedule. Recovery keys and Docker access stay on the owner's external runner.
+    journal: Save a revision and its operation together in the owner-configured policy directory.
+      Conditional changes compare the saved revision. Identical retries return the same operation.
+    execution: The external owner runner checks cadence and captures quiesced Compose storage in the
+      approved maintenance process. A due tick checks and publishes the new copy before pruning
+      expired copies of the same installation. An incomplete capture preserves prior usable points.
+    evidence: Saving a verified policy confirms the recovery storage and the accepted schedule.
+      Fresh backup coverage depends on a recent capture as well as successful inventory verification.
   references:
     containers: https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes
     keycloak: https://www.keycloak.org/server/importExport

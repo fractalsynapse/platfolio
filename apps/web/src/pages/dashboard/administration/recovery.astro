@@ -4,9 +4,10 @@ import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
 import ObservationTime from '../../../features/deployment/ObservationTime.astro';
+import RecoveryPolicy from '../../../features/setup/RecoveryPolicy.astro';
 import { installationRole } from '../../../server/installation.ts';
 import { productClient } from '../../../server/product.ts';
-import { sessionUnavailable } from '../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
 
 if (installationRole() !== 'spoke') return Astro.rewrite('/404');
 const identity = Astro.locals.identity;
@@ -16,6 +17,7 @@ const href = '/dashboard/administration/recovery';
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const selected = Astro.url.searchParams.get('point');
 const requirements = Astro.url.searchParams.get('view') === 'requirements';
+const editing = Astro.request.method === 'POST' || Astro.url.searchParams.get('view') === 'policy';
 const [status, list] = await Promise.all([
   client.GET('/recovery/backup-status').catch(() => null),
   client.GET('/recovery/restore-points', { params: { query: cursor ? { cursor } : {} } }).catch(() => null),
@@ -23,12 +25,35 @@ const [status, list] = await Promise.all([
 if ([status, list].some((result) => [403, 404, 405].includes(result?.response.status ?? 0))) return Astro.rewrite('/404');
 if (!status?.data || !list?.data) return sessionUnavailable();
 const { policy, coverage, gaps, lastVerifiedAt, potentialDataLossSince } = status.data;
+const issue = gaps.find(({ field }) => field && ['schedule', 'storageConnectionId', 'policy', 'inventory'].includes(field));
+const revision = status.response.headers.get('ETag');
+if (!revision) return sessionUnavailable();
+let draft = policy;
+let error: string | undefined;
+let requestKey: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const field = (key: string) => String(form?.get(key) ?? '');
+  requestKey = field('requestKey');
+  draft = { enabled: field('enabled') === 'yes', cadenceMinutes: Number(field('cadence')), retentionDays: Number(field('retention')),
+    coverage: [], storageConnectionId: field('storage') };
+  const saved = await client.PUT('/recovery/backup-policy', { params: { header: { 'If-Match': field('revision'), 'Idempotency-Key': requestKey } },
+    body: draft }).catch(() => null);
+  if (saved?.data) return redirect('/dashboard/operations/' + encodeURIComponent(saved.data.id));
+  if ([403, 404].includes(saved?.response.status ?? 0)) return Astro.rewrite('/404');
+  Astro.response.status = saved?.response.status ?? 503;
+  error = saved?.error?.detail ?? 'Platfolio couldn’t save the backup policy.';
+  if (saved?.response.status === 412) {
+    draft = policy;
+    requestKey = undefined;
+  }
+}
 const { items, nextCursor } = list.data;
 const point = selected ? items.find(({ id }) => id === selected) : undefined;
 if (selected && !point) return Astro.rewrite('/404');
 const page = cursor ? href + '?' + new URLSearchParams({ cursor }) : href;
 const review = (id: string) => href + '?' + new URLSearchParams({ point: id, ...(cursor ? { cursor } : {}) });
-const title = point ? 'Restore point' : requirements ? 'Owner recovery instructions' : 'Backup and recovery';
+const title = point ? 'Restore point' : requirements ? 'Owner recovery instructions' : editing ? 'Backup policy' : 'Backup and recovery';
 const ownerNeeds = [
   ['Owner-held recovery key', 'Keep the key for this encrypted copy separately in storage the owner can reach.'],
   ['Backup storage access', 'Keep the encrypted recovery copy outside this workspace.'],
@@ -46,7 +71,14 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
 ---
 <InstallationAdministration {title} recovery>
   <WorkspaceHeading {title} description={requirements ? 'Keep these instructions outside this private workspace.' : 'Prepare for recovery of the whole private workspace.'} />
-  {requirements ? <section class="workspace-block">
+  {issue && !editing && !requirements && !point && <div class="backup-notice workspace-heading-actions" role="status">
+    <div><strong>{issue.field === 'policy' ? 'Backup policy unavailable' : 'The latest backup could not be verified'}</strong>
+      <div>{issue.message}{lastVerifiedAt && ' The last verified restore point is still available.'}</div>
+    </div>
+    <a class="button secondary" href={href + '?view=requirements'}>View recovery requirements</a>
+  </div>}
+  {editing ? <RecoveryPolicy policy={draft} {revision} {href} {...(error ? { error } : {})} {...(requestKey ? { requestKey } : {})} />
+  : requirements ? <section class="workspace-block">
     <h2>What the owner needs</h2>
     <ul class="panel recovery-list">
       {ownerNeeds.map(([label, detail]) => <li><div><strong>{label}</strong><small>{detail}</small></div>
@@ -73,7 +105,8 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
     </aside>
   </div> : !policy.storageConnectionId ? <section class="workspace-block">
     <div class="workspace-notice workspace-heading-actions"><div><strong>Set up workspace backups</strong>
-      <div>Keep a recovery copy in storage you can reach when this workspace is down.</div></div></div>
+      <div>Keep a recovery copy in storage you can reach when this workspace is down.</div></div>
+      <a class="button secondary" href={href + '?view=policy'}>Set up backup policy</a></div>
     <a href={href + '?view=requirements'}>View recovery requirements</a>
   </section> : <div class="recovery-columns">
     <div class="recovery-main">
@@ -97,7 +130,7 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
         <h2>Backup coverage</h2>
         <ul class="panel recovery-list">
           {coverage.map((item) => <li><strong>{item}</strong><StatusChip tone="success">In latest verified copy</StatusChip></li>)}
-          {gaps.map(({ message }) => <li><span>{message}</span><StatusChip tone="attention">Needs attention</StatusChip></li>)}
+          {gaps.filter((gap) => gap !== issue).map(({ message }) => <li><span>{message}</span><StatusChip tone="attention">Needs attention</StatusChip></li>)}
         </ul>
       </section>
     </div>
@@ -105,11 +138,14 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
       <section class="workspace-block">
         <h2>Backup policy</h2>
         <WorkspaceFacts stacked>
-          <div><dt>Schedule</dt><dd>{policy.enabled ? 'Every ' + policy.cadenceMinutes + ' minutes' : 'Manual recovery copies'}</dd></div>
+          <div><dt>Schedule</dt><dd>{gaps.some(({ field }) => field === 'policy') ? 'Unavailable'
+            : policy.enabled ? 'Every ' + policy.cadenceMinutes + ' minutes' : 'Manual recovery copies'}</dd></div>
+          {policy.enabled && <div><dt>Retention</dt><dd>{policy.retentionDays} days</dd></div>}
           <div><dt>Destination</dt><dd>Owner-controlled storage</dd></div>
           {lastVerifiedAt && <div><dt>Last verified</dt><dd><ObservationTime value={lastVerifiedAt} /></dd></div>}
           {potentialDataLossSince && <div><dt>Potential data loss</dt><dd>Changes after <ObservationTime value={potentialDataLossSince} /></dd></div>}
         </WorkspaceFacts>
+        <div class="workspace-actions"><a class="button secondary" href={href + '?view=policy'}>Edit backup policy</a></div>
       </section>
       <section class="panel recovery-card">
         <h2>If this workspace is unavailable</h2>
@@ -121,6 +157,7 @@ const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURICompone
 </InstallationAdministration>
 
 <style>
+  .backup-notice { margin-block-end: 1rem; padding: .7rem .85rem; border-radius: var(--radius); color: var(--attention); background: var(--attention-bg); }
   .recovery-columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(13rem, 2fr); gap: 1rem; align-items: start; }
   .recovery-main { display: grid; gap: 1rem; min-width: 0; }
   .recovery-card { padding: .85rem; }

@@ -2,11 +2,11 @@ import { createPrivateKey, createPublicKey, randomUUID, sign, verify } from 'nod
 import { constants } from 'node:fs';
 import { open, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { SpokeRecoveryIndexSchema, SpokeRecoveryInventoryEnvelopeSchema, SpokeRecoveryInventorySchema }
+import { SpokeRecoveryIndexSchema, SpokeRecoveryInventoryEnvelopeSchema, SpokeRecoveryInventorySchema, spokeRecoveryInventoryLimit }
   from '../../contracts/src/spoke-recovery-bundle.ts';
-import { verifySpokeRecovery } from './recovery-bundle.ts';
+import { readSpokeRecoveryIndex, verifySpokeRecovery } from './recovery-bundle.ts';
 
-const maxSize = 512 * 1024;
+const maxSize = 1024 * 1024;
 const pointId = SpokeRecoveryIndexSchema.shape.id;
 export type RecoveryInventory = ReturnType<typeof SpokeRecoveryInventorySchema.parse>;
 
@@ -24,32 +24,69 @@ async function readBounded(path: string, limit: number, privateFile = false) {
   } finally { await file.close(); }
 }
 
-export async function publishRecoveryInventory(directory: string, workspace: string, archiveKey: Buffer, signingKey: string, output: string) {
+async function readSigningKey(signingKey: string) {
   const credential = await readBounded(signingKey, 8192, true);
   const signer = (() => { try { return createPrivateKey(credential); } finally { credential.fill(0); } })();
   if (signer.asymmetricKeyType !== 'ed25519') throw new Error('Use a private Ed25519 inventory signing key');
-  const candidates = (await readdir(directory, { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory() && pointId.safeParse(entry.name).success);
-  if (candidates.length > 1000) throw new Error('Keep at most 1000 points in the selected recovery store');
+  return signer;
+}
+
+export async function ownerInventoryReader(workspace: string, output: string, signingKey: string) {
+  const signer = await readSigningKey(signingKey);
+  return recoveryInventoryReader(workspace, output, createPublicKey(signer).export({ format: 'der', type: 'spki' }).toString('base64'));
+}
+
+async function candidatesIn(directory: string) {
+  return (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && pointId.safeParse(entry.name).success).map(({ name }) => name);
+}
+
+export async function recoverUnpublishedPoint(directory: string, workspace: string, key: Buffer, now: Date, cadence: number) {
+  const candidates = await candidatesIn(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  const cutoff = now.getTime() - cadence * 60_000;
+  for (const id of candidates) {
+    const path = join(directory, id);
+    const index = await readSpokeRecoveryIndex(path, key).catch(() => undefined);
+    if (index?.workspace !== workspace || index.id !== id || Date.parse(index.createdAt) <= cutoff || Date.parse(index.createdAt) > now.getTime()) continue;
+    const checked = await verifySpokeRecovery(path, key).catch(() => undefined);
+    if (checked?.id === id && checked.workspace === workspace) return checked;
+  }
+}
+
+export async function publishRecoveryInventory(directory: string, workspace: string, archiveKey: Buffer, signingKey: string, output: string,
+  capture?: { verifiedPoint: string; expiry: () => Promise<number | undefined> }) {
+  const signer = await readSigningKey(signingKey);
   const points: RecoveryInventory['points'] = [];
   let unverifiedCount = 0;
-  for (const candidate of candidates) {
+  for (const id of await candidatesIn(directory)) {
     try {
-      const point = await verifySpokeRecovery(join(directory, candidate.name), archiveKey);
-      if (point.id !== candidate.name || point.workspace !== workspace) throw new Error('Recovery point scope differs');
+      const point = await verifySpokeRecovery(join(directory, id), archiveKey);
+      if (point.id !== id || point.workspace !== workspace) throw new Error('Recovery point scope differs');
       points.push({ id: point.id, capturedAt: point.createdAt, uncoveredCount: point.uncovered.length });
     } catch { unverifiedCount++; }
   }
   points.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt) || a.id.localeCompare(b.id));
+  if (capture && !points.some(({ id }) => id === capture.verifiedPoint)) {
+    throw new Error('The new recovery copy failed verification');
+  }
+  const expireBefore = await capture?.expiry();
+  const expired = expireBefore !== undefined ? points.filter(({ id, capturedAt }) =>
+    id !== capture?.verifiedPoint && Date.parse(capturedAt) < expireBefore) : [];
+  const expiredIds = new Set(expired.map(({ id }) => id));
+  const retained = points.filter(({ id }) => !expiredIds.has(id)).slice(0, spokeRecoveryInventoryLimit);
   const inventory = SpokeRecoveryInventorySchema.parse({ format: 'platfolio-spoke-recovery-inventory-v1', workspace,
-    observedAt: new Date().toISOString(), unverifiedCount, points });
+    observedAt: new Date().toISOString(), unverifiedCount, points: retained });
   const signature = sign(null, Buffer.from(JSON.stringify(inventory)), signer).toString('hex');
   const partial = join(dirname(output), '.pending-inventory-' + randomUUID());
   try {
     await writeFile(partial, JSON.stringify({ inventory, signature }) + '\n', { mode: 0o640, flag: 'wx' });
     await rename(partial, output);
   } finally { await rm(partial, { force: true }); }
-  return { observedAt: inventory.observedAt, verified: points.length, unverified: unverifiedCount };
+  for (const point of expired) await rm(join(directory, point.id), { recursive: true });
+  return { observedAt: inventory.observedAt, verified: retained.length, unverified: unverifiedCount };
 }
 
 export function recoveryInventoryReader(workspace: string, path: string, publicKey: string) {
