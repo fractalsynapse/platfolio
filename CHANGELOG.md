@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Test the assembled private spoke before publishing images (#288)
+
+Image CI boots the packaged API and worker with their own database, identity,
+and Vault. It checks the fresh schema, MCP authentication, and worker report scope.
+
 ### Added — Check private worker processing from the environment (#288)
 
 Owners can check the selected deployment’s private worker reports and reopen a
