@@ -1,12 +1,17 @@
 import { z } from 'zod';
 import type { AppBuild } from './app-build.ts';
-import { HostingPlacementSchema } from './infra.ts';
+import { EnvironmentPlanSchema, HostingPlacementSchema } from './infra.ts';
 import { RailwayEnvironmentRemovalResultSchema } from './railway-environment-removal.ts';
 import { railwayIngress } from './railway-app-domains.ts';
 
 export const AppDeploymentServiceSchema = z.strictObject({
   service: z.string().min(1), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   deploymentId: z.string().min(1).max(160),
+});
+export const AppDeploymentDatabaseSchema = z.strictObject({
+  ...EnvironmentPlanSchema.shape.databases.element.shape,
+  instanceId: z.string().min(1).max(160),
+  observedAt: z.iso.datetime(),
 });
 export const AppDeploymentRecordSchema = z.strictObject({
   id: z.uuid(),
@@ -28,6 +33,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   configurationDeploymentId: z.string().min(1).max(160).optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  managedDatabases: AppDeploymentDatabaseSchema.array().max(100).optional(),
   reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'secret_required', 'pin_changed', 'registry', 'volume_changed',
     'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy', 'rollback_unhealthy', 'recovery_required',
     'restore_approval', 'restore_writers', 'restore_data', 'restore_volume', 'removal_dependants', 'removal_pending']).optional(),

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { physicalServiceName, samplePlan, type StateSnapshot } from '@platfolio/contracts';
-import { deploymentObservation } from '../src/deployment-evidence.ts';
+import { AppDeploymentRecordSchema, queuedAppDeployment } from '../../contracts/src/app-deployment.ts';
+import { deploymentEvidence, deploymentObservation } from '../src/deployment-evidence.ts';
 
 function fixture() {
   const plan = samplePlan({ provider: 'railway' });
@@ -38,6 +40,27 @@ test('deployment evidence records placement only for the approved workspace', ()
   assert.deepEqual(deploymentObservation(plan, snapshot, 'workspace-a')?.placement, snapshot.placement);
   assert.equal(deploymentObservation(plan, snapshot, 'different-workspace')?.placement, undefined);
   assert.equal(deploymentObservation(plan, snapshot)?.placement, undefined);
+});
+
+test('deployment evidence admits only a running managed database in the reviewed environment', () => {
+  const { plan, snapshot, environment } = fixture();
+  environment.databases = [{ name: 'app-db', kind: 'postgres' }];
+  const managed = { name: physicalServiceName('app-db', environment.name), environment: environment.name,
+    externalId: 'fixture-database', status: 'live' as const, image: 'postgres:17', numReplicas: 1 };
+  const withDatabase = (...services: StateSnapshot['services']) => deploymentObservation(plan, { ...snapshot, services: [...snapshot.services, ...services] });
+  const observation = withDatabase(managed, { ...managed, environment: 'staging', externalId: 'fixture-staging-database' });
+  assert.deepEqual(observation?.managedDatabases, [{ name: 'app-db', kind: 'postgres', instanceId: 'fixture-database', observedAt: snapshot.capturedAt }]);
+  assert.equal(observation?.observed.length, 1);
+  const intent = { id: randomUUID(), appId: randomUUID(), teamId: plan.teamId, actorId: 'owner', environment: environment.name,
+    createdAt: snapshot.capturedAt, action: 'deploy' as const, approvalId: randomUUID(), mappingRevision: 'reviewed' };
+  const saved = AppDeploymentRecordSchema.parse(JSON.parse(JSON.stringify({ ...queuedAppDeployment(intent), ...observation, state: 'succeeded' })));
+  assert.deepEqual(saved.managedDatabases, observation?.managedDatabases);
+  assert.doesNotMatch(JSON.stringify(deploymentEvidence(saved)), /fixture-database/);
+  for (const candidate of [{ ...managed, numReplicas: 0 }, { ...managed, status: 'failed' as const },
+    { ...managed, name: 'another-database' }, { ...managed, environment: 'staging' }]) {
+    assert.equal(withDatabase(candidate)?.managedDatabases, undefined);
+  }
+  assert.equal(withDatabase(managed, { ...managed, externalId: 'fixture-other-database' })?.managedDatabases, undefined);
 });
 
 test('private, pending, unrelated and ambiguous addresses do not become app links', () => {

@@ -23,6 +23,7 @@ async function seedOverdueEndpointCheck() {
       digest, intentDigest: digest, expiresAt: new Date(Date.now() + 60_000).toISOString(),
       document: { kind: 'app-health', appId: app.id, environment, deploymentId: current.id, createdAt: observedAt } }));
     assert.ok(await store.recordAppHealthExecution(id, current.actorId, { observedAt, result: 'verified' }));
+    return current.managedDatabases;
   } finally {
     await store.close();
   }
@@ -82,7 +83,8 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   await expect(hosting).toContainText('Applied pin');
   await expect(hosting.getByRole('link', { name: new URL(endpoint).hostname, exact: true })).toHaveAttribute('href', endpoint);
   const environmentOverview = page.url();
-  await seedOverdueEndpointCheck();
+  const databases = await seedOverdueEndpointCheck();
+  expect(databases).toEqual([{ name: 'app-db', kind: 'postgres', instanceId: expect.any(String), observedAt: expect.any(String) }]);
   await page.reload();
   const warning = page.getByRole('region', { name: 'Environment health' });
   await expect(page.getByText('Health unconfirmed', { exact: true })).toBeVisible();

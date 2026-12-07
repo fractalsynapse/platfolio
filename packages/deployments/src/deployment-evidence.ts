@@ -1,6 +1,6 @@
 import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
+import { AppDeploymentDatabaseSchema, type AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
 import { railwayIngress } from '../../contracts/src/railway-app-domains.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 
@@ -74,6 +74,19 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
 }
 
+function managedDatabaseEvidence(environment: InfraPlan['environments'][number], snapshot: StateSnapshot) {
+  const services = snapshot.services.filter((service) => service.environment === environment.name);
+  return environment.databases.flatMap(({ name, kind }) => {
+    const physical = physicalServiceName(name, environment.name);
+    const matches = services.filter((service) => service.name === physical);
+    const service = matches[0];
+    if (matches.length !== 1 || service?.status !== 'live' || service.numReplicas < 1 ||
+      services.some((other) => other !== service && other.externalId === service.externalId)) return [];
+    const evidence = AppDeploymentDatabaseSchema.safeParse({ name, kind, instanceId: service.externalId, observedAt: snapshot.capturedAt });
+    return evidence.success ? [evidence.data] : [];
+  }).slice(0, 100);
+}
+
 export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, workspaceId?: string) {
   const observed = serviceEvidence(plan, snapshot);
   if (!observed) return;
@@ -90,8 +103,9 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
     ? hostname : undefined;
   const verifiedPlacement = plan.provider === 'railway' && placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
     ? snapshot.placement : undefined;
+  const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
   return { observed, projectId: snapshot.projectExternalId, ...(providerHostname ? { providerHostname } : {}),
-    ...(verifiedPlacement ? { placement: verifiedPlacement } : {}) };
+    ...(verifiedPlacement ? { placement: verifiedPlacement } : {}), ...(managedDatabases.length ? { managedDatabases } : {}) };
 }
 
 export function switchEvidence(record: Record, plan: InfraPlan) {

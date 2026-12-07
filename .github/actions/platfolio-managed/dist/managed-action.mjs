@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "39.2.0";
+var CONTRACT_VERSION = "39.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29570,6 +29570,11 @@ var AppDeploymentServiceSchema = external_exports.strictObject({
   digest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
   deploymentId: external_exports.string().min(1).max(160)
 });
+var AppDeploymentDatabaseSchema = external_exports.strictObject({
+  ...EnvironmentPlanSchema.shape.databases.element.shape,
+  instanceId: external_exports.string().min(1).max(160),
+  observedAt: external_exports.iso.datetime()
+});
 var AppDeploymentRecordSchema = external_exports.strictObject({
   id: external_exports.uuid(),
   teamId: external_exports.string().min(1).max(160),
@@ -29590,6 +29595,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   configurationDeploymentId: external_exports.string().min(1).max(160).optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
+  managedDatabases: AppDeploymentDatabaseSchema.array().max(100).optional(),
   reason: external_exports.enum([
     "settings_changed",
     "connection_changed",
