@@ -7,9 +7,9 @@ import type { ServiceDraft, ServiceEnvironment } from '../../contracts/src/servi
 type ServiceInput = components['schemas']['ServiceWrite'];
 type Address = ServiceEnvironment & { personId: string };
 
-export function serviceContract({ id, input, publication }: ServiceDraft): components['schemas']['ServiceContract'] {
+export function serviceContract({ id, input, publication, retirement }: ServiceDraft): components['schemas']['ServiceContract'] {
   const { name, version, capability, audience, availability } = input;
-  return { id, name, version, capability, audience, availability, publicationState: publication ? 'published' : 'draft',
+  return { id, name, version, capability, audience, availability, publicationState: retirement?.retiredAt ? 'retired' : publication ? 'published' : 'draft',
     ...(publication?.releaseId ? { releaseId: publication.releaseId } : {}) };
 }
 

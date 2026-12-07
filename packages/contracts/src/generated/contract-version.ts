@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `79c6439046c72112`.
- * MINOR 45.2.0 -> 45.3.0 (surface diff: 0 removed, 0 widened, 19 added, 0 reordered); acknowledged: Add the approved identity provider setup worker command
+ * Derived from the baseline digest `25dfe3b7bb1e8379`.
+ * MINOR 45.3.0 -> 45.4.0 (surface diff: 0 removed, 0 widened, 6 added, 2 reordered)
  */
-export const CONTRACT_VERSION: string = '45.3.0';
+export const CONTRACT_VERSION: string = '45.4.0';

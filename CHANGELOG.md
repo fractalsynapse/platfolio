@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review and retire workspace service contracts (#288)
+
+Owners can close discovery for a published workspace contract from Dependencies.
+The retirement review identifies unresolved consumers, and approval rechecks
+them before closing access. The provider deployment and historical records stay
+available.
+
 ### Added — Configure Shared Identity from the provider spoke (#288)
 
 Owners verify a Keycloak application realm from Dependencies. The private

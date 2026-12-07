@@ -251,6 +251,79 @@ async function until<T>(read: () => Promise<T | undefined>, description: string)
   assert.fail(description);
 }
 
+function providerRetirement(spoke: Awaited<ReturnType<typeof startSpoke>>) {
+  const plan = '/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans';
+  const preview = (serviceId: string, key = randomUUID(), subject = 'owner', environment = 'production') => spoke.client().POST(plan, {
+    headers: spoke.auth(subject), params: { path: { ...spoke.path, environment }, header: { 'Idempotency-Key': key } },
+    body: { action: 'retire_service', serviceId },
+  });
+  const approve = (review: components['schemas']['Plan']) => spoke.client().POST('/plans/{planId}/approvals', {
+    headers: spoke.auth('owner'), params: { path: { planId: review.id }, header: { 'Idempotency-Key': randomUUID() } },
+    body: { digest: review.digest },
+  });
+  const apply = (review: components['schemas']['Plan'], approvalId: string) => spoke.client().POST('/plans/{planId}/applications', {
+    headers: spoke.auth('owner'), params: { path: { planId: review.id }, header: { 'Idempotency-Key': randomUUID() } },
+    body: { digest: review.digest, approvalId },
+  });
+  return { preview, approve, apply };
+}
+
+async function verifyWorkspaceRetirement(t: TestContext, spoke: Awaited<ReturnType<typeof startSpoke>>, deploymentId: string) {
+  const store = spoke.store();
+  const address = { ...spoke.scope, personId: spoke.owner };
+  const draft = await spoke.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services', {
+    headers: spoke.auth('owner'), params: { path: spoke.path, header: { 'Idempotency-Key': randomUUID() } },
+    body: { name: 'Workspace Identity', version: '1.0', audience: 'workspace', availability: 'connect_running', capability: 'oidc' },
+  });
+  assert.equal(draft.response.status, 201);
+  const serviceId = draft.data!.id;
+  const publication = { serviceId, deploymentId, deploymentRevision: 1 };
+  const draftReview = randomUUID();
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.parse(createdAt) + 60_000).toISOString();
+  assert.ok(await store.reserveWorkspaceReview({ id: draftReview, teamId: address.teamId, actorId: address.personId, digest,
+    requestKey: draftReview, intentDigest: digest, expiresAt, document: { kind: 'service-publication', ...publication, plan: { scope: spoke.scope } } }));
+  const draftApproval = randomUUID();
+  assert.ok(await store.approveWorkspaceReview(draftReview, address.personId, digest, draftApproval, createdAt));
+  assert.ok(await store.serviceDrafts.publish({ ...address, ...publication, planId: draftReview, approvalId: draftApproval, digest }));
+  assert.ok((await store.serviceDrafts.discover(address.installationId)).some(({ id }) => id === serviceId));
+  const retirement = providerRetirement(spoke);
+  const key = randomUUID();
+  assert.equal((await retirement.preview(serviceId, key, 'member')).response.status, 403);
+  assert.equal((await retirement.preview(serviceId, key, 'outsider')).response.status, 404);
+  assert.equal((await retirement.preview(serviceId, key, 'owner', 'staging')).response.status, 404);
+  const client = new Client({ name: 'provider-retirement', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => client.close());
+  const token = signToken(spoke.identity, { subject: 'owner', audience: spoke.api + '/mcp', scope: 'platfolio.user bindings:plan' });
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', spoke.localOrigin()), { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));
+  const response = await retirement.preview(serviceId, key);
+  assert.equal(response.response.status, 201, JSON.stringify(response.error));
+  const plan = response.data!;
+  assert.deepEqual(plan.blockers, []);
+  assert.deepEqual((await client.callTool({ name: 'platfolio_plan_binding', arguments: { ...spoke.path, requestKey: key,
+    input: { action: 'retire_service', serviceId } } })).structuredContent, { ok: true, result: plan });
+  const approval = await retirement.approve(plan);
+  assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+  const arrival = randomUUID();
+  assert.ok(await store.serviceRequests.reserve({ id: arrival, requestId: arrival, key: arrival, direction: 'incoming', scope: spoke.scope,
+    consumer: { ...spoke.scope, appId: randomUUID(), environment: 'staging' }, serviceId, contractVersion: '1.0', peerId: address.installationId,
+    appName: 'Starter Web', teamName: 'Workspace', startedAt: createdAt, placement: 'placing' }));
+  assert.equal((await retirement.apply(plan, approval.data!.id)).response.status, 409);
+  assert.equal((await store.serviceDrafts.publishedService(address.installationId, serviceId))?.retirement, undefined);
+  assert.ok(await store.serviceRequests.update({ installationId: address.installationId, id: arrival }, undefined, (row) => ({ ...row, placement: 'revoked' })));
+  const result = await retirement.apply(plan, approval.data!.id);
+  assert.equal(result.response.status, 202, JSON.stringify(result.error));
+  assert.equal(result.data?.state, 'succeeded');
+  assert.deepEqual((await retirement.apply(plan, approval.data!.id)).data, result.data);
+  assert.ok(!(await store.serviceDrafts.discover(address.installationId)).some(({ id }) => id === serviceId));
+  const listed = await spoke.client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services', {
+    headers: spoke.auth('owner'), params: { path: spoke.path },
+  });
+  assert.equal(listed.data?.items.find(({ id }) => id === serviceId)?.publicationState, 'retired');
+  assert.equal((await store.latestAppDeployment(spoke.scope))?.id, deploymentId);
+  assert.equal((await store.serviceRequests.get({ installationId: address.installationId, id: arrival }))?.placement, 'revoked');
+}
+
 export async function verifySpokeServiceRequests(t: TestContext, provider: Enrollment, consumer: Enrollment, database?: string) {
   const publisher = await startSpoke(t, 'provider', provider, database);
   const delivery = fixtureConsumerDelivery('team-local-consumer', consumer.worker, publisher.api, publisher.localOrigin);
@@ -258,6 +331,7 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner);
   const { contract: input, deploymentId } = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
   await verifyProviderSetup(publisher, deploymentId);
+  await verifyWorkspaceRetirement(t, publisher, deploymentId);
   const requestKey = randomUUID();
   const request = (subject = 'owner', body = input, key = requestKey, environment = 'production') => buyer.client().POST(
     '/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
@@ -358,6 +432,14 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
     approvalId: saved.decision.messageId, consumerInstallationId: buyer.scope.installationId, signingKey,
     keys: signed.keys, provider: publisher.provider,
     protectedProvider: () => publisher.store().hasAppRemovalDependants(publisher.scope.appId, publisher.scope.environment),
+    async verifyRetirementBlocked() {
+      const retirement = providerRetirement(publisher);
+      const response = await retirement.preview(input.serviceId);
+      assert.equal(response.response.status, 201);
+      assert.ok(response.data?.blockers.some(({ code }) => code === 'precondition_failed'));
+      assert.ok(response.data?.changes.includes('Consumer · Starter Web · production'));
+      assert.equal((await retirement.approve(response.data!)).response.status, 422);
+    },
     ...(database ? { restart: publisher.restart } : {}) });
   const next = await request('owner', input, randomUUID());
   assert.equal(next.response.status, 201, JSON.stringify(next.error));

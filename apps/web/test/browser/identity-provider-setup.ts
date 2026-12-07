@@ -5,6 +5,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
 import { SHARED_IDENTITY_RELEASE } from '../../../../packages/manifest/src/template-catalog.ts';
 import { captureLayout } from './capture-layout.ts';
+import { verifyServiceRetirement } from './service-retirement.ts';
 
 export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
   const from = page.url();
@@ -69,6 +70,7 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
     await expect(page.getByRole('status')).toContainText('Connect the application realm');
     await page.getByRole('link', { name: 'Back to provided services', exact: true }).click();
     await expect(page).toHaveURL(dependencies);
+    await verifyServiceRetirement(page, info, store, scope, id);
   } finally {
     await store.close();
   }

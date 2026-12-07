@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import VerificationList from '../../../features/deployment/VerificationList.astro';
 import ImageRollbackProgress from '../../../features/deployment/ImageRollbackProgress.astro';
+import ServiceRetirementDetails from '../../../features/deployment/ServiceRetirementDetails.astro';
 import AppHandover from '../../../features/deployment/AppHandover.astro';
 import AppRestoreProgress from '../../../features/deployment/AppRestoreProgress.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
@@ -52,6 +53,7 @@ const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const retirement = operation.action === 'retire_service';
 const binding = operation.action === 'bind_service' || operation.action === 'revoke_service_binding';
 const revokingBinding = operation.action === 'revoke_service_binding';
 const backupPolicy = operation.action === 'set_backup_policy';
@@ -151,7 +153,7 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication || binding) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication || retirement || binding) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
@@ -207,7 +209,8 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
     if (cancelled?.data) return redirect(operationUrl);
     error = cancelled?.error?.detail ?? cancelled?.error?.title ?? 'Platfolio couldn’t cancel this operation.';
   } else {
-    const retry = await client.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
+    const retryClient = retirement ? productClient(Astro.request, identity.access, 45000) : client;
+    const retry = await retryClient.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
     if (retry?.data) return redirect(operationUrl);
     error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
   }
@@ -215,7 +218,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, removalSpoke] = await Promise.all([
-  (disconnect || restore || removingSpoke || publication || binding) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || publication || retirement || binding) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   removingSpoke && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -232,6 +235,8 @@ const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployme
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
+if (retirement && (!routes || !app || !app.data || !environmentPage || !team || !reviewed || !reviewed.data)) return Astro.rewrite('/404');
+const retirementTitle = ready ? 'Service retirement verified' : 'Service retirement awaiting confirmation';
 const dependencyLink = binding && reviewed && reviewed.data?.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link;
 const dependencyLocation = dependencyLink && new URL(dependencyLink.href);
 const testSignIn = binding && ready && operation.evidence.find(({ link }) => link?.rel === 'application_sign_in')?.link?.href;
@@ -240,7 +245,22 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
-{publication && team && routes && app && app.data && environmentPage ? <Workspace title={publicationTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+{retirement && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={retirementTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Service retirement</span></nav>
+  <WorkspaceHeading title={retirementTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={ready ? 'success' : 'attention'}>{ready ? 'Retired' : 'Awaiting confirmation'}</StatusChip>
+  </WorkspaceHeading>
+  <ServiceRetirementDetails plan={reviewed.data} state={ready ? 'retired' : 'pending'} />
+  {error && <p role="alert" class="workspace-error">{error}</p>}
+  <div class="workspace-actions">
+    {canRetry && team.role === 'owner' && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button primary">Retry retirement</button>
+    </form>}
+    <a class:list={[ready && 'button primary']} href={environmentPage + '/dependencies'}>{ready ? 'View retired service' : 'Back to provided service'}</a>
+  </div>
+</Workspace> : publication && team && routes && app && app.data && environmentPage ? <Workspace title={publicationTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Publication record</span></nav>
   <WorkspaceHeading title={publicationTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>

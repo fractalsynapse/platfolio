@@ -83,9 +83,10 @@ export function fixtureBindingProvider(team: string) {
 }
 
 export async function verifyBindingPeer({ localOrigin, api, requestId, approvalId, consumerInstallationId, signingKey, keys, provider,
-  protectedProvider, restart }: {
+  protectedProvider, restart, verifyRetirementBlocked }: {
   localOrigin: () => string; api: string; requestId: string; approvalId: string; consumerInstallationId: string; signingKey: string;
   keys: ServiceRelayKeyPair; provider: ReturnType<typeof fixtureBindingProvider>; protectedProvider: () => Promise<boolean>; restart?: () => Promise<void>;
+  verifyRetirementBlocked?: () => Promise<void>;
 }) {
   const { writes } = provider;
   const endpoint = '/api/v2/bridge/service-bindings/' + requestId + '/reconcile';
@@ -130,6 +131,7 @@ export async function verifyBindingPeer({ localOrigin, api, requestId, approvalI
   assert.deepEqual(await openServiceBindingCredential(read.credentialEnvelope, keys), expected);
   await restart?.();
   assert.equal(await protectedProvider(), true);
+  await verifyRetirementBlocked?.();
   const replay = ServiceBindingPeerResultSchema.parse(await (await request(intent)).json());
   assert.deepEqual(await openServiceBindingCredential(replay.credentialEnvelope!, keys), expected);
   assert.deepEqual(writes, { create: 1, issue: 1, revoke: 0 });

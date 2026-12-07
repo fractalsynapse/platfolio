@@ -58,7 +58,7 @@ export function bindServiceBindingPeer(contract: ProductContract, { store, ident
               (consumer.environment !== 'production' && consumer.environment !== 'staging')) return productProblem(409);
           if (intent.action !== 'revoke') {
             const applied = await store.latestAppDeployment(scope);
-            if (record.placement === 'revoking' || record.placement === 'revoked' || !applied?.observed?.length ||
+            if (service.retirement || record.placement === 'revoking' || record.placement === 'revoked' || !applied?.observed?.length ||
                 applied.action === 'remove' || applied.action === 'stop_keep_data' ||
                 applied.id !== decision.providerDeployment?.id || applied.revision !== decision.providerDeployment.revision ||
                 await store.hasAppRemovalFence(scope.appId, scope.environment)) {

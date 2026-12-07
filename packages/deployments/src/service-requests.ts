@@ -22,7 +22,7 @@ type Relay = {
   acknowledge(id: string): Promise<void>;
 };
 type RequestsStore = Pick<Store, 'serviceRequests' | 'getTeamMember' | 'findAppDraft' | 'readTeamDirectory' | 'listAppEnvironments' |
-  'serviceDrafts' | 'latestAppDeployment' | 'hasAppRemovalFence' | 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild'>;
+  'serviceDrafts' | 'latestAppDeployment' | 'hasAppRemovalFence' | 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'withAppDeploymentExecution'>;
 
 const digest = (parts: unknown[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const conflict = { status: 409, reason: 'This request already has different saved details. Open Dependencies to review it.' } as const;
@@ -104,6 +104,7 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       if (payload.consumer.installationId !== peerId) return false;
       const provider = await providerScope(route.serviceId, route.contractVersion);
       if (!provider) return false;
+      if (provider.retirement) return true;
       const id = incomingServiceRequestId(installationId, peerId, route.requestId);
       const scope = { installationId, teamId, appId: provider.appId, environment: provider.environment };
       const workspace = payload.workspaceName ? { workspaceName: payload.workspaceName } : {};
@@ -210,6 +211,7 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       const decisionDigest = digest([input.decision, input.note ?? null]);
       if (prior.decision) return prior.decision.choice === input.decision && prior.decision.digest === decisionDigest
         ? { status: 200, body: providerRequest(await deliver(prior)) } as const : conflict;
+      if (provider.retirement) return { status: 409, reason: 'This service has closed access to new consumers.' } as const;
       let providerDeployment: { id: string; revision: number } | undefined;
       if (input.decision === 'approve') {
         const applied = await store.latestAppDeployment(address);
@@ -230,11 +232,20 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       if (prepared.id !== messageId || prepared.envelope.requestId !== prior.requestId || prepared.envelope.serviceId !== serviceId ||
           prepared.envelope.contractVersion !== prior.contractVersion || prepared.envelope.purpose !== 'decision' ||
           prepared.envelope.recipientInstallationId !== prior.peerId || prepared.envelope.recipientKeyId !== prior.peerKey.id) return unavailable;
-      const saved = await records.update({ installationId, id }, address.personId, (row) => {
-        if (row.acceptedMessage !== prior.acceptedMessage) return;
-        if (row.decision) return row.decision.digest === decisionDigest ? row : undefined;
-        return { ...row, decision: { choice: input.decision, messageId, at: currentTime(), digest: decisionDigest,
-          ...(providerDeployment ? { providerDeployment } : {}) }, outbox: prepared };
+      const saved = await store.withAppDeploymentExecution(address.appId, async () => {
+        const current = await providerScope(serviceId, prior.contractVersion);
+        if (!current || current.retirement || !sameServiceEnvironment(current, address)) return;
+        if (providerDeployment) {
+          const applied = await store.latestAppDeployment(address);
+          if (applied?.id !== providerDeployment.id || applied.revision !== providerDeployment.revision ||
+              await store.hasAppRemovalFence(address.appId, address.environment)) return;
+        }
+        return records.update({ installationId, id }, address.personId, (row) => {
+          if (row.acceptedMessage !== prior.acceptedMessage) return;
+          if (row.decision) return row.decision.digest === decisionDigest ? row : undefined;
+          return { ...row, decision: { choice: input.decision, messageId, at: currentTime(), digest: decisionDigest,
+            ...(providerDeployment ? { providerDeployment } : {}) }, outbox: prepared };
+        });
       });
       return saved ? { status: 200, body: providerRequest(await deliver(saved)) } as const : conflict;
     },

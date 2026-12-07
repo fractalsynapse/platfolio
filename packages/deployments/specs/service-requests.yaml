@@ -14,7 +14,8 @@ provider:
   decisionInput: ../../../docs/openapi.yaml#/components/schemas/BindingDecision
   actor: interactive_provider_team_owner
   target: exact_published_running_service_environment
-  recheckForApproval: [ successful_deployment, no_removal_fence ]
+  recheckForApproval: [ successful_deployment, no_removal_fence, no_retirement_fence ]
+  serializeDecision: app_deployment_execution_lock
   retry:
     sameDecision: original_decision
     changedDecision: conflict

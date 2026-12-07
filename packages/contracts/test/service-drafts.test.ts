@@ -117,6 +117,24 @@ async function verifyPublication(store: Store, reopened: Store, address: Paramet
   assert.deepEqual(verified.publicationAttempt, pending.publicationAttempt);
   assert.deepEqual(await store.serviceDrafts.publish(proof, 'start_hub'), verified);
   assert.deepEqual(await reopened.serviceDrafts.discover(installationId), [first]);
+
+  const retirement = await reserve({ kind: 'service-retirement', serviceId: first.id, publicationPlanId: refresh.id, plan: { scope } });
+  const retirementProof = { ...address, serviceId: first.id, publicationPlanId: refresh.id,
+    planId: retirement.id, approvalId: retirement.approvalId, digest };
+  assert.equal(await store.serviceDrafts.retire(retirementProof, 'start'), undefined);
+  assert.ok(await store.approveWorkspaceReview(retirement.id, owner, digest, retirement.approvalId, createdAt));
+  assert.equal(await store.serviceDrafts.retire(retirementProof, 'finish'), undefined);
+  assert.equal(await store.serviceDrafts.retire({ ...retirementProof, environment: 'staging' }, 'start'), undefined);
+  const closing = await store.serviceDrafts.retire(retirementProof, 'start');
+  assert.ok(closing?.retirement);
+  assert.equal(closing.retirement.retiredAt, undefined);
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), []);
+  const retired = await reopened.serviceDrafts.retire(retirementProof, 'finish');
+  assert.ok(retired?.retirement?.retiredAt);
+  assert.deepEqual(await reopened.serviceDrafts.publishedService(installationId, first.id), retired);
+  assert.deepEqual(await store.serviceDrafts.retire(retirementProof, 'finish'), retired);
+  assert.deepEqual(await store.serviceDrafts.publish(confirmed), retired);
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), []);
 }
 
 test('a private service draft is isolated by app environment, with stable retries and owner-only writes', async () => {

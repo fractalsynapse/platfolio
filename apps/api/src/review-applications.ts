@@ -45,6 +45,10 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         return await services?.placement?.apply(review, saved, input.approvalId) ?? { status: 404 };
       }
+      if ('kind' in review && review.kind === 'service-retirement') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        return await services?.retirement?.apply(review, saved, input.approvalId) ?? { status: 404 };
+      }
       if ('kind' in review && review.kind === 'registry-handover') {
         if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
         const selection = HandoverSelectionSchema.safeParse(review);
@@ -87,6 +91,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (!saved || !review || !('kind' in review)) return { status: 404 };
       if (review.kind === 'service-publication' && saved.approvalId) return await services?.publication?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
       if (review.kind === 'service-binding' && saved.approvalId) return await services?.placement?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (review.kind === 'service-retirement' && saved.approvalId) return await services?.retirement?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
       if (review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
     }),
@@ -104,6 +109,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
       if ('kind' in review && review.kind === 'service-binding') return services?.placement?.operation(review, saved);
+      if ('kind' in review && review.kind === 'service-retirement') return services?.retirement?.operation(review, saved);
       if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover' || review.kind === 'service-publication')) return;
       if ('kind' in review && review.kind === 'app-domain') return domains?.operation(review, saved);
       if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);

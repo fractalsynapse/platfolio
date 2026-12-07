@@ -25,6 +25,16 @@ publication:
     authorization: verified_marketplace_team
     dispatch: only_after_durable_approval_attempt
     privateRuntimeData: provider_spoke_only
+retirement:
+  input: ../../../docs/openapi.yaml#/components/schemas/BindingPlan
+  action: retire_service
+  authority: interactive_provider_team_owner
+  binds: [ service_id, publication_plan, provider_environment ]
+  recheck: active_and_unresolved_consumers_under_app_deployment_execution_lock
+  journal: close_admission_before_finishing_the_approved_retirement
+  result: retired_contract_with_previous_publication_and_access_records
+  deployment: separate_lifecycle_operation
+  workspaceAudience: finish_without_hub
 discovery:
   state: published
   workspaceAudience: current_workspace_member

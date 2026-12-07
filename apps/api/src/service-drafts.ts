@@ -3,6 +3,7 @@ import { validateResponse } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import { serviceDrafts } from '@platfolio/deployments/service-drafts';
 import { servicePublications, type RemoteServiceDirectory } from '@platfolio/deployments/service-publications';
+import { serviceRetirements } from '@platfolio/deployments/service-retirements';
 import type { customerLaunch } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -36,12 +37,14 @@ export function bindServiceDrafts(contract: ProductContract, context: KernelCont
     },
   };
   const publication = enabled ? servicePublications(context.store, installationId, siteOrigin, Date.now, remote) : undefined;
+  const retirement = enabled ? serviceRetirements(context.store, installationId, siteOrigin) : undefined;
   const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
     teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });
   return {
+    retirement,
     requests: enabled && installed ? bindSpokeServiceRequests(contract, context, installationId, siteOrigin, apiOrigin, installed) : undefined,
     peer: enabled && installed ? bindServiceBindingPeer(contract, context, installationId, apiOrigin, installed.worker) : undefined,
-    placement: enabled && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker) : undefined,
+    placement: retirement && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker, retirement) : undefined,
     providerSetup: enabled && installed ? bindIdentityProviderSetup(contract, context, installationId, installed.worker) : [],
     reader: bindOperatorReader(contract, context, 'listProvidedServices', (personId, { path, query }) =>
       drafts.list(address(personId, path), Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined)),

@@ -22,9 +22,10 @@ import { bindRecordTool } from './record-tool.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 import type { ServicePublicationReview } from '@platfolio/deployments/service-publications';
 import type { ServiceBindingReview } from '@platfolio/deployments/service-binding-changes';
+import type { ServiceRetirementReview } from '@platfolio/deployments/service-retirements';
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
-  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview;
+  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceRetirementReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -91,7 +92,12 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       }
       if (review.kind === 'app-health') return { status: 404 };
       if (review.kind === 'service-publication' && (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
-      if (review.kind === 'service-binding' && (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
+      if ((review.kind === 'service-binding' || review.kind === 'service-retirement') &&
+          (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
+      if (review.kind === 'service-retirement') {
+        const membership = await store.getTeamMember(stored.teamId, personId);
+        if (!membership.ok || membership.value.role !== 'owner') return { status: 404 };
+      }
       if (review.kind === 'spoke-restore') return await recovery?.readPlan(operator, review) ?? { status: 404 };
       if (review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
       if (review.kind !== 'domain') return { status: 200, body: review.plan };
@@ -113,7 +119,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (!servicePublicationAvailable || review.plan.scope.installationId !== installationId) return { status: 404 };
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the publication blockers before approving.' };
     }
-    if ('kind' in review && review.kind === 'service-binding') {
+    if ('kind' in review && (review.kind === 'service-binding' || review.kind === 'service-retirement')) {
       if (!servicePublicationAvailable || review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web') return { status: 404 };
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the binding blockers before approving.' };
     }

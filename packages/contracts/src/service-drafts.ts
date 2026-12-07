@@ -16,11 +16,13 @@ export type ServiceEnvironment = { installationId: string; teamId: string; appId
 export type ServiceAddress = ServiceEnvironment & { personId: string };
 export type PublishedService = { planId: string; publishedAt: string; releaseId?: string };
 export type ServicePublicationAttempt = { planId: string; startedAt: string };
+export type ServiceRetirement = { planId: string; startedAt: string; retiredAt?: string };
 export type ServiceDraft = ServiceEnvironment & { id: string; input: ServiceDraftInput; publication?: PublishedService;
-  publicationAttempt?: ServicePublicationAttempt };
+  publicationAttempt?: ServicePublicationAttempt; retirement?: ServiceRetirement };
 export type ServicePublicationProof = ServiceAddress & { serviceId: string; planId: string; approvalId: string; digest: string;
   deploymentId: string; deploymentRevision: number; releaseId?: string; hubTeamId?: string };
 export type ServicePublicationStep = 'workspace' | 'start_hub' | 'verify_hub';
+export type ServiceRetirementProof = ServiceAddress & { serviceId: string; publicationPlanId: string; planId: string; digest: string; approvalId: string };
 export type ServiceDraftIntent = ServiceAddress & { id: string; input: ServiceDraftInput; requestKey: string };
 type SaveResult = { status: 'saved'; draft: ServiceDraft } | { status: 'hidden' | 'forbidden' | 'conflict' };
 
@@ -29,6 +31,7 @@ export interface ServiceDrafts {
   save(intent: ServiceDraftIntent): Promise<SaveResult>;
   publish(proof: ServicePublicationProof, step?: ServicePublicationStep): Promise<ServiceDraft | undefined>;
   publication(installationId: string, personId: string, planId: string): Promise<ServiceDraft | undefined>;
+  retire(proof: ServiceRetirementProof, step: 'start' | 'finish'): Promise<ServiceDraft | undefined>;
   publishedService(installationId: string, serviceId: string): Promise<ServiceDraft | undefined>;
   discover(installationId: string): Promise<ServiceDraft[]>;
 }
@@ -55,7 +58,7 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
       return structuredClone([...rows.values()].find((row) => row.installationId === installationId && row.id === serviceId && row.publication));
     },
     async discover(installationId) {
-      return structuredClone([...rows.values()].filter((row) => row.installationId === installationId && row.publication && row.input.audience === 'workspace'));
+      return structuredClone([...rows.values()].filter((row) => row.installationId === installationId && row.publication && !row.retirement && row.input.audience === 'workspace'));
     },
     async publication(installationId, personId, planId) {
       const draft = [...rows.values()].find((row) => row.installationId === installationId && row.publicationAttempt?.planId === planId);
@@ -63,6 +66,19 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
     },
     async list(address) {
       if (await admission(address)) return structuredClone([...rows.values()].filter((row) => sameServiceEnvironment(address, row)));
+    },
+    async retire(proof, step) {
+      const { planId, personId, serviceId, approvalId, digest, publicationPlanId } = proof;
+      const draft = [...rows.values()].find((row) => row.id === serviceId && sameServiceEnvironment(row, proof));
+      if (!draft || draft.publication?.planId !== publicationPlanId || await admission(proof) !== 'owner') return;
+      const saved = await store.readWorkspaceReview(planId, personId);
+      const review = saved?.document as { kind?: string; serviceId?: string; publicationPlanId?: string; plan?: { scope: ServiceEnvironment } } | undefined;
+      if (saved?.approvalId !== approvalId || saved.digest !== digest || review?.kind !== 'service-retirement' ||
+          review.serviceId !== serviceId || review.publicationPlanId !== publicationPlanId || !review.plan || !sameServiceEnvironment(review.plan.scope, proof)) return;
+      if (draft.retirement ? draft.retirement.planId !== planId : step === 'finish' || Date.parse(saved.expiresAt) <= Date.parse(now())) return;
+      draft.retirement ??= { planId, startedAt: now() };
+      if (step === 'finish') draft.retirement.retiredAt ??= now();
+      return structuredClone(draft);
     },
     async save(intent) {
       const role = await admission(intent);

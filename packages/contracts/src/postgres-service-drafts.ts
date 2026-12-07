@@ -1,14 +1,18 @@
 import type { Pool } from 'pg';
 import { replayServiceDraft, ServiceDraftInputSchema, type ServiceDraft, type ServiceDrafts } from './service-drafts.ts';
 
-type Row = Omit<ServiceDraft, 'input' | 'publication' | 'publicationAttempt'> & {
+type Row = Omit<ServiceDraft, 'input' | 'publication' | 'publicationAttempt' | 'retirement'> & {
   input: unknown; planId: string | null; startedAt: Date | string | null; publishedAt: Date | string | null; releaseId: string | null;
+  retirementPlanId: string | null; retirementStartedAt: Date | string | null; retiredAt: Date | string | null;
 };
-function decode({ input, planId, startedAt, publishedAt, releaseId, ...scope }: Row): ServiceDraft {
+function decode({ input, planId, startedAt, publishedAt, releaseId, retirementPlanId, retirementStartedAt, retiredAt, ...scope }: Row): ServiceDraft {
   return { ...scope, input: ServiceDraftInputSchema.parse(input), ...(planId && startedAt ? {
     publicationAttempt: { planId, startedAt: new Date(startedAt).toISOString() },
   } : {}), ...(planId && publishedAt ? {
     publication: { planId, publishedAt: new Date(publishedAt).toISOString(), ...(releaseId ? { releaseId } : {}) },
+  } : {}), ...(retirementPlanId && retirementStartedAt ? {
+    retirement: { planId: retirementPlanId, startedAt: new Date(retirementStartedAt).toISOString(),
+      ...(retiredAt ? { retiredAt: new Date(retiredAt).toISOString() } : {}) },
   } : {}) };
 }
 
@@ -20,7 +24,8 @@ export function postgresServiceDrafts(pool: Pool, tables: {
     WHERE m.team_id = $1 AND m.person_id = $2 AND a.id = $3 AND e.name = $4`;
   const fields = `s.id::text, s.installation_id AS "installationId", s.team_id AS "teamId", s.app_id::text AS "appId",
     s.environment, s.draft AS input, s.publication_plan_id AS "planId", s.publication_started_at AS "startedAt",
-    s.published_at AS "publishedAt", s.release_id AS "releaseId"`;
+    s.published_at AS "publishedAt", s.release_id AS "releaseId", s.retirement_plan_id AS "retirementPlanId",
+    s.retirement_started_at AS "retirementStartedAt", s.retired_at AS "retiredAt"`;
   const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
   return {
@@ -32,7 +37,8 @@ export function postgresServiceDrafts(pool: Pool, tables: {
     },
     async discover(installationId) {
       const { rows } = await pool.query<Row>(`SELECT ${fields} FROM ${tables.drafts} s
-        WHERE s.installation_id = $1 AND s.published_at IS NOT NULL AND s.draft->>'audience' = 'workspace'`, [installationId]);
+        WHERE s.installation_id = $1 AND s.published_at IS NOT NULL AND s.retirement_plan_id IS NULL
+          AND s.draft->>'audience' = 'workspace'`, [installationId]);
       return rows.map(decode);
     },
     async publication(installationId, personId, planId) {
@@ -67,6 +73,28 @@ export function postgresServiceDrafts(pool: Pool, tables: {
       if (!row) return { status: 'hidden' };
       if (row.role !== 'owner') return { status: 'forbidden' };
       return row.saved ? replayServiceDraft(decode(row.saved), { ...intent, input }) : { status: 'conflict' };
+    },
+    async retire(proof, step) {
+      const { teamId, personId, appId, environment, installationId, serviceId, planId, approvalId, digest, publicationPlanId } = proof;
+      if (![appId, serviceId, planId, approvalId, publicationPlanId].every((id) => uuid.test(id))) return;
+      const { rows } = await pool.query<Row>(`UPDATE ${tables.drafts} AS s SET retirement_plan_id = $7,
+        retirement_started_at = COALESCE(s.retirement_started_at, statement_timestamp()),
+        retired_at = CASE WHEN $11 = 'finish' THEN COALESCE(s.retired_at, statement_timestamp()) ELSE s.retired_at END
+        FROM ${tables.reviews} r, ${tables.members} m
+        WHERE s.team_id = $1 AND s.app_id = $3 AND s.environment = $4 AND s.installation_id = $5 AND s.id = $6
+          AND s.publication_plan_id = $10 AND s.published_at IS NOT NULL
+          AND m.team_id = s.team_id AND m.person_id = $2 AND m.role = 'owner'
+          AND r.id = $7 AND r.team_id = s.team_id AND r.actor_id = $2 AND r.approval_id = $8 AND r.plan_digest = $9
+          AND r.document->>'kind' = 'service-retirement' AND r.document->>'serviceId' = s.id::text
+          AND r.document->>'publicationPlanId' = s.publication_plan_id::text
+          AND r.document->'plan'->'scope'->>'installationId' = s.installation_id
+          AND r.document->'plan'->'scope'->>'teamId' = s.team_id
+          AND r.document->'plan'->'scope'->>'appId' = s.app_id::text
+          AND r.document->'plan'->'scope'->>'environment' = s.environment
+          AND (s.retirement_plan_id = r.id OR
+            (s.retirement_plan_id IS NULL AND $11 = 'start' AND r.expires_at > statement_timestamp()))
+        RETURNING ${fields}`, [teamId, personId, appId, environment, installationId, serviceId, planId, approvalId, digest, publicationPlanId, step]);
+      if (rows[0]) return decode(rows[0]);
     },
     async publish(proof, step = 'workspace') {
       const { teamId, personId, appId, environment, installationId, serviceId, planId, approvalId,
