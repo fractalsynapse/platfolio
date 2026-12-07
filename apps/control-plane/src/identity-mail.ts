@@ -1,9 +1,14 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { EmailMessageSchema, type EmailTransport } from '@platfolio/contracts';
+import { EmailAddressSchema, EmailMessageSchema, type EmailTransport } from '@platfolio/contracts';
 import type { NotificationDirectory } from './notification-directory.ts';
 
 export function privateSetupMailKey(setupKey: string) {
   return createHmac('sha256', setupKey).update('platfolio-mail-relay-v1').digest('base64url');
+}
+
+export function configuredIdentityMail(config: { issuer: string; mailRelayKey?: string; privateSetupKey?: string }, request: typeof fetch) {
+  const key = config.mailRelayKey ?? (config.privateSetupKey && privateSetupMailKey(config.privateSetupKey));
+  return key ? identityMail(config.issuer, key, request) : undefined;
 }
 
 export function identityMail(issuer: string, key: string, request: typeof fetch) {
@@ -32,17 +37,26 @@ export function identityMail(issuer: string, key: string, request: typeof fetch)
     async ping() { return (await call())?.status === 204; },
     async close() {},
   };
+  async function verified(path: string) {
+    const response = await call(path);
+    if (response?.status === 404) return;
+    if (!response?.ok) throw new Error('The verified email directory is unavailable');
+    const body = await response.json() as { email?: unknown };
+    const address = EmailAddressSchema.safeParse(body.email);
+    if (!address.success) throw new Error('The verified email directory returned an invalid address');
+    return address.data;
+  }
+  const validSubject = (subject: string) => /^[a-zA-Z0-9_-]{1,128}$/.test(subject);
   const directory: NotificationDirectory = {
     issuer,
     ready: () => transport.ping(),
     async verifiedPrimary(subject) {
-      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(subject)) return;
-      const response = await call('/verified-primary/' + subject);
-      if (response?.status === 404) return;
-      if (!response?.ok) throw new Error('The verified email directory is unavailable');
-      const body = await response.json() as { email?: unknown };
-      if (typeof body.email !== 'string' || !body.email) throw new Error('The verified email directory returned an invalid address');
-      return body.email;
+      if (validSubject(subject)) return verified('/verified-primary/' + subject);
+    },
+    async verifiedAddress(subject, personId, emailId) {
+      if (validSubject(subject) && /^[a-zA-Z0-9_-]{1,128}$/.test(personId) && /^email-[0-9a-f]{64}$/.test(emailId)) {
+        return verified('/verified-address/' + subject + '/' + personId + '/' + emailId);
+      }
     },
   };
   return { transport, directory };

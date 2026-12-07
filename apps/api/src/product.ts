@@ -5,7 +5,7 @@ import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, StateSnapshotSchema } from '@platfolio/contracts';
-import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
+import { configuredIdentityMail, customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
 import { Hono } from 'hono';
@@ -57,6 +57,7 @@ import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
 import { bindNotificationSettings } from './notification-settings.ts';
 import { bindNotificationInbox } from './notification-inbox.ts';
+import { startNotificationDelivery } from '@platfolio/accounts/notification-delivery';
 import { marketplaceNotificationCatalog, startMarketplaceNotifications } from './marketplace-notifications.ts';
 import { startAppAvailability } from './observe-app-availability.ts';
 
@@ -253,6 +254,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const notificationInbox = bindNotificationInbox(contract, context, id, siteOrigin, role === 'hub', notificationCatalog,
         config.customerLaunch?.teamId);
+      const notificationDirectory = configuredIdentityMail(config, fetchKeys)?.directory;
+      const stopNotificationDelivery = notificationDirectory && startNotificationDelivery({ store: context.store,
+        directory: notificationDirectory, transport: context.email, project: notificationInbox.forDelivery },
+      () => context.logger.warn('Could not process notification email. Will check the queue again.'));
       const stopMarketplaceNotices = (role === 'hub' || acquisitions?.browse) && startMarketplaceNotifications(context.store.notificationInbox,
         notificationCatalog, () => context.logger.warn('Could not refresh marketplace notifications. Will retry.'));
       const stopAvailability = customer && worker && startAppAvailability(context.store, customer.teamId, async (target) => {
@@ -369,6 +374,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (builds) await builds.close();
         if (stopAvailability) await stopAvailability();
         if (stopMarketplaceNotices) await stopMarketplaceNotices();
+        if (stopNotificationDelivery) await stopNotificationDelivery();
         await mcp.close();
       };
     },

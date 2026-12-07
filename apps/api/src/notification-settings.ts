@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { keycloakEmails, operatorEmailSource } from '@platfolio/accounts/email';
-import { nextNotificationDigest } from '@platfolio/accounts/notification-schedule';
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { notificationRequest, notificationRevision, type NotificationRuleInput, type NotificationSettingsChange,
+import { nextNotificationDigest, notificationRequest, notificationRevision, type NotificationRuleInput, type NotificationSettingsChange,
   type PersonalRule } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
 import type { Operator } from './operator.ts';

@@ -168,8 +168,8 @@ var require_postgres_date = __commonJS({
         year = bcYearToNegativeYear(year);
       }
       var month = parseInt(matches[2], 10) - 1;
-      var day = matches[3];
-      var hour = parseInt(matches[4], 10);
+      var day2 = matches[3];
+      var hour2 = parseInt(matches[4], 10);
       var minute = parseInt(matches[5], 10);
       var second = parseInt(matches[6], 10);
       var ms = matches[7];
@@ -177,7 +177,7 @@ var require_postgres_date = __commonJS({
       var date5;
       var offset = timeZoneOffset(isoDate);
       if (offset != null) {
-        date5 = new Date(Date.UTC(year, month, day, hour, minute, second, ms));
+        date5 = new Date(Date.UTC(year, month, day2, hour2, minute, second, ms));
         if (is0To99(year)) {
           date5.setUTCFullYear(year);
         }
@@ -185,7 +185,7 @@ var require_postgres_date = __commonJS({
           date5.setTime(date5.getTime() - offset);
         }
       } else {
-        date5 = new Date(year, month, day, hour, minute, second, ms);
+        date5 = new Date(year, month, day2, hour2, minute, second, ms);
         if (is0To99(year)) {
           date5.setFullYear(year);
         }
@@ -203,8 +203,8 @@ var require_postgres_date = __commonJS({
         year = bcYearToNegativeYear(year);
       }
       var month = parseInt(matches[2], 10) - 1;
-      var day = matches[3];
-      var date5 = new Date(year, month, day);
+      var day2 = matches[3];
+      var date5 = new Date(year, month, day2);
       if (is0To99(year)) {
         date5.setFullYear(year);
       }
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "27.0.0";
+var CONTRACT_VERSION = "28.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25371,6 +25371,12 @@ function planIssues(plan) {
   }
   return issues;
 }
+
+// packages/contracts/src/notification-schedule.ts
+var easternDate = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric" });
+var easternOffset = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "shortOffset", hour: "numeric" });
+var hour = 36e5;
+var day = 24 * hour;
 
 // packages/contracts/src/attestation.ts
 var DispatchIntentSchema = external_exports.object({

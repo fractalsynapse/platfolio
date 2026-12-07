@@ -7,7 +7,7 @@
     "./email": "./src/email.ts",
     "./image": "./src/image.ts",
     "./mail": "./src/mail.ts",
-    "./notification-schedule": "./src/notification-schedule.ts"
+    "./notification-delivery": "./src/notification-delivery.ts"
   },
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",

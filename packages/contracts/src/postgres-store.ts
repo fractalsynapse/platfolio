@@ -145,12 +145,13 @@ export class PostgresStore implements Store {
     this.setupOperations = postgresSetupOperations(this.pool, this.q('setup_operations'), this.q('setup_preferences'));
     this.personalNotifications = postgresPersonalNotifications(this.pool, {
       people: this.q('persons'), settings: this.q('personal_notification_settings'), requests: this.q('personal_notification_requests'),
+      inboxItems: this.q('notification_inbox_items'),
     });
     const inbox = postgresNotificationInbox(this.pool, {
       signals: this.q('notification_signals'), items: this.q('notification_inbox_items'), requests: this.q('notification_inbox_requests'),
       membership: this.q('team_members'), settings: this.q('personal_notification_settings'), app: this.q('app_drafts'),
       environment: this.q('app_environments'), deployment: this.q('app_deployments'), availability: this.q('app_availability_checks'),
-      journals: this.q('installation_journals'),
+      journals: this.q('installation_journals'), people: this.q('persons'),
     });
     this.inbox = inbox;
     this.notificationInbox = inbox;

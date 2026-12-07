@@ -82,8 +82,11 @@ export interface MemoryStoreOptions {
 
 export class MemoryStore implements Store {
   private readonly personalSettings = memoryPersonalNotifications();
-  readonly personalNotifications: PersonalNotifications = this.personalSettings;
   private readonly inbox = memoryNotificationInbox(this, this.personalSettings);
+  readonly personalNotifications: PersonalNotifications = {
+    read: this.personalSettings.read,
+    change: (request) => this.personalSettings.change(request, this.inbox.wake),
+  };
   readonly notificationInbox: NotificationInbox = this.inbox;
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
   private readonly appBuilds = new Map<string, AppBuild>();

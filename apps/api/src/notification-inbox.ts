@@ -17,7 +17,7 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
   hub: boolean, catalog: ReturnType<typeof marketplaceNotificationCatalog>, marketplaceTeamId?: string) {
   const { store } = context;
   const inbox = store.notificationInbox;
-  async function project(personId: string, records: InboxItem[]): Promise<Notification[]> {
+  async function project(personId: string, records: InboxItem[], strict = false): Promise<Notification[]> {
     if (!records.length) return [];
     const teams = new Map((await store.readTeamDirectory(personId)).map(({ team }) => [team.id, team.name]));
     const apps = new Map<string, ReturnType<typeof store.findAppDraft>>();
@@ -26,9 +26,9 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
     // A disconnected or slow hub cannot delay local operator alerts past the web gateway's request deadline.
     const deadline = Date.now() + 2500;
     let budget: Promise<undefined> | undefined;
-    const publicRead = <T>(request: () => Promise<T>) => Date.now() >= deadline ? Promise.resolve(undefined) :
+    const publicRead = <T>(request: () => Promise<T>) => strict ? request() : Date.now() >= deadline ? Promise.resolve(undefined) :
       Promise.race([request().catch(() => undefined), budget ??= delay(Math.max(1, deadline - Date.now()), undefined, { ref: false })]);
-    async function present({ signal, read, resolved }: InboxItem): Promise<Notification | undefined> {
+    async function present({ signal, read, resolved, emailState = 'disabled' }: InboxItem): Promise<Notification | undefined> {
       const { id, at } = signal;
       if ('listingId' in signal) {
         const { listingId, releaseId } = signal;
@@ -42,7 +42,7 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
         const path = hub ? '/marketplace/' + encodeURIComponent(listingId) + '/releases/' + encodeURIComponent(releaseId)
           : team ? '/dashboard/teams/' + encodeURIComponent(team) + '/marketplace?' + new URLSearchParams({ listing: listingId, release: releaseId }) : undefined;
         if (!path) return;
-        return { id, read, severity: 'routine', alertState: 'none', event: { id, type: signal.kind,
+        return { id, read, emailState, severity: 'routine', alertState: 'none', event: { id, type: signal.kind,
           target: { installationId }, recordedAt: at, summary: listing.title + ' ' + release.version + ' published',
           link: { rel: 'release', href: new URL(path, siteOrigin).href, label: 'Open release' } } };
       }
@@ -56,7 +56,7 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
         if (!(await current)?.some(({ id }) => id === spokeId)) return;
         const path = '/dashboard/teams/' + encodeURIComponent(team) + '/spokes/' + encodeURIComponent(spokeId);
         const summary = name + (action === 'update' ? ' update needs recovery' : partial ? ' launch stopped partway' : ' launch is blocked');
-        return { id, read, severity: 'critical', alertState: resolved ? 'resolved' : 'open', event: { id, type: signal.kind,
+        return { id, read, emailState, severity: 'critical', alertState: resolved ? 'resolved' : 'open', event: { id, type: signal.kind,
           target: { installationId, teamId, spokeId, environment }, recordedAt: at, summary,
           link: { rel: action === 'update' ? 'workspace-recovery' : 'workspace-launch', href: new URL(path, siteOrigin).href,
             label: action === 'update' ? 'Review recovery' : 'Review launch' } } };
@@ -75,7 +75,7 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
         recordedAt: at, summary: app.displayName + ' ' + titles[kind],
         link: { rel: deployment ? 'deployment' : 'environment', href: new URL(path, siteOrigin).href,
           label: deployment ? 'Open deployment' : 'Open environment' } },
-        read, severity: incident ? 'critical' : 'routine', alertState: incident ? (resolved ? 'resolved' : 'open') : 'none' };
+        read, emailState, severity: incident ? 'critical' : 'routine', alertState: incident ? (resolved ? 'resolved' : 'open') : 'none' };
       return item;
     }
     const visible: Notification[] = [];
@@ -86,6 +86,7 @@ export function bindNotificationInbox(contract: ProductContract, context: Kernel
   }
 
   return {
+    forDelivery: (personId: string, records: InboxItem[]) => project(personId, records, true),
     list: bindOperatorReader(contract, context, 'listNotifications', async (personId, { query }) => {
       if (hub) await inbox.refreshWorkspaceAlerts(personId, new Date().toISOString());
       const visible = await project(personId, await inbox.list(personId));

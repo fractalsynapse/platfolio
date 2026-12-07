@@ -3,10 +3,12 @@ import { marketplaceInboxSignal, matchingInboxRule, observeAvailability, workspa
   type NotificationInbox } from './notification-inbox.ts';
 import { publicationWindows, type NotificationSettings } from './personal-notifications.ts';
 import { InstallationJournalSchema, type InstallationJournal } from './installation-journal.ts';
+import { notificationEmailDue } from './notification-delivery.ts';
+import { postgresNotificationDelivery } from './postgres-notification-delivery.ts';
 import { activityTransaction } from './postgres-team-activity.ts';
 
 type Tables = { signals: string; items: string; requests: string; membership: string; settings: string;
-  deployment: string; app: string; environment: string; availability: string; journals: string };
+  deployment: string; app: string; environment: string; availability: string; journals: string; people: string };
 
 export function postgresNotificationInbox(pool: Pool, t: Tables): NotificationInbox & {
   publish(client: PoolClient, signal: InboxSignal): Promise<void>;
@@ -23,9 +25,14 @@ export function postgresNotificationInbox(pool: Pool, t: Tables): NotificationIn
       `SELECT person_id, settings FROM ${t.settings} WHERE (settings -> 'follows') ? $1`, [signal.listingId]) : await client.query<Recipient>(
       `SELECT m.person_id, p.settings FROM ${t.membership} m LEFT JOIN ${t.settings} p ON m.person_id = p.person_id
         WHERE m.team_id = $1`, [signal.teamId]);
-    const recipients = rows.filter(({ settings }) => signal.kind === 'incident_opened' || Boolean(settings && matchingInboxRule(signal, settings)));
-    if (recipients.length) await client.query(`INSERT INTO ${t.items} (person_id, signal_id)
-      SELECT unnest($1::text[]), $2 ON CONFLICT DO NOTHING`, [recipients.map(({ person_id }) => person_id), signal.id]);
+    const recipients = rows.flatMap(({ person_id, settings }) => {
+      const rule = settings ? matchingInboxRule(signal, settings) : undefined;
+      if (signal.kind !== 'incident_opened' && !rule) return [];
+      return [{ person_id, due: notificationEmailDue(signal, settings, rule) ?? null }];
+    });
+    if (recipients.length) await client.query(`INSERT INTO ${t.items} (person_id, signal_id, email_state, email_due_at)
+      SELECT person_id, $2, CASE WHEN due IS NULL THEN 'disabled' ELSE 'queued' END, due
+      FROM jsonb_to_recordset($1::jsonb) AS r(person_id text, due timestamptz) ON CONFLICT DO NOTHING`, [JSON.stringify(recipients), signal.id]);
   }
 
   async function workspace(client: PoolClient, row: InstallationJournal, now: string) {
@@ -37,13 +44,14 @@ export function postgresNotificationInbox(pool: Pool, t: Tables): NotificationIn
     if (signal) await publish(client, signal);
   }
 
-  const visible = (lock = false) => `SELECT s.document AS signal, s.resolved, COALESCE(i.is_read, false) AS read
+  const visible = (lock = false) => `SELECT s.document AS signal, s.resolved, COALESCE(i.is_read, false) AS read,
+      CASE i.email_state WHEN 'sending' THEN 'queued' ELSE COALESCE(i.email_state, 'disabled') END AS "emailState"
       FROM ${t.signals} s LEFT JOIN ${t.items} i ON i.signal_id = s.id AND i.person_id = $1
       WHERE ((s.team_id IS NULL AND i.person_id IS NOT NULL) OR
         (EXISTS (SELECT 1 FROM ${t.membership} m WHERE m.team_id = s.team_id AND m.person_id = $1${lock ? ' FOR NO KEY UPDATE' : ''})
           AND (i.person_id IS NOT NULL OR (NOT s.resolved AND s.document ->> 'kind' = 'incident_opened'))))`;
   return {
-    publish, workspace,
+    publish, workspace, delivery: postgresNotificationDelivery(pool, t.items, t.people),
     async list(personId) { return (await pool.query<InboxItem>(visible() + ' ORDER BY s.observed_at DESC, s.id DESC', [personId])).rows; },
     async get(personId, id) { return (await pool.query<InboxItem>(visible() + ' AND s.id = $2', [personId, id])).rows[0]; },
     publishRelease: (record) => activityTransaction(pool, (client) => publish(client, marketplaceInboxSignal(record))),

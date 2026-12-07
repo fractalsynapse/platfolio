@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { AppDeploymentRecord } from './app-deployment.ts';
 import type { AppDraft } from './app-draft.ts';
 import type { InstallationJournal } from './installation-journal.ts';
+import type { NotificationDelivery, NotificationEmailState } from './notification-delivery.ts';
 import type { NotificationSettings, PersonalRule } from './personal-notifications.ts';
 
 type AppScope = Pick<AppDeploymentRecord, 'teamId' | 'appId' | 'environment'> & { platformKind: AppDraft['kind'] };
@@ -14,11 +15,12 @@ export type WorkspaceInboxSignal = { id: string; at: string; kind: 'incident_ope
 export type MarketplaceInboxSignal = { id: string; at: string; kind: 'release_published'; listingId: string; releaseId: string;
   publisher: string; platformKind: AppDraft['kind'] };
 export type InboxSignal = AppInboxSignal | WorkspaceInboxSignal | MarketplaceInboxSignal;
-export type InboxItem = { signal: InboxSignal; read: boolean; resolved: boolean };
+export type InboxItem = { signal: InboxSignal; read: boolean; resolved: boolean; emailState?: NotificationEmailState };
 export type AvailabilityObservation = AppScope & { deploymentId: string; at: string; passing: boolean };
 export type AvailabilityState = { at: string; deploymentId: string; failedSamples: number; opened?: string };
 export type MarkInboxResult = { status: 'marked'; item: InboxItem } | { status: 'missing' | 'conflict' };
 export interface NotificationInbox {
+  readonly delivery: NotificationDelivery;
   list(personId: string): Promise<InboxItem[]>;
   get(personId: string, signalId: string): Promise<InboxItem | undefined>;
   mark(personId: string, signalId: string, key: string, read: boolean): Promise<MarkInboxResult>;

@@ -2,7 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { changeNotificationSettings, defaultNotificationSettings, type NotificationSettings, type PersonalNotifications } from './personal-notifications.ts';
 
 type Result = Awaited<ReturnType<PersonalNotifications['change']>>;
-type Tables = { people: string; settings: string; requests: string };
+type Tables = { people: string; settings: string; requests: string; inboxItems: string };
 
 export function postgresPersonalNotifications(pool: Pool, tables: Tables): PersonalNotifications {
   async function read(query: Pool | PoolClient, personId: string) {
@@ -24,8 +24,14 @@ export function postgresPersonalNotifications(pool: Pool, tables: Tables): Perso
         if (previous) reply = previous.intent === intent ? previous.result : { kind: 'conflict' };
         else if (locked.rowCount) {
           const { next, result } = changeNotificationSettings(await read(client, personId), request);
-          if (next) await client.query(`INSERT INTO ${tables.settings} (person_id, settings) VALUES ($1, $2)
-            ON CONFLICT (person_id) DO UPDATE SET settings = EXCLUDED.settings`, [personId, next]);
+          if (next) {
+            await client.query(`INSERT INTO ${tables.settings} (person_id, settings) VALUES ($1, $2)
+              ON CONFLICT (person_id) DO UPDATE SET settings = EXCLUDED.settings`, [personId, next]);
+            // Changing the recipient or cadence also invalidates any plans a dispatcher has not started.
+            await client.query(`UPDATE ${tables.inboxItems}
+              SET email_due_at = LEAST(email_due_at, $2), email_lease = NULL, email_lease_until = NULL
+              WHERE person_id = $1 AND email_state = 'queued'`, [personId, request.now]);
+          }
           await client.query(`INSERT INTO ${tables.requests} (person_id, request_key, intent, result)
             VALUES ($1, $2, $3, $4)`, [personId, key, intent, result]);
           reply = result;

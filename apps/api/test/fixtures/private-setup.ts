@@ -238,6 +238,7 @@ try {
     PLATFOLIO_RAILWAY_OAUTH_CLIENT: 'local-fixture', RAILWAY_WORKSPACE_ID: 'local-fixture' };
   const githubState = join(directory, 'github-fixture.json');
   const volumesFile = join(directory, 'railway-volumes.json');
+  const outageFile = join(directory, 'railway-outage.json');
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   const registryOrigin = (external ? 'https://' : 'http://') + '127.0.0.1:' + registryProxyPort;
   const registryUser = 'fixture-worker';
@@ -263,7 +264,7 @@ try {
     ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
       PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
     PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
-    PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile });
+    PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile });
   await start('api', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
     { ...env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) });
   await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
@@ -276,7 +277,7 @@ try {
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_REGISTRY_MODE: external ? 'existing' : 'included',
-      PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile }) } });
+      PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile, outageFile }) } });
   processes.push(browser);
   const result = await new Promise<number | null>((done, reject) => {
     browser.once('exit', done);

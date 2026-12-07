@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { notificationEmailId } from '@platfolio/contracts';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 
@@ -11,7 +11,7 @@ type Outcome = Failure | { status: 200; body: EmailEntry | components['schemas']
 const normalize = (address: string) => address.trim().toLowerCase();
 
 function project(personId: string, entry: ProviderAddress): EmailEntry {
-  return { id: 'email-' + createHash('sha256').update(personId + '\0' + normalize(entry.email)).digest('hex'),
+  return { id: notificationEmailId(personId, entry.email),
     address: entry.email, primary: entry.primary, verified: entry.verified };
 }
 

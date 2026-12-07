@@ -98,18 +98,24 @@ export function changeNotificationSettings(current: NotificationSettings, { chan
   return { next: { ...current, rules: [...rules, rule] }, result: { kind: 'rule', rule } };
 }
 
-export function memoryPersonalNotifications(): PersonalNotifications & { snapshots(): Iterable<[string, NotificationSettings]> } {
+export function memoryPersonalNotifications(): Pick<PersonalNotifications, 'read'> & {
+  snapshots(): Iterable<[string, NotificationSettings]>;
+  change(request: Request, wake?: (personId: string, now: string) => void): Promise<ChangeResult>;
+} {
   const settings = new Map<string, NotificationSettings>();
   const requests = new Map<string, { intent: string; result: ChangeResult }>();
   return {
     snapshots: () => settings.entries(),
     async read(personId) { return structuredClone(settings.get(personId) ?? defaultNotificationSettings()); },
-    async change(request) {
+    async change(request, wake) {
       const key = request.personId + ':' + request.key;
       const previous = requests.get(key);
       if (previous) return previous.intent === request.intent ? structuredClone(previous.result) : { kind: 'conflict' };
       const { next, result } = changeNotificationSettings(settings.get(request.personId) ?? defaultNotificationSettings(), request);
-      if (next) settings.set(request.personId, structuredClone(next));
+      if (next) {
+        settings.set(request.personId, structuredClone(next));
+        wake?.(request.personId, request.now);
+      }
       requests.set(key, { intent: request.intent, result: structuredClone(result) });
       return result;
     },

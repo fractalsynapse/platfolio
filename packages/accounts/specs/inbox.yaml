@@ -8,7 +8,14 @@ inbox:
   delivery:
     critical: Open incidents reach current authorized operators even without an email rule.
     routine: A matching active rule creates one inbox entry per person and signal.
-    email: Independent of inbox visibility and read state.
+    email:
+      scope: At most one email occurrence per eligible person and signal on this installation.
+      relay: The installation's configured account SMTP relay.
+      schedule: Immediate, daily, or weekly. Digests use 9 AM America/New_York, with weekly dispatch on Monday.
+      recipient: Resolve the local account's verified primary or explicitly selected verified address at send time.
+      custody: Queue records retain event and person IDs, schedule, lease, and state. Addresses and message bodies are transient.
+      attempts: Reclaim interrupted preparation. Fence the SMTP attempt and mark interruption or an ambiguous outcome failed without replay.
+      preferences: Recheck rule selection, listing visibility or team access, and verification before sending.
   readState: Durable per-person state. Replaying the same request does not undo a newer read state.
   resolution: Independent of read state. A resolved incident leaves the critical view.
   environment: Fresh provider checks describe current health. Deployment evidence still identifies the applied pin.
