@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { publishRecoveryInventory } from '@platfolio/workspaces/recovery-inventory';
 import { verifyOfflineRestore, withOfflineRunner } from './offline-restore-browser.ts';
+import { writeOlderRecoveryInventory } from './older-recovery-inventory.ts';
 
 type Run = (command: string, args: string[]) => Promise<{ stdout: string }>;
 
@@ -85,8 +86,12 @@ export async function rehearseSpokeRecovery({ directory, config, project, worksp
     try {
       await compose(targetConfig, handoffProject, 'create', '--no-build', '--pull', 'never');
       await withOfflineRunner({ workspace, backup: bundle, key, point, configuration: targetConfig, project: handoffProject,
-        worker: handoffWorker, recoveredOrigin: additionalSite, preflight: inventory }, ({ origin, accessCode }) =>
-        verifyRecovered(targetState, { PLAYWRIGHT_HANDOFF_ORIGIN: origin, PLAYWRIGHT_HANDOFF_CODE: accessCode, PLAYWRIGHT_HANDOFF_PROJECT: handoffProject }));
+        worker: handoffWorker, recoveredOrigin: additionalSite, preflight: inventory }, async ({ origin, accessCode }) => {
+        const older = join(directory, 'older-backup-inventory.json');
+        await writeOlderRecoveryInventory(inventory, older);
+        await verifyRecovered(targetState, { PLAYWRIGHT_HANDOFF_ORIGIN: origin, PLAYWRIGHT_HANDOFF_CODE: accessCode,
+          PLAYWRIGHT_HANDOFF_PROJECT: handoffProject, PLAYWRIGHT_BACKUP_INVENTORY: inventory.inventory, PLAYWRIGHT_OVERDUE_BACKUP_INVENTORY: older });
+      });
       assert.equal((await compose(targetConfig, handoffProject, 'ps', '--status', 'running', '-q')).stdout.trim(), '');
     } finally {
       await compose(targetConfig, handoffProject, 'down', '--volumes');

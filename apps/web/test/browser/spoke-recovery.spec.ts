@@ -1,4 +1,4 @@
-import { readFile, rename } from 'node:fs/promises';
+import { copyFile, readFile, rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
@@ -71,5 +71,29 @@ test('the existing local owner signs in to the restored workspace at its rehears
     await expect(page.getByRole('status')).toContainText('The last verified restore point is still available.');
     await expect(page.getByRole('link', { name: 'Review point' })).toBeVisible();
     await captureLayout(page, info, 'workspace-recovery-policy-unavailable');
+    await page.goto(site + '/dashboard');
+    await expect(page.getByRole('status', { name: 'Backup policy unavailable' })).toBeVisible();
   } finally { await rename(policyDirectory + '.offline', policyDirectory); }
+
+  const inventory = process.env.PLAYWRIGHT_BACKUP_INVENTORY!;
+  const overdue = process.env.PLAYWRIGHT_OVERDUE_BACKUP_INVENTORY!;
+  await page.reload();
+  await expect(page.getByRole('status', { name: 'Backup policy unavailable' })).toHaveCount(0);
+  await rename(inventory, inventory + '.current');
+  try {
+    await page.reload();
+    await expect(page.getByRole('status', { name: 'Workspace backup storage could not be verified' })).toBeVisible();
+    await copyFile(overdue, inventory);
+    await page.reload();
+    const notice = page.getByRole('status', { name: 'Workspace backup overdue' });
+    await expect(notice).toContainText('The last verified restore point is still available.');
+    await captureLayout(page, info, 'workspace-dashboard-backup-overdue');
+    await notice.getByRole('link', { name: 'Review backups' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(site + '/dashboard/administration/recovery');
+    await expect(notice).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Review point' })).toBeVisible();
+  } finally { await rename(inventory + '.current', inventory); }
+  await page.goto(site + '/dashboard');
+  await expect(page.getByRole('status', { name: 'Workspace backup overdue' })).toHaveCount(0);
 });

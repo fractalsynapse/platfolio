@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Workspace backup warnings on the private dashboard (#288)
+
+The local owner sees overdue or unverified workspace backup protection above
+the team list and can open Backup and recovery directly.
+
 ### Added — Review workspace recovery before opening the owner runner (#288)
 
 From a verified restore point, the local owner can review a fresh Compose

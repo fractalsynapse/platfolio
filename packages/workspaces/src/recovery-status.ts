@@ -37,10 +37,12 @@ export function spokeRecoveryStatus(workspace: string, file: string | undefined,
       const gaps: Types['Issue'][] = [];
       if (policyUnavailable) gaps.push({ code: 'provider_unavailable', field: 'policy', message: 'The backup policy cannot be read. Check the owner’s policy directory.' });
       if (configured && !inventory) gaps.push({ code: 'integration_unverified', field: 'storageConnectionId', message: 'The owner’s recovery inventory could not be verified. Check the storage mount, installation ID and public key.' });
-      if (!last) gaps.push({ code: 'integration_unverified', message: 'No workspace recovery point has been verified. Save and verify a recovery copy from the owner’s recovery runner.' });
+      if (!last) gaps.push({ code: 'integration_unverified', field: 'restorePoints',
+        message: 'No workspace recovery point has been verified. Save and verify a recovery copy from the owner’s recovery runner.' });
       if (stale) gaps.push({ code: 'provider_state_uncertain', field: 'inventory', message: 'The latest inventory check is more than a day old. Verify the owner’s recovery storage again.' });
       if (overdue) gaps.push({ code: 'provider_state_uncertain', field: 'schedule', message: 'The scheduled backup is overdue. Check the owner recovery runner and its latest capture.' });
-      if (inventory?.unverifiedCount) gaps.push({ code: 'integration_unverified', message: `${inventory.unverifiedCount} recovery copies could not be verified for this workspace.` });
+      if (inventory?.unverifiedCount) gaps.push({ code: 'integration_unverified', field: 'restorePoints',
+        message: `${inventory.unverifiedCount} recovery copies could not be verified for this workspace.` });
       if (last) gaps.push({ code: 'unsupported_capability', message: 'Application projects and external storage need their own recovery points.' });
       if (last?.uncoveredCount) gaps.push({ code: 'unsupported_capability', message: `${last.uncoveredCount} additional workspace mounts need their own recovery points.` });
       const body: Types['BackupStatus'] = {

@@ -415,13 +415,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Workflow** [Protect a spoke and its apps with continuous backups](workflows.md#protect-a-spoke-and-its-apps-with-continuous-backups)
 
-**Pages and handoffs** [Private workspace recovery](#installation-recovery) · [Backups and restore points](#team-backups) · [Lifecycle](#lifecycle) · [Environment overview](#environment) · [Review change](#review-plan) · [Operation](#operation)
+**Pages and handoffs** [Your workspaces](#workspace) · [Private workspace recovery](#installation-recovery) · [Backups and restore points](#team-backups) · [Lifecycle](#lifecycle) · [Environment overview](#environment) · [Review change](#review-plan) · [Operation](#operation)
 
 **Relevant OpenAPI operations** [`getSpokeBackupStatus`](openapi.yaml#L4504) · [`setSpokeBackupPolicy`](openapi.yaml#L4536) · [`listSpokeRestorePoints`](openapi.yaml#L4580) · [`getBackupStatus`](openapi.yaml#L4421) · [`setBackupPolicy`](openapi.yaml#L4458) · [`listRestorePoints`](openapi.yaml#L4651) · [`requestCheckpoint`](openapi.yaml#L4686)
 
 **Product MCP** [`platfolio_get_backup_status`](mcp.yaml#L1200) · [`platfolio_list_restore_points`](mcp.yaml#L1229)
 
-**Accept when** The owner can find a verified restore point and see any uncovered data.
+**Accept when** The owner can find a verified restore point and see any uncovered data. An overdue or unverified workspace backup links the local owner from the dashboard to Backup and recovery.
 
 #### 7.3 Restore a checkpoint with the hub offline
 

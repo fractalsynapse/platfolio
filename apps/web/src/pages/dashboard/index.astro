@@ -3,6 +3,8 @@ import Workspace from '../../layouts/Workspace.astro';
 import SpokeList from '../../features/account/SpokeList.astro';
 import Bell from '../../features/notifications/Bell.astro';
 import NotificationRows from '../../features/notifications/NotificationRows.astro';
+import BackupAttention from '../../features/setup/BackupAttention.astro';
+import { backupAttention } from '../../features/setup/backup-attention.ts';
 import { inboxHref } from '../../features/notifications/options.ts';
 import { installationRole } from '../../server/installation.ts';
 import { productClient } from '../../server/product.ts';
@@ -14,12 +16,15 @@ const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
 const role = installationRole();
 const sdk = productClient(Astro.request, identity.access);
-const [list, invites, notices, critical] = await Promise.all([
+const setup = Astro.locals.privateSetup;
+const [list, invites, notices, critical, backup] = await Promise.all([
   readWorkspaceTeams(sdk),
   sdk.GET('/account/invitations').catch(() => null),
   sdk.GET('/account/notifications', { params: { query: { limit: 1 } } }).catch(() => null),
   readCriticalNotifications(sdk),
+  setup && !setup.required ? sdk.GET('/recovery/backup-status').catch(() => null) : undefined,
 ]);
+const recoveryNotice = backupAttention(backup?.data);
 const teams = list ?? [];
 const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
 const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug);
@@ -49,12 +54,13 @@ if (!list) Astro.response.status = 503;
       <strong>{critical.length} open</strong></header>
     <NotificationRows items={critical} {teams} dashboard />
   </section>}
-  {!critical && Astro.locals.privateSetup?.currentStep !== 'verify_mail' &&
+  {!critical && setup?.currentStep !== 'verify_mail' &&
     <p class="workspace-error" role="status">Platfolio couldn’t check critical alerts. <a href={inboxHref}>Open inbox</a></p>}
-  {Astro.locals.privateSetup && Astro.locals.privateSetup.currentStep !== 'ready' && <section class="workspace-block panel workspace-highlight">
+  {recoveryNotice && <BackupAttention notice={recoveryNotice} />}
+  {setup && setup.currentStep !== 'ready' && <section class="workspace-block panel workspace-highlight">
     <h2>Private workspace setup</h2><a href="/dashboard/setup" class="button primary">Continue setup</a>
   </section>}
-  {Astro.locals.privateSetup?.currentStep === 'ready' && Astro.locals.privateSetup.marketplace !== 'connected' &&
+  {setup?.currentStep === 'ready' && setup.marketplace !== 'connected' &&
     <p><a href="/dashboard/setup">Marketplace setup</a></p>}
   {!list ? (
     <p class="workspace-error" role="status">Platfolio couldn’t load your teams. <a href="/dashboard">Refresh workspace</a></p>

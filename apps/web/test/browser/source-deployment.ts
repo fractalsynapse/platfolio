@@ -43,23 +43,25 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await page.getByRole('button', { name: 'Request build' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
   const operation = page.url();
-  const waitForHeading = (title: string, timeout = 15_000) => expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout }).toBe(title);
+  const expectHeading = (name: string, timeout = 15_000) =>
+    expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout });
   const githubRun = (number: number) => 'https://github.com/' + githubFixtureRepo + '/actions/runs/' + number;
   if (!staging) {
-    await waitForHeading('Source build failed');
+    await expectHeading('Source build failed');
     await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', githubRun(1));
     await page.getByRole('button', { name: 'Retry build' }).click();
     await expect(page).toHaveURL(operation);
   }
-  await waitForHeading('Waiting for verified images');
+  // The intermediate check can change while the progress script is still checking the operation.
+  await expect.poll(async () => {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return page.getByRole('heading', { level: 1 }).textContent();
+  }, { timeout: 15_000 }).toBe('Waiting for verified images');
   const report = await page.request.post(process.env.PLAYWRIGHT_MARKETPLACE_HUB + '/fixture/build-report/' +
     new URL(operation).pathname.split('/').at(-1) + '/' + run);
   expect(report.status()).toBe(200);
   const { digest } = await report.json() as { digest: string };
-  await waitForHeading('Build images verified');
+  await expectHeading('Build images verified');
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page.getByRole('heading', { name: 'Build evidence' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', githubRun({ production: 2, staging: 3, update: 4 }[run]));
@@ -77,7 +79,7 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await expect(page.getByText(digest, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve and deploy' }).click();
-  await waitForHeading('Deployment verified', 45_000);
+  await expectHeading('Deployment verified', 45_000);
   await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(digest);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   return digest;

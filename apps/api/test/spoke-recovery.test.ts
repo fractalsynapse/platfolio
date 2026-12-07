@@ -12,6 +12,7 @@ import { captureSpokeRecovery } from '../../../packages/workspaces/src/recovery-
 import { publishRecoveryInventory } from '@platfolio/workspaces/recovery-inventory';
 import { productGateway } from '../src/product.ts';
 import { prepareRecoveryInventory } from './fixtures/spoke-recovery-rehearsal.ts';
+import { writeOlderRecoveryInventory } from './fixtures/older-recovery-inventory.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 
@@ -47,6 +48,9 @@ test('only the interactive local owner can read signed whole-spoke backup eviden
   const owner = await app.ctx.store.resolvePerson({ issuer: issuer.issuer, subject });
   assert.ok(owner.ok);
   assert.ok((await app.ctx.store.getTeamMember(teamId, owner.value.person.id)).ok);
+  const member = await app.ctx.store.resolvePerson({ issuer: issuer.issuer, subject: 'same-team-member' });
+  assert.ok(member.ok);
+  assert.ok((await app.ctx.store.putTeamMember({ teamId, personId: member.value.person.id, role: 'member' })).ok);
   const origin = 'http://127.0.0.1:' + app.address.port;
   const product = createProductClient({ baseUrl: origin + '/api/v2' });
   const auth = (identity: string, azp = 'platfolio-web') => ({
@@ -57,6 +61,7 @@ test('only the interactive local owner can read signed whole-spoke backup eviden
   const listing = (cursor?: string) => product.GET('/recovery/restore-points', { headers,
     params: { query: { limit: 1, ...(cursor ? { cursor } : {}) } } });
   assert.equal((await product.GET('/recovery/backup-status')).response.status, 401);
+  assert.equal((await product.GET('/recovery/backup-status', { headers: auth('same-team-member') })).response.status, 404);
   assert.equal((await product.GET('/recovery/restore-points', { headers: auth('another-owner') })).response.status, 404);
   assert.equal((await product.GET('/recovery/restore-points', { headers: auth(subject, 'another-client') })).response.status, 403);
   assert.equal((await status()).data?.lastVerifiedAt, undefined);
@@ -147,4 +152,11 @@ test('only the interactive local owner can read signed whole-spoke backup eviden
   });
   assert.equal((await readPlan()).response.status, 409);
   assert.equal((await preview()).response.status, 409);
+  await writeOlderRecoveryInventory(prepared, prepared.inventory);
+  const older = (await status()).data;
+  assert.ok(older);
+  assert.ok(older.gaps.some(({ field, code }) => field === 'schedule' && code === 'provider_state_uncertain'));
+  assert.ok(older.lastVerifiedAt && older.potentialDataLossSince);
+  await publishRecoveryInventory(directory, installation, archiveKey, prepared.secret, prepared.inventory);
+  assert.ok((await status()).data?.gaps.every(({ field }) => field !== 'schedule'));
 });

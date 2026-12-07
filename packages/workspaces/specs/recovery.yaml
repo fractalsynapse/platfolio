@@ -49,6 +49,9 @@ installationRecovery:
       expired copies of the same installation. An incomplete capture preserves prior usable points.
     evidence: Saving a verified policy confirms the recovery storage and the accepted schedule.
       Fresh backup coverage depends on a recent capture as well as successful inventory verification.
+    dashboard: The private workspace dashboard shows the local owner the first actionable recovery
+      problem from the current backup status. It links to Backup and recovery and clears when the
+      problem resolves. It does not change inbox read state or counts.
   independentBrowserRestore:
     entry: "The owner starts spoke:recovery serve from outside the source workspace. The runner
       binds loopback and receives the installation, backup root, owner key file, and exact fresh
