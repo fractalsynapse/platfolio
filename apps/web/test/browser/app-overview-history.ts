@@ -5,10 +5,26 @@ import { captureLayout } from './capture-layout.ts';
 import { verifyActivityPagination } from './activity-pagination.ts';
 
 export async function verifyDailyOperations(page: Page, info: TestInfo) {
-  const openApp = page.getByRole('link', { name: 'Open app', exact: true });
+  const actions = page.getByRole('navigation', { name: 'Deployment actions' });
+  const openApp = actions.getByRole('link', { name: 'Open app', exact: true });
   await expect(openApp).toHaveAttribute('href', /^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
   await expect(openApp).toHaveAttribute('target', '_blank');
   const endpoint = (await openApp.getAttribute('href'))!;
+  await expect(page.getByText('Images verified at deployment.', { exact: true })).toBeVisible();
+  const details = page.getByRole('region', { name: 'Deployment evidence' });
+  await expect(details.locator('dt')).toHaveText(['Environment', 'Applied pin', 'Observation']);
+  const service = page.getByRole('list', { name: 'Service checks' }).getByRole('listitem')
+    .filter({ has: page.getByText('web', { exact: true }) });
+  await expect(service).toContainText('Verified');
+  const options = page.locator('summary').filter({ hasText: 'Deployment options' });
+  await expect(actions.getByRole('link')).toHaveCount(3);
+  await expect(actions.getByRole('link', { name: 'Open environment', exact: true })).toBeVisible();
+  await expect(actions.getByRole('link', { name: 'Back to apps', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Review cold redeploy' })).toBeHidden();
+  await options.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Review cold redeploy' })).toBeVisible();
+  await page.keyboard.press('Enter');
   await captureLayout(page, info, 'deployment-verified-app-link');
   await verifyScopedSearch(page, info);
   const currentDeployment = page.url();

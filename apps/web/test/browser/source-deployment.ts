@@ -6,6 +6,7 @@ import { verifySavedDisk } from './saved-disk.ts';
 import { verifyAppCheckpoint } from './app-checkpoint.ts';
 import { captureLayout } from './capture-layout.ts';
 import { openSection } from './section-link.ts';
+import { expectServiceImageDigest, openDeploymentOptions } from './deployment-evidence.ts';
 
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
   const production = await buildAndDeploy(page, draft, 'production', info);
@@ -19,21 +20,24 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   expect(stage).not.toBe(initialStage);
   expect(stage).not.toBe(production);
   await verifyProductionPromotion(page, original);
-  await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(stage);
+  await expectServiceImageDigest(page, stage);
   await verifyColdRedeployFromEvidence(page);
-  await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(stage);
+  await expectServiceImageDigest(page, stage);
   await verifyAppCheckpoint(page, info);
   await page.goto(firstStageEvidence);
-  await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(initialStage);
+  await expectServiceImageDigest(page, initialStage);
   await page.goto(oldEvidence);
-  await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(production);
+  await expectServiceImageDigest(page, production);
   await verifySavedDisk(page);
 }
 
 async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'production' | 'update', info: TestInfo) {
   const staging = run !== 'production';
   const environment = staging ? 'staging' : 'production';
-  if (run === 'update') await page.getByRole('link', { name: 'Open configuration' }).click();
+  if (run === 'update') {
+    await openDeploymentOptions(page);
+    await page.getByRole('link', { name: 'Open configuration' }).click();
+  }
   else {
     await page.goto(draft);
     if (staging) await page.getByLabel('Environment name').fill(environment);

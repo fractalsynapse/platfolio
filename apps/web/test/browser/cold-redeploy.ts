@@ -1,10 +1,12 @@
 import { expect, type Page } from '@playwright/test';
+import { openDeploymentOptions } from './deployment-evidence.ts';
 
 export async function verifyColdRedeployFromEvidence(page: Page) {
   const previous = page.url();
   const { pathname, searchParams } = new URL(previous);
   const from = searchParams.get('from');
   const appliedPin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
+  await openDeploymentOptions(page);
   await page.getByRole('button', { name: 'Review cold redeploy' }).click();
   await expect(page.getByRole('heading', { name: 'Review cold redeploy' })).toBeVisible();
   const review = new URL(page.url());

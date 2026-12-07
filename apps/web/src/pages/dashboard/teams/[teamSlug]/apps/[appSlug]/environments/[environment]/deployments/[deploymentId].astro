@@ -3,12 +3,15 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
 import StatusChip from '../../../../../../../../../features/account/StatusChip.astro';
+import WorkspaceFacts from '../../../../../../../../../features/account/WorkspaceFacts.astro';
 import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
+import DeploymentOptions from '../../../../../../../../../features/deployment/DeploymentOptions.astro';
 import EnvironmentNavigation from '../../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
 import { appRoutes, deployedWebUrl, deploymentLabels, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { verifiedServiceImage } from '../../../../../../../../../features/deployment/service-image.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
 import { productClient } from '../../../../../../../../../server/product.ts';
@@ -27,6 +30,14 @@ if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const { desired, applied, evidence, operationId, state, buildRun, scope: deploymentScope } = result.data;
 const build = evidence.some(({ source }) => source === 'ci');
+const verifiedImages = evidence.flatMap((item) => {
+  const image = verifiedServiceImage(item);
+  return image ? [{ ...image, observedAt: item.observedAt }] : [];
+});
+const deploymentVerified = !build && state === 'succeeded' && Boolean(applied) && verifiedImages.length > 0;
+const observedAt = verifiedImages.find((item) => item.observedAt)?.observedAt;
+const matchedPin = applied && applied.kind === desired?.kind && applied.digest === desired.digest &&
+  applied.releaseId === desired.releaseId && applied.sourceCommit === desired.sourceCommit;
 const needsAttention = state === 'failed' || state === 'uncertain';
 const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const routes = appRoutes(team.slug, app.slug);
@@ -60,7 +71,7 @@ const imageCheckFailed = build && evidence.some(({ source, result }) => source =
 const status = build ? state === 'succeeded' ? 'The spoke registry verified the exact build images.'
   : imageCheckFailed ? 'Image verification needs attention.' : state === 'failed' || state === 'uncertain' ? 'The GitHub run needs attention.'
   : state === 'verifying' ? 'Waiting for verified registry images.' : 'Checking the GitHub run.'
-  : state === 'succeeded' ? 'The provider reported the reviewed images running.'
+  : state === 'succeeded' ? 'The deployment operation completed.'
   : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
   : 'The provider is still checking the selected environment.';
 const pinLabel = (pin: typeof desired) => pin?.releaseId ?? pin?.sourceCommit ?? '—';
@@ -85,6 +96,8 @@ const earlier = activePin && activePin.digest === applied?.digest && await clien
 }).catch(() => null);
 const rollbackTarget = activePin && applied && applied.digest !== activePin.digest ? deploymentId
   : earlier && earlier.data?.items.find((record) => record.state === 'succeeded' && record.applied && record.applied.digest !== activePin?.digest)?.id;
+const viewOperation = blocker && blockerAction?.href === operationPath ? undefined : operationPath;
+const showOptions = canRedeploy || rollbackTarget || viewOperation || buildRun || team.role === 'owner';
 const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
 const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
@@ -130,27 +143,33 @@ if (Astro.request.method === 'POST') {
   {blocker ? <section class="deployment-blocker workspace-heading-actions" aria-labelledby="deployment-first-blocker">
     <div><h2 id="deployment-first-blocker">First blocker</h2><p>{blocker.message}</p></div>
     {blockerAction && <a class="button secondary" href={blockerAction.href}>{blockerAction.label}</a>}
-  </section> : <p class:list={[needsAttention ? 'workspace-error' : 'workspace-notice']} role="status">{status}</p>}
+  </section> : <p class:list={['deployment-status', needsAttention ? 'workspace-error' : 'workspace-notice', { verified: deploymentVerified }]} role="status">
+    {deploymentVerified ? <><strong>Images verified at deployment.</strong>
+      {observedAt && <> Observed by the provider at <ObservationTime value={observedAt} />.</>}</> : status}
+  </p>}
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <div class="workspace-launch-layout">
     <section>
       <h2>{build ? 'Build checks' : 'Service checks'}</h2>
-      {evidence.length ? <VerificationList observations={evidence} label={build ? 'Build checks' : 'Service checks'} showTime /> : <p>Waiting for verified service evidence.</p>}
+      {evidence.length ? <VerificationList observations={evidence} label={build ? 'Build checks' : 'Service checks'} showTime summarizeImages={deploymentVerified} /> : <p>Waiting for verified service evidence.</p>}
     </section>
-    <section class="panel panel-body deployment-facts">
-      <h2>{build ? 'Image evidence' : 'Deployment evidence'}</h2>
-      <dl class="workspace-wrap-code">
-        <dt>Environment</dt><dd>{environment}</dd>
-        <dt>Requested pin</dt><dd>{pinLabel(desired)}</dd>
-        {!build && <><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></>}
-        {recorded && <><dt>Recorded</dt><dd><ObservationTime value={recorded.updatedAt ?? recorded.createdAt} /></dd></>}
-      </dl>
+    <section class="panel panel-body deployment-facts" aria-labelledby="deployment-facts-title">
+      <h2 id="deployment-facts-title">{build ? 'Image evidence' : 'Deployment evidence'}</h2>
+      <WorkspaceFacts>
+        <div><dt>Environment</dt><dd>{environmentName(environment)}</dd></div>
+        {!matchedPin && <div><dt>Requested pin</dt><dd>{pinLabel(desired)}</dd></div>}
+        {!build && <div><dt>Applied pin</dt><dd>{applied ? pinLabel(applied) : 'Awaiting verification'}</dd></div>}
+        {observedAt ? <div><dt>Observation</dt><dd><ObservationTime value={observedAt} /></dd></div> :
+          recorded && <div><dt>Recorded</dt><dd><ObservationTime value={recorded.updatedAt ?? recorded.createdAt} /></dd></div>}
+      </WorkspaceFacts>
       {(desired || applied) && <details class="workspace-wrap-code">
         <summary>Show exact pins</summary>
         {desired && <p>Requested <code>{desired.digest}</code></p>}
         {build && desired?.images?.length ? <ul>{desired.images.map(({ service, repository, digest }) =>
           <li>{service} <code>{repository}@{digest}</code></li>)}</ul> : null}
         {applied && <p>Applied <code>{applied.digest}</code></p>}
+        {verifiedImages.length > 0 && <ul aria-label="Service image digests">{verifiedImages.map(({ name, digest }) =>
+          <li>{name} · <code>{digest}</code></li>)}</ul>}
       </details>}
     </section>
   </div>
@@ -176,11 +195,15 @@ if (Astro.request.method === 'POST') {
     </form> : <p>Acquire a newer release to prepare a staging update.</p>}
     <a href={acquisitionPath}>Open acquisitions</a>
   </section>}
-  <div class="workspace-actions deployment-actions">
-    {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app</a>}
+  {deploymentVerified && <nav class="workspace-actions deployment-actions" aria-label="Deployment actions">
+    {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
+    <a href={environmentPath}>Open environment</a>
+    <a href={routes.apps}>Back to apps</a>
+  </nav>}
+  {(showOptions || !deploymentVerified) && <DeploymentOptions collapsed={deploymentVerified} open={Boolean(error)}>
     {canRedeploy && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <button type="submit" class:list={['button', webUrl ? 'secondary' : 'primary']}>Review cold redeploy</button>
+      <button type="submit" class:list={['button', deploymentVerified ? 'secondary' : 'primary']}>Review cold redeploy</button>
     </form>}
     {rollbackTarget && activePin && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -188,13 +211,11 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="currentDigest" value={activePin.digest} />
       <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
-    {operationPath && (!blocker || blockerAction?.href !== operationPath) &&
-      <a class:list={['button', webUrl ? 'secondary' : 'primary']} href={operationPath}>View operation</a>}
+    {viewOperation && <a class:list={['button', deploymentVerified ? 'secondary' : 'primary']} href={viewOperation}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
-    {webUrl && <a href={environmentPath}>Open environment</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}
-    <a href={routes.apps}>Back to apps</a>
-  </div>
+    {!deploymentVerified && <a href={routes.apps}>Back to apps</a>}
+  </DeploymentOptions>}
 </Workspace>
 
 <style>
@@ -203,9 +224,10 @@ if (Astro.request.method === 'POST') {
   .deployment-blocker > div { flex: 1 1 20rem; min-inline-size: 0; }
   .deployment-blocker h2 { font-size: 1rem; margin: 0; }
   .deployment-blocker p { margin-block: .25rem 0; }
-  .deployment-facts h2 { margin-bottom: .65rem; }
-  .deployment-facts dl { margin-block: .75rem; }
-  .deployment-facts dt { font-weight: 650; }
-  .deployment-facts dd { margin: 0 0 .4rem; color: var(--muted); }
+  .deployment-status { margin-block-end: 1rem; }
+  .deployment-status.verified { background: var(--success-bg); color: var(--success); }
+  .workspace-launch-layout h2 { margin-block: 0 .65rem; font-size: 1.125rem; }
+  .deployment-facts details { margin-block-start: .75rem; }
+  .deployment-facts summary { color: var(--link); font-weight: 650; cursor: pointer; }
   .deployment-actions { margin-top: 1.25rem; }
 </style>

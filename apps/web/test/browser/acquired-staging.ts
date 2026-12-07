@@ -4,11 +4,13 @@ import { openSection } from './section-link.ts';
 import { saveAppCheckpoint, verifyCheckpointRestore } from './app-restore.ts';
 import { verifyRetainedLifecycle } from './retained-lifecycle.ts';
 import { verifyPermanentRemoval } from './app-removal.ts';
+import { openDeploymentOptions } from './deployment-evidence.ts';
 
 export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   const production = page.url();
   const pin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
   const productionPoint = process.env.PLAYWRIGHT_APP_REMOVAL === '1' ? undefined : await saveAppCheckpoint(page);
+  await openDeploymentOptions(page);
   await page.getByRole('link', { name: 'Open configuration' }).click();
   await page.getByRole('link', { name: 'Back to source' }).click();
   await page.getByLabel('Environment name').fill('staging');
@@ -64,6 +66,7 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
 
 async function verifyImageRollback(page: Page, info: TestInfo, previous: string, staging: string, original: string) {
   await page.goto(previous);
+  await openDeploymentOptions(page);
   await page.getByRole('button', { name: 'Review image rollback' }).click();
   await expect(page.getByRole('heading', { name: 'Review image rollback' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'View previous deployment' })).toHaveAttribute('href', new URL(previous).pathname);

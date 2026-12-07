@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Make verified deployments easier to scan (#288)
+
+Deployment evidence presents service checks and applied facts together. Exact
+digests remain visible on demand. The completed view puts app navigation first
+and groups deployment controls in a disclosure.
+
 ### Fixed — Resume a saved setting and open the deployed app (#288)
 
 Owners can review saved variables when they return to Configuration. The current
