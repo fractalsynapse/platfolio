@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { AppHandoverReviewSchema } from '../src/app-handover-archive.ts';
+import { MemoryStore } from '../src/memory-store.ts';
+import { applyMigrations, dropSchema } from '../src/migrations.ts';
+import type { Store } from '../src/persistence.ts';
+import { PostgresStore } from '../src/postgres-store.ts';
+
+const composeDigest = 'sha256:' + 'a'.repeat(64);
+const at = new Date().toISOString();
+const expiresAt = new Date(Date.parse(at) + 3600_000).toISOString();
+const environment = 'staging';
+
+async function fixture(store: Store) {
+  const team = await store.createTeam({ name: 'handover-team' });
+  const outsider = await store.createTeam({ name: 'handover-outsider' });
+  assert.ok(team.ok && outsider.ok);
+  const teamId = team.value.id;
+  async function person(subject: string, role: 'owner' | 'member') {
+    const found = await store.resolvePerson({ issuer: 'https://identity.fixture.test', subject });
+    assert.ok(found.ok);
+    const personId = found.value.person.id;
+    assert.ok((await store.putTeamMember({ teamId, personId, role })).ok);
+    return personId;
+  }
+  const [actorId, recipientId, teammateId] = await Promise.all([
+    person('owner', 'owner'), person('recipient', 'member'), person('teammate', 'member'),
+  ]);
+  const appId = randomUUID();
+  const scope = { teamId, appId, environment } as const;
+  const revision = 'initial';
+  assert.ok(await store.reserveAppDraft({ id: appId, operationId: randomUUID(), teamId, authorId: actorId,
+    slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application', requestDigest: composeDigest,
+    inputDigest: composeDigest, createdAt: at,
+    compose: { filename: 'compose.yaml', digest: composeDigest, text: 'services:\n  web:\n    image: example\n' } }));
+  assert.equal((await store.createAppEnvironment({ actorId, key: randomUUID(), requestHash: composeDigest,
+    draft: { teamId, appId, name: environment, revision, mappings: { definitionDigest: composeDigest, services: [] } },
+  })).status, 'saved');
+
+  async function review(document: object, expiry = expiresAt) {
+    const id = randomUUID();
+    const approvalId = randomUUID();
+    assert.ok(await store.reserveWorkspaceReview({ id, teamId, actorId, requestKey: id,
+      intentDigest: composeDigest, digest: composeDigest, expiresAt: expiry, document }));
+    return { id, teamId, actorId, approvalId, approve: async () => {
+      assert.ok(await store.approveWorkspaceReview(id, actorId, composeDigest, approvalId, at));
+    } };
+  }
+  const plan = await review({ kind: 'deployment', mappingRevision: revision, plan: { action: 'deploy', scope } });
+  await plan.approve();
+  const queued = await store.reserveAppDeployment({ ...plan, ...scope, mappingRevision: revision, action: 'deploy', createdAt: at });
+  assert.ok(queued);
+  const active = await store.writeAppDeployment({ ...queued, revision: 1, state: 'succeeded' });
+  assert.ok(active);
+  const archive = Buffer.from([0x50, 0x4b, 0, 255]);
+  const archiveDigest = 'sha256:' + createHash('sha256').update(archive).digest('hex');
+  const document = AppHandoverReviewSchema.parse({ kind: 'app-handover', appId, environment, recipientId,
+    destination: 'recovery-host', deploymentId: active.id, deploymentRevision: active.revision, archiveDigest });
+  const { approve, ...ready } = await review(document);
+  const input = { ...ready, archive, archiveDigest };
+  const address = { ...scope, id: ready.id, personId: recipientId };
+  assert.equal(await store.appHandoverArchives.publish(input), false);
+  await approve();
+  assert.equal(await store.appHandoverArchives.read(address), undefined);
+  assert.equal(await store.appHandoverArchives.publish({ ...input, archive: Uint8Array.of(1) }), false);
+  assert.equal(await store.appHandoverArchives.publish({ ...input, approvalId: randomUUID() }), false);
+  assert.equal(await store.appHandoverArchives.publish({ ...input, teamId: outsider.value.id }), false);
+  const stale = await review({ ...document, deploymentRevision: 0 });
+  await stale.approve();
+  assert.equal(await store.appHandoverArchives.publish({ ...input, id: stale.id, approvalId: stale.approvalId }), false);
+  return { input, address, teammateId, outsiderTeam: outsider.value.id };
+}
+
+async function assertCustody(store: Store, { input, address, teammateId, outsiderTeam }: Awaited<ReturnType<typeof fixture>>) {
+  const stored = await store.appHandoverArchives.read(address);
+  assert.ok(stored);
+  assert.deepEqual(stored.archive, Uint8Array.from(input.archive));
+  assert.equal(stored.digest, input.archiveDigest);
+  stored.archive.fill(0);
+  assert.deepEqual((await store.appHandoverArchives.read(address))?.archive, Uint8Array.from(input.archive));
+  assert.equal(await store.appHandoverArchives.read({ ...address, personId: teammateId }), undefined);
+  assert.equal(await store.appHandoverArchives.read({ ...address, appId: randomUUID() }), undefined);
+  assert.equal(await store.appHandoverArchives.read({ ...address, environment: 'production' }), undefined);
+  assert.equal(await store.appHandoverArchives.read({ ...address, teamId: outsiderTeam }), undefined);
+  assert.equal((await store.changeTeamMember(address.teamId, input.actorId, address.personId, null)).ok, true);
+  assert.equal(await store.appHandoverArchives.read(address), undefined);
+  assert.equal(await store.appHandoverArchives.publish(input), false);
+}
+
+test('memory archive custody keeps one reviewed copy and rechecks recipient access', async () => {
+  const store = new MemoryStore();
+  const attempt = await fixture(store);
+  assert.deepEqual(await Promise.all([store.appHandoverArchives.publish(attempt.input),
+    store.appHandoverArchives.publish(attempt.input)]), [true, true]);
+  await assertCustody(store, attempt);
+});
+
+const connectionString = process.env.PLATFOLIO_DB_URL;
+test('PostgreSQL keeps the same reviewed archive across concurrent applies and restart', { skip: !connectionString }, async (t) => {
+  assert.ok(connectionString);
+  const schema = `handover_${randomUUID().replaceAll('-', '')}`;
+  const options = { connectionString, schema };
+  const first = new PostgresStore(options);
+  const concurrent = new PostgresStore(options);
+  const restarted = new PostgresStore(options);
+  t.after(async () => {
+    await Promise.all([first.close(), concurrent.close(), restarted.close()]);
+    await dropSchema(connectionString, schema);
+  });
+  await applyMigrations(options);
+  const attempt = await fixture(first);
+  assert.deepEqual(await Promise.all([first.appHandoverArchives.publish(attempt.input),
+    concurrent.appHandoverArchives.publish(attempt.input)]), [true, true]);
+  const original = await first.appHandoverArchives.read(attempt.address);
+  assert.ok(original);
+  await Promise.all([first.close(), concurrent.close()]);
+  assert.deepEqual(await restarted.appHandoverArchives.read(attempt.address), original);
+  assert.equal(await restarted.appHandoverArchives.publish(attempt.input), true);
+  assert.deepEqual(await restarted.appHandoverArchives.read(attempt.address), original);
+  await assertCustody(restarted, attempt);
+});

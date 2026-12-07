@@ -1209,7 +1209,7 @@ var require_utils2 = __commonJS({
       postgresMd5PasswordHash,
       randomBytes,
       deriveKey,
-      sha256,
+      sha256: sha2562,
       hashByName,
       hmacSha256,
       md5
@@ -1234,7 +1234,7 @@ var require_utils2 = __commonJS({
       const outer = await md5(Buffer.concat([Buffer.from(inner), salt]));
       return "md5" + outer;
     }
-    async function sha256(text2) {
+    async function sha2562(text2) {
       return await subtleCrypto.digest("SHA-256", text2);
     }
     async function hashByName(hashName, text2) {
@@ -1913,9 +1913,9 @@ var require_connection_parameters = __commonJS({
         if (this.client_encoding) {
           params.push("client_encoding=" + quoteParamValue(this.client_encoding));
         }
-        dns.lookup(this.host, function(err, address2) {
+        dns.lookup(this.host, function(err, address3) {
           if (err) return cb(err, null);
-          params.push("hostaddr=" + quoteParamValue(address2));
+          params.push("hostaddr=" + quoteParamValue(address3));
           return cb(null, params.join(" "));
         });
       }
@@ -8333,7 +8333,7 @@ function isValidCIDRv6(value) {
   const parts = value.split("/");
   if (parts.length !== 2)
     return false;
-  const [address2, prefix] = parts;
+  const [address3, prefix] = parts;
   if (!prefix)
     return false;
   const prefixNum = Number(prefix);
@@ -8341,7 +8341,7 @@ function isValidCIDRv6(value) {
     return false;
   if (prefixNum < 0 || prefixNum > 128)
     return false;
-  return isValidIPv6(address2);
+  return isValidIPv6(address3);
 }
 var $ZodCIDRv6 = /* @__PURE__ */ $constructor("$ZodCIDRv6", (inst, def) => {
   def.pattern ?? (def.pattern = cidrv6);
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "35.0.0";
+var CONTRACT_VERSION = "35.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30682,6 +30682,29 @@ var AppCheckpointJobSchema = external_exports.strictObject({
   expiresAt: external_exports.iso.datetime(),
   prepared: AppCheckpointIntentSchema.omit({ id: true, mode: true }).optional(),
   result: AppCheckpointResultSchema.optional()
+});
+
+// packages/contracts/src/app-handover-archive.ts
+var sha256 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var address2 = external_exports.strictObject({
+  id: external_exports.uuid(),
+  teamId: external_exports.string().min(1).max(160),
+  appId: external_exports.uuid(),
+  environment: external_exports.enum(["production", "staging"]),
+  personId: external_exports.string().min(1).max(160)
+});
+var publication = address2.omit({ appId: true, environment: true, personId: true }).extend({
+  actorId: external_exports.string().min(1).max(160),
+  approvalId: external_exports.uuid(),
+  archiveDigest: sha256
+});
+var AppHandoverReviewSchema = address2.omit({ id: true, teamId: true, personId: true }).extend({
+  kind: external_exports.literal("app-handover"),
+  recipientId: external_exports.string().min(1).max(160),
+  destination: external_exports.string().min(1).max(160),
+  deploymentId: external_exports.uuid(),
+  deploymentRevision: external_exports.number().int().nonnegative(),
+  archiveDigest: sha256
 });
 
 // packages/contracts/src/team-backup-policy.ts

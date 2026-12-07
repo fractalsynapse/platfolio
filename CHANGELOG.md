@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Private storage for reviewed app handovers (#288)
+
+The spoke’s persistence layer preserves the approved archive across retries and
+restarts. It checks the selected deployment before writing and checks the named
+recipient’s current team membership before reading.
+
 ### Fixed — Clear team deployment filters from the results list (#288)
 
 The Deployments results summary now offers a reset even when the filters match existing deployments.

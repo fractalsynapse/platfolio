@@ -48,6 +48,7 @@ import { AttestationRecordSchema, AuditEntrySchema, BindingRecordSchema, Capabil
   type ArtifactRecord, type AttestationRecord, type AuditEntry, type BindingRecord, type CapabilityOffer, type CapabilityShare, type NewBinding, type NewCapabilityOffer, type NewCapabilityShare, type DispatchRecord, type Instance, type InstanceEnvironmentState, type Invitation, type NewInvitation, type ProviderConnection, type RepoConnection, type Store, type StoreError, type NewInstance, type StoreResult, type Team, type TeamMember, type TeamRole, type Identity, type Person } from './persistence.ts';
 import { reasonOf } from './persistence.ts';
 import { memoryAppCheckpoints } from './app-checkpoint-journal.ts';
+import { memoryAppHandoverArchives } from './app-handover-archive.ts';
 import { memoryTeamBackupPolicy } from './team-backup-policy.ts';
 import { normaliseEmail, normaliseName, SLUG_MESSAGE, SLUG_PATTERN } from './persistence.ts';
 import { checkAttestationPolicy } from './dispatch-policy.ts';
@@ -84,6 +85,7 @@ export interface MemoryStoreOptions {
 
 export class MemoryStore implements Store {
   readonly appCheckpoints = memoryAppCheckpoints();
+  readonly appHandoverArchives = memoryAppHandoverArchives(this, () => this.clock());
   readonly teamBackupPolicy = memoryTeamBackupPolicy();
   private readonly personalSettings = memoryPersonalNotifications();
   private readonly inbox = memoryNotificationInbox(this, this.personalSettings);
