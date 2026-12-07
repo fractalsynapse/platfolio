@@ -123,7 +123,8 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
   </section>}
   <div class="workspace-launch-layout environment-evidence">
     <div class="primary-evidence">
-      {applied && !stopped && <EnvironmentHealth endpoint={endpointCheck} provider={provider} deployment={evidence} hasWebEndpoint={Boolean(environment.webUrl)} />}
+      {applied && !stopped && <EnvironmentHealth endpoint={endpointCheck} provider={provider} deployment={evidence}
+        observations={environment.evidence} hasWebEndpoint={Boolean(environment.webUrl)} />}
       <section aria-labelledby="recent-deployment">
         <div class="workspace-heading-actions"><h2 id="recent-deployment">{stopped ? 'Last verified operation' : 'Last verified deployment'}</h2>
           <a href={path + '/deployments'}>Deployment history</a></div>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { type InfraPlan } from '@platfolio/contracts';
+import { databaseObservationLabel } from '@platfolio/api-contract/database-observation';
 import type { AppBuild } from '../../contracts/src/app-build.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { MemoryStore } from '../../contracts/src/memory-store.ts';
@@ -33,6 +34,7 @@ async function deployedEnvironment() {
   const pin = verifiedBuildPin(build)!;
   const record: AppDeploymentRecord = { id: randomUUID(), ...scope, actorId: personId, action: 'deploy', state: 'succeeded',
     projectId: 'fixture-project', attempts: 1, revision: 1, createdAt: deployedAt, updatedAt: deployedAt,
+    managedDatabases: [{ name: 'app-db', kind: 'postgres', instanceId: 'fixture-pg', observedAt: deployedAt }],
     observed: artifacts.map(({ service }) => ({ service, digest, deploymentId: 'deployed-' + service })) };
   const providerPlan: InfraPlan = { instanceId: scope.appId, teamId: scope.teamId, provider: 'railway', contract: 'test',
     planHash: '1'.repeat(64), manifestRef: { template: 'fixture', version: '0.1.0' }, environments: [{
@@ -103,4 +105,16 @@ test('an overdue endpoint result cannot produce a healthy headline from a curren
   assert.deepEqual(result?.applied, pin);
   assert.ok(result?.evidence.some(({ source, result, freshness }) => source === 'provider' && result === 'verified' && freshness === 'current'));
   assert.ok(result?.evidence.some(({ source, result, freshness }) => source === 'application' && result === 'verified' && freshness === 'stale'));
+});
+
+test('managed database evidence ages independently from a healthy workload sample', async () => {
+  const { store, address, pin } = await deployedEnvironment();
+  const environment = await appEnvironments(store, async () => undefined, async () => true).read(address);
+  const database = environment?.evidence.find(databaseObservationLabel);
+  assert.equal(environment?.state, 'healthy');
+  assert.deepEqual(environment?.applied, pin);
+  assert.equal(database?.freshness, 'stale');
+  assert.equal(database?.result, 'verified');
+  assert.equal(database && databaseObservationLabel(database), 'PostgreSQL · app-db');
+  assert.equal(JSON.stringify(environment).includes('fixture-pg'), false);
 });

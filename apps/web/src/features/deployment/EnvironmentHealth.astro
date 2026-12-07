@@ -1,5 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
+import { databaseObservationLabel } from '@platfolio/api-contract/database-observation';
 import StatusChip from '../account/StatusChip.astro';
 import ObservationTime from './ObservationTime.astro';
 import { verifiedServiceImage } from './service-image.ts';
@@ -9,9 +10,10 @@ interface Props {
   endpoint?: Observation | undefined;
   provider?: Observation | undefined;
   deployment: Observation[];
+  observations: Observation[];
   hasWebEndpoint: boolean;
 }
-const { endpoint, provider, deployment, hasWebEndpoint } = Astro.props;
+const { endpoint, provider, deployment, observations, hasWebEndpoint } = Astro.props;
 const images = deployment.flatMap((observation) => {
   const image = verifiedServiceImage(observation);
   return image ? [{ ...image, observedAt: observation.observedAt }] : [];
@@ -25,10 +27,23 @@ const providerFailed = provider?.result === 'failed';
 const endpointDescription = endpoint?.freshness === 'stale' ? (endpoint.result === 'failed' ? 'Last known result failed' : 'Last known result passed')
   : endpoint?.result === 'verified' ? 'HTTPS responded successfully'
     : endpoint?.result === 'failed' ? 'The HTTPS readiness check failed' : 'Current endpoint availability is unconfirmed';
+const databases = observations.flatMap((entry) => {
+  const name = databaseObservationLabel(entry);
+  if (!name) return [];
+  const verified = entry.result === 'verified';
+  const failed = entry.result === 'failed';
+  const stale = entry.freshness === 'stale';
+  const tone = stale ? 'neutral' : verified ? 'success' : failed ? 'danger' : 'attention';
+  const status = stale ? verified ? 'Last known running' : failed ? 'Last known unavailable' : 'Check overdue'
+    : verified ? 'Running' : failed ? 'Unavailable' : 'Unconfirmed';
+  const description = stale ? 'Last observed by Railway' : failed ? 'Railway reports the database unavailable. Review the hosting project.'
+    : verified ? 'Railway reports the database running' : 'Railway could not confirm this instance';
+  return [{ name, observedAt: entry.observedAt, tone, status, description }] as const;
+});
 ---
 <section aria-labelledby="service-health">
   <h2 id="service-health">Service health</h2>
-  {endpoint || hasWebEndpoint || images.length || provider ? <ul class="panel workspace-list health-checks">
+  {endpoint || hasWebEndpoint || images.length || provider || databases.length ? <ul class="panel workspace-list health-checks">
     {(endpoint || hasWebEndpoint) && <li>
       <div><strong>Web availability</strong><small class="muted">Platfolio probe · {endpointDescription}
         {endpoint?.observedAt && <> · <ObservationTime value={endpoint.observedAt} compact /></>}</small></div>
@@ -50,6 +65,11 @@ const endpointDescription = endpoint?.freshness === 'stale' ? (endpoint.result =
         <StatusChip tone={providerRunning ? 'success' : 'neutral'}>{providerRunning ? 'Running' : 'Last verified'}</StatusChip>
       </li>;
     })}
+    {databases.map(({ name, observedAt, tone, status, description }) => <li>
+      <div><strong>{name}</strong><small class="muted">{description}
+        {observedAt && <> · <ObservationTime value={observedAt} compact /></>}</small></div>
+      <StatusChip {tone}>{status}</StatusChip>
+    </li>)}
   </ul> : <p class="panel panel-body muted">Service checks appear after a deployment is verified.</p>}
 </section>
 

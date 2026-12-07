@@ -56,9 +56,10 @@ endpointHealth:
   headline: If an endpoint check was previously recorded, an overdue or unconfirmed result leaves overall health unconfirmed even when the provider reports running services. Current provider or endpoint failures still show the environment as degraded.
   retry: A repeated request key returns one recorded observation. Report elapsed evidence as stale and bind it to the same applied deployment.
 managedDatabaseEvidence:
-  status: deployment observation implemented internally; periodic observation and environment presentation pending
+  status: Periodic observation and environment presentation verified locally. Hosted verification is scheduled for P6.3.
   scope: Match the applied plan’s managed database to one provider instance in the same project and environment. Bind later observations to that instance and the same applied deployment.
   evidence: Show the last observed provider workload state and its time. Running requires an active provider instance with a running replica. Describe this as provider state. Database connectivity and application health use their own checks.
+  timing: Record database observations even if the application image rollout has no conclusive provider result. Database-only observations preserve the workload sample time and incident state. Age each database result independently from the application and HTTPS probes.
   custody: Keep provider instance IDs in internal evidence. Present the logical service name, database kind, result, source, and timestamp through the scoped environment read. Keep database credentials and connection strings outside the observation.
   staleOrChanged: When the last observation expires, label it historical. An absent or replaced provider instance cannot inherit the previous instance’s current status. A sibling environment cannot supply database evidence for the selected environment.
 deploymentHistory:

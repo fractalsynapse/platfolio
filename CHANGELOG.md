@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Show independent managed database health (#288)
+
+Service health shows the latest Railway observation for the database instance
+recorded at deployment, with its own timestamp and freshness.
+
 ### Added — Switch environments directly from the app overview (#288)
 
 The environment picker links to the same app’s available environments. On compact

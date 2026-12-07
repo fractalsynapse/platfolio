@@ -16,8 +16,17 @@ export type MarketplaceInboxSignal = { id: string; at: string; kind: 'release_pu
   publisher: string; platformKind: AppDraft['kind'] };
 export type InboxSignal = AppInboxSignal | WorkspaceInboxSignal | MarketplaceInboxSignal;
 export type InboxItem = { signal: InboxSignal; read: boolean; resolved: boolean; emailState?: NotificationEmailState };
-export type AvailabilityObservation = AppScope & { deploymentId: string; at: string; passing: boolean };
-export type AvailabilityState = { at: string; deploymentId: string; failedSamples: number; opened?: string };
+export type DatabaseAvailability = { instanceId: string; result: 'verified' | 'failed' | 'unknown' };
+export type AvailabilityObservation = AppScope & { deploymentId: string; at: string } & (
+  | { passing: boolean; databases?: readonly DatabaseAvailability[] }
+  | { passing?: undefined; databases: readonly DatabaseAvailability[] }
+);
+export type AvailabilityState = { at: string; deploymentId: string; failedSamples: number; opened?: string;
+  workloadAt?: string | null; databases?: { at: string; results: readonly DatabaseAvailability[] } };
+
+export function workloadObservedAt(state: AvailabilityState | undefined): string | undefined {
+  return state?.workloadAt === null ? undefined : state?.workloadAt ?? state?.at;
+}
 export type MarkInboxResult = { status: 'marked'; item: InboxItem } | { status: 'missing' | 'conflict' };
 export interface NotificationInbox {
   readonly delivery: NotificationDelivery;
@@ -79,12 +88,17 @@ export function deploymentInboxSignal(record: AppDeploymentRecord, previous: App
 
 export function observeAvailability(previous: AvailabilityState | undefined, input: AvailabilityObservation):
   { state: AvailabilityState; signal?: InboxSignal } | undefined {
-  const { at, passing, deploymentId, ...scope } = input;
+  const { at, passing, databases, deploymentId, ...scope } = input;
   if (previous && previous.at >= at) return;
-  const consecutive = previous?.deploymentId === deploymentId && Date.parse(at) - Date.parse(previous.at) <= 180_000;
-  const failedSamples = passing ? 0 : Math.min(2, (consecutive ? previous.failedSamples : 0) + 1);
+  const same = previous?.deploymentId === deploymentId ? previous : undefined;
+  const lastWorkload = workloadObservedAt(same);
   const opened = previous?.opened;
-  const state = { at, deploymentId, failedSamples, ...(opened && !passing ? { opened } : {}) };
+  const databaseSample = databases?.length ? { at, results: databases } : same?.databases;
+  const base = { at, deploymentId, ...(databaseSample ? { databases: databaseSample } : {}), ...(opened && !passing ? { opened } : {}) };
+  if (passing === undefined) return { state: { ...base, workloadAt: lastWorkload ?? null, failedSamples: same?.failedSamples ?? 0 } };
+  const consecutive = lastWorkload && Date.parse(at) - Date.parse(lastWorkload) <= 180_000;
+  const failedSamples = passing ? 0 : Math.min(2, (consecutive ? same?.failedSamples ?? 0 : 0) + 1);
+  const state = { ...base, failedSamples };
   if (passing && opened) return { state, signal: { ...scope, id: 'notice-' + hash(['recovery', opened]), kind: 'incident_resolved',
     resolves: opened, at, recordId: deploymentId } };
   if (failedSamples !== 2 || opened) return { state };

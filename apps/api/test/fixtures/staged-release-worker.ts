@@ -6,6 +6,9 @@ import { domainWorker } from './app-domain-acceptance.ts';
 import { retainedLifecycleFixture } from './retained-lifecycle-worker.ts';
 import { appRemovalWorker } from './app-removal-worker.ts';
 
+const webIn = (row: StateSnapshot['services'][number], environment: string) =>
+  row.environment === environment && row.name === physicalServiceName('web', environment);
+
 export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>,
   requireSecret = false) {
   const recipe = { staging: true, requireSecret, recovery: true };
@@ -57,7 +60,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     reply(command: CustomerHostingCommand, teamId: string) {
       if (command.action === 'hosting-app-domains') return domains.reply(command, teamId);
       if (command.action === 'hosting-observe' && visibleConfiguration && installed) {
-        return Response.json({ ...installed, services: installed.services.map((row) => row.environment === 'production'
+        return Response.json({ ...installed, services: installed.services.map((row) => webIn(row, 'production')
           ? { ...row, deploymentId: 'fixture-configuration' } : row) });
       }
       if (command.action === 'hosting-observe') return cold.observe(installed);
@@ -109,7 +112,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(replacementVolumeId, 'replacement-attachment');
         if (restored.has(environment)) return Response.json({ volumeInstanceId: replacementVolumeId, snapshot: installed });
         restored.add(environment);
-        installed = { ...installed!, services: installed!.services.map((row) => row.environment === environment
+        installed = { ...installed!, services: installed!.services.map((row) => webIn(row, environment)
           ? { ...row, image, deployedDigest: image.split('@')[1]!, deploymentId: 'fixture-data-restored-' + environment } : row) };
         return new Response(null, { status: 503 });
       }
@@ -120,7 +123,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.equal(plan.instanceId, target.id);
         assert.equal(plan.teamId, teamId);
-        const { name: environment, services: [service] } = plan.environments[0]!;
+        const { name: environment, services: [service], databases } = plan.environments[0]!;
         assert.equal(service!.image + '@' + service!.digest, image);
         const observed = { name: physicalServiceName('web', environment), environment,
           externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image,
@@ -131,7 +134,9 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
             { host: `starter-web-${environment}.up.railway.app`, dnsStatus: 'verified', certificateStatus: 'issued',
               targetService: observed.name, environment }],
           services: [...(installed?.services.filter((row) => row.environment !== environment) ?? []),
-            { ...observed, deployedDigest: applies === 1 ? 'sha256:' + 'dead'.repeat(16) : service!.digest }] };
+            { ...observed, deployedDigest: applies === 1 ? 'sha256:' + 'dead'.repeat(16) : service!.digest },
+            ...databases.map(({ name }) => ({ name: physicalServiceName(name, environment), environment, externalId: 'fixture-db-' + environment,
+              status: 'live' as const, numReplicas: 1, image: 'postgres:17' }))] };
         return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });
       }
       if (command.action === 'hosting-staging-release') {
@@ -149,7 +154,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(plan.environments[0]?.services[0]?.image, reference);
         assert.equal(plan.environments[0]?.services[0]?.digest, digest);
         switches++;
-        stagingAccepted = { ...installed!, services: installed!.services.map((row) => row.environment === 'staging'
+        stagingAccepted = { ...installed!, services: installed!.services.map((row) => webIn(row, 'staging')
           ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-staging' } : row) };
         return new Response(null, { status: 503 });
       }
@@ -179,7 +184,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         promotions++;
         visibleProduction = false;
         installed = { ...installed!, placement: { ...installed!.placement!, workspaceName: 'Renamed Fixture Workspace' },
-          services: installed!.services.map((row) => row.environment === 'production'
+          services: installed!.services.map((row) => webIn(row, 'production')
           ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-promoted-production-' + promotions } : row) };
         return new Response(null, { status: 503 });
       }
@@ -200,7 +205,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
             : Response.json({ code: 'rollback-unhealthy' }, { status: 409 });
         }
         rollbacks++;
-        installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
+        installed = { ...installed!, services: installed!.services.map((row) => webIn(row, 'production')
           ? { ...row, image, deployedDigest: digest!, deploymentId: 'fixture-restored-production' } : row) };
         return new Response(null, { status: 503 });
       }

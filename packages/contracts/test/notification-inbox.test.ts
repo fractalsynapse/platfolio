@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { marketplaceInboxSignal, matchingInboxRule, observeAvailability, workspaceInboxSignal,
+import { marketplaceInboxSignal, matchingInboxRule, observeAvailability, workloadObservedAt, workspaceInboxSignal,
   type AvailabilityObservation, type InboxSignal } from '../src/notification-inbox.ts';
 import type { InstallationJournal } from '../src/installation-journal.ts';
 import { changeNotificationSettings, defaultNotificationSettings, notificationRequest, notificationRevision,
@@ -40,6 +40,29 @@ test('availability rejects duplicate samples, resets stale counts, and resolves 
   const recovered = observeAvailability(pinChange.state, sample(420, true, 'replacement'))!;
   assert.deepEqual(recovered.signal && 'resolves' in recovered.signal && recovered.signal.resolves, opened.signal?.id);
   assert.equal(observeAvailability(recovered.state, sample(480, true, 'replacement'))?.signal, undefined);
+});
+
+test('database-only samples preserve workload time, incident counts, and deployment isolation', () => {
+  const sample = (second: number, deploymentId = 'initial') => ({ ...scope, deploymentId, at: time(second) });
+  const databases = [{ instanceId: 'private-instance', result: 'verified' }] as const;
+  const databaseOnly = observeAvailability(undefined, { ...sample(1), databases })!;
+  assert.equal(workloadObservedAt(databaseOnly.state), undefined);
+  assert.deepEqual(databaseOnly.state.databases, { at: time(1), results: databases });
+  const failure = observeAvailability(databaseOnly.state, { ...sample(2), passing: false })!;
+  assert.equal(workloadObservedAt(failure.state), time(2));
+  const changed = observeAvailability(failure.state, { ...sample(3), databases: [{ ...databases[0], result: 'unknown' }] })!;
+  assert.equal(workloadObservedAt(changed.state), time(2));
+  assert.equal(changed.state.failedSamples, 1);
+  assert.equal(changed.signal, undefined);
+  assert.equal(observeAvailability(changed.state, { ...sample(2), databases }), undefined);
+  const opened = observeAvailability(changed.state, { ...sample(4), passing: false, databases })!;
+  assert.equal(opened.signal?.kind, 'incident_opened');
+  assert.ok(!Object.hasOwn(opened.signal!, 'databases'));
+  const replacement = observeAvailability(opened.state, { ...sample(5, 'replacement'), databases })!;
+  assert.equal(workloadObservedAt(replacement.state), undefined);
+  assert.equal(replacement.state.failedSamples, 0);
+  const recovered = observeAvailability(replacement.state, { ...sample(6, 'replacement'), passing: true })!;
+  assert.equal(recovered.signal?.kind, 'incident_resolved');
 });
 
 test('marketplace notifications begin at the active follow and rule window', () => {

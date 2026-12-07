@@ -1,18 +1,33 @@
 import { physicalServiceName, type HostingTarget, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { AppDeploymentRecord } from '../../../packages/contracts/src/app-deployment.ts';
+import type { DatabaseAvailability } from '../../../packages/contracts/src/notification-inbox.ts';
 
 type ReadProvider = (target: HostingTarget) => Promise<StateSnapshot | undefined>;
 type AvailabilityStore = Pick<Store, 'listAppDrafts' | 'listAppEnvironments' | 'latestAppDeployment' | 'notificationInbox' |
   'withAppDeploymentExecution' | 'hasAppRemovalFence'>;
 
 function available(applied: AppDeploymentRecord, snapshot: StateSnapshot) {
-  if (snapshot.instanceId !== applied.appId || snapshot.projectExternalId !== applied.projectId || !applied.observed?.length) return;
-  const known = applied.observed.map(({ service }) => snapshot.services.find((row) => row.environment === applied.environment &&
+  const expected = applied.observed ?? [];
+  if (!expected.length) return;
+  const known = expected.map(({ service }) => snapshot.services.find((row) => row.environment === applied.environment &&
     row.name === physicalServiceName(service, applied.environment)));
   if (known.some((row) => row?.status === 'failed' || row?.status === 'crashed')) return false;
   if (known.every((row, index) => row?.status === 'live' && row.numReplicas > 0 &&
-    row.deployedDigest === applied.observed![index]!.digest)) return true;
+    row.deployedDigest === expected[index]!.digest)) return true;
   return undefined;
+}
+
+function databaseAvailability(applied: AppDeploymentRecord, snapshot: StateSnapshot): DatabaseAvailability[] {
+  const placed = snapshot.services.filter(({ environment }) => environment === applied.environment);
+  return (applied.managedDatabases ?? []).map(({ name, instanceId }) => {
+    const matches = placed.filter((row) => row.name === physicalServiceName(name, applied.environment));
+    const service = matches[0];
+    const exact = matches.length === 1 && service?.externalId === instanceId &&
+      !placed.some((other) => other !== service && other.externalId === instanceId);
+    if (!exact) return { instanceId, result: 'unknown' };
+    if (service.status === 'live' && service.numReplicas > 0) return { instanceId, result: 'verified' };
+    return { instanceId, result: ['failed', 'crashed', 'stopped'].includes(service.status) ? 'failed' : 'unknown' };
+  });
 }
 
 export async function observeAppliedAppAvailability(store: AvailabilityStore, teamId: string,
@@ -31,10 +46,13 @@ export async function observeAppliedAppAvailability(store: AvailabilityStore, te
       const at = Date.parse(snapshot.capturedAt);
       if (!Number.isFinite(at) || at > clock.getTime() + 5000 || at < clock.getTime() - 120_000) return;
       for (const record of applied) {
+        if (snapshot.instanceId !== record.appId || snapshot.projectExternalId !== record.projectId ||
+          snapshot.placement && record.placement && snapshot.placement.workspaceId !== record.placement.workspaceId) continue;
         const passing = available(record, snapshot);
-        if (passing === undefined) continue;
+        const databases = databaseAvailability(record, snapshot);
+        if (passing === undefined && !databases.length) continue;
         await store.notificationInbox.observe({ teamId, appId, platformKind, environment: record.environment,
-          deploymentId: record.id, at: new Date(at).toISOString(), passing });
+          deploymentId: record.id, at: new Date(at).toISOString(), passing, databases });
       }
     });
   }

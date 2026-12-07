@@ -1,8 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
+import { databaseObservationReference } from '@platfolio/api-contract/database-observation';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
 import type { AppEnvironmentDraft, AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 
@@ -21,6 +24,19 @@ type CheckConnection = (scope: AppDraftScope, id: string) => Promise<boolean>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const nextRevision = () => '"' + randomUUID() + '"';
+
+function managedDatabaseEvidence(record: AppDeploymentRecord, availability: AvailabilityState | undefined, now: number): Environment['evidence'] {
+  const sample = availability?.deploymentId === record.id ? availability.databases : undefined;
+  return (record.managedDatabases ?? []).map(({ name, kind, instanceId, observedAt: deployedAt }) => {
+    const current = sample && sample.at >= deployedAt ? sample : undefined;
+    const result = current?.results.find((entry) => entry.instanceId === instanceId)?.result;
+    const observedAt = current && result ? current.at : deployedAt;
+    const age = now - Date.parse(observedAt);
+    return { source: 'provider', reference: databaseObservationReference(name, kind), observedAt,
+      result: age < -5000 ? 'unknown' : result ?? 'verified',
+      freshness: age > 180_000 ? 'stale' : age < -5000 || result === 'unknown' ? 'unknown' : 'current' };
+  });
+}
 
 function describe(draft: AppEnvironmentDraft): Environment {
   return { name: draft.name, state: 'unconfigured', evidence: [],
@@ -105,15 +121,17 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const review = recorded?.review as DeploymentReview | undefined;
     const applied = review?.plan.proposed;
     if (review?.kind !== 'deployment' || !applied) return result;
-    const age = availability ? Date.now() - Date.parse(availability.at) : Infinity;
+    const now = Date.now();
+    const workloadAt = workloadObservedAt(availability);
+    const age = workloadAt ? now - Date.parse(workloadAt) : Infinity;
     const fresh = availability?.deploymentId === current.id && age >= -5000 && age <= 180_000 ? availability : undefined;
     // A successful resume already has fresh provider and health evidence before the next availability poll.
-    const resumeAge = Date.now() - Date.parse(current.updatedAt);
+    const resumeAge = now - Date.parse(current.updatedAt);
     const verifiedResume = current.action === 'resume' && resumeAge >= -5000 && resumeAge <= 180_000;
     const providerState = current.action === 'stop_keep_data' ? 'stopped'
       : !fresh ? verifiedResume ? 'healthy' : 'unknown'
         : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
-    const endpointAge = endpoint ? Date.now() - Date.parse(endpoint.observedAt) : Infinity;
+    const endpointAge = endpoint ? now - Date.parse(endpoint.observedAt) : Infinity;
     const endpointFresh = endpointAge >= -5000 && endpointAge <= 180_000;
     const failure = endpointFresh && endpoint?.result === 'failed';
     const endpointUnconfirmed = endpoint && (!endpointFresh || endpoint.result !== 'verified');
@@ -121,7 +139,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     const evidence: Environment['evidence'] = [
       { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
     ];
-    if (fresh) evidence.push({ source: 'provider', freshness: 'current', observedAt: fresh.at,
+    if (fresh && workloadAt) evidence.push({ source: 'provider', freshness: 'current', observedAt: workloadAt,
       result: providerState === 'healthy' ? 'verified' : providerState === 'degraded' ? 'failed' : 'pending' });
     if (endpoint) {
       const result = endpoint.result === 'verified' || endpoint.result === 'failed' ? endpoint.result : 'unknown';
@@ -129,6 +147,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
         : endpointFresh ? 'current' : 'stale', observedAt: endpoint.observedAt,
       result, reference: 'Configured HTTPS readiness endpoints' });
     }
+    if (state !== 'stopped') evidence.push(...managedDatabaseEvidence(current, availability, now));
     const { retainedPlacement, plan } = review;
     if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
       const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;

@@ -136,7 +136,8 @@ export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth
   assert.equal(overview.data?.webUrl, 'https://starter-web-production.up.railway.app');
   assert.equal((await environmentView('deployment-reviewer')).data?.webUrl, overview.data?.webUrl);
   assert.deepEqual(overview.data?.evidence.map(({ source, freshness, reference }) => ({ source, freshness, reference })),
-    [{ source: 'provider', freshness: 'stale', reference: completed.id }]);
+    [{ source: 'provider', freshness: 'stale', reference: completed.id },
+      { source: 'provider', freshness: 'current', reference: 'Managed database · PostgreSQL · app-db' }]);
   assert.equal((await environmentView('outside-team')).response.status, 404);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_environment', arguments: target })).structuredContent,
     { ok: true, result: overview.data });

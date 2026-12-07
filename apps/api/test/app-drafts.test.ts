@@ -11,7 +11,7 @@ import { draftCompose, verifyComposeInclude, verifyComposeMappingMcp } from './f
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
-import { prepareInboxRules, verifyNotificationInbox } from './fixtures/notification-inbox-acceptance.ts';
+import { prepareInboxRules, verifyManagedDatabaseHealth, verifyNotificationInbox } from './fixtures/notification-inbox-acceptance.ts';
 import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyConfigurationDeployment, verifyPlacedSecret } from './fixtures/configuration-acceptance.ts';
 import { verifyAppDomains, verifyAppHealth } from './fixtures/app-domain-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
@@ -406,6 +406,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await verifyPlacedSecret(client(), mcp, { ...ociPath, environment: 'production' }, auth, secretPlacement.writes);
   await verifyAppDomains(client(), mcp, { ...ociPath, environment: 'production' }, auth, delivery.domainWrites);
   await verifyAppHealth(client(), mcp, inboxScope, auth, delivery.health);
+  await verifyManagedDatabaseHealth(running!.ctx.store, client(), mcp, auth('draft-owner'), auth('outside-team'), inboxScope);
   await verifyRetainedLifecycle({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
     outside: auth('outside-team'), worker: delivery.lifecycle, store: running!.ctx.store, personId: owner.value.person.id });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_receipt', arguments: receiptPath })).structuredContent,

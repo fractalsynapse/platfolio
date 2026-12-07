@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, type TestInfo } from '@playwright/test';
+import type { DatabaseAvailability } from '../../../../packages/contracts/src/notification-inbox.ts';
 import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
 import { verifyScopedSearch } from './scoped-search.ts';
 import { openSection } from './section-link.ts';
@@ -23,7 +24,32 @@ async function seedOverdueEndpointCheck() {
       digest, intentDigest: digest, expiresAt: new Date(Date.now() + 60_000).toISOString(),
       document: { kind: 'app-health', appId: app.id, environment, deploymentId: current.id, createdAt: observedAt } }));
     assert.ok(await store.recordAppHealthExecution(id, current.actorId, { observedAt, result: 'verified' }));
-    return current.managedDatabases;
+    return { database, teamId, appId: app.id, environment, platformKind: app.kind,
+      deploymentId: current.id, managedDatabases: current.managedDatabases };
+  } finally {
+    await store.close();
+  }
+}
+
+async function verifyDatabaseHealth(page: Page, info: TestInfo, fixture: Awaited<ReturnType<typeof seedOverdueEndpointCheck>>) {
+  const { database, managedDatabases, ...scope } = fixture;
+  expect(managedDatabases).toEqual([{ name: 'app-db', kind: 'postgres', instanceId: expect.any(String), observedAt: expect.any(String) }]);
+  const store = new PostgresStore({ connectionString: database });
+  const instanceId = managedDatabases![0]!.instanceId;
+  const health = page.getByRole('region', { name: 'Service health' });
+  const row = health.getByRole('listitem').filter({ hasText: 'PostgreSQL · app-db' });
+  const web = health.getByRole('listitem').filter({ hasText: 'Web service' });
+  const states: [DatabaseAvailability['result'], string][] = [['failed', 'Unavailable'], ['unknown', 'Unconfirmed'], ['verified', 'Running']];
+  try {
+    for (const [result, label] of states) {
+      const at = new Date(Date.now() + 1000).toISOString();
+      await store.notificationInbox.observe({ ...scope, at, databases: [{ instanceId, result }] });
+      await page.reload();
+      await expect(row.getByText(label, { exact: true })).toBeVisible();
+      await expect(row.locator('time')).toHaveAttribute('datetime', at);
+      await expect(web).toContainText('Running the expected image');
+      if (result === 'failed') await captureLayout(page, info, 'environment-database-unavailable');
+    }
   } finally {
     await store.close();
   }
@@ -83,8 +109,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   await expect(hosting).toContainText('Applied pin');
   await expect(hosting.getByRole('link', { name: new URL(endpoint).hostname, exact: true })).toHaveAttribute('href', endpoint);
   const environmentOverview = page.url();
-  const databases = await seedOverdueEndpointCheck();
-  expect(databases).toEqual([{ name: 'app-db', kind: 'postgres', instanceId: expect.any(String), observedAt: expect.any(String) }]);
+  await verifyDatabaseHealth(page, info, await seedOverdueEndpointCheck());
   await page.reload();
   const warning = page.getByRole('region', { name: 'Environment health' });
   await expect(page.getByText('Health unconfirmed', { exact: true })).toBeVisible();

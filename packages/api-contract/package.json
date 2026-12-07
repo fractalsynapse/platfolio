@@ -11,6 +11,7 @@
     "./generated/types": "./src/generated/types.ts",
     "./product": "./src/product.ts",
     "./avatars": "./src/avatars.ts",
+    "./database-observation": "./src/database-observation.ts",
     "./product-types": "./src/generated/product.d.ts"
   },
   "dependencies": {

@@ -4,6 +4,8 @@ import { physicalServiceName } from '@platfolio/contracts';
 import type { Store } from '@platfolio/contracts';
 import type { createProductClient } from '@platfolio/ui/sdk';
 import type { components } from '@platfolio/api-contract/product-types';
+import type { Client } from '@modelcontextprotocol/client';
+import { databaseObservationLabel } from '@platfolio/api-contract/database-observation';
 import { observeAppliedAppAvailability } from '../../src/observe-app-availability.ts';
 
 type Actor = { Authorization: string };
@@ -16,6 +18,50 @@ export async function prepareInboxRules(client: SDK, headers: Actor, scope: Scop
       body: { source: { kind: 'managed', ...scope }, event, frequency: 'immediate', recipient: { kind: 'primary' }, paused: false } });
     assert.equal(result.response.status, 201, JSON.stringify(result.error));
   }
+}
+
+export async function verifyManagedDatabaseHealth(store: Parameters<typeof observeAppliedAppAvailability>[0],
+  client: SDK, mcp: Client, owner: Actor, outsider: Actor, scope: Scope) {
+  const applied = await store.latestAppDeployment(scope);
+  const database = applied?.managedDatabases?.[0];
+  assert.ok(applied?.projectId && database);
+  const read = (headers = owner) => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers, params: { path: scope } });
+  const current = (await read()).data!;
+  const latestWorkload = current.evidence.find(({ source, freshness, reference }) => source === 'provider' && freshness === 'current' && !reference);
+  assert.ok(latestWorkload?.observedAt);
+  assert.equal((await read(outsider)).response.status, 404);
+  let at = Math.max(Date.now(), ...current.evidence.map(({ observedAt }) => observedAt ? Date.parse(observedAt) : 0));
+  async function sample(status: 'live' | 'crashed', instanceId = database!.instanceId,
+    environment = scope.environment, projectId = applied!.projectId!, replicas = 1) {
+    const capturedAt = new Date(++at).toISOString();
+    await observeAppliedAppAvailability(store, scope.teamId, async ({ id }) => id === scope.appId ? {
+      instanceId: scope.appId, projectExternalId: projectId, capturedAt, domains: [], ceilings: [],
+      services: [{ name: physicalServiceName(database!.name, scope.environment), environment,
+        externalId: instanceId, image: 'postgres:17', status, numReplicas: status === 'live' ? replicas : 0 }],
+    } : undefined, () => new Date(at));
+    return capturedAt;
+  }
+  async function check(result: 'verified' | 'failed' | 'unknown', observedAt: string) {
+    const response = await read();
+    assert.equal(response.response.status, 200, JSON.stringify(response.error));
+    assert.deepEqual(response.data?.applied, current.applied);
+    assert.deepEqual(response.data?.evidence.find(({ source, freshness, reference }) => source === 'provider' && freshness === 'current' && !reference), latestWorkload);
+    const proof = response.data?.evidence.find(databaseObservationLabel);
+    assert.equal(proof && databaseObservationLabel(proof), 'PostgreSQL · app-db');
+    assert.equal(proof?.result, result);
+    assert.equal(proof?.observedAt, observedAt);
+    assert.equal(JSON.stringify(response.data).includes(database!.instanceId), false);
+    assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_environment', arguments: scope })).structuredContent, { ok: true, result: response.data });
+  }
+  const observed = await sample('live');
+  await check('verified', observed);
+  await sample('crashed', database.instanceId, scope.environment, 'sibling-project');
+  await check('verified', observed);
+  await check('unknown', await sample('live', database.instanceId, 'staging'));
+  await check('unknown', await sample('live', 'replacement'));
+  await check('unknown', await sample('live', database.instanceId, scope.environment, applied.projectId, 0));
+  await check('failed', await sample('crashed'));
+  await check('verified', await sample('live'));
 }
 
 export async function verifyNotificationInbox(store: Parameters<typeof observeAppliedAppAvailability>[0] & Pick<Store, 'putTeamMember'>,
