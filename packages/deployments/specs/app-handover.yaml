@@ -1,0 +1,16 @@
+name: App handover
+workflow: ../../../docs/workflows.md#export-or-move-an-app-to-another-operator-or-provider
+authorization:
+  prepare: An owner selects one applied environment, intended operator, rehearsal destination, and compatible backup.
+  custody: Store the immutable package and review evidence on the source spoke. Keep the running app and source grants in place.
+  delivery: Resolve the package by operation and current local membership. Authenticate the requester at every download.
+  verification: Record checks from the recipient against the approved package digest and destination.
+package:
+  format: Deterministic ZIP with SHA-256 checksums for each file and the complete archive.
+  source: Original Compose bytes from the exact applied source or acquired release and an overlay with its verified OCI pins.
+  standalone: Enable the reviewed workloads. Keep other Compose services outside the default run and document any separately managed data connections.
+  settings: The applied hosting and runtime settings. Include input names and instructions for destination-managed dependencies.
+  recovery: Reference verified, unexpired provider backups and the application-data cutoff. Transfer backup contents through the approved storage provider.
+  dns: Include source DNS and known verification status for review. The destination independently supplies its required records.
+  secrets: Keep secret values, provider credentials, and pull credentials out of the package.
+  operation: Export and recipient verification leave traffic, source storage, and access grants in place.

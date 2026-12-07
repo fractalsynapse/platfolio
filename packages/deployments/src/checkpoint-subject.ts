@@ -33,7 +33,7 @@ export async function checkpointSubject(store: Reads, hosting: ReadConnection, s
       release.source.releaseId !== matched.pin.releaseId) return { reason: 'artifact' as const };
     const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
     target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };
-    return { target, plan, pin, probe: release.manifest.spec.dataRecovery };
+    return { target, plan, pin, probe: release.manifest.spec.dataRecovery, app, matched, acquired };
   }
   const build = review.buildId && await store.readAppBuild(review.buildId);
   const verified = build && verifiedBuildPin(build);
@@ -41,5 +41,5 @@ export async function checkpointSubject(store: Reads, hosting: ReadConnection, s
       !['production', 'staging'].includes(build.environment) || verified.digest !== matched.pin.digest ||
       !buildImagesMatchPlan(plan, environment, verified.images)) return { reason: 'artifact' as const };
   target.build = { id: build.id, environment: build.environment as 'staging' | 'production', images: verified.images };
-  return { target, plan, pin, probe: undefined };
+  return { target, plan, pin, probe: undefined, app, matched };
 }

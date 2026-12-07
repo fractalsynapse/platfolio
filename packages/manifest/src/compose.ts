@@ -436,7 +436,8 @@ export function parseCompose(texts: string | string[], options: ComposeOptions =
  * no build sections. Generated output -- editing it by hand is the drift the regenerate-and-compare gate
  * exists to catch, which is why the header says so.
  */
-export function renderProdOverlay(baseText: string, pins: Record<string, { image: string; tag: string; digest: string }>): string {
+export function renderProdOverlay(baseText: string, pins: Record<string, { image: string; tag: string; digest: string }>,
+  options: { includeOnlyPinned?: boolean } = {}): string {
   const base = parseYaml(baseText, { uniqueKeys: true });
   const services = isRec(base) && isRec((base as Rec).services) ? ((base as Rec).services) as Rec : {};
   const lines: string[] = [
@@ -446,11 +447,16 @@ export function renderProdOverlay(baseText: string, pins: Record<string, { image
   ];
   for (const [name, svc] of Object.entries(services)) {
     const pin = pins[name];
-    if (!isRec(svc) || !pin) continue;
+    if (!isRec(svc)) continue;
+    if (!pin) {
+      if (options.includeOnlyPinned) lines.push(`  ${name}:`, '    profiles: !override [platfolio-outside-handover]');
+      continue;
+    }
     lines.push(`  ${name}:`);
     // Tag AND digest, not digest alone: measured against the API, `repo@sha256:…` is accepted and then
     // never deploys (E26), so a generated overlay that omits the tag would look pinned and be inert.
     lines.push(`    image: ${pin.image}:${pin.tag}@${pin.digest}`);
+    if (options.includeOnlyPinned && svc.profiles !== undefined) lines.push('    profiles: !reset []');
     // !reset is Compose's own way to remove an inherited key; without it a dev build: section would leak
     // into the hosted model and the release job's digest would be ignored in favour of local source.
     if (isRec(svc) && svc.build !== undefined) lines.push('    build: !reset null');
