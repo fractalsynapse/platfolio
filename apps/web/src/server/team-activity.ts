@@ -1,3 +1,4 @@
+import { InvalidCursor, scopedCursor } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { productClient } from './product.ts';
 
@@ -7,7 +8,14 @@ export async function readActivityPage(client: ReturnType<typeof productClient>,
   filters: { type?: string; appId?: string; environment?: string }, initial?: string) {
   const items: Event[] = [];
   const seen = new Set<string>();
-  let cursor = initial;
+  const pageCursor = scopedCursor(['activity-page', teamId, filters.type, filters.appId, filters.environment]);
+  let cursor: string | undefined;
+  try {
+    if (initial) cursor = pageCursor.decode(initial);
+  } catch (error) {
+    if (error instanceof InvalidCursor) return { status: 400 } as const;
+    throw error;
+  }
   // Read bounded windows with the approved activity query. The cursor never skips an unexamined event.
   for (let page = 0; page < 8 && items.length < 30; page++) {
     const result = await client.GET('/teams/{teamId}/activity', { params: { path: { teamId }, query: { limit: 30 - items.length,
@@ -20,5 +28,5 @@ export async function readActivityPage(client: ReturnType<typeof productClient>,
     if (seen.has(cursor)) return { status: 503 } as const;
     seen.add(cursor);
   }
-  return { status: 200, items, ...(cursor ? { nextCursor: cursor } : {}) } as const;
+  return { status: 200, items, ...(cursor ? { nextCursor: pageCursor.encode(cursor) } : {}) } as const;
 }

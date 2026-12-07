@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Restart Activity pagination when its scope changes (#288)
+
+An Activity link with a cursor from a different filter opens the first page of
+the selected activity view, so recent events stay visible.
+
 ### Added — Review a production app checkpoint restore (#288)
 
 A production restore requires a newer, verified checkpoint of the currently

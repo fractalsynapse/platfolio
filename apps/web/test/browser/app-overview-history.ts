@@ -2,6 +2,7 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
 import { verifyScopedSearch } from './scoped-search.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
+import { verifyActivityPagination } from './activity-pagination.ts';
 
 export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await verifyScopedSearch(page, info);
@@ -118,4 +119,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(filteredDeployments);
   await page.setViewportSize({ width: 1440, height: 900 });
   await deploymentLink('View evidence', true).click();
+  const evidence = page.url();
+  await verifyActivityPagination(page, activity);
+  await page.goto(evidence);
 }
