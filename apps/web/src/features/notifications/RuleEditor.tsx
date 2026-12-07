@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { components } from '@platfolio/api-contract/product-types';
 import { eventLabels, followedEvents, frequencyLabels, kindLabels, managedEvents, settingsHref } from './options.ts';
 
@@ -15,6 +15,8 @@ interface Props {
 }
 
 export default function RuleEditor({ rule, revision, request, teams, apps, follows, emails }: Props) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const existing = rule?.source;
   const [source, setSource] = useState(existing?.kind ?? (teams.length ? 'managed' : 'marketplace_follow'));
   const [team, setTeam] = useState(existing?.kind === 'managed' ? existing.teamId : teams[0]?.id ?? '');
@@ -41,7 +43,7 @@ export default function RuleEditor({ rule, revision, request, teams, apps, follo
     <input name="id" type="hidden" value={rule?.id ?? ''} />
     <input name="revision" type="hidden" value={revision ?? ''} />
     <input name="paused" type="hidden" value={rule?.paused ? '1' : '0'} />
-    <div className="notification-fields">
+    <fieldset className="notification-fields" disabled={!ready}>
       <label>Source<select name="source" value={source} onChange={(change) => {
         const value = change.currentTarget.value as typeof source;
         setSource(value); setKind(''); resetPlatform();
@@ -80,14 +82,14 @@ export default function RuleEditor({ rule, revision, request, teams, apps, follo
         {recipient && !emails.some(({ id, verified }) => id === recipient && verified) && <option value={recipient}>Previously selected address</option>}
         {emails.filter(({ verified }) => verified).map(({ id, address }) => <option key={id} value={id}>{address}</option>)}
       </select></label>
-    </div>
+    </fieldset>
     <p className="notification-preview">{[eventLabels[event], scopeLabel,
       platformOptions.find(({ id }) => id === platform)?.title ?? (kind ? kindLabels[kind] : undefined), environment,
       frequencyLabels[frequency], selected?.address].filter(Boolean).join(' · ')}</p>
     <div className="workspace-actions">
-      <button className="button primary" name="action" value="save">Save rule</button>
+      <button className="button primary" name="action" value="save" disabled={!ready}>Save rule</button>
       <a className="button secondary" href={settingsHref}>Cancel</a>
-      {rule && <button className="button secondary notification-remove" name="action" value="remove">Remove rule</button>}
+      {rule && <button className="button secondary notification-remove" name="action" value="remove" disabled={!ready}>Remove rule</button>}
     </div>
   </form>;
 }

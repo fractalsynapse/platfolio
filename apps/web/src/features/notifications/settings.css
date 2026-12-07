@@ -9,7 +9,7 @@
 .notification-rule-list li { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; padding: .85rem 1rem; overflow-wrap: anywhere; }
 .notification-rule-list li + li { border-top: 1px solid var(--line); }
 .notification-editor { padding: .9rem 1rem; margin-top: .9rem; background: var(--subtle); }
-.notification-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-block: .85rem; }
+.notification-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: .85rem 0; padding: 0; border: 0; min-width: 0; }
 .notification-fields label { display: grid; gap: .3rem; font-weight: 650; }
 .notification-fields select { min-width: 0; }
 .notification-editor .notification-preview { background: var(--selected); color: var(--link); padding: .65rem; border-radius: var(--radius); margin: 0 0 .85rem; overflow-wrap: anywhere; }
