@@ -4,12 +4,13 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import { AppBuildSchema } from '../../contracts/src/app-build.ts';
 import { AppDeploymentRecordSchema, type AppDeploymentAddress, type AppWorkEntry, type AppWorkWindow } from '../../contracts/src/app-deployment.ts';
+import type { DeploymentRead } from './deployment-evidence.ts';
 import { buildOperationState } from './source-builds.ts';
 
 type Deployment = components['schemas']['Deployment'];
 type HistoryScope = Omit<AppWorkWindow, 'before' | 'limit' | 'states'>;
 type HistoryStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'listAppWork'>;
-type ReadDeployment = (address: AppDeploymentAddress, kind?: AppWorkEntry['kind']) => Promise<Deployment | undefined>;
+type ReadDeployment = (address: AppDeploymentAddress, kind?: AppWorkEntry['kind']) => Promise<DeploymentRead | undefined>;
 
 function decodeCursor(cursor: string, scope: string): NonNullable<AppWorkWindow['before']> {
   try {
@@ -25,7 +26,7 @@ function decodeCursor(cursor: string, scope: string): NonNullable<AppWorkWindow[
 
 export function deploymentHistory(store: HistoryStore, read: ReadDeployment) {
   return async (scope: HistoryScope, page: { cursor?: string; limit?: number; exactEnvironment: boolean; state?: Deployment['state'] }):
-    Promise<components['schemas']['DeploymentPage'] | undefined> => {
+    Promise<{ items: DeploymentRead[]; nextCursor?: string } | undefined> => {
     const { teamId, personId, appId, environment } = scope;
     if (!(await store.getTeamMember(teamId, personId)).ok) return;
     if (appId && !await store.findAppDraft(teamId, { id: appId })) return;
@@ -44,7 +45,7 @@ export function deploymentHistory(store: HistoryStore, read: ReadDeployment) {
     const items = await Promise.all(selected.map(({ id, appId, environment, kind }) =>
       read({ personId, teamId, id, appId, environment }, kind)));
     const last = selected.at(-1);
-    return { items: items.flatMap((item) => item && (!page.state || item.state === page.state) ? [item] : []), ...(last && entries.length > limit ? {
+    return { items: items.flatMap((item) => item && (!page.state || item.deployment.state === page.state) ? [item] : []), ...(last && entries.length > limit ? {
       nextCursor: Buffer.from(JSON.stringify([fingerprint, last.createdAt, last.id])).toString('base64url'),
     } : {}) };
   };

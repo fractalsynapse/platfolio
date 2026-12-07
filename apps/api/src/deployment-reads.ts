@@ -15,19 +15,22 @@ export function bindDeploymentReads(contract: ProductContract, context: KernelCo
   const list = deploymentHistory(context.store, read);
   return [
     bindOperatorReader(contract, context, 'getDeployment', async (personId, { path }) => {
-      const body = await read({ personId, id: String(path.deploymentId), teamId: String(path.teamId),
+      const record = await read({ personId, id: String(path.deploymentId), teamId: String(path.teamId),
         appId: String(path.appId), environment: String(path.environment) });
-      return body ? { status: 200, body } : { status: 404 };
+      return record ? { status: 200, body: record.deployment } : { status: 404 };
     }),
     ...(['listDeployments', 'listEnvironmentDeployments'] as const).map((name) =>
       bindOperatorReader(contract, context, name, async (personId, { path, query }) => {
         const appId = path.appId ?? query.appId;
         const environment = path.environment ?? query.environment;
-        const body = await list({ personId, teamId: String(path.teamId),
+        const page = await list({ personId, teamId: String(path.teamId),
           ...(typeof appId === 'string' ? { appId } : {}), ...(typeof environment === 'string' ? { environment } : {}),
         }, { exactEnvironment: name === 'listEnvironmentDeployments', ...(typeof query.limit === 'number' ? { limit: query.limit } : {}),
           ...(typeof query.cursor === 'string' ? { cursor: query.cursor } : {}) });
-        return body ? { status: 200, body } : { status: 404 };
+        if (!page) return { status: 404 };
+        const { items, nextCursor } = page;
+        // The approved product contract carries only the deployment projection.
+        return { status: 200, body: { items: items.map(({ deployment }) => deployment), ...(nextCursor ? { nextCursor } : {}) } };
       })),
   ];
 }

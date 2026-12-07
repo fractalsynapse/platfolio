@@ -9,6 +9,7 @@ import { appSourcePin, type AppDraftScope, type ReadCompose } from './app-drafts
 import { buildArtifactReport, sameBuildArtifactReport } from './build-artifact-report.ts';
 import { operationQueue } from './operation-queue.ts';
 import { buildSourcePin, verifiedBuildPin } from './verified-build.ts';
+import { deploymentRead, type DeploymentRead } from './deployment-evidence.ts';
 
 type Inputs = components['schemas']['BuildDispatch'];
 type Operation = components['schemas']['Operation'];
@@ -23,14 +24,20 @@ export type SourceBuildWorker = {
   verify(input: SpokeBuildImages): Promise<SpokeVerifiedBuild | undefined>;
 };
 
-const message = {
-  connection: 'Check the GitHub connection and grant Actions write to the selected repository before retrying.',
-  source: 'Check the full default-branch commit and its Compose file. A build must match the saved deployment definition.',
-  workflow: 'Configure the selected workflow for Platfolio dispatch at the approved commit.',
-  run_failed: 'GitHub reported a failed run. Open the run for details or retry this commit.',
-  unconfirmed: 'GitHub has not confirmed this dispatch. Retry to look up the same run.',
-  registry: 'Check that every reported digest is available in the spoke registry, then retry image verification.',
-};
+const buildProblems = {
+  connection: { label: 'GitHub access needs attention',
+    message: 'Check the GitHub connection and grant Actions write to the selected repository before retrying.' },
+  source: { label: 'The source definition changed',
+    message: 'Check the full default-branch commit and its Compose file. A build must match the saved deployment definition.' },
+  workflow: { label: 'The build workflow needs attention',
+    message: 'Configure the selected workflow for Platfolio dispatch at the approved commit.' },
+  run_failed: { label: 'The GitHub build failed',
+    message: 'GitHub reported a failed run. Open the run for details or retry this commit.' },
+  unconfirmed: { label: 'GitHub has not confirmed the build',
+    message: 'GitHub has not confirmed this dispatch. Retry to look up the same run.' },
+  registry: { label: 'Build images could not be verified',
+    message: 'Check that every reported digest is available in the spoke registry, then retry image verification.' },
+} satisfies { [Reason in NonNullable<AppBuild['reason']>]: { label: string; message: string } };
 
 function publicRun({ source, runId }: AppBuild) {
   return runId ? 'https://github.com/' + source.repository + '/actions/runs/' + runId : undefined;
@@ -40,25 +47,30 @@ export function buildOperationState(state: AppBuild['state']): Operation['state'
   return state === 'awaiting_artifacts' ? 'verifying' : state;
 }
 
+function buildEvidence({ state, reason, source, updatedAt, artifactReport, verifiedArtifacts }: AppBuild,
+  github: string | undefined, digest: string | undefined): Operation['evidence'] {
+  const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
+    : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
+  return [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
+    ...(github ? { link: { rel: 'github-run', href: github } } : {}) }, ...(artifactReport ? [{ source: 'registry' as const,
+    freshness: 'current' as const, result: digest ? 'verified' as const : reason === 'registry' ? 'failed' as const : 'pending' as const,
+    observedAt: verifiedArtifacts?.verifiedAt ?? updatedAt, ...(digest ? { reference: digest } : {}) }] : [])];
+}
+
 export function sourceBuilds(store: BuildStore, siteOrigin: string, installationId: string, teamId: string, worker: SourceBuildWorker) {
   const now = () => new Date().toISOString();
   const scope = (build: AppBuild) => ({ installationId, teamId, appId: build.appId, environment: build.environment });
   function operation(build: AppBuild) {
-    const { id, reason, createdAt, updatedAt, state, source } = build;
+    const { id, reason, createdAt, updatedAt, state } = build;
     const href = new URL('/dashboard/operations/' + id, siteOrigin).href;
     const github = publicRun(build);
     const observed = verifiedBuildPin(build);
-    const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
-      : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
     const body: Operation = { id, scope: scope(build), action: 'build_source', state: buildOperationState(state), createdAt, updatedAt,
       link: { rel: 'operation', href }, before: buildSourcePin(build), retryable: (state === 'failed' || state === 'uncertain') && reason !== 'source',
       ...(observed ? { observed } : {}),
-      evidence: [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
-        ...(github ? { link: { rel: 'github-run', href: github } } : {}) }, ...(build.artifactReport ? [{ source: 'registry' as const,
-        freshness: 'current' as const, result: observed ? 'verified' as const : reason === 'registry' ? 'failed' as const : 'pending' as const,
-        observedAt: build.verifiedArtifacts?.verifiedAt ?? updatedAt, ...(observed ? { reference: observed.digest } : {}) }] : [])],
+      evidence: buildEvidence(build, github, observed?.digest),
       blockers: reason ? [{ code: reason === 'connection' ? 'provider_authorization_required'
-        : reason === 'source' ? 'precondition_failed' : 'provider_unavailable', message: message[reason] }] : [],
+        : reason === 'source' ? 'precondition_failed' : 'provider_unavailable', message: buildProblems[reason].message }] : [],
     };
     return { status: 202, body, location: href } as const;
   }
@@ -193,14 +205,16 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       const record = await store.readAppBuild(id);
       if (record?.teamId === teamId && record.actorId === personId && (await store.getTeamMember(teamId, personId)).ok) return operation(record);
     },
-    async deployment(address: AppDeploymentAddress): Promise<components['schemas']['Deployment'] | undefined> {
+    async deployment(address: AppDeploymentAddress): Promise<DeploymentRead | undefined> {
       if (address.teamId !== teamId || !(await store.getTeamMember(teamId, address.personId)).ok) return;
       const record = await store.readAppBuild(address.id);
       if (!record || record.teamId !== teamId || record.appId !== address.appId || record.environment !== address.environment) return;
       const github = publicRun(record);
-      return { id: record.id, scope: scope(record), desired: verifiedBuildPin(record) ?? buildSourcePin(record), state: buildOperationState(record.state),
-        evidence: operation(record).body.evidence, ...(github ? { buildRun: github } : {}),
-        ...(record.actorId === address.personId ? { operationId: record.id } : {}) };
+      const observed = verifiedBuildPin(record);
+      return deploymentRead({ id: record.id, scope: scope(record), desired: observed ?? buildSourcePin(record), state: buildOperationState(record.state),
+        evidence: buildEvidence(record, github, observed?.digest), ...(github ? { buildRun: github } : {}),
+        ...(record.actorId === address.personId ? { operationId: record.id } : {}) }, record, 'build_source',
+      record.reason && buildProblems[record.reason].label);
     },
     async retry(personId: string, id: string, key: string) {
       const record = await store.readAppBuild(id);

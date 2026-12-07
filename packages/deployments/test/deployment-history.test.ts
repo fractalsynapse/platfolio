@@ -8,6 +8,7 @@ const scope = { teamId: 'fixture-team', appId: 'fixture-app', environment: 'stag
 const first: AppWorkEntry = { id: 'f84ccafb-896a-4694-84d3-29d717a8a0f1', appId: scope.appId, environment: scope.environment,
   createdAt: '2026-12-01T12:30:00.000Z', kind: 'build' };
 const older = { ...first, id: 'd10fd26b-64a9-4486-8afb-bef95b0b4934', createdAt: '2026-12-01T12:20:00.000Z' };
+const summary = { change: 'build_source', updatedAt: '2026-12-01T12:35:00.000Z', requestedBy: scope.personId } as const;
 
 test('history uses the same build states as the operator view and scopes the cursor to the status', async () => {
   const windows: AppWorkWindow[] = [];
@@ -21,12 +22,12 @@ test('history uses the same build states as the operator view and scopes the cur
       if (window.states?.includes('running')) return window.before ? [older] : [first, older];
       return [];
     },
-  }, async ({ id }) => ({ id, state: id === first.id ? 'applying' : 'succeeded', evidence: [],
-    scope: { installationId: 'fixture-spoke', teamId: scope.teamId, appId: scope.appId, environment: scope.environment } }));
+  }, async ({ id }) => ({ summary, deployment: { id, state: id === first.id ? 'applying' : 'succeeded', evidence: [],
+    scope: { installationId: 'fixture-spoke', teamId: scope.teamId, appId: scope.appId, environment: scope.environment } } }));
   const options = { exactEnvironment: false, limit: 1, state: 'applying' } as const;
   const page = await history(scope, options);
   assert.deepEqual(windows[0]?.states, ['applying', 'dispatching', 'running']);
-  assert.deepEqual(page?.items.map(({ id, state }) => [id, state]), [[first.id, 'applying']]);
+  assert.deepEqual(page?.items.map(({ deployment: { id, state }, summary }) => [id, state, summary]), [[first.id, 'applying', summary]]);
   assert.ok(page?.nextCursor);
   const cursor = page.nextCursor;
   await assert.rejects(history(scope, { ...options, cursor, state: 'failed' }), InvalidCursor);

@@ -13,8 +13,8 @@ import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { restoreSelection } from './app-restore.ts';
-import { deploymentEvidence, serviceEvidence, switchEvidence } from './deployment-evidence.ts';
-import { issue, messages, needsReview } from './deployment-problems.ts';
+import { deploymentEvidence, deploymentRead, serviceEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
+import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
 import { inspectEnvironmentRemoval, runEnvironmentRemoval, type EnvironmentRemovalWorker } from './app-removal-execution.ts';
@@ -416,15 +416,15 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     },
     async previewRedeploy(review: DeploymentReview, personId: string): Promise<NonNullable<Operation['blockers']>[number] | undefined> {
       const resolved = await resolve(review, personId);
-      if (typeof resolved === 'string') return { code: 'precondition_failed', message: messages[resolved] };
+      if (typeof resolved === 'string') return { code: 'precondition_failed', message: deploymentProblems[resolved].message };
       const environment = review.plan.scope.environment;
-      if (!environment || !resolved.prior?.observed) return { code: 'precondition_failed', message: messages.pin_changed };
+      if (!environment || !resolved.prior?.observed) return issue('pin_changed');
       const service = review.redeployService;
       const status = await worker.redeploy({ target: resolved.target, environment, previous: resolved.prior.observed,
         ...(service ? { service } : {}), checkOnly: true });
       if (status === 'ready') return;
-      return status === 'registry' ? { code: 'artifact_verification_failed', message: messages.registry }
-        : status === 'stale' ? { code: 'precondition_failed', message: messages.pin_changed }
+      return status === 'registry' ? issue('registry')
+        : status === 'stale' ? issue('pin_changed')
         : { code: 'provider_unavailable', message: 'Platfolio could not check the deployed images. Check the worker and request a fresh review.' };
     },
     async apply(review: DeploymentReview, saved: StoredWorkspaceReview, approvalId: string) {
@@ -434,7 +434,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (Date.parse(saved.expiresAt) <= Date.now()) return { status: 412, reason: 'Review and approve the current deployment again' } as const;
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the deployment blockers' } as const;
       const resolved = await resolve(review, saved.actorId);
-      if (typeof resolved === 'string') return { status: 412, reason: messages[resolved] } as const;
+      if (typeof resolved === 'string') return { status: 412, reason: deploymentProblems[resolved].message } as const;
       const action = AppDeploymentRecordSchema.shape.action.safeParse(review.plan.action).data;
       if (!action) return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       if (action !== 'deploy' && action !== 'redeploy' && action !== 'stage_release' && action !== 'promote_release' &&
@@ -467,23 +467,24 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (current?.state === 'cancelled') return operation(current, review);
       return { status: 409, code: 'operation_not_cancellable', reason: 'The worker has started. Follow the production operation for its result.' } as const;
     },
-    async deployment(address: AppDeploymentAddress): Promise<components['schemas']['Deployment'] | undefined> {
+    async deployment(address: AppDeploymentAddress): Promise<DeploymentRead | undefined> {
       if (address.teamId !== teamId) return;
       const found = await store.readAppDeploymentEvidence(address);
       if (!found) return;
       const { record, review } = found;
       const { scope, proposed } = (review as DeploymentReview).plan;
-      return { id: record.id, scope, state: record.state, evidence: deploymentEvidence(record),
+      return deploymentRead({ id: record.id, scope, state: record.state, evidence: deploymentEvidence(record),
         ...(address.personId === record.actorId ? { operationId: record.id } : {}),
-        ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) };
+        ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
+      record, record.action, record.reason && deploymentProblems[record.reason].label);
     },
     async retry(review: DeploymentReview, saved: StoredWorkspaceReview) {
       const record = await store.readAppDeployment(saved.id);
       if (!record || record.teamId !== teamId) return { status: 404 } as const;
       if (record.state !== 'failed' && record.state !== 'uncertain') return operation(record, review);
-      if (record.reason && needsReview(record.reason)) return { status: 409, reason: messages[record.reason] } as const;
+      if (record.reason && needsReview(record.reason)) return { status: 409, reason: deploymentProblems[record.reason].message } as const;
       const target = await resolve(review, saved.actorId);
-      if (typeof target === 'string') return { status: 409, reason: messages[target] } as const;
+      if (typeof target === 'string') return { status: 409, reason: deploymentProblems[target].message } as const;
       const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined });
       if (!queued) return { status: 409, reason: 'Reload the deployment to confirm its current state' } as const;
       kick();

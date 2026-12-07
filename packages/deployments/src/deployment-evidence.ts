@@ -3,6 +3,17 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
 
 type Operation = components['schemas']['Operation'];
+type Deployment = components['schemas']['Deployment'];
+export type DeploymentRead = { deployment: Deployment; summary: {
+  change: Record['action'] | 'build_source'; requestedBy: string; updatedAt: string; blocker?: string;
+} };
+
+export function deploymentRead(deployment: Deployment, record: Pick<Record, 'actorId' | 'updatedAt'>,
+  change: DeploymentRead['summary']['change'], blocker: string | undefined): DeploymentRead {
+  const needsAttention = deployment.state === 'failed' || deployment.state === 'uncertain';
+  return { deployment, summary: { change, requestedBy: record.actorId, updatedAt: record.updatedAt,
+    ...(needsAttention && blocker ? { blocker } : {}) } };
+}
 
 export function deploymentEvidence(record: Record): Operation['evidence'] {
   const { action, state, updatedAt: observedAt } = record;

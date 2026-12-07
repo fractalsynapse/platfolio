@@ -70,6 +70,11 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const sharedEvidence = await readDeployment('deployment-reviewer');
   assert.equal(sharedEvidence.data?.state, 'failed');
   assert.equal(sharedEvidence.data?.operationId, undefined);
+  assert.deepEqual(Object.keys(sharedEvidence.data ?? {}).sort(), ['desired', 'evidence', 'id', 'scope', 'state']);
+  const visibleRows = await client().GET('/teams/{teamId}/deployments', { headers: auth('deployment-reviewer'),
+    params: { path: { teamId: deploymentPath.teamId }, query: { appId: deploymentPath.appId, environment: deploymentPath.environment } } });
+  assert.equal(visibleRows.response.status, 200);
+  assert.deepEqual(visibleRows.data?.items, [sharedEvidence.data]);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: opParams.path })).structuredContent,
     { ok: true, result: failed });
   assert.equal((await client().POST('/operations/{operationId}/retries', {

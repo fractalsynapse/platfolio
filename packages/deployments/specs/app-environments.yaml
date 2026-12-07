@@ -38,6 +38,7 @@ deploymentHistory:
   scope: A current member reads only the named team. An environment history requires an environment owned by the selected app and team.
   order: Creation time and operation identity define a stable newest-first page across build and deployment journals.
   statusSelection: The internal history reader selects matching build and deployment states before pagination. Its cursor is bound to the selected status as well as the current actor and scope. Product status filtering awaits contract approval.
+  rowSummary: An authorized row uses the journal action, requester ID, and last recorded update, including before there is provider evidence. A failed or uncertain row uses a fixed description of its recorded cause. The summary excludes operation messages, plans, and provider logs. Adding the summary to product responses awaits contract approval.
   evidence: Build verification preserves the desired pin. Only a deployment with verified provider read-back reports its applied pin.
   custody: History returns the same public projection as a scoped deployment detail. It never exposes the stored provider plan or worker credentials.
 coldRedeploy:
