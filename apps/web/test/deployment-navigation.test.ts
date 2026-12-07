@@ -29,3 +29,11 @@ test('deployment returns stay in the authorized team and exact environment', () 
   }
   assert.equal(withDeploymentReturn(operation), operation);
 });
+
+test('an authorized promotion can return to the same app’s staging history', () => {
+  const production = environment.replace('staging', 'production');
+  const history = environment + '/deployments?cursor=page-two';
+  assert.equal(deploymentReturn(history, team, production), undefined);
+  assert.equal(deploymentReturn(history, team, production, environment)?.href, history);
+  assert.equal(deploymentReturn(history.replace('starter-web', 'other-app'), team, production, environment), undefined);
+});

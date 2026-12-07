@@ -28,7 +28,15 @@ if (!result?.data) return sessionUnavailable();
 const { desired, applied, evidence, operationId, state, buildRun, scope: deploymentScope } = result.data;
 const build = evidence.some(({ source }) => source === 'ci');
 const needsAttention = state === 'failed' || state === 'uncertain';
-const operation = needsAttention && operationId ? (await client.GET('/operations/{operationId}', {
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const routes = appRoutes(team.slug, app.slug);
+const environmentPath = routes.environment(environment);
+const candidate = Astro.url.searchParams.get('from');
+const ordinaryReturn = deploymentReturn(candidate, teamPath, environmentPath);
+// Only a recorded promotion can carry same-app staging history into production evidence.
+const stagingReturn = !ordinaryReturn && environment === 'production'
+  ? deploymentReturn(candidate, teamPath, routes.environment('staging')) : undefined;
+const operation = (needsAttention || stagingReturn) && operationId ? (await client.GET('/operations/{operationId}', {
   params: { path: { operationId } },
 }).catch(() => null))?.data : undefined;
 const recorded = operation && operation.id === operationId && operation.state === state &&
@@ -36,17 +44,14 @@ const recorded = operation && operation.id === operationId && operation.state ==
   operation.scope.appId === app.id && operation.scope.environment === environment ? operation : undefined;
 const blocker = recorded?.blockers[0];
 const githubAuthorization = build && blocker?.code === 'provider_authorization_required';
-const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
-const routes = appRoutes(team.slug, app.slug);
-const environmentPath = routes.environment(environment);
 const collection = environmentPath + '/deployments';
 const cursor = Astro.url.searchParams.get('cursor');
 const environmentHistory = cursor ? collection + '?' + new URLSearchParams({ cursor }) : collection;
-const from = deploymentReturn(Astro.url.searchParams.get('from'), teamPath, environmentPath);
+const from = ordinaryReturn ?? (recorded?.action === 'promote_release' ? stagingReturn : undefined);
 const activityReturn = from?.kind === 'activity' ? from.href : undefined;
 const history = from?.kind === 'history' ? from.href : environmentHistory;
-const operationPath = operationId && withDeploymentReturn('/dashboard/operations/' + encodeURIComponent(operationId),
-  from?.href ?? (cursor ? environmentHistory : undefined));
+const returnHref = from?.href ?? (cursor ? environmentHistory : undefined);
+const operationPath = operationId && withDeploymentReturn('/dashboard/operations/' + encodeURIComponent(operationId), returnHref);
 const blockerAction = githubAuthorization && team.role === 'owner'
   ? { href: teamPath + '/connections/github', label: 'Review GitHub connection' }
   : operationPath ? { href: operationPath, label: 'Review operation' } : undefined;
@@ -106,7 +111,8 @@ if (Astro.request.method === 'POST') {
     params: { path: { teamId: team.id, appId: app.id, environment: promote ? 'production' : environment },
       header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
   }).catch(() => null);
-  if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+  if (reviewed?.data) return redirect(withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(reviewed.data.id),
+    returnHref ?? (promote ? environmentHistory : undefined)));
   error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the deployment review.';
 }
 ---

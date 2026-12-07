@@ -86,6 +86,5 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Return to deployments', exact: true }).click();
   await expect(page).toHaveURL(filteredDeployments);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(deploymentHistory);
-  await deploymentLink('View deployment').click();
+  await deploymentLink('View evidence', true).click();
 }

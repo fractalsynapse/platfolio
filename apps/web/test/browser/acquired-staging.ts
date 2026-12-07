@@ -79,25 +79,34 @@ async function verifyImageRollback(page: Page, info: TestInfo, previous: string,
 }
 
 export async function verifyProductionPromotion(page: Page, originalPin: string) {
-  const staging = page.url();
+  const staging = new URL(page.url());
+  const stagingHistory = staging.pathname.slice(0, staging.pathname.lastIndexOf('/'));
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Deployments' }).click();
+  await expect(page).toHaveURL(new URL(stagingHistory, staging).href);
+  await page.getByRole('link', { name: 'View deployment', exact: true }).and(page.locator(`a[href="${staging.pathname}"]`)).click();
   await page.getByText('Show exact pins').click();
   const candidatePin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
   await page.getByRole('button', { name: 'Review production promotion' }).click();
   await expect(page.getByRole('heading', { name: 'Review production promotion' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'View verified staging deployment' })).toHaveAttribute('href', new URL(staging).pathname);
+  const stagingReturn = staging.pathname + '?' + new URLSearchParams({ from: stagingHistory });
+  await expect(page.getByRole('link', { name: 'View verified staging deployment' })).toHaveAttribute('href', stagingReturn);
   await expect(page.getByRole('link', { name: 'View previous production deployment' })).toBeVisible();
   await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
   await expect(page.getByText(candidatePin!.replace(/^Applied /, ''), { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve production promotion' }).click();
-  await expect.poll(async () => {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return page.getByRole('heading', { level: 1 }).textContent();
-  }, { timeout: 45_000 }).toBe('Production promotion verified');
+  await expect(page.getByRole('heading', { level: 1, name: 'Production promotion verified' })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole('link', { name: 'Return to deployments' })).toHaveAttribute('href', stagingHistory);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   await expect(page).toHaveURL(/\/environments\/production\/deployments\//);
+  const production = new URL(page.url());
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Deployments' })).toHaveAttribute('href', stagingHistory);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(candidatePin!, { exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Deployments' }).click();
+  await expect(page).toHaveURL(new URL(stagingHistory, staging).href);
+  await page.goto(production.pathname);
+  await page.getByText('Show exact pins').click();
 }
 
 async function verifyNewerRelease(page: Page, originalPin: string) {

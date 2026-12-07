@@ -5,11 +5,12 @@ import Workspace from '../../../layouts/Workspace.astro';
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
 import AppRemovalReview from '../../../features/deployment/AppRemovalReview.astro';
 import WorkspaceRemovalReview from '../../../features/setup/WorkspaceRemovalReview.astro';
-import { environmentName } from '../../../features/deployment/app-overview.ts';
+import { appRoutes, environmentName } from '../../../features/deployment/app-overview.ts';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
 import RetainedLifecycleReview from '../../../features/deployment/RetainedLifecycleReview.astro';
 import ObservationTime from '../../../features/deployment/ObservationTime.astro';
+import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
@@ -58,8 +59,10 @@ const title = removing ? plan.blockers.length ? 'Removal blocked' : 'Review perm
   : removingSpoke ? 'Review workspace removal'
   : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
-const environmentPath = app && app.data && plan.scope.environment ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
-  '/environments/' + encodeURIComponent(plan.scope.environment) : undefined;
+const routes = app?.data && appRoutes(team.slug, app.data.slug);
+const environmentPath = plan.scope.environment && routes?.environment(plan.scope.environment);
+const returnTo = deployment && deploymentReturn(Astro.url.searchParams.get('from'), teamPath, environmentPath,
+  promotion ? routes?.environment('staging') : undefined);
 const previousDeploymentId = redeploy || staging ? plan.evidence?.find(({ source }) => source === 'provider')?.reference : undefined;
 const receipt = staging ? plan.evidence?.find(({ link }) => link?.rel === 'receipt')?.link : undefined;
 const stagingEvidence = promotion ? plan.evidence?.find(({ link }) => link?.rel === 'staging-deployment') : undefined;
@@ -70,6 +73,8 @@ const back = rollbackBack ? new URL(rollbackBack.href).pathname : environmentPat
   : starter ? teamPath + '/marketplace/acquisitions'
   : disconnect ? teamPath + '/connections/' + encodeURIComponent(plan.targetConnection!) : plan.scope.spokeId
   ? teamPath + '/spokes/' + encodeURIComponent(plan.scope.spokeId) + (domain ? '/domains' : '') : teamPath + '/spokes/new';
+const backToEvidence = stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : rollbackBack || previousDeploymentId ? back : undefined;
+const backLink = backToEvidence ? withDeploymentReturn(backToEvidence, returnTo?.href) : back;
 const expired = Date.parse(plan.expiresAt) <= Date.now();
 const installer = launch && plan.proposed?.releaseId ? (await client.GET('/spoke-packages/{releaseId}', {
   params: { path: { releaseId: plan.proposed.releaseId } },
@@ -104,7 +109,7 @@ if (Astro.request.method === 'POST') {
     if (approval?.data) {
       const executor = appDomain ? productClient(Astro.request, identity.access, 20000) : client;
       const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
-      if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
+      if (applied?.data) return redirect(withDeploymentReturn('/dashboard/operations/' + encodeURIComponent(applied.data.id), returnTo?.href));
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
     } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
   }
@@ -183,7 +188,7 @@ if (Astro.request.method === 'POST') {
       <p class="workspace-wrap-code">{plan.proposed.releaseId ?? plan.proposed.sourceCommit}</p>}
     <p class="workspace-wrap-code"><code>{imageUpdate ? plan.proposed.digest : plan.proposed.sourceCommit ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
     {receipt && <p><a href={new URL(receipt.href).pathname}>{receipt.label ?? 'Open acquired release'}</a></p>}
-    {stagingEvidence?.link && <p><a href={new URL(stagingEvidence.link.href).pathname}>View verified staging deployment</a></p>}
+    {stagingEvidence?.link && <p><a href={backLink}>View verified staging deployment</a></p>}
     {productionEvidence?.link && <p><a href={new URL(productionEvidence.link.href).pathname}>View previous production deployment</a></p>}
     {!launch && !!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, public: exposed, kind }) => <li>
       <div><strong>{service}</strong>
@@ -212,7 +217,7 @@ if (Astro.request.method === 'POST') {
         {!expired && !needsRailway && !plan.blockers.length && <button class:list={['button', disconnect || removing || removingSpoke ? 'workspace-destructive' : 'primary']}
           type="submit">{removingSpoke ? `Permanently remove ${spoke?.data?.name}` : removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
-        <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect || removingSpoke ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
+        <a href={backLink}>{lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect || removingSpoke ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
     </form>
   </section>

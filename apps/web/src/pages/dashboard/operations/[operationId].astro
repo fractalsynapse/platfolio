@@ -8,7 +8,7 @@ import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavig
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
-import { environmentName } from '../../../features/deployment/app-overview.ts';
+import { appRoutes, environmentName } from '../../../features/deployment/app-overview.ts';
 import Workspace from '../../../layouts/Workspace.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
@@ -137,10 +137,11 @@ const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) 
 const app = (deployment || build || appDomain || checkpoint) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
-const environmentPage = app && app.data && operation.scope.environment ? base + '/apps/' + encodeURIComponent(app.data.slug) + '/environments/' +
-  encodeURIComponent(operation.scope.environment) : undefined;
+const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
+const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
 const deploymentPage = environmentPage && !appDomain && !checkpoint && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
-const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage || undefined) : undefined;
+const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
+  promotion ? routes?.environment('staging') : undefined) : undefined;
 const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
 if (team && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
@@ -233,7 +234,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {deployment && !restore && !removing && !ready && !working && environmentPage &&
         <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
       {buildRun && <a href={buildRun}>Open GitHub run</a>}
-      {deployment && !restore && operation.planId && !removing && <a href={'/dashboard/changes/' + encodeURIComponent(operation.planId)}>View deployment review</a>}
+      {deployment && !restore && operation.planId && !removing && <a href={withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(operation.planId), returnTo?.href)}>View deployment review</a>}
       {removingSpoke && ready && <a class="button primary" href={base}>Back to team overview</a>}
       {(ready || domain) && workspacePage && <a class={removingSpoke ? undefined : 'button primary'} href={workspacePage}>{removingSpoke ? 'View retired workspace' : domain ? 'View domains' : 'View private workspace'}</a>}
       {working && !rollback && <noscript><a class="button secondary" href={Astro.url.pathname + Astro.url.search}>Refresh progress</a></noscript>}

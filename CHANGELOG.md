@@ -5,10 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-### Fixed — Preserve deployment filters through retry (#288)
+### Fixed — Preserve deployment filters through review and retry (#288)
 
 Operators can return to the same deployment history or activity list after
-reviewing and retrying an operation.
+approving a deployment or retrying an operation. A promotion from staging
+history keeps the return to that list after production verification.
 
 ### Fixed — Show the recorded blocker on deployment evidence (#288)
 

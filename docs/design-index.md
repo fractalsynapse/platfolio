@@ -623,7 +623,7 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 
 **Product MCP** [`platfolio_search`](mcp.yaml#L195) · [`platfolio_get_environment`](mcp.yaml#L792) · [`platfolio_get_operation`](mcp.yaml#L1710)
 
-**Accept when** The operator resumes the scoped action from a bookmark or filtered list. Retrying a deployment operation preserves the original authorized list, including its filters and page. A revoked link yields the shared unavailable state.
+**Accept when** The operator resumes the scoped action from a bookmark or filtered list. Review, approval, and retry preserve the original authorized deployment list, including its filters and page. Promotion from staging retains a return to the staging list after verifying the production deployment. A revoked link yields the shared unavailable state.
 
 #### 10.2 Let an authorized agent carry out a reviewed workflow
 
