@@ -807,6 +807,20 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Private customer installation worker origin."
+  - name: WORKER_REPORT_URL
+    kind: output
+    secret: false
+    environments: [staging, production]
+    from: worker-reporting#endpoint
+    deployedTo: railway:variable
+    note: "The private deployment supplies this spoke report address to the selected workload."
+  - name: WORKER_REPORT_TOKEN
+    kind: output
+    secret: true
+    environments: [staging, production]
+    from: worker-reporting#grant
+    deployedTo: railway:variable
+    note: "Write-only credential derived by the private installation worker for the authorized deployment and service."
   - name: PLATFOLIO_ARTIFACT_ORIGIN
     kind: value
     secret: false
