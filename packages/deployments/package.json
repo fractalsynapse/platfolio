@@ -8,6 +8,7 @@
     "./execution": "./src/deployment-execution.ts",
     "./environments": "./src/app-environments.ts",
     "./configuration": "./src/app-configuration.ts",
+    "./checkpoints": "./src/app-checkpoints.ts",
     "./domains": "./src/app-domains.ts",
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",

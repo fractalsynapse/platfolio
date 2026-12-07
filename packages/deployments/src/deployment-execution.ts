@@ -83,7 +83,7 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
 }
 
-function switchEvidence(record: Record, plan: InfraPlan) {
+export function switchEvidence(record: Record, plan: InfraPlan) {
   return ImageSwitchPinSchema.safeParse({
     environment: record.environment, projectId: record.projectId, planHash: plan.planHash,
     verifiedAt: record.updatedAt,

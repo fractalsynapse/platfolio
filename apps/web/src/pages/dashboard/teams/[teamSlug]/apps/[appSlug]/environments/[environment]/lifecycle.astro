@@ -1,11 +1,13 @@
 ---
+import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import { appRoutes, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
-import { sessionUnavailable } from '../../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 const scope = await readAppPage(Astro);
 const environment = Astro.params.environment;
 if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
@@ -13,21 +15,86 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { app, team, teams, client } = scope;
 if (team.role !== 'owner') return Astro.rewrite('/404');
 const path = { teamId: team.id, appId: app.id, environment };
-const [current, inventory] = await Promise.all([
+const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST';
+const pointId = Astro.url.searchParams.get('point');
+const cursor = Astro.url.searchParams.get('cursor');
+const pointsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points' as const;
+const [current, inventory, configuration, selected] = await Promise.all([
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
-  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points', { params: { path } }).catch(() => null),
+  client.GET(pointsPath, { params: { path, ...(cursor ? { query: { cursor } } : {}) } }).catch(() => null),
+  review ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', { params: { path } }).catch(() => null) : undefined,
+  pointId ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points/{restorePointId}',
+    { params: { path: { ...path, restorePointId: pointId } } }).catch(() => null) : undefined,
 ]);
-if (current?.response.status === 404) return Astro.rewrite('/404');
+if (current?.response.status === 404 || selected?.response.status === 404) return Astro.rewrite('/404');
 if (!current?.data) return sessionUnavailable();
 const routes = appRoutes(team.slug, app.slug);
 const base = routes.environment(environment);
+const lifecycle = base + '/lifecycle';
 const verified = lastProviderDeployment(current.data);
+const pin = current.data.applied;
+const requestKey = randomUUID();
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  if (!form || !verified || !pin || form.get('deployment') !== verified.reference) {
+    error = 'The verified deployment changed. Review this environment again before creating a checkpoint.';
+  } else {
+    const response = await client.POST(pointsPath, { params: { path, header: {
+      'Idempotency-Key': String(form.get('requestKey') ?? ''),
+    } }, body: { dataScopes: [] } }).catch(() => null);
+    if (response?.data) return redirect('/dashboard/operations/' + encodeURIComponent(response.data.id));
+    error = response?.error?.detail ?? 'Platfolio couldn’t request the checkpoint. Check the environment and try again.';
+  }
+}
+const point = selected?.data;
+const title = review ? 'Create checkpoint' : point ? 'Restore point' : 'Lifecycle';
+const status = { pending: ['Checking', 'neutral'], verified: ['Verified', 'success'],
+  expired: ['Expired', 'attention'], invalid: ['Unavailable', 'attention'] } as const;
+const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service, runtime, volumes }) => runtime === 'container'
+  ? volumes.map(({ volume }) => service + ' · ' + volume)
+  : [(runtime === 'managed_postgres' ? 'PostgreSQL' : 'Redis') + ' · ' + service]) ?? [];
 ---
-<Workspace title="Lifecycle" team={team} teams={teams}>
+<Workspace title={title} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
     <a href={base}>{environmentName(environment)}</a> / <span aria-current="page">Lifecycle</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">Lifecycle</h1><p>{app.displayName} · {environmentName(environment)}</p></header>
+  <header class="workspace-heading"><h1 class="workspace-title">{title}</h1><p>{app.displayName} · {environmentName(environment)}</p></header>
   <EnvironmentNavigation path={base} lifecycle />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {review ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
+    <section>
+      <div class="panel checkpoint-description">
+        <h2>What this checkpoint includes</h2>
+        <WorkspaceFacts stacked>
+          <div><dt>Storage</dt><dd>{plannedStorage.join(', ') || 'The storage attached to the verified deployment'}</dd></div>
+          <div><dt>Applied release</dt><dd>{pin ? deploymentPin(pin) : 'Waiting for a verified deployment'}</dd></div>
+          <div><dt>Artifacts</dt><dd>Exact image references in the workspace registry</dd></div>
+        </WorkspaceFacts>
+        <p class="muted">The private worker verifies storage, backups, and images before this checkpoint appears as a usable restore point.</p>
+      </div>
+      <form class="workspace-actions" method="post">
+        <input type="hidden" name="requestKey" value={requestKey} />
+        <input type="hidden" name="deployment" value={verified?.reference} />
+        {verified && pin && <button class="button primary" type="submit">Create checkpoint</button>}
+        <a href={lifecycle}>Back to Lifecycle</a>
+      </form>
+    </section>
+    <section>
+      <h2>Target</h2>
+      <WorkspaceFacts stacked><div><dt>Team</dt><dd>{team.displayName}</dd></div>
+        <div><dt>App</dt><dd>{app.displayName}</dd></div><div><dt>Environment</dt><dd>{environmentName(environment)}</dd></div>
+      </WorkspaceFacts>
+    </section>
+  </div> : point ? <section class="workspace-block workspace-full">
+    <h2>Checkpoint evidence <StatusChip tone={status[point.status][1]}>{status[point.status][0]}</StatusChip></h2>
+    <WorkspaceFacts>
+      <div><dt>Captured</dt><dd><ObservationTime value={point.capturedAt} /></dd></div>
+      {point.retainedUntil && <div><dt>Retained until</dt><dd><ObservationTime value={point.retainedUntil} /></dd></div>}
+      {point.pin && <div><dt>Release pin</dt><dd class="workspace-wrap-code"><code>{point.pin.digest}</code></dd></div>}
+      <div><dt>Covered data</dt><dd>{point.dataScopes?.join(', ') || 'Awaiting verification'}</dd></div>
+    </WorkspaceFacts>
+    <div class="workspace-actions"><a href={'/dashboard/operations/' + encodeURIComponent(point.id)}>View checkpoint operation</a><a href={lifecycle}>Back to Lifecycle</a></div>
+  </section> : <>
   <section class="workspace-block">
     <h2>Image rollback</h2>
     <p>Review the current verified deployment and choose an earlier image pin from the same environment.</p>
@@ -36,12 +103,22 @@ const verified = lastProviderDeployment(current.data);
       <a href={base + '/deployments'}>View deployment history</a>
     </div>
   </section>
-  <section class="workspace-block">
-    <h2>Restore points</h2>
-    {inventory?.data ? inventory.data.items.length ? <WorkspaceFacts>
-      {inventory.data.items.map(({ capturedAt, status, pin }) => <div><dt><ObservationTime value={capturedAt} /></dt>
-        <dd>{status}{pin && <> · {deploymentPin(pin)}</>}</dd></div>)}
-    </WorkspaceFacts> : <p>No restore points have been recorded for this environment.</p>
+  <section class="workspace-block workspace-full">
+    <div class="workspace-heading-actions"><h2>Restore points</h2>{verified && pin && <a class="button primary" href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}</div>
+    {inventory?.data ? inventory.data.items.length ? <ul class="panel workspace-list">
+      {inventory.data.items.map((item) => <li>
+        <div><strong><ObservationTime value={item.capturedAt} /></strong><span>{item.pin && deploymentPin(item.pin)}</span></div>
+        <StatusChip tone={status[item.status][1]}>{status[item.status][0]}</StatusChip>
+        <a href={lifecycle + '?point=' + encodeURIComponent(item.id)}>Review point</a>
+      </li>)}
+    </ul> : <p>No restore points have been recorded for this environment.</p>
     : <p class="workspace-notice">Restore point inventory is unavailable for this environment.</p>}
+    {inventory?.data?.nextCursor && <a href={lifecycle + '?cursor=' + encodeURIComponent(inventory.data.nextCursor)}>Older restore points</a>}
   </section>
+  </>}
 </Workspace>
+<style>
+  .checkpoint-description { padding: .85rem; }
+  .checkpoint-review h2 { font-size: 1.125rem; margin: 0 0 .45rem; }
+  .checkpoint-review form, .workspace-block > .workspace-actions { margin-block: .85rem; }
+</style>

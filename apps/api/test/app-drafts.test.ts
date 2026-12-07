@@ -19,6 +19,7 @@ import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
 import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/shared-service-deployment.ts';
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
+import { checkpointWorker, verifyCheckpoint } from './fixtures/checkpoint-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -49,6 +50,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const oci = fixtureOciAcquisition({ staging: true, requireSecret: true });
   const shared = fixtureOciAcquisition({ shared: true });
   const retention = retentionWorker(oci);
+  const checkpoint = checkpointWorker();
   let imageChecks = 0;
   let imagesVerified = false;
   let marketplaceCalls = 0;
@@ -92,7 +94,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
     if (command.action === 'setup') {
       return Response.json({ openBao: 'ready', railway: 'connected', railwayTarget: workspace });
     }
-    const delivered = secretPlacement.reply(command) ?? sourceProvider.reply(command) ?? await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
+    const delivered = checkpoint.reply(command) ?? secretPlacement.reply(command) ?? sourceProvider.reply(command) ??
+      await sharedWorker.reply(command) ?? delivery.reply(command, teamId);
     if (delivered) return delivered;
     if (command.action === 'github-starter-inspect') {
       assert.equal(command.body.sourceRepository, descriptor.source.repo);
@@ -332,7 +335,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const mcp = new Client({ name: 'compose-draft-fixture', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
   t.after(() => mcp.close());
   const credential = signToken(identity, { subject: 'draft-owner', audience: env.PLATFOLIO_API_ORIGIN + '/mcp',
-    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan' });
+    scope: 'platfolio.user apps:read apps:write acquisition:read acquisition:write deployment:plan deployment:read plan:read plan:cancel plan:retry signals:read system:read domains:read domains:plan recovery:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', localOrigin()), {
     requestInit: { headers: { Authorization: 'Bearer ' + credential } },
   }));
@@ -484,6 +487,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   productionBuild = true;
   await verifySourcePromotion({ client, mcp, stage: replayReport.stage, headers: auth('draft-owner'), commit: starterCommit,
     repo: starterTarget.repository, api: env.PLATFOLIO_API_ORIGIN, slug: starterInput.slug, identity: buildIdentity, provider: sourceProvider });
+  await verifyCheckpoint({ client, mcp, auth, teamId, appId: published.data.scope.appId, worker: checkpoint });
   assert.equal(buildDispatches, 4);
   const changedReview = await client().POST('/teams/{teamId}/apps', {
     headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': starterKey } },

@@ -59,6 +59,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     return this.inner.describe();
   }
 
+  get appCheckpoints() { return this.inner.appCheckpoints; }
+
   get personalNotifications() {
     return this.inner.personalNotifications;
   }

@@ -245,3 +245,5 @@ export {
 export { ProposalNoticeRecipientsSchema, ProposalNoticeReceiptSchema } from './proposal-delivery.ts';
 
 export { ReviewedImageRollbackSchema, ImageRollbackResultSchema, type ReviewedImageRollback, type ImageRollbackResult } from './customer-hosting-commands.ts';
+export { AppBackupCommandSchema, type AppBackupCommand } from './customer-hosting-commands.ts';
+export * from './app-recovery.ts';

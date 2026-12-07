@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { deployRailwayTemplate, readRailwayTemplate } from './railway-template.ts';
 import {
   HostingProjectNotFound, InfraPlanSchema, KEEP_DATA_FEATURE, OPERATIONS, planIssues,
@@ -19,6 +20,9 @@ import { railwayRetainedVolumeIds, stopRailwayDeployments, wipeRailwayProject, t
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
+import { AppBackupInventorySchema, AppBackupPlacementSchema, AppCheckpointResultSchema, appBackupScopes,
+  type AppCheckpointIntent, type AppBackupPlacement, type BackupScheduleKind } from './app-recovery.ts';
+import { ensureRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpointBackup, railwayVolumeBackups } from './railway-backups.ts';
 
 /**
  * Railway provider. Its contract version is DERIVED (D59); `InfraPlan.contract` carries it, and it is
@@ -149,6 +153,7 @@ export interface RailwayProviderOptions {
 
 interface ServiceNode { id: string; name: string }
 type VolumeAttachment = {
+  id?: string;
   volumeId: string;
   volume: { name: string } | null;
   serviceId: string | null;
@@ -622,16 +627,8 @@ export class RailwayInfraProvider implements InfraProvider {
     } };
   }
 
-  private async recoveryBackups(volumeInstanceId: string, credential: RailwayCredential) {
-    const data = await this.transport.graphql<{ volumeInstanceBackupList: Array<{ id: string; createdAt: string; expiresAt: string | null }> }>({
-      operation: 'volumeInstanceBackupList',
-      credential,
-      query: 'query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id createdAt expiresAt } }',
-      variables: { volumeInstanceId },
-    });
-    return data.volumeInstanceBackupList
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-      .slice(0, 50).map(({ id, createdAt, expiresAt }) => ({ id, createdAt, ...(expiresAt ? { expiresAt } : {}) }));
+  private recoveryBackups(volumeInstanceId: string, credential: RailwayCredential) {
+    return railwayVolumeBackups({ transport: this.transport, credential }, volumeInstanceId);
   }
 
   async readStagingRecoveryInventory(instanceId: string, pin: MarketplaceReleasePin, database: string,
@@ -654,7 +651,7 @@ export class RailwayInfraProvider implements InfraProvider {
       throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
     }
     const now = Date.now();
-    const matches = (backup: { id: string; createdAt: string; expiresAt?: string }) =>
+    const matches = (backup: Awaited<ReturnType<typeof railwayVolumeBackups>>[number]) =>
       Date.parse(backup.createdAt) === Date.parse(checkpoint.backup.createdAt) &&
       (!backup.expiresAt || Date.parse(backup.expiresAt) > now);
     const original = await this.recoveryBackups(before.volumeInstanceId, credential);
@@ -746,6 +743,84 @@ export class RailwayInfraProvider implements InfraProvider {
       return placements.map(({ volumeId, serviceId, mountPath }) => createHash('sha256')
         .update(JSON.stringify([volumeId, serviceId, mountPath])).digest('hex')).sort();
     } catch { throw new ReleaseSwitchBlocked('existing-volume-changed'); }
+  }
+
+  private async appBackupPlacement(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number]) {
+    const project = await this.findProject(this.projectName({ instanceId }));
+    if (!project || project.id !== pin.projectId || !this.ownsBoundProject(project) || recipe.name !== pin.environment ||
+        !isDeepStrictEqual(pin.services.map(({ name, digest }) => name + ':' + digest).sort(),
+          recipe.services.map(({ name, digest }) => name + ':' + digest).sort())) {
+      throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    }
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === pin.environment);
+    if (!environment) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    const [instances, services, attachments] = await Promise.all([
+      this.environmentInstances(project.id, environment.id, credential),
+      this.listServices(project.id, workspace),
+      this.volumeInstances(project.id, environment.id, credential),
+    ]);
+    const serviceId = (name: string) => services.find((entry) => entry.name === physicalServiceName(name, environment.name))?.id;
+    for (const wanted of pin.services) {
+      const actual = instances.get(serviceId(wanted.name) ?? '');
+      if (actual?.status !== 'live' || actual.observedDeployment?.id !== wanted.deploymentId ||
+          actual.observedDeployment.digest !== wanted.digest || !actual.image.endsWith('@' + wanted.digest)) {
+        throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+      }
+    }
+    const volumes: AppBackupPlacement[] = [];
+    const uncovered = recipe.buckets.map(({ name }) => 'Bucket ' + name);
+    for (const declared of appBackupScopes(recipe)) {
+      const owner = serviceId(declared.service);
+      const candidates = owner ? attachments.filter(({ serviceId, mountPath }) =>
+        serviceId === owner && (!('mountPath' in declared) || mountPath === declared.mountPath)) : [];
+      const [match] = candidates;
+      const parsed = AppBackupPlacementSchema.safeParse({ scope: declared.scope, serviceId: owner,
+        volumeId: match?.volumeId, volumeInstanceId: match?.id, mountPath: match?.mountPath });
+      if (candidates.length !== 1 || !match || match.isPendingDeletion || !parsed.success ||
+        ('existingVolumeId' in declared && declared.existingVolumeId !== match.volumeId) ||
+        volumes.some(({ volumeId }) => volumeId === match.volumeId)) {
+        uncovered.push(declared.scope);
+      } else volumes.push(parsed.data);
+    }
+    if (attachments.some(({ serviceId, volumeId }) => serviceId && !volumes.some((volume) => volume.volumeId === volumeId))) {
+      uncovered.push('Additional attached storage');
+    }
+    return { connection: { transport: this.transport, credential }, projectId: project.id, environmentId: environment.id, volumes, uncovered };
+  }
+
+  async readAppBackupInventory(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number]) {
+    const { connection, volumes, ...scope } = await this.appBackupPlacement(instanceId, pin, recipe);
+    return AppBackupInventorySchema.parse({ ...scope, volumes: await Promise.all(volumes.map(async (volume) => ({
+      ...volume, schedules: await railwayBackupSchedules(connection, volume.volumeInstanceId),
+    }))) });
+  }
+
+  async configureAppBackupSchedule(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
+    target: AppBackupPlacement, kind: BackupScheduleKind) {
+    const { connection, volumes } = await this.appBackupPlacement(instanceId, pin, recipe);
+    if (!volumes.some((volume) => isDeepStrictEqual(volume, target))) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    return ensureRailwayBackupSchedule(connection, target.volumeInstanceId, kind);
+  }
+
+  async captureAppCheckpoint(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number], input: AppCheckpointIntent) {
+    const { connection, volumes, projectId, environmentId } = await this.appBackupPlacement(instanceId, pin, recipe);
+    if (input.environmentId !== environmentId || !input.volumes.length ||
+        new Set(input.volumes.map(({ volumeInstanceId }) => volumeInstanceId)).size !== input.volumes.length ||
+        !input.volumes.every((target) => volumes.some((volume) => isDeepStrictEqual(volume, target)))) {
+      throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    }
+    const captured = await Promise.all(input.volumes.map(async (volume) => {
+      const backup = await railwayCheckpointBackup(connection, volume, input);
+      return { ...volume, ...(backup ? { backup } : {}) };
+    }));
+    if (captured.every(({ backup }) => backup)) {
+      const checked = await this.appBackupPlacement(instanceId, pin, recipe);
+      if (checked.environmentId !== environmentId || !input.volumes.every((target) =>
+        checked.volumes.some((volume) => isDeepStrictEqual(volume, target)))) throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
+    }
+    return AppCheckpointResultSchema.parse({ projectId, environmentId, volumes: captured });
   }
 
   switchRollbackImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[], readOnly?: 'check' | 'verify') {
@@ -2505,7 +2580,7 @@ export class RailwayInfraProvider implements InfraProvider {
       const data: { environment: { volumeInstances: VolumePage | null } | null } = await this.transport.graphql({
         operation: 'environment.volumeInstances',
         credential,
-        query: 'query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50, after: $after) { edges { node { serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage endCursor } } } }',
+        query: 'query ($projectId: String!, $environmentId: String!, $after: String) { environment(projectId: $projectId, id: $environmentId) { volumeInstances(first: 50, after: $after) { edges { node { id serviceId mountPath volumeId volume { name } isPendingDeletion } } pageInfo { hasNextPage endCursor } } } }',
         variables: { projectId, environmentId, after },
       });
       const page = data.environment?.volumeInstances;

@@ -36,6 +36,7 @@ import { bindReviewApplications } from './review-applications.ts';
 import { bindMarketplaceAcquisitionBridge } from './marketplace-acquisition-bridge.ts';
 import { starterReviews } from '@platfolio/deployments/starter-review';
 import { deploymentExecution } from '@platfolio/deployments/execution';
+import { appCheckpoints } from '@platfolio/deployments/checkpoints';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import { GithubBuildResultSchema } from '../../../packages/contracts/src/github-build.ts';
 import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -56,6 +57,7 @@ import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppDomains } from './app-domains.ts';
+import { bindAppCheckpoints } from './app-checkpoints.ts';
 import { bindNotificationSettings } from './notification-settings.ts';
 import { bindNotificationInbox } from './notification-inbox.ts';
 import { startNotificationDelivery } from '@platfolio/accounts/notification-delivery';
@@ -127,6 +129,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;
       const worker = customer && customerLaunch(customer, fetchKeys);
+      const checkpointService = customer && worker && appCheckpoints(context.store, id, siteOrigin, customer.teamId, readHosting,
+        (input) => worker.call('hosting-app-backups', input), () => context.logger.warn('Could not check the saved app checkpoint.'));
+      const checkpoints = checkpointService ? bindAppCheckpoints(contract, context, checkpointService) : undefined;
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting) : undefined;
       const checkVolumes: NonNullable<Parameters<typeof bindAppEnvironments>[4]> = async (input) => {
         if (!worker || !customer || customer.teamId !== input.target.teamId) return false;
@@ -228,7 +233,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
@@ -258,7 +263,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }) => {
         const operationId = String(path.operationId);
         return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
-          await applications.readOperation(personId, operationId) ??
+          await applications.readOperation(personId, operationId) ?? (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
           await drafts?.readOperation(personId, operationId) ?? await acquisitions?.readOperation(personId, operationId) ?? { status: 404 };
       });
       const deploymentReaders = role === 'spoke' ? bindDeploymentReads(contract, context,
@@ -287,7 +292,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const operatorReaders = new Map([...teamBindings.routes, ...bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys),
         ...(setup?.readers ?? []), ...connectionReaders, ...(registry?.readers ?? []),
         operationReader, search, notificationInbox.list, ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
-        ...(acquisitions?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
+        ...(acquisitions?.readers ?? []), ...(checkpoints?.readers ?? []), ...(launch?.readers ?? []), reviews.reader]
         .filter(({ operation }) => operation.installation === 'both' || operation.installation === role)
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -353,7 +358,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(deployment ? [deployment.route] : []),
-        ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []),
+        ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...bootstrap, ...enrollment, ...setupRoutes]) {
         app.on(route.method, route.path, ({ req }) => route.request(req.raw, { path: req.param(), query: req.query() }));
       }
@@ -389,6 +394,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         providerFlow?.close();
         for (const unmount of dispose) unmount();
         if (deploymentExecutor) await deploymentExecutor.close();
+        if (checkpointService) await checkpointService.close();
         if (builds) await builds.close();
         if (stopAvailability) await stopAvailability();
         if (stopMarketplaceNotices) await stopMarketplaceNotices();

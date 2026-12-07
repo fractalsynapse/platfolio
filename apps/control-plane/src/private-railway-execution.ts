@@ -4,6 +4,7 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
   type ImageRollbackResult, type ReviewedImageRollback, type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
 import { railwayImageRollback } from './reviewed-image-rollback.ts';
+import { privateAppBackups } from './private-app-backups.ts';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -51,6 +52,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     stageBuild(command: BuildStaging): ReturnType<RailwayInfraProvider['switchStagingBuildImages']>;
     promoteBuild(command: BuildPromotion): ReturnType<RailwayInfraProvider['switchProductionImages']>;
     rollbackImages(command: ReviewedImageRollback): Promise<ImageRollbackResult>;
+    backups: ReturnType<typeof privateAppBackups>;
     verifyVolumes(command: VolumeCheck): Promise<boolean>;
     listVolumes(command: VolumeChoices): ReturnType<RailwayInfraProvider['listExistingVolumes']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
@@ -282,6 +284,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       return switchRelease(target, plan, previous, bindingVariables, { staged, stagedBindingVariables, ...review });
     },
     rollbackImages: railwayImageRollback(team, { perform, sources, requireBoundVolumes, aliasServices, authorize }),
+    backups: privateAppBackups(team, sources, perform),
     async stageBuild({ target, plan, previous, readOnly }) {
       if (previous.environment !== 'staging' || !usesStagingBuild(target, plan, 'staging')) throw new ReleaseSwitchBlocked('staging-changed');
       return withBuildImages(target, readOnly, [plan], (driver) => driver.switchStagingBuildImages(target.id, previous, plan.environments[0]!.services, readOnly));

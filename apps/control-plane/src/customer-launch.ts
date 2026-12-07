@@ -62,6 +62,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
             : verifyRecoveryImages ? privateOperationTimeoutMs
+            : action === 'hosting-app-backups' ? 120_000
             : action === 'hosting-secret-presence' ? 3500
             : action === 'registry-verify-build' || action === 'registry-upstream-attach' ? 150_000
             : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
@@ -72,7 +73,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
         });
         if (!response.ok) {
           const releaseRequest = action === 'hosting-rollback-images' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-staging-release' || action === 'hosting-recovery-apply';
-          const detail: unknown = (releaseRequest || recovery || action === 'marketplace-verify-install') && response.status === 409
+          const detail: unknown = (releaseRequest || recovery || action === 'hosting-app-backups' || action === 'marketplace-verify-install') && response.status === 409
             ? await response.json().catch(() => undefined) : undefined;
           return { ok: false as const, status: response.status, detail };
         }

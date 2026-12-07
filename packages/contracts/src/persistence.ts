@@ -555,6 +555,7 @@ export interface NotificationEmailDelivery {
 }
 
 export interface Store {
+  readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: import('./notification-inbox.ts').NotificationInbox;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;

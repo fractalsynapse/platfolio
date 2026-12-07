@@ -8,6 +8,7 @@ import type { bindSpokeAcquisitions } from './spoke-acquisitions.ts';
 import type { starterReviews } from '@platfolio/deployments/starter-review';
 import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { sourceBuilds } from '@platfolio/deployments/builds';
+import type { appCheckpoints } from '@platfolio/deployments/checkpoints';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindAppDomains } from './app-domains.ts';
@@ -16,7 +17,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
-  domains?: ReturnType<typeof bindAppDomains>) {
+  domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry']) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -58,6 +59,8 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
         if (retention) return retention;
       }
       if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+      const checkpoint = await retryCheckpoint?.(operator.person.id, id, key);
+      if (checkpoint) return checkpoint;
       const build = await builds?.retry(operator.person.id, id, key);
       if (build) return build;
       const saved = await store.readWorkspaceReview(id, operator.person.id);

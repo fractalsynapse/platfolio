@@ -108,6 +108,8 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly domainCreates: string[] = [];
   /** Template deploys recorded so tests can assert the composed name and the grant used. */
   volumes: { id: string; projectId: string; name: string; serviceId: string; environmentId: string; mountPath: string; pendingDeletion?: boolean }[] = [];
+  readonly volumeBackups = new Map<string, { id: string; name: string; createdAt: string; expiresAt: string }[]>();
+  readonly backupSchedules = new Map<string, { id: string; kind: string; retentionSeconds: number }[]>();
   /** How many template-created services are still hidden (diagnostics for tests). */
   hiddenServiceCount(): number { return this.hiddenServices.size; }
   /** Services hidden until read N times, so single-shot lookups fail as they do live (#77). */
@@ -463,7 +465,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
           environment: {
             volumeInstances: {
               edges: attachments.slice(offset, end).map((x) => ({
-                node: { volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
+                node: { id: 'attachment-' + x.id, volumeId: x.id, serviceId: x.serviceId, mountPath: x.mountPath,
                   volume: { name: x.name }, isPendingDeletion: x.pendingDeletion ?? false },
               })),
               pageInfo: { hasNextPage: end < attachments.length, endCursor: end < attachments.length ? String(end) : null },
@@ -480,6 +482,28 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         target.serviceId = input.serviceId;
         target.mountPath = input.mountPath;
         return { volumeInstanceUpdate: true } as T;
+      }
+      case 'volumeInstanceBackupList':
+        return { volumeInstanceBackupList: [...this.volumeBackups.get(String(v.volumeInstanceId)) ?? []] } as T;
+      case 'volumeInstanceBackupCreate': {
+        const volume = String(v.volumeInstanceId);
+        if (!this.volumes.some(({ id }) => 'attachment-' + id === volume)) throw new Error('No such volume attachment');
+        const id = 'backup-' + this.sequence++;
+        const createdAt = new Date().toISOString();
+        const expiresAt = new Date(Date.now() + 6 * 86_400_000).toISOString();
+        this.volumeBackups.set(volume, [...this.volumeBackups.get(volume) ?? [], { id, name: String(v.name), createdAt, expiresAt }]);
+        return { volumeInstanceBackupCreate: { workflowId: id } } as T;
+      }
+      case 'volumeInstanceBackupScheduleList':
+        return { volumeInstanceBackupScheduleList: [...this.backupSchedules.get(String(v.volumeInstanceId)) ?? []] } as T;
+      case 'volumeInstanceBackupScheduleUpdate': {
+        const volume = String(v.volumeInstanceId);
+        if (!this.volumes.some(({ id }) => 'attachment-' + id === volume)) throw new Error('No such volume attachment');
+        const retention: Record<string, number> = { DAILY: 6, WEEKLY: 27, MONTHLY: 89 };
+        const current = this.backupSchedules.get(volume);
+        this.backupSchedules.set(volume, (v.kinds as string[]).map((kind) => current?.find((entry) => entry.kind === kind) ??
+          ({ id: 'schedule-' + this.sequence++, kind, retentionSeconds: retention[kind]! * 86_400 })));
+        return { volumeInstanceBackupScheduleUpdate: true } as T;
       }
       case 'volumeDelete': {
         const volumeId = v.volumeId as string;

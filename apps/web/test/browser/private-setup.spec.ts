@@ -19,7 +19,7 @@ import { verifyMarketplaceReleaseNotification, verifyNotificationInbox } from '.
 import { verifyNotificationSettings } from './notification-settings.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(270_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
@@ -244,7 +244,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Selected GitHub file');
   const importedDraft = page.url();
-  await verifySourceDeploymentAndPromotion(page, importedDraft);
+  await verifySourceDeploymentAndPromotion(page, importedDraft, info);
   await page.goto(connections);
   await page.getByRole('link', { name: 'Open registry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Container registry', exact: true })).toBeVisible();

@@ -8,6 +8,7 @@ import { MarketplaceAcquisitionReceiptSchema, MarketplacePlatformAcquisitionInpu
 import { ExistingVolumeSelectionSchema, HostingProviderIdSchema, HostingRemovalSchema, InfraPlanSchema, StateSnapshotSchema } from './infra.ts';
 import { ImageSwitchPinSchema, MarketplaceReleasePinSchema } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryCheckpointSchema, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInputSchema } from './marketplace-recovery.ts';
+import { AppBackupPlacementSchema, AppCheckpointIntentSchema, BackupScheduleKindSchema } from './app-recovery.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -85,6 +86,16 @@ export const ReviewedImageRollbackSchema = z.strictObject({
 export const ImageRollbackResultSchema = z.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
 export type ReviewedImageRollback = z.infer<typeof ReviewedImageRollbackSchema>;
 export type ImageRollbackResult = z.infer<typeof ImageRollbackResultSchema>;
+
+const appBackupInput = { target: HostingTargetSchema, plan: InfraPlanSchema, pin: ImageSwitchPinSchema };
+export const AppBackupCommandSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...appBackupInput, mode: z.literal('inventory') }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('schedule'), volume: AppBackupPlacementSchema, kind: BackupScheduleKindSchema }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('prepare'), probe: MarketplaceRecoveryDeclarationSchema.optional() }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('checkpoint'), checkpoint: AppCheckpointIntentSchema,
+    probe: MarketplaceRecoveryDeclarationSchema.optional() }),
+]);
+export type AppBackupCommand = z.infer<typeof AppBackupCommandSchema>;
 
 const command = <const Action extends string, Body extends z.ZodType>(action: Action, body: Body) =>
   z.object({ action: z.literal(action), body }).strict();
@@ -223,6 +234,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     stagedBindingVariables: z.record(z.string().min(1), z.array(z.string().min(1))),
   }).strict().refine(({ reviewedStagingPlan, readOnly }) => !readOnly || Boolean(reviewedStagingPlan))),
   command('hosting-rollback-images', ReviewedImageRollbackSchema),
+  command('hosting-app-backups', AppBackupCommandSchema),
   command('hosting-stage-build', z.strictObject({
     target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
     readOnly: z.enum(['check', 'verify']).optional(),

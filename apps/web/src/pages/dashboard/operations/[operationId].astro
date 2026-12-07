@@ -32,6 +32,7 @@ const redeploy = operation.action === 'redeploy';
 const stage = operation.action === 'stage_release';
 const promotion = operation.action === 'promote_release';
 const rollback = operation.action === 'rollback_images';
+const checkpoint = operation.action === 'create_checkpoint';
 const deployment = operation.action === 'deploy' || redeploy || stage || promotion || rollback;
 const build = operation.action === 'build_source';
 const retention = operation.action === 'retain_release';
@@ -83,15 +84,18 @@ const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const title = build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
-  : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = build ? 'Build verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+  : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+const progress = build ? 'Build verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
-const heading = ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
-  : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
+const heading = checkpoint ? ready ? 'Checkpoint verified' : working ? 'Verifying checkpoint' : 'Checkpoint needs attention'
+  : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
+    : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
 const description = build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
   : operation.state === 'verifying' ? 'GitHub confirmed this commit built. The registry images still need verification.'
   : 'Follow the GitHub run for the selected commit.')
   : promotion && operation.state === 'cancelled' ? 'Cancelled before the worker started. Production keeps its verified pin.'
+  : checkpoint ? ready ? 'The spoke confirmed the exact images and the backups for the selected storage.'
+    : working ? 'The spoke is checking the exact release and waiting for Railway backup evidence.' : 'Review the issue before using this checkpoint.'
   : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
   : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
     : 'Review the provider result before resuming this deployment.'
@@ -117,18 +121,19 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const environmentPage = app && app.data && operation.scope.environment ? base + '/apps/' + encodeURIComponent(app.data.slug) + '/environments/' +
   encodeURIComponent(operation.scope.environment) : undefined;
-const deploymentPage = environmentPage && !appDomain && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const deploymentPage = environmentPage && !appDomain && !checkpoint && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const lifecyclePage = checkpoint && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const reviewed = disconnect && operation.planId && await client.GET('/plans/{planId}', {
   params: { path: { planId: operation.planId } },
 }).catch(() => null);
 const connectionId = reviewed && reviewed.data?.targetConnection;
-const navigationPath = rollback ? base + '/deployments' : domainPage ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
+const navigationPath = rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
@@ -151,7 +156,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <OperationProgress {working} {...(next ? { next } : {})} />
     {rollback ? <ImageRollbackProgress {operation} {ready} {working} /> :
-      <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build} />}
+    <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint} />}
     {operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
@@ -166,6 +171,8 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {rollback && working && <a class="button primary" href={Astro.url.pathname}>Refresh status</a>}
       {rollback && environmentPage && <a href={environmentPage + '/deployments'}>View {operation.scope.environment} deployments</a>}
       {domainPage && <a class="button primary" href={domainPage}>View domains</a>}
+      {lifecyclePage && ready && <a class="button primary" href={lifecyclePage + '?point=' + encodeURIComponent(operation.id)}>View restore point</a>}
+      {lifecyclePage && <a href={lifecyclePage}>Back to Lifecycle</a>}
       {deployment && !ready && !working && environmentPage &&
         <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
       {buildRun && <a href={buildRun}>Open GitHub run</a>}
@@ -183,13 +190,13 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
           redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
           stage ? operation.state === 'uncertain' ? 'Check staging update' : 'Retry staging update' :
           promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
-          rollback ? 'Check image rollback' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
+          checkpoint ? 'Check checkpoint again' : rollback ? 'Check image rollback' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>
       </form>}
-      {canRetry && !build && !retention && <form method="post">
+      {canRetry && !build && !retention && !checkpoint && <form method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button secondary" name="action" value="reconnect">Reconnect Railway</button>
       </form>}
-      {!rollback && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
+      {!rollback && !checkpoint && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
     </div>
   </section>
 </Workspace>

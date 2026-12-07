@@ -429,6 +429,13 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         }
         return;
       }
+      case 'hosting-app-backups':
+        try { reply(200, await hosting.backups(command.body)); }
+        catch (error) {
+          if (!(error instanceof MarketplaceRecoveryBlocked)) throw error;
+          reply(409, { code: error.code });
+        }
+        return;
       case 'hosting-recovery-inventory': {
         const { target, plan, pin, verifyImages, probe } = command.body;
         try {

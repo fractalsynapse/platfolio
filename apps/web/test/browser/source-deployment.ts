@@ -1,10 +1,11 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 import { githubFixtureCommit, githubFixtureNextCommit, githubFixtureRepo, githubFixtureUpdateCommit } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyProductionPromotion } from './acquired-staging.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifySavedDisk } from './saved-disk.ts';
+import { verifyAppCheckpoint } from './app-checkpoint.ts';
 
-export async function verifySourceDeploymentAndPromotion(page: Page, draft: string) {
+export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
   const production = await buildAndDeploy(page, draft, 'production');
   await page.getByText('Show exact pins').click();
   await verifyColdRedeployFromEvidence(page);
@@ -19,6 +20,7 @@ export async function verifySourceDeploymentAndPromotion(page: Page, draft: stri
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(stage);
   await verifyColdRedeployFromEvidence(page);
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(stage);
+  await verifyAppCheckpoint(page, info);
   await page.goto(firstStageEvidence);
   await expect(page.getByRole('list', { name: 'Service checks' })).toContainText(initialStage);
   await page.goto(oldEvidence);
