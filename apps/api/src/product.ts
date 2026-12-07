@@ -56,6 +56,8 @@ import { connectionReviewRoutes } from './connection-reviews.ts';
 import { bindSpokeGithubConnection } from './spoke-github-connection.ts';
 import { bindSpokeRailwayReviews } from './spoke-railway-reviews.ts';
 import { bindBuildArtifacts } from './build-artifacts.ts';
+import { bindWorkerProcessing } from './worker-processing.ts';
+import { workerProcessing } from '@platfolio/deployments/worker-processing';
 import { bindDeploymentReads } from './deployment-reads.ts';
 import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
@@ -137,6 +139,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         config.customerLaunch?.teamId === scope.teamId ? await spokeRailway?.status() : undefined;
       const customer = role === 'spoke' && config.customerLaunch;
       const worker = customer && customerLaunch(customer, fetchKeys);
+      const processing = customer && workerProcessing(context.store, id, customer.teamId, customer.workerKey);
+      const processingIngress = processing && bindWorkerProcessing(contract, processing);
       const checkpointService = customer && worker && appCheckpoints(context.store, id, siteOrigin, customer.teamId, readHosting,
         (input) => worker.call('hosting-app-backups', input), () => context.logger.warn('Could not check the saved app checkpoint.'));
       const checkpoints = checkpointService ? bindAppCheckpoints(contract, context, checkpointService) : undefined;
@@ -408,6 +412,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...reviews.routes, applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...(deploymentExecutor ? [applications.retry, applications.cancel] : []),
         ...(buildRoute && artifactIngress ? [buildRoute, artifactIngress] : []),
+        ...(processingIngress ? [processingIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
         ...(acquisitions?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),

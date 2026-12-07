@@ -560,6 +560,7 @@ export interface Store {
   readonly teamBackupPolicy: import('./team-backup-policy.ts').TeamBackupPolicyJournal;
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: import('./notification-inbox.ts').NotificationInbox;
+  readonly workerProcessingReports: import('./worker-processing.ts').WorkerProcessingReports;
   listInstallationJournals(teamId: string, personId: string): Promise<InstallationJournal[]>;
   /** Product workspace reads share a team scope. Undefined hides an absent membership. */
   readTeamSpokeJournals(teamId: string, personId: string, retiredId?: string): Promise<InstallationJournal[] | undefined>;

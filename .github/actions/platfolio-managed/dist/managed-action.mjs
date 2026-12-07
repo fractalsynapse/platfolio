@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "39.4.0";
+var CONTRACT_VERSION = "39.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30396,6 +30396,13 @@ var AppDomainExecutionSchema = external_exports.strictObject({
 var AppHealthExecutionSchema = external_exports.strictObject({
   result: external_exports.enum(["verified", "failed", "changed", "unconfirmed"]),
   observedAt: external_exports.iso.datetime()
+});
+
+// packages/contracts/src/worker-processing.ts
+var WorkerProcessingReportSchema = external_exports.strictObject({
+  observedAt: external_exports.iso.datetime(),
+  ready: external_exports.boolean(),
+  completedJobs: external_exports.number().int().nonnegative()
 });
 
 // packages/contracts/src/team-activity.ts

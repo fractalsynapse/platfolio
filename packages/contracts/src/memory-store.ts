@@ -36,6 +36,7 @@ import { InstallationJournalSchema, type InstallationJournal } from './installat
 import type { StoredWorkspaceReview, WorkspaceReviewRef, WorkspaceReviews } from './workspace-review.ts';
 import { AppDomainExecutionSchema } from './app-domain.ts';
 import { AppHealthExecutionSchema } from './app-health.ts';
+import { memoryWorkerProcessingReports } from './worker-processing.ts';
 import { buildTeamActivity, deploymentTeamActivity, reviewTeamActivity, teamActivityAction, type TeamActivityQuery,
   type TeamActivityWrite } from './team-activity.ts';
 import { setupExecutionScope, type SetupAction, type SetupOperation, type SetupOperationInput, type SetupPreference } from './setup-operation.ts';
@@ -105,6 +106,7 @@ export class MemoryStore implements Store {
     }),
   };
   readonly notificationInbox: NotificationInbox = this.inbox;
+  readonly workerProcessingReports = memoryWorkerProcessingReports();
   private readonly appDeployments = new Map<string, AppDeploymentRecord>();
   private readonly appBuilds = new Map<string, AppBuild>();
 

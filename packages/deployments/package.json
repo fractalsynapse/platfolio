@@ -12,6 +12,7 @@
     "./backups": "./src/team-backups.ts",
     "./domains": "./src/app-domains.ts",
     "./health": "./src/app-health.ts",
+    "./worker-processing": "./src/worker-processing.ts",
     "./handover": "./src/handover-review.ts",
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",

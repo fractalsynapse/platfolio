@@ -116,7 +116,7 @@ export async function verifySharedServiceDeployment({ client, mcp, owner, outsid
       assert.equal(provider.deploys, 2);
       assert.equal(provider.operations.filter((entry) => entry.startsWith('serviceDomainCreate:')).length, 1);
       await verifyVolumeMapping(client, mcp, owner, outside, scope, provider);
-      return;
+      return deployment;
     }
     if (data?.state === 'failed' || data?.state === 'uncertain') assert.fail(JSON.stringify(data.evidence));
     await new Promise((resolve) => setTimeout(resolve, 50));

@@ -23,6 +23,8 @@ import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, veri
 import { checkpointWorker, verifyCheckpoint } from './fixtures/checkpoint-acceptance.ts';
 import { verifyAppRemoval } from './fixtures/app-removal-acceptance.ts';
 import { withRemovalBindingFixture } from '../../../packages/contracts/test/removal-binding-fixture.ts';
+import { workerProcessing } from '@platfolio/deployments/worker-processing';
+import { verifyWorkerProcessing } from './fixtures/worker-processing-acceptance.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -415,8 +417,14 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: ociPath })).structuredContent,
     { ok: true, result: ociDefinition.data });
   assert.doesNotMatch(JSON.stringify(ociDefinition.data), /ghcr\.io|x-platfolio/);
-  await verifySharedServiceDeployment({ client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
+  const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
+    client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
     teamId, release: shared.receipt, provider: sharedWorker.provider });
+  const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
+  const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
+  const processingEvidence = await verifyWorkerProcessing({ client: client(), mcp, scope: processingScope,
+    owner: auth('draft-owner'), outside: auth('outside-team'), credential: reports.issue(reportedDeployment, 'queue'),
+    wrongSpoke: otherSpokeReports.issue(reportedDeployment, 'queue'), missingService: reports.issue(reportedDeployment, 'unassigned') });
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
     input: { ...mapping, services: [] },
@@ -497,6 +505,10 @@ test('Compose drafts and independent hosting settings survive restart and share 
   await mcp.close();
   await running.stop();
   running = await start();
+  const reportRead = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    headers: auth('draft-owner'), params: { path: processingScope },
+  });
+  assert.deepEqual(reportRead.data?.workerProcessing, processingEvidence);
   await replayReport.replay();
   assert.deepEqual((await readBuild()).data, recordedBuild);
   assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),

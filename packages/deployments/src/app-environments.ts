@@ -8,6 +8,7 @@ import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts'
 import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
 import type { appDrafts, AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
+import { workerProcessingEvidence } from './worker-processing.ts';
 
 type Environment = components['schemas']['Environment'];
 type Mappings = components['schemas']['HostingMappings'];
@@ -16,7 +17,7 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type AppAddress = AppDraftScope & { appId: string };
 type Address = AppAddress & { environment: string };
 type HostingStore = Pick<Store, 'getTeamMember' | 'listAppEnvironments' | 'createAppEnvironment' | 'writeAppEnvironment' |
-  'latestAppDeployment' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox'>;
+  'latestAppDeployment' | 'latestAppHealthExecution' | 'readAppDeploymentEvidence' | 'findAppDraft' | 'notificationInbox' | 'workerProcessingReports'>;
 export type CheckVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body']) => Promise<boolean>;
 export type ListVolumes = (input: Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body']) =>
   Promise<Array<Omit<components['schemas']['EligibleHostingVolume'], 'volume'>> | undefined>;
@@ -149,6 +150,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     }
     if (state !== 'stopped') evidence.push(...managedDatabaseEvidence(current, availability, now));
     const { retainedPlacement, plan } = review;
+    const processing = state === 'stopped' ? [] : await workerProcessingEvidence(store, current, now);
     if (retainedPlacement && plan.review && (current.action === 'resume' || state === 'stopped')) {
       const proof = { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified' } as const;
       evidence.push({ ...proof, link: { rel: 'retained-lifecycle', href: plan.review.href },
@@ -162,6 +164,7 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     return { ...result, state, applied,
       ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}),
       ...(state !== 'stopped' && current.providerHostname ? { webUrl: 'https://' + current.providerHostname } : {}),
+      ...(processing.length ? { workerProcessing: processing } : {}),
       evidence: evidence.slice(0, 100) };
   }
 

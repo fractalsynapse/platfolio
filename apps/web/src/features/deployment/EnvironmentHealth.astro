@@ -12,8 +12,9 @@ interface Props {
   deployment: Observation[];
   observations: Observation[];
   hasWebEndpoint: boolean;
+  processing?: components['schemas']['Environment']['workerProcessing'];
 }
-const { endpoint, provider, deployment, observations, hasWebEndpoint } = Astro.props;
+const { endpoint, provider, deployment, observations, hasWebEndpoint, processing } = Astro.props;
 const images = deployment.flatMap((observation) => {
   const image = verifiedServiceImage(observation);
   return image ? [{ ...image, observedAt: observation.observedAt }] : [];
@@ -43,7 +44,7 @@ const databases = observations.flatMap((entry) => {
 ---
 <section aria-labelledby="service-health">
   <h2 id="service-health">Service health</h2>
-  {endpoint || hasWebEndpoint || images.length || provider || databases.length ? <ul class="panel workspace-list health-checks">
+  {endpoint || hasWebEndpoint || images.length || provider || databases.length || processing ? <ul class="panel workspace-list health-checks">
     {(endpoint || hasWebEndpoint) && <li>
       <div><strong>Web availability</strong><small class="muted">Platfolio probe · {endpointDescription}
         {endpoint?.observedAt && <> · <ObservationTime value={endpoint.observedAt} compact /></>}</small></div>
@@ -69,6 +70,14 @@ const databases = observations.flatMap((entry) => {
       <div><strong>{name}</strong><small class="muted">{description}
         {observedAt && <> · <ObservationTime value={observedAt} compact /></>}</small></div>
       <StatusChip {tone}>{status}</StatusChip>
+    </li>)}
+    {processing?.map(({ service, report, freshness }) => <li>
+      <div><strong>{service} · Worker processing</strong><small class="muted">
+        Worker report · {report.completedJobs.toLocaleString()} {report.completedJobs === 1 ? 'job' : 'jobs'} completed · <ObservationTime value={report.observedAt} compact />
+      </small></div>
+      <StatusChip tone={freshness !== 'current' ? 'attention' : report.ready ? 'success' : 'danger'}>
+        {freshness === 'stale' ? 'Report overdue' : freshness !== 'current' ? 'Unconfirmed' : report.ready ? 'Ready' : 'Unavailable'}
+      </StatusChip>
     </li>)}
   </ul> : <p class="panel panel-body muted">Service checks appear after a deployment is verified.</p>}
 </section>

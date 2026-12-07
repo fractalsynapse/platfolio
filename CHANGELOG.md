@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Read private worker processing evidence (#288)
+
+The spoke can receive readiness, completed-job counts, and timestamps under an
+applied-service report credential. Authorized environment reads show report age
+separately from Railway workload status.
+
 ### Added — Show independent managed database health (#288)
 
 Service health shows the latest Railway observation for the database instance

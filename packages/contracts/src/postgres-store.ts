@@ -48,6 +48,8 @@ import { postgresNotificationInbox } from './postgres-notification-inbox.ts';
 import type { NotificationInbox } from './notification-inbox.ts';
 import type { PersonalNotifications } from './personal-notifications.ts';
 import { z } from 'zod';
+import { postgresWorkerProcessingReports } from './postgres-worker-processing.ts';
+import type { WorkerProcessingReports } from './worker-processing.ts';
 import { IdentityClientTargetSchema, type IdentityClientTarget } from './shared-identity-execution.ts';
 import { Pool, type PoolClient } from 'pg';
 import {
@@ -122,6 +124,7 @@ export class PostgresStore implements Store {
   readonly teamBackupPolicy: Store['teamBackupPolicy'];
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: NotificationInbox;
+  readonly workerProcessingReports: WorkerProcessingReports;
   private readonly inbox: ReturnType<typeof postgresNotificationInbox>;
   readonly driver = 'postgres';
   private readonly pool: Pool;
@@ -161,6 +164,7 @@ export class PostgresStore implements Store {
     });
     this.inbox = inbox;
     this.notificationInbox = inbox;
+    this.workerProcessingReports = postgresWorkerProcessingReports(this.pool, this.q('worker_processing_reports'));
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
       environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity, inbox.publish);
     this.appCheckpoints = postgresAppCheckpoints(this.pool, this.q('app_checkpoints'), this.q('team_members'));

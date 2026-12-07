@@ -71,6 +71,10 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
     return this.inner.notificationInbox;
   }
 
+  get workerProcessingReports() {
+    return this.inner.workerProcessingReports;
+  }
+
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
   getSupportContact(...args: Parameters<ProposalDeliveryStore['getSupportContact']>) { return this.feedback.getSupportContact(...args); }
