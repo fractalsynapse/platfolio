@@ -94,7 +94,7 @@ const published = headerState === 'published';
   {discovering ? <SharedServiceDiscovery {page} {capability} items={found?.data?.items} nextCursor={found?.data?.nextCursor} /> : <>
   <p class:list={['workspace-notice', published && 'publication-published']} role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
     <strong>{published ? 'Service contract published' : Astro.url.searchParams.has('saved') ? 'Service draft saved' : 'Prepare a service contract for this environment'}</strong><br />
-    {published ? 'The reviewed contract is available in workspace discovery.' : Astro.url.searchParams.has('saved') ? 'It is private to your team until publication is approved.' : 'Define what the service provides and who can request a connection.'}
+    {published ? 'The reviewed contract is available to its approved audience.' : Astro.url.searchParams.has('saved') ? 'It is private to your team until publication is approved.' : 'Define what the service provides and who can request a connection.'}
   </p>
   {editing ? <ServiceDraftForm {values} {key} {page} {error} /> : <>
     {error && <p class="workspace-error" role="alert">{error}</p>}
@@ -124,7 +124,7 @@ const published = headerState === 'published';
       <section aria-labelledby="service-access">
         <h2 id="service-access">Discovery and access</h2>
         <WorkspaceFacts stacked>
-          <div><dt>Discovery</dt><dd>{published ? 'Published in this workspace' : items.some(({ publicationState: state }) => state === 'published') ? 'See each contract for its audience' : 'Private draft'}</dd></div>
+          <div><dt>Discovery</dt><dd>{published ? onlyContract?.audience === 'workspace' ? 'Published in this workspace' : 'Published through the hub' : items.some(({ publicationState: state }) => state === 'published') ? 'See each contract for its audience' : 'Private draft'}</dd></div>
           {onlyContract && <div><dt>{published ? 'Approved audience' : 'Proposed audience'}</dt><dd>{audience[onlyContract.audience]}</dd></div>}
           <div><dt>Connection</dt><dd>Provider approval for each consumer environment</dd></div>
         </WorkspaceFacts>

@@ -46,6 +46,10 @@ const lifecycle = restore || retained || removing;
 const imageUpdate = staging || promotion || rollback;
 const handover = plan.action === 'handover_app' && plan.handover;
 const publication = plan.action === 'publish_service';
+if (publication && Astro.request.method === 'GET') {
+  const operation = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
+  if (operation?.data?.action === 'publish_service') return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
+}
 const appDomain = plan.action.endsWith('_app_domain');
 const deployment = (handover || plan.action === 'deploy' || redeploy || configuring || imageUpdate || lifecycle) && plan.scope.appId && plan.scope.environment
   ? { appId: plan.scope.appId, environment: plan.scope.environment } : undefined;

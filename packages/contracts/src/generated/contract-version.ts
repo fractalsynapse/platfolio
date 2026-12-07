@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `65e7ed3033879cda`.
- * MINOR 42.0.0 -> 42.1.0 (surface diff: 0 removed, 0 widened, 44 added, 0 reordered); acknowledged: The store and private worker command surface now include reviewed shared-service publication and discovery. The gateway, worker, and managed-action bundle ship together.
+ * Derived from the baseline digest `80e856a857bc674e`.
+ * MAJOR 42.1.0 -> 43.0.0 (surface diff: 0 removed, 1 widened, 28 added, 0 reordered); acknowledged: Persist reviewed publication attempts and add the private worker publication command. Gateway, stores, worker, and managed bundle ship together.
  */
-export const CONTRACT_VERSION: string = '42.1.0';
+export const CONTRACT_VERSION: string = '43.0.0';

@@ -31,7 +31,7 @@ export async function verifyServiceDraftInBrowser(page: Page, info: TestInfo) {
   await captureLayout(page, info, 'provided-services-draft');
   await page.getByRole('button', { name: 'Review publication', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review service publication', exact: true })).toBeVisible();
-  await expect(page.getByText('Cross-workspace publication requires a verified hub discovery connection.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Add a discovery description and verify a running service or a marketplace release.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish service contract', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Back to provided services' }).click();
   await page.getByRole('link', { name: 'Draft a service', exact: true }).click();
@@ -61,5 +61,29 @@ export async function verifyServiceDraftInBrowser(page: Page, info: TestInfo) {
   await expect(page.getByText('Available to your hub team · Contract 1.0', { exact: true })).toBeVisible();
   await expect(page.getByText('Starter Web identity', { exact: true })).toHaveCount(0);
   await captureLayout(page, info, 'shared-service-discovery');
+  await page.getByRole('link', { name: 'Back to Dependencies' }).click();
+  await page.getByRole('link', { name: 'Draft a service', exact: true }).click();
+  await page.getByLabel('Service name (required)', { exact: true }).fill('Partner identity');
+  await page.getByLabel('Capability (required)', { exact: true }).fill('identity');
+  await page.getByLabel('Contract version (required)', { exact: true }).fill('1.0');
+  await page.getByRole('combobox', { name: 'Proposed audience (required)', exact: true }).selectOption('allowed_teams');
+  await page.getByLabel('Eligible hub team IDs', { exact: true }).fill('team-service-publisher');
+  await page.getByLabel('Description for discovery', { exact: true }).fill('Sign-in for eligible partners.');
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  const partner = page.locator('.service-record').filter({ hasText: 'Partner identity' });
+  await partner.getByRole('button', { name: 'Review publication', exact: true }).click();
+  await expect(page.getByText('team-service-publisher', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'hub-publication-review');
+  await page.getByRole('button', { name: 'Publish service contract', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Publication awaiting verification' })).toBeVisible();
+  const operation = page.url();
+  await page.getByRole('link', { name: 'Open provided service', exact: true }).click();
+  await expect(partner.getByText('Draft', { exact: true })).toBeVisible();
+  await partner.getByRole('button', { name: 'Review publication', exact: true }).click();
+  await expect(page).toHaveURL(operation);
+  await page.getByRole('button', { name: 'Retry publication', exact: true }).click();
+  await expect(page).toHaveURL(operation);
+  await expect(page.getByText('Hub publication verified', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'hub-publication-verified');
   await page.goto(evidence);
 }

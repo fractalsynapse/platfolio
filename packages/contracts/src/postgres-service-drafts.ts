@@ -1,11 +1,13 @@
 import type { Pool } from 'pg';
 import { replayServiceDraft, ServiceDraftInputSchema, type ServiceDraft, type ServiceDrafts } from './service-drafts.ts';
 
-type Row = Omit<ServiceDraft, 'input' | 'publication'> & {
-  input: unknown; planId: string | null; publishedAt: Date | string | null; releaseId: string | null;
+type Row = Omit<ServiceDraft, 'input' | 'publication' | 'publicationAttempt'> & {
+  input: unknown; planId: string | null; startedAt: Date | string | null; publishedAt: Date | string | null; releaseId: string | null;
 };
-function decode({ input, planId, publishedAt, releaseId, ...scope }: Row): ServiceDraft {
-  return { ...scope, input: ServiceDraftInputSchema.parse(input), ...(planId && publishedAt ? {
+function decode({ input, planId, startedAt, publishedAt, releaseId, ...scope }: Row): ServiceDraft {
+  return { ...scope, input: ServiceDraftInputSchema.parse(input), ...(planId && startedAt ? {
+    publicationAttempt: { planId, startedAt: new Date(startedAt).toISOString() },
+  } : {}), ...(planId && publishedAt ? {
     publication: { planId, publishedAt: new Date(publishedAt).toISOString(), ...(releaseId ? { releaseId } : {}) },
   } : {}) };
 }
@@ -17,7 +19,8 @@ export function postgresServiceDrafts(pool: Pool, tables: {
     JOIN ${tables.environments} e ON e.app_id = a.id
     WHERE m.team_id = $1 AND m.person_id = $2 AND a.id = $3 AND e.name = $4`;
   const fields = `s.id::text, s.installation_id AS "installationId", s.team_id AS "teamId", s.app_id::text AS "appId",
-    s.environment, s.draft AS input, s.publication_plan_id AS "planId", s.published_at AS "publishedAt", s.release_id AS "releaseId"`;
+    s.environment, s.draft AS input, s.publication_plan_id AS "planId", s.publication_started_at AS "startedAt",
+    s.published_at AS "publishedAt", s.release_id AS "releaseId"`;
   const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 
   return {
@@ -59,15 +62,17 @@ export function postgresServiceDrafts(pool: Pool, tables: {
       if (row.role !== 'owner') return { status: 'forbidden' };
       return row.saved ? replayServiceDraft(decode(row.saved), { ...intent, input }) : { status: 'conflict' };
     },
-    async publish(proof) {
+    async publish(proof, step = 'workspace') {
       const { teamId, personId, appId, environment, installationId, serviceId, planId, approvalId,
-        digest, deploymentId, deploymentRevision, releaseId } = proof;
-      if (![appId, serviceId, planId, approvalId, deploymentId].every((value) => uuid.test(value))) return;
+        digest, deploymentId, deploymentRevision, releaseId, hubTeamId } = proof;
+      if (![appId, serviceId, planId, approvalId, deploymentId].every((value) => uuid.test(value)) ||
+          Boolean(hubTeamId) !== (step !== 'workspace')) return;
       const { rows } = await pool.query<Row>(`UPDATE ${tables.drafts} AS s SET publication_plan_id = $7,
-        published_at = COALESCE(s.published_at, statement_timestamp()), release_id = $12
+        publication_started_at = COALESCE(s.publication_started_at, statement_timestamp()),
+        published_at = CASE WHEN $13 = 'start_hub' THEN s.published_at ELSE COALESCE(s.published_at, statement_timestamp()) END, release_id = $12
         FROM ${tables.reviews} r, ${tables.members} m
         WHERE s.team_id = $1 AND s.app_id = $3 AND s.environment = $4 AND s.installation_id = $5 AND s.id = $6
-          AND s.draft->>'audience' = 'workspace'
+          AND (s.draft->>'audience' = 'workspace') = ($13 = 'workspace')
           AND m.team_id = s.team_id AND m.person_id = $2 AND m.role = 'owner'
           AND r.id = $7 AND r.team_id = s.team_id AND r.actor_id = $2 AND r.approval_id = $8 AND r.plan_digest = $9
           AND r.document->>'kind' = 'service-publication' AND r.document->>'serviceId' = s.id::text
@@ -77,7 +82,9 @@ export function postgresServiceDrafts(pool: Pool, tables: {
           AND r.document->'plan'->'scope'->>'environment' = s.environment
           AND r.document->>'deploymentId' = $10::uuid::text AND (r.document->>'deploymentRevision')::int = $11
           AND (r.document->>'releaseId') IS NOT DISTINCT FROM $12
-          AND (s.publication_plan_id = r.id OR (s.publication_plan_id IS NULL AND r.expires_at > statement_timestamp()
+          AND (r.document->>'hubTeamId') IS NOT DISTINCT FROM $14
+          AND ((s.publication_plan_id = r.id AND s.published_at IS NOT NULL) OR (
+            (s.publication_plan_id = r.id OR (s.publication_plan_id IS NULL AND $13 <> 'verify_hub' AND r.expires_at > statement_timestamp()))
             AND ($10::uuid, $11::int) = (SELECT d.id, d.revision FROM ${tables.deployments} d
               WHERE d.team_id = s.team_id AND d.app_id = s.app_id AND d.environment = s.environment AND d.state = 'succeeded'
               ORDER BY d.created_at DESC, d.id DESC LIMIT 1)
@@ -86,7 +93,7 @@ export function postgresServiceDrafts(pool: Pool, tables: {
             AND NOT EXISTS (SELECT 1 FROM ${tables.deployments} d WHERE d.app_id = s.app_id AND d.environment = s.environment
               AND d.action = 'remove' AND (d.state IN ('queued', 'applying', 'uncertain', 'succeeded') OR (d.document->>'attempts')::int > 0))))
         RETURNING ${fields}`, [teamId, personId, appId, environment, installationId, serviceId, planId, approvalId,
-        digest, deploymentId, deploymentRevision, releaseId ?? null]);
+        digest, deploymentId, deploymentRevision, releaseId ?? null, step, hubTeamId ?? null]);
       if (rows[0]) return decode(rows[0]);
     },
   };

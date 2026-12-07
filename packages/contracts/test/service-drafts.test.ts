@@ -92,6 +92,31 @@ async function verifyPublication(store: Store, reopened: Store, address: Paramet
   assert.deepEqual(await reopened.serviceDrafts.publication(installationId, owner, refresh.id), first);
   assert.deepEqual(await reopened.serviceDrafts.discover(installationId), [first]);
   assert.deepEqual(await reopened.serviceDrafts.discover('unrelated-installation'), []);
+
+  const external = await store.serviceDrafts.save({ ...address, id: randomUUID(), requestKey: 'sha256:' + 'd'.repeat(64), input: {
+    ...saved.draft.input, audience: 'public', publicDescription: 'Reviewed partner sign-in.',
+  } });
+  assert.equal(external.status, 'saved');
+  const externalSelection = { ...selection, serviceId: external.draft.id, deploymentRevision: 2, hubTeamId: 'fixture-hub-team' };
+  const externalReview = await reserve(externalSelection);
+  const proof = { ...address, ...externalSelection, planId: externalReview.id, approvalId: externalReview.approvalId, digest };
+  assert.equal(await store.serviceDrafts.publish(proof, 'start_hub'), undefined);
+  assert.ok(await store.approveWorkspaceReview(externalReview.id, owner, digest, externalReview.approvalId, createdAt));
+  assert.equal(await store.serviceDrafts.publish(proof, 'verify_hub'), undefined);
+  assert.equal(await store.serviceDrafts.publish({ ...proof, hubTeamId: 'different-team' }, 'start_hub'), undefined);
+  const pending = await store.serviceDrafts.publish(proof, 'start_hub');
+  assert.ok(pending?.publicationAttempt);
+  assert.equal(pending.publication, undefined);
+  assert.deepEqual(await reopened.serviceDrafts.publication(installationId, owner, externalReview.id), pending);
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), [first]);
+  const second = await reserve(externalSelection);
+  assert.ok(await store.approveWorkspaceReview(second.id, owner, digest, second.approvalId, createdAt));
+  assert.equal(await store.serviceDrafts.publish({ ...proof, planId: second.id, approvalId: second.approvalId }, 'start_hub'), undefined);
+  const verified = await reopened.serviceDrafts.publish(proof, 'verify_hub');
+  assert.ok(verified?.publication);
+  assert.deepEqual(verified.publicationAttempt, pending.publicationAttempt);
+  assert.deepEqual(await store.serviceDrafts.publish(proof, 'start_hub'), verified);
+  assert.deepEqual(await reopened.serviceDrafts.discover(installationId), [first]);
 }
 
 test('a private service draft is isolated by app environment, with stable retries and owner-only writes', async () => {

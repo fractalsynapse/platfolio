@@ -1,4 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { serviceRelayTarget, type ServiceRelayOperation } from './service-relay-proof.ts';
+export { serviceRelayPaths, type ServiceRelayOperation } from './service-relay-proof.ts';
 
 const id = /^[A-Za-z0-9_-]{1,128}$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -87,6 +89,10 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
     sharedServicePublicationProof(input: Publication, reauthorizationId?: string, now = Date.now()) {
       return sign(servicePublicationPath(input.serviceId), 'publish-shared-service', now, reauthorizationId, servicePublicationHash(input));
     },
+    serviceRelayProof(operation: ServiceRelayOperation, reauthorizationId?: string, now = Date.now()) {
+      const { path, purpose, digest } = serviceRelayTarget(operation);
+      return sign(path, purpose, now, reauthorizationId, digest);
+    },
   };
 }
 
@@ -130,4 +136,9 @@ export function verifySharedServiceDiscovery(secret: string, hub: string, token:
 
 export function verifySharedServicePublication(secret: string, hub: string, token: string, input: Publication, now = Date.now()) {
   return verifyBridge(secret, hub, token, now, servicePublicationPath(input.serviceId), 'publish-shared-service', servicePublicationHash(input));
+}
+
+export function verifyServiceRelay(secret: string, hub: string, token: string, operation: ServiceRelayOperation, now = Date.now()) {
+  const { path, purpose, digest } = serviceRelayTarget(operation);
+  return verifyBridge(secret, hub, token, now, path, purpose, digest);
 }

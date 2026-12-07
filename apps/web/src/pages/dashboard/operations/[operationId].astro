@@ -230,23 +230,33 @@ const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployme
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
 const publicationDetails = publication && reviewed && reviewed.data ? reviewed.data.changes.filter((line) => /^(Contract|Availability|Audience) · /.test(line)) : [];
+const publicationComplete = operation.state === 'succeeded';
+const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
+const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 ---
-{publication && team && routes && app && app.data && environmentPage ? <Workspace title="Service contract published" {team} teams={teams ?? []} navigationPath={routes.apps}>
+{publication && team && routes && app && app.data && environmentPage ? <Workspace title={publicationTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
     <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">Publication record</span></nav>
-  <WorkspaceHeading title="Service contract published" description={app.data.displayName + ' · ' + restoreEnvironment}>
-    <StatusChip slot="status" tone="success">Published</StatusChip>
+  <WorkspaceHeading title={publicationTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
+    <StatusChip slot="status" tone={publicationComplete ? 'success' : 'neutral'}>{publicationComplete ? 'Published' : 'Unconfirmed'}</StatusChip>
   </WorkspaceHeading>
-  <p class="workspace-notice" style="background: var(--success-bg); color: var(--success)"><strong>Workspace publication verified</strong><br />
-    The saved record matches the reviewed contract. Access still requires approval for each consumer environment.</p>
+  {publicationComplete ? <><p class="workspace-notice" style="background: var(--success-bg); color: var(--success)"><strong>{publicationOnHub ? 'Hub publication verified' : 'Workspace publication verified'}</strong><br />
+    The discovery record matches the reviewed contract. Access still requires approval for each consumer environment.</p>
   <section aria-labelledby="service-publication-evidence">
     <h2 id="service-publication-evidence">Publication evidence</h2>
     <ul class="panel workspace-list">
       {publicationDetails.map((line) => <li><div>{line}</div><StatusChip tone="success">Verified</StatusChip></li>)}
       <li><div>Consumer access</div><StatusChip>Review required</StatusChip></li>
     </ul>
-  </section>
-  <p><a class="button primary" href={environmentPage + '/dependencies'}>Open provided service</a></p>
+  </section></> : <p class="workspace-notice">{operation.blockers[0]?.message}</p>}
+  {error && <p role="alert" class="workspace-error">{error}</p>}
+  <div class="workspace-actions">
+    {canRetry && team.role === 'owner' && <form method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button type="submit" class="button primary">Retry publication</button>
+    </form>}
+    <a class:list={[publicationComplete && 'button primary']} href={environmentPage + '/dependencies'}>Open provided service</a>
+  </div>
 </Workspace> : handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
   {team} teams={teams ?? []} navigationPath={routes.apps}>
   <AppHandover record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}

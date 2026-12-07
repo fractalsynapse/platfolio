@@ -80,7 +80,9 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if (build) return build;
       const saved = await store.readWorkspaceReview(id, operator.person.id);
       const review = saved?.document as StoredReviewDocument | undefined;
-      if (!saved || !review || !('kind' in review) || review.kind !== 'deployment') return { status: 404 };
+      if (!saved || !review || !('kind' in review)) return { status: 404 };
+      if (review.kind === 'service-publication' && saved.approvalId) return await services?.apply(review, saved, saved.approvalId, true) ?? { status: 404 };
+      if (review.kind !== 'deployment') return { status: 404 };
       return await deployments?.retry(review, saved) ?? { status: 503 };
     }),
     cancel: bindProtectedOperation(contract, context, 'cancelOperation', async ({ path, operator }) => {

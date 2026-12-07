@@ -225,6 +225,7 @@ try {
   const starter = await starterRepositoryFixture(directory, hub.ctx.store, placement.hubTeamId);
   const hubPortInternal = hub.address.port;
   let interruptEnrollment = true;
+  let interruptPublication = true;
   let hubReachable = true;
   const server = createHttpServer((incoming, outgoing) => {
     if (incoming.method === 'POST' && (incoming.url === '/fixture/recovery-offline' || incoming.url === '/fixture/recovery-online')) {
@@ -235,6 +236,13 @@ try {
       return;
     }
     if (!hubReachable) { incoming.resume(); outgoing.writeHead(503).end(); return; }
+    if (interruptPublication && incoming.method === 'GET' &&
+        incoming.url?.startsWith(sharedServiceDiscoveryPath + '?serviceId=') && !incoming.url.includes(advertisement.serviceId)) {
+      interruptPublication = false;
+      incoming.resume();
+      outgoing.writeHead(503).end();
+      return;
+    }
     if (incoming.method === 'POST' && incoming.url === '/fixture/publish-release-notification') {
       incoming.resume();
       void published.publishNotificationRelease().then(({ version }) => outgoing.writeHead(201, { 'content-type': 'application/json' })
@@ -356,6 +364,7 @@ try {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
+  assert.equal(interruptPublication, false, 'The browser must exercise a lost hub read-back after publication');
   interruptedRegistry.verify();
   console.log('The interrupted registry copy reused the committed blob and verified the original digest.');
   await starter.verify();

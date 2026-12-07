@@ -12,6 +12,7 @@ import { AppCheckpointIntentSchema, AppRestoreCheckpointSchema, BackupScheduleCh
 import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.ts';
 import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
+import { ServiceAdvertisementSchema } from './service-advertisements.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -180,6 +181,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
     capability: z.string().min(1).max(120).optional(), contractVersion: z.string().min(1).max(64).optional(),
     limit: z.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(2048).optional(),
+  })),
+  command('marketplace-publish-service', z.strictObject({
+    hubTeamId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    requestKey: z.uuid(), advertisement: ServiceAdvertisementSchema,
   })),
   command('marketplace-product-acquire', z.strictObject({
     releaseId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),

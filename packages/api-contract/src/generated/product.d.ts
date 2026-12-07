@@ -3613,6 +3613,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/service-relay/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Register the public relay key for the authenticated spoke */
+        put: operations["registerServiceRelayKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/shared-services/{serviceId}/relay-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve the eligible published service to an enrolled relay recipient */
+        get: operations["getServiceRelayTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read unacknowledged encrypted messages for the authenticated spoke */
+        get: operations["listServiceRelayMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Store an encrypted request or decision for the eligible recipient
+         * @description Reuse the message ID and ciphertext on retry. The hub derives the sender from the active enrollment.
+         */
+        put: operations["sendServiceRelayMessage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/service-relay/messages/{messageId}/acknowledgment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Confirm that the intended spoke durably recorded the message */
+        put: operations["acknowledgeServiceRelayMessage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5460,6 +5548,45 @@ export interface components {
             service: components["schemas"]["ComposeServiceName"];
             freshness: components["schemas"]["Freshness"];
             report: components["schemas"]["WorkerProcessingReport"];
+        };
+        ServiceRelayKey: {
+            id: components["schemas"]["Id"];
+            /** @constant */
+            algorithm: "x25519-sealed-box-v1";
+            /** @description An unpadded base64url public encryption key. */
+            publicKey: string;
+        };
+        ServiceRelayTarget: {
+            serviceId: components["schemas"]["Id"];
+            contractVersion: string;
+            installationId: components["schemas"]["Id"];
+            key: components["schemas"]["ServiceRelayKey"];
+        };
+        ServiceRelayEnvelope: {
+            /** @enum {string} */
+            purpose: "request" | "decision";
+            requestId: components["schemas"]["Id"];
+            serviceId: components["schemas"]["Id"];
+            contractVersion: string;
+            recipientInstallationId: components["schemas"]["Id"];
+            recipientKeyId: components["schemas"]["Id"];
+            expiresAt: components["schemas"]["Timestamp"];
+            ciphertext: string;
+        };
+        ServiceRelayMessage: {
+            id: components["schemas"]["Id"];
+            senderInstallationId: components["schemas"]["Id"];
+            senderKey: components["schemas"]["ServiceRelayKey"];
+            acceptedAt: components["schemas"]["Timestamp"];
+            envelope: components["schemas"]["ServiceRelayEnvelope"];
+        };
+        ServiceRelayMessagePage: {
+            items: components["schemas"]["ServiceRelayMessage"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        ServiceRelayReceipt: {
+            id: components["schemas"]["Id"];
+            acceptedAt: components["schemas"]["Timestamp"];
         };
     };
     responses: {
@@ -13682,6 +13809,158 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    registerServiceRelayKey: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRelayKey"];
+            };
+        };
+        responses: {
+            /** @description Current registered public key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayKey"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getServiceRelayTarget: {
+        parameters: {
+            query: {
+                contractVersion: string;
+            };
+            header?: never;
+            path: {
+                serviceId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The active publisher and its current public relay key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayTarget"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listServiceRelayMessages: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Currently deliverable messages for this enrollment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayMessagePage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    sendServiceRelayMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                messageId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceRelayEnvelope"];
+            };
+        };
+        responses: {
+            /** @description Stable acceptance receipt for the original submission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRelayReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    acknowledgeServiceRelayMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                messageId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Acknowledgment recorded or replayed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

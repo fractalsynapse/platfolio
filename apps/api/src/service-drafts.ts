@@ -12,12 +12,25 @@ import { bindRecordTool } from './record-tool.ts';
 export function bindServiceDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, enabled: boolean,
   installed?: { worker: ReturnType<typeof customerLaunch>; teamId: string }) {
   const drafts = serviceDrafts(context.store.serviceDrafts);
-  const remote: RemoteServiceDirectory | undefined = installed && { teamId: installed.teamId, async read(query) {
-    const reply = await installed.worker.call('marketplace-shared-services', query);
-    if (reply.status === 400 || reply.status === 404) return { status: reply.status };
-    if (!reply.ok || !validateResponse(contract.api, 'discoverSpokeSharedServices', 200, reply.body).ok) return { status: 503 };
-    return { status: 200, body: reply.body as components['schemas']['ServiceContractPage'] };
-  } };
+  const remote: RemoteServiceDirectory | undefined = installed && {
+    teamId: installed.teamId,
+    async read(query) {
+      const reply = await installed.worker.call('marketplace-shared-services', query);
+      if (reply.status === 400 || reply.status === 404) return { status: reply.status };
+      if (!reply.ok || !validateResponse(contract.api, 'discoverSpokeSharedServices', 200, reply.body).ok) return { status: 503 };
+      return { status: 200, body: reply.body as components['schemas']['ServiceContractPage'] };
+    },
+    async target() {
+      const reply = await installed.worker.call('marketplace-managed-status');
+      if (!reply.ok || !validateResponse(contract.api, 'getMarketplaceConnection', 200, reply.body).ok) return;
+      const { state, hubTeamId } = reply.body as components['schemas']['MarketplaceConnection'];
+      if (state === 'connected' && hubTeamId && (await this.read({ limit: 1 })).status === 200) return hubTeamId;
+    },
+    async publish(hubTeamId, requestKey, advertisement) {
+      const reply = await installed.worker.call('marketplace-publish-service', { hubTeamId, requestKey, advertisement });
+      if (reply.ok && validateResponse(contract.api, 'receiveSharedService', 200, reply.body).ok) return reply.body;
+    },
+  };
   const publication = enabled ? servicePublications(context.store, installationId, siteOrigin, Date.now, remote) : undefined;
   const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
     teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });

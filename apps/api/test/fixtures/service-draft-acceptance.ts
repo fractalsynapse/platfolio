@@ -6,7 +6,7 @@ import type { Client } from '@modelcontextprotocol/client';
 
 export async function verifyServiceDrafts(client: ReturnType<typeof createProductClient>,
   scope: { teamId: string; appId: string; environment: string }, auth: (subject: string, clientId?: string) => { Authorization: string }, mcp: Client,
-  setRemote: (catalog: components['schemas']['ServiceContractPage'] | undefined) => void) {
+  setRemote: (catalog: components['schemas']['ServiceContractPage'] | undefined) => void, submissions: unknown[]) {
   const route = '/teams/{teamId}/apps/{appId}/environments/{environment}/services' as const;
   const header = { 'Idempotency-Key': randomUUID() };
   const input: components['schemas']['ServiceWrite'] = { name: 'Shared Identity', capability: 'identity', version: '1.0',
@@ -106,5 +106,32 @@ export async function verifyServiceDrafts(client: ReturnType<typeof createProduc
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_shared_service', arguments: { serviceId: advertised.id } })).structuredContent,
     { ok: true, result: advertised });
   assert.equal((await get('outside-team', advertised.id)).response.status, 404);
+  const hubReview = (await propose(first.data.id, randomUUID())).data;
+  assert.ok(hubReview);
+  assert.deepEqual(hubReview.blockers, []);
+  const hubApprove = await client.POST('/plans/{planId}/approvals', {
+    params: { path: { planId: hubReview.id }, header: { 'Idempotency-Key': randomUUID() } }, headers: auth('draft-owner'), body: { digest: hubReview.digest },
+  });
+  assert.ok(hubApprove.data);
+  assert.deepEqual(submissions, []);
+  const applyHub = await client.POST('/plans/{planId}/applications', {
+    params: { path: { planId: hubReview.id }, header: { 'Idempotency-Key': randomUUID() } }, headers: auth('draft-owner'),
+    body: { digest: hubReview.digest, approvalId: hubApprove.data.id },
+  });
+  assert.equal(applyHub.data?.state, 'uncertain', JSON.stringify(applyHub.error));
+  assert.equal((await list()).data?.items.find(({ id }) => id === first.data.id)?.publicationState, 'draft');
+  assert.deepEqual((await propose(first.data.id, randomUUID())).data, hubReview);
+  const retryHub = (subject: string, clientId?: string) => client.POST('/operations/{operationId}/retries', {
+    params: { path: { operationId: hubReview.id }, header: { 'Idempotency-Key': randomUUID() } }, headers: auth(subject, clientId),
+  });
+  assert.equal((await retryHub('outside-team')).response.status, 404);
+  assert.equal((await retryHub('draft-owner', 'automation-client')).response.status, 403);
+  const completed = await retryHub('draft-owner');
+  assert.equal(completed.data?.state, 'succeeded', JSON.stringify(completed.error));
+  assert.deepEqual((await retryHub('draft-owner')).data, completed.data);
+  assert.deepEqual(submissions, Array.from({ length: 2 }, () => ({ hubTeamId: 'fixture-hub-team', requestKey: hubReview.id,
+    advertisement: { serviceId: first.data.id, name: input.name, version: input.version, capability: input.capability,
+      audience: input.audience, availability: input.availability, description: input.publicDescription, allowedHubTeamIds: input.allowedHubTeamIds },
+  })));
   setRemote(undefined);
 }

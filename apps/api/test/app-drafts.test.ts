@@ -79,6 +79,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const starterTree = 'b1'.repeat(20);
   let marketplaceOnline = true;
   let sharedServiceCatalog: components['schemas']['ServiceContractPage'] | undefined;
+  const publicationRequests: unknown[] = [];
   const keys: typeof fetch = async (input, init) => {
     if (String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     if (String(input) === 'https://token.actions.githubusercontent.com/.well-known/jwks') return Response.json({ keys: [buildIdentity.jwk] });
@@ -137,6 +138,15 @@ test('Compose drafts and independent hosting settings survive restart and share 
       if (!sharedServiceCatalog) return new Response(null, { status: 404 });
       const { serviceId } = command.body;
       return Response.json({ items: sharedServiceCatalog.items.filter(({ id }) => !serviceId || id === serviceId) });
+    }
+    if (command.action === 'marketplace-managed-status') {
+      return Response.json(sharedServiceCatalog ? { state: 'connected', hubTeamId: 'fixture-hub-team' } : { state: 'unconnected' });
+    }
+    if (command.action === 'marketplace-publish-service') {
+      publicationRequests.push(command.body);
+      const { serviceId: id, name, version, capability, audience, availability } = command.body.advertisement;
+      return Response.json({ id, name: publicationRequests.length === 1 ? 'Mismatched name' : name,
+        version, capability, audience, availability, publicationState: 'published' });
     }
     if (command.action === 'marketplace-product-browse') {
       if (!marketplaceOnline) return new Response(null, { status: 503 });
@@ -429,7 +439,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
     client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
     teamId, release: shared.receipt, provider: sharedWorker.provider });
-  await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; });
+  await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; }, publicationRequests);
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
   const reportWrites = sharedWorker.provider.writtenVariables.filter(({ name }) =>

@@ -1,11 +1,13 @@
 import { ENDPOINTS } from '../packages/api-contract/src/generated/types.ts';
 import { createHash, randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { FREE_STARTER_RELEASE, MARKETPLACE_RELEASES, readMarketplaceListing, templateCatalogEntry } from '../packages/manifest/src/template-catalog.ts';
 import type { customerOpenBao, MarketplaceGrant } from './customer-openbao.ts';
 import {
   MarketplaceArtifactGrantSchema, MarketplaceAcquisitionReceiptSchema, marketplacePlatformDescriptorDigest, type MarketplacePlatformAcquisitionInput,
 } from '../packages/contracts/src/marketplace-release.ts';
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
+import { projectServiceAdvertisement, type ServiceAdvertisement } from '../packages/contracts/src/service-advertisements.ts';
 import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, sharedServiceDiscoveryPath, type SharedServiceQuery,
   type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import type { components } from '../packages/api-contract/src/generated/product.d.ts';
@@ -302,6 +304,23 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return { status: 200, body: await response.json() as unknown };
   }
 
+  async function publishService(hubTeamId: string, requestKey: string, advertisement: ServiceAdvertisement) {
+    if (!hub || !managed || hubTeamId !== managed.hubTeamId || await bao.status() !== 'ready') return { status: 409 };
+    const { grant } = await bao.readMarketplaceGrant();
+    if (!matchesPlacement(grant) || !grant.claimed || grant.revokedBy) return { status: 409 };
+    const { serviceId } = advertisement;
+    const expected = projectServiceAdvertisement(advertisement);
+    const response = await request(new URL(sharedServiceDiscoveryPath + '/' + encodeURIComponent(serviceId), hub), {
+      method: 'PUT', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5_000),
+      headers: { authorization: 'Bearer ' + managed.sharedServicePublicationProof({ ...advertisement, requestKey }, grant.reauthorizationId),
+        'Content-Type': 'application/json', 'Idempotency-Key': requestKey }, body: JSON.stringify(advertisement),
+    });
+    if (response.status !== 200 || !isDeepStrictEqual(await response.json(), expected)) return { status: 503 };
+    const readBack = await sharedServices({ serviceId });
+    if (readBack.status !== 200 || !isDeepStrictEqual(readBack.body, { items: [expected] })) return { status: 503 };
+    return { status: 200, body: expected };
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
@@ -318,5 +337,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
   }
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
-    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, pullGrant };
+    canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, pullGrant };
 }

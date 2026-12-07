@@ -271,6 +271,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return await registryCommands(command, reply);
       case 'marketplace-product-browse':
       case 'marketplace-shared-services':
+      case 'marketplace-publish-service':
       case 'marketplace-product-acquire':
       case 'marketplace-verify-receipt':
       case 'marketplace-verify-install': {

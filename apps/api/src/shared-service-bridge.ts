@@ -1,25 +1,18 @@
 import { InvalidCursor, paginateById, validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
-import type { components } from '@platfolio/api-contract/product-types';
 import type { KernelContext } from '@platfolio/kernel';
 import { sharedServiceDiscoveryPath, verifySharedServiceDiscovery, verifySharedServicePublication,
   type SharedServiceQuery } from '@platfolio/workspaces/marketplace-enrollment';
-import { ServiceAdvertisementSchema, type ServiceAdvertisement } from '../../../packages/contracts/src/service-advertisements.ts';
+import { projectServiceAdvertisement, ServiceAdvertisementSchema, type ServiceAdvertisement } from '../../../packages/contracts/src/service-advertisements.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
-
-function serviceContract({ serviceId: id, name, version, capability, audience, availability, releaseId }: ServiceAdvertisement):
-  components['schemas']['ServiceContract'] {
-  return { id, name, version, capability, audience, availability, publicationState: 'published',
-    ...(releaseId ? { releaseId } : {}) };
-}
 
 function select(advertisements: ServiceAdvertisement[], { serviceId, capability, contractVersion, cursor, limit = 30 }: SharedServiceQuery,
   scope: unknown) {
   const items = advertisements.filter((ad) => (!serviceId || ad.serviceId === serviceId) &&
     (!capability || ad.capability === capability) && (!contractVersion || ad.version === contractVersion))
-    .map(serviceContract).sort((a, b) => a.id.localeCompare(b.id));
+    .map(projectServiceAdvertisement).sort((a, b) => a.id.localeCompare(b.id));
   return paginateById(items, limit, cursor, [scope, serviceId, capability, contractVersion, limit]);
 }
 
@@ -79,7 +72,7 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
           }
           const result = await directory.publish(grant, input.data);
           if (result.status !== 'published') return productProblem(result.status === 'hidden' ? 404 : 409);
-          return reply('receiveSharedService', serviceContract(result.advertisement));
+          return reply('receiveSharedService', projectServiceAdvertisement(result.advertisement));
         } catch { return productProblem(503); }
       } },
     ],
@@ -94,7 +87,7 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
       bindOperatorReader(contract, context, 'getService', async (personId, { path }) => {
         const rows = await directory.forTeams(await store.teamsForPerson(personId));
         const ad = rows.find(({ serviceId }) => serviceId === path.serviceId);
-        return ad ? { status: 200, body: serviceContract(ad) } : { status: 404 };
+        return ad ? { status: 200, body: projectServiceAdvertisement(ad) } : { status: 404 };
       }),
     ],
   };

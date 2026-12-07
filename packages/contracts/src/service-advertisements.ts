@@ -10,6 +10,10 @@ export const ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicD
   (audience === 'allowed_teams') === Boolean(allowedHubTeamIds?.length) && (availability === 'deploy_release') === Boolean(releaseId));
 
 export type ServiceAdvertisement = z.infer<typeof ServiceAdvertisementSchema>;
+export function projectServiceAdvertisement({ serviceId: id, name, version, capability, audience, availability, releaseId }: ServiceAdvertisement) {
+  return { id, name, version, capability, audience, availability, publicationState: 'published' as const,
+    ...(releaseId ? { releaseId } : {}) };
+}
 export type ServiceEnrollment = { spokeId: string; hubTeamId: string; registryDigest: string };
 type Receipt = { status: 'published'; advertisement: ServiceAdvertisement } | { status: 'hidden' | 'conflict' };
 export interface ServiceAdvertisements {

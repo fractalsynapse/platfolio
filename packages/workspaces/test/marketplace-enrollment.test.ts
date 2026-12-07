@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, marketplaceEnrollmentPath,
-  spokeMarketplaceEnrollment, verifyMarketplaceAcquisition, verifyMarketplaceEnrollment, verifySharedServiceDiscovery } from '../src/marketplace-enrollment.ts';
+  spokeMarketplaceEnrollment, verifyMarketplaceAcquisition, verifyMarketplaceEnrollment, verifyServiceRelay, verifySharedServiceDiscovery,
+  type ServiceRelayOperation } from '../src/marketplace-enrollment.ts';
 
 test('fresh enrollment consent rotates the credential within the original spoke placement', () => {
   const secret = randomBytes(32).toString('base64url');
@@ -70,4 +71,46 @@ test('a shared-service discovery proof binds the enrollment, hub origin, and exa
   assert.equal(verifySharedServiceDiscovery(secret, 'https://wrong.fixture.test', proof, query, now), undefined);
   assert.equal(verifySharedServiceDiscovery(secret, hub, worker.proof(now, renewal), query, now), undefined);
   assert.equal(verifySharedServiceDiscovery(secret, hub, proof, query, now + 61_000), undefined);
+});
+
+test('each relay proof is bound to its exact payload, path, purpose, and enrollment', () => {
+  const secret = randomBytes(32).toString('base64url');
+  const hub = 'https://hub.fixture.test';
+  const placement = { hub, intentId: randomUUID(), spokeId: randomUUID(), hubTeamId: 'team-fixture', actorId: 'owner-fixture' };
+  const worker = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, placement), hub);
+  const now = 1_800_000_000_000;
+  const renewal = randomUUID();
+  const messageId = randomUUID();
+  const requestKey = randomUUID();
+  const key = { id: 'fixture-key', algorithm: 'x25519-sealed-box-v1' as const, publicKey: randomBytes(32).toString('base64url') };
+  const envelope = { purpose: 'request' as const, requestId: randomUUID(), serviceId: 'fixture-identity', contractVersion: '1.0',
+    recipientInstallationId: randomUUID(), recipientKeyId: key.id, expiresAt: new Date(now + 150_000).toISOString(),
+    ciphertext: randomBytes(64).toString('base64url') };
+  const message = { kind: 'message', messageId, envelope, requestKey } as const;
+  const operations: ServiceRelayOperation[] = [
+    { kind: 'key', key, requestKey }, { kind: 'target', serviceId: envelope.serviceId, contractVersion: envelope.contractVersion },
+    { kind: 'inbox', cursor: 'fixture-page', limit: 2 }, message, { kind: 'acknowledgment', messageId, requestKey },
+  ];
+  const changes: ServiceRelayOperation[] = [
+    { kind: 'key', key: { ...key, publicKey: randomBytes(32).toString('base64url') }, requestKey },
+    { kind: 'target', serviceId: 'different-service', contractVersion: '1.0' }, { kind: 'inbox', cursor: 'other-page', limit: 2 },
+    { ...message, messageId: randomUUID() }, { kind: 'acknowledgment', messageId, requestKey: randomUUID() },
+  ];
+  for (const [index, operation] of operations.entries()) {
+    const proof = worker.serviceRelayProof(operation, renewal, now);
+    const grant = verifyServiceRelay(secret, hub, proof, operation, now);
+    assert.equal(grant?.spokeId, placement.spokeId);
+    assert.equal(grant?.registryDigest, marketplaceCredentialDigest(worker.credentialFor(renewal)));
+    assert.equal(verifyServiceRelay(secret, hub, proof, changes[index]!, now), undefined);
+    for (const other of operations.filter(({ kind }) => kind !== operation.kind)) {
+      assert.equal(verifyServiceRelay(secret, hub, proof, other, now), undefined);
+    }
+    assert.equal(verifyServiceRelay(secret, 'https://different.fixture.test', proof, operation, now), undefined);
+    assert.equal(verifyServiceRelay(secret, hub, proof, operation, now + 60_000), undefined);
+  }
+  const signed = worker.serviceRelayProof(message, renewal, now);
+  for (const [field, value] of Object.entries(envelope)) {
+    const changed = field === 'purpose' ? 'decision' : value + '-changed';
+    assert.equal(verifyServiceRelay(secret, hub, signed, { ...message, envelope: { ...envelope, [field]: changed } }, now), undefined);
+  }
 });

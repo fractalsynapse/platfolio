@@ -15,16 +15,19 @@ type ServiceDraftInput = z.infer<typeof ServiceDraftInputSchema>;
 export type ServiceEnvironment = { installationId: string; teamId: string; appId: string; environment: string };
 export type ServiceAddress = ServiceEnvironment & { personId: string };
 export type PublishedService = { planId: string; publishedAt: string; releaseId?: string };
-export type ServiceDraft = ServiceEnvironment & { id: string; input: ServiceDraftInput; publication?: PublishedService };
+export type ServicePublicationAttempt = { planId: string; startedAt: string };
+export type ServiceDraft = ServiceEnvironment & { id: string; input: ServiceDraftInput; publication?: PublishedService;
+  publicationAttempt?: ServicePublicationAttempt };
 export type ServicePublicationProof = ServiceAddress & { serviceId: string; planId: string; approvalId: string; digest: string;
-  deploymentId: string; deploymentRevision: number; releaseId?: string };
+  deploymentId: string; deploymentRevision: number; releaseId?: string; hubTeamId?: string };
+export type ServicePublicationStep = 'workspace' | 'start_hub' | 'verify_hub';
 export type ServiceDraftIntent = ServiceAddress & { id: string; input: ServiceDraftInput; requestKey: string };
 type SaveResult = { status: 'saved'; draft: ServiceDraft } | { status: 'hidden' | 'forbidden' | 'conflict' };
 
 export interface ServiceDrafts {
   list(address: ServiceAddress): Promise<ServiceDraft[] | undefined>;
   save(intent: ServiceDraftIntent): Promise<SaveResult>;
-  publish(proof: ServicePublicationProof): Promise<ServiceDraft | undefined>;
+  publish(proof: ServicePublicationProof, step?: ServicePublicationStep): Promise<ServiceDraft | undefined>;
   publication(installationId: string, personId: string, planId: string): Promise<ServiceDraft | undefined>;
   discover(installationId: string): Promise<ServiceDraft[]>;
 }
@@ -51,7 +54,7 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
       return structuredClone([...rows.values()].filter((row) => row.installationId === installationId && row.publication && row.input.audience === 'workspace'));
     },
     async publication(installationId, personId, planId) {
-      const draft = [...rows.values()].find((row) => row.installationId === installationId && row.publication?.planId === planId);
+      const draft = [...rows.values()].find((row) => row.installationId === installationId && row.publicationAttempt?.planId === planId);
       if (draft && await admission({ ...draft, personId }) === 'owner') return structuredClone(draft);
     },
     async list(address) {
@@ -69,10 +72,11 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
       rows.set(key, structuredClone(draft));
       return { status: 'saved', draft: structuredClone(draft) };
     },
-    async publish(proof) {
+    async publish(proof, step = 'workspace') {
       const { planId, approvalId, personId, digest, deploymentId, deploymentRevision, serviceId, releaseId } = proof;
       const draft = [...rows.values()].find((row) => row.id === serviceId && sameServiceEnvironment(row, proof));
-      if (!draft || draft.input.audience !== 'workspace' || await admission(proof) !== 'owner') return;
+      if (!draft || (draft.input.audience === 'workspace') !== (step === 'workspace') ||
+          Boolean(proof.hubTeamId) !== (step !== 'workspace') || await admission(proof) !== 'owner') return;
       const review = await store.readWorkspaceReview(planId, personId);
       if (!review || review.approvalId !== approvalId || review.digest !== digest || review.teamId !== proof.teamId ||
           !matchesServicePublication(review.document, proof)) return;
@@ -80,17 +84,19 @@ export function memoryServiceDrafts(store: Pick<Store, 'getTeamMember' | 'listAp
       const current = await store.latestAppDeployment(proof);
       if (!current || current.id !== deploymentId || current.revision !== deploymentRevision || !current.observed?.length ||
           current.action === 'stop_keep_data' || current.action === 'remove' || await store.hasAppRemovalFence(proof.appId, proof.environment)) return;
-      if (draft.publication && draft.publication.planId !== planId || Date.parse(review.expiresAt) <= Date.parse(now())) return;
-      draft.publication ??= { planId, publishedAt: now(), ...(releaseId ? { releaseId } : {}) };
+      const attempt = draft.publicationAttempt;
+      if (attempt ? attempt.planId !== planId : step === 'verify_hub' || Date.parse(review.expiresAt) <= Date.parse(now())) return;
+      draft.publicationAttempt ??= { planId, startedAt: now() };
+      if (step !== 'start_hub') draft.publication ??= { planId, publishedAt: now(), ...(releaseId ? { releaseId } : {}) };
       return structuredClone(draft);
     },
   };
 }
 
 function matchesServicePublication(document: object, proof: ServicePublicationProof) {
-  const data = document as Partial<Pick<ServicePublicationProof, 'serviceId' | 'deploymentId' | 'deploymentRevision' | 'releaseId'>> &
+  const data = document as Partial<Pick<ServicePublicationProof, 'serviceId' | 'deploymentId' | 'deploymentRevision' | 'releaseId' | 'hubTeamId'>> &
     { kind?: string; plan?: { scope?: ServiceEnvironment } };
   return data.kind === 'service-publication' && data.serviceId === proof.serviceId && data.deploymentId === proof.deploymentId &&
-    data.deploymentRevision === proof.deploymentRevision && data.releaseId === proof.releaseId && data.plan?.scope &&
+    data.deploymentRevision === proof.deploymentRevision && data.releaseId === proof.releaseId && data.hubTeamId === proof.hubTeamId && data.plan?.scope &&
     sameServiceEnvironment(data.plan.scope, proof);
 }

@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "42.1.0";
+var CONTRACT_VERSION = "43.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30471,6 +30471,27 @@ var reviewScope = external_exports.object({ kind: external_exports.string().opti
   environment: environment2.optional()
 }) }).optional() });
 
+// packages/contracts/src/service-drafts.ts
+var ServiceDraftInputSchema = external_exports.strictObject({
+  name: external_exports.string().min(1).max(120),
+  version: external_exports.string().min(1).max(64),
+  capability: external_exports.string().min(1).max(120),
+  audience: external_exports.enum(["workspace", "allowed_teams", "public"]),
+  availability: external_exports.enum(["deploy_release", "connect_running", "independent"]),
+  allowedHubTeamIds: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).array().max(100).optional(),
+  publicDescription: external_exports.string().min(1).max(2e3).optional()
+});
+
+// packages/contracts/src/service-advertisements.ts
+var identifier2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
+var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescription: true }).extend({
+  serviceId: identifier2,
+  description: external_exports.string().min(1).max(2e3),
+  audience: external_exports.enum(["public", "allowed_teams"]),
+  availability: external_exports.enum(["connect_running", "deploy_release"]),
+  releaseId: identifier2.optional()
+}).refine(({ audience, allowedHubTeamIds, availability, releaseId }) => audience === "allowed_teams" === Boolean(allowedHubTeamIds?.length) && availability === "deploy_release" === Boolean(releaseId));
+
 // packages/contracts/src/customer-hosting-commands.ts
 var artifact3 = external_exports.object({
   selection: MarketplacePlatformAcquisitionInputSchema,
@@ -30650,6 +30671,11 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
     contractVersion: external_exports.string().min(1).max(64).optional(),
     limit: external_exports.number().int().min(1).max(100).optional(),
     cursor: external_exports.string().min(1).max(2048).optional()
+  })),
+  command("marketplace-publish-service", external_exports.strictObject({
+    hubTeamId: external_exports.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    requestKey: external_exports.uuid(),
+    advertisement: ServiceAdvertisementSchema
   })),
   command("marketplace-product-acquire", external_exports.strictObject({
     releaseId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
@@ -30916,27 +30942,6 @@ var HandoverVerificationSchema = external_exports.strictObject({
   checks: external_exports.strictObject({ images: imageDigest.array().min(1).max(100), health: external_exports.literal(true), data: check2, identity: check2, dependencies: check2 })
 });
 var HandoverRecordedSchema = HandoverVerificationSchema.extend({ recipientId: id7, recordedAt: external_exports.iso.datetime() });
-
-// packages/contracts/src/service-drafts.ts
-var ServiceDraftInputSchema = external_exports.strictObject({
-  name: external_exports.string().min(1).max(120),
-  version: external_exports.string().min(1).max(64),
-  capability: external_exports.string().min(1).max(120),
-  audience: external_exports.enum(["workspace", "allowed_teams", "public"]),
-  availability: external_exports.enum(["deploy_release", "connect_running", "independent"]),
-  allowedHubTeamIds: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).array().max(100).optional(),
-  publicDescription: external_exports.string().min(1).max(2e3).optional()
-});
-
-// packages/contracts/src/service-advertisements.ts
-var identifier2 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
-var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescription: true }).extend({
-  serviceId: identifier2,
-  description: external_exports.string().min(1).max(2e3),
-  audience: external_exports.enum(["public", "allowed_teams"]),
-  availability: external_exports.enum(["connect_running", "deploy_release"]),
-  releaseId: identifier2.optional()
-}).refine(({ audience, allowedHubTeamIds, availability, releaseId }) => audience === "allowed_teams" === Boolean(allowedHubTeamIds?.length) && availability === "deploy_release" === Boolean(releaseId));
 
 // packages/contracts/src/team-backup-policy.ts
 var TeamBackupPolicySchema = external_exports.strictObject({

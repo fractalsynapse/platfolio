@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.13
+  version: 0.1.14
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -8779,6 +8779,173 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/key:
+    put:
+      operationId: registerServiceRelayKey
+      summary: Register the public relay key for the authenticated spoke
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceRelayKey" }
+      responses:
+        "200":
+          description: Current registered public key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayKey" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/shared-services/{serviceId}/relay-target:
+    get:
+      operationId: getServiceRelayTarget
+      summary: Resolve the eligible published service to an enrolled relay recipient
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:read
+        effect: read
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: serviceId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: contractVersion
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: The active publisher and its current public relay key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayTarget" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/messages:
+    get:
+      operationId: listServiceRelayMessages
+      summary: Read unacknowledged encrypted messages for the authenticated spoke
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:read
+        effect: read
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Currently deliverable messages for this enrollment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayMessagePage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/messages/{messageId}:
+    put:
+      operationId: sendServiceRelayMessage
+      summary: Store an encrypted request or decision for the eligible recipient
+      description: Reuse the message ID and ciphertext on retry. The hub derives the sender from the active enrollment.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceRelayEnvelope" }
+      responses:
+        "200":
+          description: Stable acceptance receipt for the original submission
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceRelayReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-relay/messages/{messageId}/acknowledgment:
+    put:
+      operationId: acknowledgeServiceRelayMessage
+      summary: Confirm that the intended spoke durably recorded the message
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy:
+        actor: installation
+        scope: installation_grant
+        capability: bridge:write
+        effect: record
+        feature: cross_spoke_services
+        availability: feature_flag
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      responses:
+        "204": { description: Acknowledgment recorded or replayed }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     Operator:
@@ -12188,3 +12355,60 @@ components:
         service: { $ref: "#/components/schemas/ComposeServiceName" }
         freshness: { $ref: "#/components/schemas/Freshness" }
         report: { $ref: "#/components/schemas/WorkerProcessingReport" }
+    ServiceRelayKey:
+      type: object
+      additionalProperties: false
+      required: [ id, algorithm, publicKey ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        algorithm: { type: string, const: x25519-sealed-box-v1 }
+        publicKey: { type: string, pattern: "^[A-Za-z0-9_-]{43}$", description: "An unpadded base64url public encryption key." }
+    ServiceRelayTarget:
+      type: object
+      additionalProperties: false
+      required: [ serviceId, contractVersion, installationId, key ]
+      properties:
+        serviceId: { $ref: "#/components/schemas/Id" }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        installationId: { $ref: "#/components/schemas/Id" }
+        key: { $ref: "#/components/schemas/ServiceRelayKey" }
+    ServiceRelayEnvelope:
+      type: object
+      additionalProperties: false
+      required: [ purpose, requestId, serviceId, contractVersion, recipientInstallationId, recipientKeyId, expiresAt, ciphertext ]
+      properties:
+        purpose: { type: string, enum: [ request, decision ] }
+        requestId: { $ref: "#/components/schemas/Id" }
+        serviceId: { $ref: "#/components/schemas/Id" }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        recipientInstallationId: { $ref: "#/components/schemas/Id" }
+        recipientKeyId: { $ref: "#/components/schemas/Id" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        ciphertext: { type: string, minLength: 64, maxLength: 32768, pattern: "^[A-Za-z0-9_-]+$" }
+    ServiceRelayMessage:
+      type: object
+      additionalProperties: false
+      required: [ id, senderInstallationId, senderKey, acceptedAt, envelope ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        senderInstallationId: { $ref: "#/components/schemas/Id" }
+        senderKey: { $ref: "#/components/schemas/ServiceRelayKey" }
+        acceptedAt: { $ref: "#/components/schemas/Timestamp" }
+        envelope: { $ref: "#/components/schemas/ServiceRelayEnvelope" }
+    ServiceRelayMessagePage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ServiceRelayMessage" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServiceRelayReceipt:
+      type: object
+      additionalProperties: false
+      required: [ id, acceptedAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        acceptedAt: { $ref: "#/components/schemas/Timestamp" }

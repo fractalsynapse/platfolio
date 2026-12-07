@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Publish shared services to the hub (#288)
+
+An enrolled workspace owner can approve a public or selected-team advertisement.
+A publication stays unconfirmed until the worker reads the reviewed result from
+the hub. A retry resumes the same record.
+
 ### Added — Review and discover shared services (#288)
 
 Owners can approve an exact service contract for discovery inside the private

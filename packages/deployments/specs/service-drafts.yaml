@@ -19,8 +19,12 @@ publication:
   operation: ../../../docs/openapi.yaml#/components/schemas/Operation
   approval: existing_owner_review
   binds: [ service_id, contract_version, reviewed_draft, deployment_id, deployment_revision ]
-  readBack: durable_service_record
+  readBack: [ durable_service_record, exact_hub_directory_entry_for_external_audiences ]
   retry: original_publication_plan
+  external:
+    authorization: verified_marketplace_team
+    dispatch: only_after_durable_approval_attempt
+    privateRuntimeData: provider_spoke_only
 discovery:
   state: published
   workspaceAudience: current_workspace_member
