@@ -10,6 +10,7 @@ import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalPr
 import StatusChip from '../../../features/account/StatusChip.astro';
 import { environmentName } from '../../../features/deployment/app-overview.ts';
 import Workspace from '../../../layouts/Workspace.astro';
+import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../server/team.ts';
@@ -61,25 +62,6 @@ const parent = team?.displayName ?? (fromSetup ? 'Private owner setup' : 'Admini
 const setupLink = '/dashboard/setup' + (authorization && operation.state !== 'succeeded' ? '?enrollmentIntentId=' + authorization : '');
 const base = fromSetup ? setupLink : team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : '/dashboard/administration';
 const backupsPage = workspaceBackup ? base + '/recovery' : base + '/backups';
-if (team && Astro.request.method === 'POST') {
-  const form = await Astro.request.formData().catch(() => null);
-  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
-  if (form?.get('action') === 'reconnect') {
-    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header },
-      body: { integrationId: 'railway', label: 'Railway', continuation: 'resume-' + operation.id } }).catch(() => null);
-    const handoff = openProviderFlow(consent?.data?.href);
-    if (handoff) return handoff;
-    error = consent?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
-  } else if (form?.get('action') === 'cancel') {
-    const cancelled = await client.POST('/operations/{operationId}/cancellation', { params: { path, header } }).catch(() => null);
-    if (cancelled?.data) return redirect(Astro.url.pathname);
-    error = cancelled?.error?.detail ?? cancelled?.error?.title ?? 'Platfolio couldn’t cancel this operation.';
-  } else {
-    const retry = await client.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
-    if (retry?.data) return redirect(Astro.url.pathname);
-    error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
-  }
-}
 const spokeId = operation.scope.spokeId;
 const ready = operation.state === 'succeeded';
 const working = ['waiting', 'queued', 'applying', 'verifying'].includes(operation.state);
@@ -158,6 +140,27 @@ const app = (deployment || build || appDomain || checkpoint) && team && operatio
 const environmentPage = app && app.data && operation.scope.environment ? base + '/apps/' + encodeURIComponent(app.data.slug) + '/environments/' +
   encodeURIComponent(operation.scope.environment) : undefined;
 const deploymentPage = environmentPage && !appDomain && !checkpoint && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage || undefined) : undefined;
+const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
+if (team && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  if (form?.get('action') === 'reconnect') {
+    const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'resume-' + operation.id } }).catch(() => null);
+    const handoff = openProviderFlow(consent?.data?.href);
+    if (handoff) return handoff;
+    error = consent?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
+  } else if (form?.get('action') === 'cancel') {
+    const cancelled = await client.POST('/operations/{operationId}/cancellation', { params: { path, header } }).catch(() => null);
+    if (cancelled?.data) return redirect(operationUrl);
+    error = cancelled?.error?.detail ?? cancelled?.error?.title ?? 'Platfolio couldn’t cancel this operation.';
+  } else {
+    const retry = await client.POST('/operations/{operationId}/retries', { params: { path, header } }).catch(() => null);
+    if (retry?.data) return redirect(operationUrl);
+    error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
+  }
+}
 const lifecyclePage = (checkpoint || restore || retained || removing) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, removalSpoke] = await Promise.all([
@@ -221,8 +224,9 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <a class="button primary" href={base + '/apps/' + encodeURIComponent(app.data.slug)}>Back to {app.data.displayName}</a>
         <a href={base + '/activity'}>View team activity</a>
       </>}
-      {!removing && deploymentPage && (!rollback && !restore && !retained || ready) && <a class={restore || retained ? undefined : 'button primary'} href={deploymentPage}>View deployment evidence</a>}
-      {rollback && working && <a class="button primary" href={Astro.url.pathname}>Refresh status</a>}
+      {!removing && deploymentPage && (!rollback && !restore && !retained || ready) && <a class={restore || retained ? undefined : 'button primary'} href={withDeploymentReturn(deploymentPage, returnTo?.href)}>View deployment evidence</a>}
+      {returnTo && <a href={returnTo.href}>{returnTo.label}</a>}
+      {rollback && working && <a class="button primary" href={operationUrl}>Refresh status</a>}
       {rollback && environmentPage && <a href={environmentPage + '/deployments'}>View {operation.scope.environment} deployments</a>}
       {domainPage && <a class="button primary" href={domainPage}>View domains</a>}
       {checkpoint && lifecyclePage && ready && <a class="button primary" href={lifecyclePage + '?point=' + encodeURIComponent(operation.id)}>View restore point</a>}

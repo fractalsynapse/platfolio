@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Preserve deployment filters through retry (#288)
+
+Operators can return to the same deployment history or activity list after
+reviewing and retrying an operation.
+
 ### Fixed — Show the recorded blocker on deployment evidence (#288)
 
 From a blocked build or deployment, the initiating operator can read the

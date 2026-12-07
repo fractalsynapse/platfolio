@@ -5,6 +5,7 @@ import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifySavedDisk } from './saved-disk.ts';
 import { verifyAppCheckpoint } from './app-checkpoint.ts';
 import { captureLayout } from './capture-layout.ts';
+import { openSection } from './section-link.ts';
 
 export async function verifySourceDeploymentAndPromotion(page: Page, draft: string, info: TestInfo) {
   const production = await buildAndDeploy(page, draft, 'production', info);
@@ -44,22 +45,40 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await page.getByRole('button', { name: 'Request build' }).click();
   await expect(page).toHaveURL(/\/dashboard\/operations\//);
   const operation = page.url();
+  let filteredHistory: URL | undefined;
+  let evidencePath: string | null = null;
   const expectHeading = (name: string, timeout = 15_000) =>
     expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout });
   const githubRun = (number: number) => 'https://github.com/' + githubFixtureRepo + '/actions/runs/' + number;
   if (!staging) {
     await expectHeading('Source build failed');
     await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', githubRun(1));
-    await page.getByRole('link', { name: 'View deployment evidence' }).click();
+    const evidenceLink = page.getByRole('link', { name: 'View deployment evidence' });
+    evidencePath = await evidenceLink.getAttribute('href');
+    expect(evidencePath).toBeTruthy();
+    const wrongTeam = new URL(operation);
+    wrongTeam.searchParams.set('from', '/dashboard/teams/another-team/deployments?environment=production');
+    await page.goto(wrongTeam.href);
+    await expect(evidenceLink).toHaveAttribute('href', evidencePath!);
+    await expect(page.getByRole('link', { name: 'Return to deployments', exact: true })).toHaveCount(0);
+    await openSection(page, 'Team', 'Deployments');
+    await page.getByRole('combobox', { name: 'App', exact: true }).selectOption({ label: 'Compose from GitHub' });
+    await expect(page).toHaveURL(/\/deployments\?appId=[^&]+/);
+    await page.getByRole('combobox', { name: 'Environment', exact: true }).selectOption('production');
+    await expect(page).toHaveURL(/[?&]environment=production/);
+    filteredHistory = new URL(page.url());
+    await page.getByRole('link', { name: 'Open blocker', exact: true }).and(page.locator(`a[href^="${evidencePath}?"]`)).click();
     await expectHeading('Build evidence');
     const blocker = page.getByRole('region', { name: 'First blocker' });
     await expect(blocker).toContainText('GitHub reported a failed run.');
-    await expect(blocker.getByRole('link', { name: 'Review operation' })).toHaveAttribute('href', new URL(operation).pathname);
+    const retryPage = new URL(operation);
+    retryPage.searchParams.set('from', filteredHistory.pathname + filteredHistory.search);
+    await expect(blocker.getByRole('link', { name: 'Review operation' })).toHaveAttribute('href', retryPage.pathname + retryPage.search);
     await captureLayout(page, info, 'blocked-build-evidence');
     await blocker.getByRole('link', { name: 'Review operation' }).click();
-    await expect(page).toHaveURL(operation);
+    await expect(page).toHaveURL(retryPage.href);
     await page.getByRole('button', { name: 'Retry build' }).click();
-    await expect(page).toHaveURL(operation);
+    await expect(page).toHaveURL(retryPage.href);
   }
   // The intermediate check can change while the progress script is still checking the operation.
   await expect.poll(async () => {
@@ -71,7 +90,15 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   expect(report.status()).toBe(200);
   const { digest } = await report.json() as { digest: string };
   await expectHeading('Build images verified');
-  await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  if (filteredHistory) {
+    await expect(page.getByRole('link', { name: 'View deployment evidence' })).toHaveAttribute('href',
+      evidencePath + '?' + new URLSearchParams({ from: filteredHistory.pathname + filteredHistory.search }));
+    await page.getByRole('link', { name: 'Return to deployments', exact: true }).click();
+    await expect(page).toHaveURL(filteredHistory.href);
+    await page.getByRole('link', { name: 'View evidence', exact: true }).and(page.locator(`a[href^="${evidencePath}?"]`)).click();
+  } else {
+    await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Build evidence' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open GitHub run' })).toHaveAttribute('href', githubRun({ production: 2, staging: 3, update: 4 }[run]));
   await page.getByText('Show exact pins', { exact: true }).click();

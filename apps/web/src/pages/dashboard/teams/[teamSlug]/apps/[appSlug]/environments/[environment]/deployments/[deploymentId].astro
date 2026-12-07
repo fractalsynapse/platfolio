@@ -10,8 +10,9 @@ import VerificationList from '../../../../../../../../../features/deployment/Ver
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
 import { appRoutes, deploymentLabels, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
+import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
 import { productClient } from '../../../../../../../../../server/product.ts';
-import { redirect, safeDestination, sessionUnavailable } from '../../../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 
 const scope = await readAppPage(Astro);
 if (scope.state === 'hidden') return Astro.rewrite('/404');
@@ -35,17 +36,20 @@ const recorded = operation && operation.id === operationId && operation.state ==
   operation.scope.appId === app.id && operation.scope.environment === environment ? operation : undefined;
 const blocker = recorded?.blockers[0];
 const githubAuthorization = build && blocker?.code === 'provider_authorization_required';
-const operationPath = operationId && '/dashboard/operations/' + encodeURIComponent(operationId);
-const blockerAction = githubAuthorization && team.role === 'owner'
-  ? { href: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/github', label: 'Review GitHub connection' }
-  : operationPath ? { href: operationPath, label: 'Review operation' } : undefined;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const routes = appRoutes(team.slug, app.slug);
-const collection = routes.environment(environment) + '/deployments';
+const environmentPath = routes.environment(environment);
+const collection = environmentPath + '/deployments';
 const cursor = Astro.url.searchParams.get('cursor');
-const teamHistory = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/deployments';
-const from = safeDestination(Astro.url.searchParams.get('from'));
-const activityReturn = from.split('?')[0] === '/dashboard/teams/' + encodeURIComponent(team.slug) + '/activity' ? from : undefined;
-const history = from.split('?')[0] === teamHistory ? from : collection + (cursor ? '?' + new URLSearchParams({ cursor }) : '');
+const environmentHistory = cursor ? collection + '?' + new URLSearchParams({ cursor }) : collection;
+const from = deploymentReturn(Astro.url.searchParams.get('from'), teamPath, environmentPath);
+const activityReturn = from?.kind === 'activity' ? from.href : undefined;
+const history = from?.kind === 'history' ? from.href : environmentHistory;
+const operationPath = operationId && withDeploymentReturn('/dashboard/operations/' + encodeURIComponent(operationId),
+  from?.href ?? (cursor ? environmentHistory : undefined));
+const blockerAction = githubAuthorization && team.role === 'owner'
+  ? { href: teamPath + '/connections/github', label: 'Review GitHub connection' }
+  : operationPath ? { href: operationPath, label: 'Review operation' } : undefined;
 const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
 const imageCheckFailed = build && evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const status = build ? state === 'succeeded' ? 'The spoke registry verified the exact build images.'
