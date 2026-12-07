@@ -1,0 +1,22 @@
+installationRecovery:
+  workflow: docs/workflows.md#restore-a-checkpoint-with-the-hub-offline
+  portableCopy:
+    format: platfolio-spoke-recovery-v1
+    components: [database, identity, vault, registry, worker]
+    custody: An operator keeps the authenticated bundle and its separate encryption key in customer
+      storage that can be reached from outside the spoke. The original runtime secret settings, Vault
+      seal key and any recovery shares are supplied separately at boot. The recovery command reads
+      neither hub metadata nor artifact sources.
+    capture: Quiesce workspace writers and use the exact stopped Compose project. Snapshot only its
+      pinned local storage and worker state. Record the immutable service image IDs, byte lengths
+      and authenticated component identities. Publish the manifest only after all components finish.
+    restore: Authenticate every component before admitting a fresh destination. Require a separate,
+      never-started Compose project with the exact runtime images and empty owned storage. Restore
+      bytes, but leave service startup and DNS cutover to the owner. A partial apply requires a fresh
+      target. Verify owner sign-in, saved configuration, Vault access and a cold registry pull before cutover.
+    boundary: This is the offline Compose adapter. A native Railway restore, online scheduling,
+      external stores, and browser-owned recovery placement require their own observations.
+  references:
+    containers: https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes
+    keycloak: https://www.keycloak.org/server/importExport
+    vault: https://openbao.org/docs/commands/operator/raft/

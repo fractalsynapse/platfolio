@@ -168,6 +168,39 @@ Docker client pulls the pinned image through the spoke gateway using a
 separate scoped key. The setup form for attaching new credentials is a separate
 workflow. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
 
+### Rehearse whole-spoke recovery
+
+Run the private owner fixture with `--whole-spoke` to exercise the offline Compose adapter. It
+stops the original spoke after the hub is already unavailable, captures its five local storage
+components, and restores into a separate Compose project. A new browser session verifies the
+restored owner and application pin at the rehearsal address. The fixture checks the original
+Vault value and cold-pulls the exact retained image from the restored registry.
+
+```sh
+pnpm exec tsx apps/api/test/fixtures/private-setup.ts --whole-spoke
+```
+
+For an operator-managed Compose spoke, supply the exact Compose definition and project. Stop the
+spoke and its writers cleanly, then use `pnpm run spoke:recovery capture` with `--config`,
+`--project`, `--workspace`, `--directory`, and `--key`. The directory is owner-only storage outside
+the source workspace. The key file contains 32 random bytes and has owner-only permissions.
+The command returns the point directory. Keep the separate key and the original runtime
+configuration, including the Vault seal material, available to the owner.
+
+The local recovery profile uses project-owned named volumes mounted by `main` at
+`/var/lib/postgresql/data`, `identity` at `/opt/keycloak/data`, `openbao` at `/openbao/file`,
+`registry` at `/var/lib/registry`, and `worker` at `/launch-state`.
+
+Use `spoke:recovery verify` with the point directory, workspace ID, and key to check a saved copy
+without connecting to its original Docker project. For `restore`, add the destination's Compose
+definition and project name. Prepare a fresh project with `docker compose create` and the same runtime
+images. Use `--worker-state` for a separately managed local worker directory. Stop that worker
+before capture and supply an empty directory on restore. The adapter restores local Compose
+volumes and reports additional writable mounts as gaps. App data on other projects and external
+storage need their own recovery points. Start the recovered project with the original credential
+settings and verify sign-in, Vault, and a cold pull before changing DNS. The source project stays
+available for separately reviewed rollback. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
+
 ### Dispatch a source build from a spoke
 
 Choose **Build from GitHub** on the app environment’s Configuration page.

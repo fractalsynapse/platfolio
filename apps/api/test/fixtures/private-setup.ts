@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { chmod, mkdtemp, open, readFile, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdtemp, open, readFile, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer, request as requestHttp, type Server } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -23,10 +23,12 @@ import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
 import { interruptedRegistryProxy } from './interrupted-registry.ts';
 import { browserBuildReport } from './build-report-browser.ts';
+import { rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
 
 const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
 const project = 'platfolio-private-setup-' + randomBytes(4).toString('hex');
+const wholeSpoke = process.argv.includes('--whole-spoke');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
 const execute = promisify(execFile);
@@ -34,8 +36,8 @@ const interruption = new AbortController();
 const interrupt = () => interruption.abort();
 process.once('SIGINT', interrupt);
 process.once('SIGTERM', interrupt);
-const run = (file: string, args: string[], signal?: AbortSignal) => execute(file, args, {
-  env: clean, cwd, timeout: 240_000, maxBuffer: 2_000_000, ...(signal ? { signal } : {}),
+const run = (file: string, args: string[], signal?: AbortSignal, fixtureEnv?: NodeJS.ProcessEnv) => execute(file, args, {
+  env: { ...clean, ...fixtureEnv }, cwd, timeout: 240_000, maxBuffer: 2_000_000, ...(signal ? { signal } : {}),
 });
 const config = join(directory, 'compose.json');
 const compose = (...args: string[]) => run('docker', ['compose', '--env-file', '/dev/null', '-p', project, '-f', config, ...args],
@@ -87,7 +89,18 @@ async function start(name: string, args: string[], env: NodeJS.ProcessEnv) {
     const child = spawn('pnpm', args, { cwd, detached: true, env, stdio: ['ignore', log.fd, log.fd] });
     processes.push(child);
     await new Promise<void>((done, reject) => { child.once('spawn', done); child.once('error', reject); });
+    return child;
   } finally { await log.close(); }
+}
+
+async function stopRuntime(runtime: ChildProcess[]) {
+  await Promise.all(runtime.splice(0).map((child) => new Promise<void>((done, reject) => {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) { done(); return; }
+    const timer = setTimeout(() => reject(new Error('A local writer did not stop for recovery')), 20_000);
+    child.once('exit', () => { clearTimeout(timer); done(); });
+    try { process.kill(-child.pid, 'SIGTERM'); }
+    catch (error) { clearTimeout(timer); reject(error); }
+  })));
 }
 
 let hasConfig = false;
@@ -129,7 +142,8 @@ try {
   await writeFile(config, JSON.stringify({ services: {
     main: { image: 'postgres:17.11', ports: publish(dbPort, 5432), environment: {
       POSTGRES_PASSWORD: dbPassword, POSTGRES_DB: 'platfolio',
-    }, healthcheck: { test: ['CMD', 'pg_isready', '-U', 'postgres', '-d', 'platfolio'], interval: '1s', timeout: '2s', retries: 30 } },
+    }, volumes: ['main:/var/lib/postgresql/data'],
+    healthcheck: { test: ['CMD', 'pg_isready', '-U', 'postgres', '-d', 'platfolio'], interval: '1s', timeout: '2s', retries: 30 } },
     identity: { build: { context: cwd, dockerfile: 'apps/identity/Dockerfile' }, ports: publish(identityPort, 8080),
       command: ['start-private', '--http-enabled=true', '--db=dev-file', '--hostname=' + origin(identityPort)],
       environment: { PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
@@ -147,7 +161,7 @@ try {
     registry: { image: registry.image, environment: { ...registry.environment, REGISTRY_STORAGE_DELETE_ENABLED: 'true' },
       healthcheck: registry.healthcheck,
       ports: publish(registryPort, 5000), volumes: ['registry:/var/lib/registry'] },
-  }, volumes: { vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
+  }, volumes: { main: {}, vault: {}, registry: {}, identity: {} } }), { mode: 0o600 });
   hasConfig = true;
   await compose('config', '--quiet');
   await compose('up', '--build', '--wait');
@@ -250,6 +264,7 @@ try {
   const outageFile = join(directory, 'railway-outage.json');
   const recoveryFile = join(directory, 'railway-recovery.json');
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
+  if (wholeSpoke && external) throw new Error('Use the included registry for the whole-spoke Compose recovery rehearsal');
   const registryOrigin = (external ? 'https://' : 'http://') + '127.0.0.1:' + registryProxyPort;
   const registryUser = 'fixture-worker';
   const registryPassword = randomSecret();
@@ -266,20 +281,26 @@ try {
     const anonymous = await run('curl', ['--cacert', registryCert, '--silent', '--output', '/dev/null', '--write-out', '%{http_code}', registryOrigin + '/v2/']);
     assert.equal(anonymous.stdout, '401');
   }
-  await start('worker', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
-    '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
-    'scripts/customer-installation-worker.ts'], { ...env, PORT: String(workerPort),
-    PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
-    PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
-    ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
-      PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
-    PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
-    PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile });
-  await start('api', ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
-    { ...env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) });
-  await start('web', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], env);
-  await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
+  const runtime: ChildProcess[] = [];
+  async function startRuntime(launchState: string, suffix = '') {
+    const state = { ...env, PLATFOLIO_LAUNCH_STATE_DIR: launchState };
+    runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
+      '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
+      'scripts/customer-installation-worker.ts'], { ...state, PORT: String(workerPort),
+      PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
+      PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
+      ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
+        PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
+      PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
+      PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile }));
+    runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
+      { ...state, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) }));
+    runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
+    await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
+  }
+  await startRuntime(stateDirectory);
   const pullKey = join(directory, 'disposable-registry-pull.json');
+  const recoveryPin = join(directory, 'recovery-pin.txt');
   const browser = spawn('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
     'private-setup.spec.ts', '--project', 'wide-light', '--output', join(directory, 'browser')], { cwd, stdio: 'inherit', detached: true,
     env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
@@ -287,6 +308,7 @@ try {
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
       PLAYWRIGHT_REGISTRY_MODE: external ? 'existing' : 'included',
       PLAYWRIGHT_SAVED_DISK_FIXTURE: JSON.stringify({ database, teamId: env.PLATFOLIO_LAUNCH_TEAM, volumesFile, outageFile }) } });
   processes.push(browser);
@@ -304,6 +326,8 @@ try {
     { installationId: placement.spokeId, state: 'disconnected' },
   ]);
   await stopHub();
+  const recoveryPullKey = join(directory, 'recovery-pull-key.json');
+  if (wholeSpoke) await copyFile(pullKey, recoveryPullKey);
   await verifyRetainedDockerPull(directory, pullKey, origin(gatewayPort));
   console.log('Docker cold-pulled the receipt digest from the spoke with the hub and hub registry offline.');
 
@@ -377,6 +401,24 @@ try {
   assert.equal(await authorizationStatus(additionalSite), 400, 'The removed hostname must fail against the existing realm');
   assert.equal(await authorizationStatus(origin(sitePort)), 200, 'The original callback remains available');
   console.log('The existing Keycloak realm revoked the alternate callback and kept the original site available.');
+  if (wholeSpoke) {
+    await rehearseSpokeRecovery({ directory, config, project, workspace: placement.spokeId, workerState: stateDirectory, additionalSite,
+      run: (file, args) => run(file, args, interruption.signal),
+      stopRuntime: () => stopRuntime(runtime),
+      startRecovered: (state) => startRuntime(state, '-recovered'),
+      async verifyRecovered(state) {
+        await assert.rejects(fetch(hubOrigin + '/readyz'));
+        const recovered = customerOpenBao(origin(vaultPort), workerSecret, state);
+        assert.deepEqual(await recovered.identity.read('inputs', 'restart-fixture', 'production'), { version: 1, grant: marker });
+        await verifyRetainedDockerPull(directory, recoveryPullKey, origin(gatewayPort));
+        const probe = await run('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
+          'spoke-recovery.spec.ts', '--project', 'wide-light', '--output', join(directory, 'recovered-browser')],
+          interruption.signal, { PLAYWRIGHT_SPOKE_RECOVERY_FIXTURE: '1', PLAYWRIGHT_BASE_URL: additionalSite,
+            PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin });
+        assert.ok(probe.stdout.includes('1 passed'));
+      },
+    });
+  }
 } catch (error) {
   failed = true;
   console.error(error instanceof Error ? error.message : 'The local rehearsal failed');

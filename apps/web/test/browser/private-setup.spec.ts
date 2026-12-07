@@ -360,7 +360,10 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText(/^Applied sha256:[a-f0-9]{64}$/)).toBeVisible();
   await verifyDailyOperations(page, info);
   await verifyColdRedeployFromEvidence(page);
-  await verifyAcquiredStaging(page, info);
+  const acquiredPin = await verifyAcquiredStaging(page, info);
+  if (process.env.PLAYWRIGHT_RECOVERY_PIN_FILE) {
+    await writeFile(process.env.PLAYWRIGHT_RECOVERY_PIN_FILE, acquiredPin, { mode: 0o600, flag: 'wx' });
+  }
   await page.setViewportSize({ width: 360, height: 800 });
   await page.evaluate(() => localStorage.setItem('platfolio.theme', 'dark'));
   await page.reload();

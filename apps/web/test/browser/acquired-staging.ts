@@ -34,6 +34,7 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await page.goto(production);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(pin!, { exact: true })).toBeVisible();
+  return pin!.replace(/^Applied /, '');
 }
 
 async function verifyImageRollback(page: Page, info: TestInfo, previous: string, staging: string, original: string) {
