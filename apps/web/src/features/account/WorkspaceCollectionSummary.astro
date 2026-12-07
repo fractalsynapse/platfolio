@@ -1,0 +1,13 @@
+---
+interface Props { count: number; item: string; clearHref?: string | undefined }
+const { count, item, clearHref } = Astro.props;
+---
+<div class="workspace-heading-actions collection-summary">
+  <p>{count} {count === 1 ? item : item + 's'} shown</p>
+  {clearHref && <a href={clearHref}>Clear filters</a>}
+</div>
+
+<style>
+  .collection-summary { margin-block: .7rem; font-size: .875rem; }
+  .collection-summary p { margin: 0; }
+</style>

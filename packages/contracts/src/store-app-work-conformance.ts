@@ -21,6 +21,28 @@ export async function proveAppWorkHistory(store: Store, draft: AppDraft, outside
   assert.deepEqual((await store.listAppWork({ ...scope, before: page[0]! })).map(({ id }) => id), [first.id]);
   assert.deepEqual(await store.listAppWork({ ...scope, environment: 'staging' }), []);
   assert.deepEqual(await store.listAppWork({ ...scope, teamId: outsiderTeam }), []);
+  const [environment] = await store.listAppEnvironments(teamId, appId);
+  assert.ok(environment);
+  const deployment = { id: randomUUID(), teamId, appId, environment: environment.name, actorId: personId,
+    action: 'deploy' as const, mappingRevision: environment.revision, createdAt: '2026-01-01T00:00:02.000Z' };
+  const expiresAt = '2099-01-01T00:00:00.000Z';
+  assert.ok(await store.reserveWorkspaceReview({ id: deployment.id, teamId, actorId: personId, requestKey: randomUUID(),
+    intentDigest: 'a'.repeat(64), digest: 'b'.repeat(64), expiresAt,
+    document: { kind: 'deployment', mappingRevision: environment.revision,
+      plan: { action: deployment.action, scope: { teamId, appId, environment: environment.name } } } }));
+  const approvalId = randomUUID();
+  assert.ok(await store.approveWorkspaceReview(deployment.id, personId, 'b'.repeat(64), approvalId, deployment.createdAt));
+  const queued = await store.reserveAppDeployment({ ...deployment, approvalId });
+  assert.ok(queued);
+  assert.ok(await store.writeAppDeployment({ ...queued, state: 'failed', revision: 1 }));
+  const failed = { ...scope, states: ['failed'] as const };
+  const [latestFailed] = await store.listAppWork(failed);
+  assert.equal(latestFailed?.kind, 'deployment');
+  assert.equal(latestFailed.id, deployment.id);
+  assert.deepEqual((await store.listAppWork({ ...failed, before: latestFailed })).map(({ id }) => id), [first.id]);
+  assert.deepEqual((await store.listAppWork({ ...scope, states: ['queued'] })).map(({ id }) => id), [second.id]);
+  assert.deepEqual(await store.listAppWork({ ...scope, states: [] }), []);
+  assert.deepEqual(await store.listAppWork({ ...failed, teamId: outsiderTeam }), []);
   const activity = { teamId, personId, types: ['build_requested', 'build_blocked'] as const, limit: 3 };
   const events = await store.listTeamActivity(activity);
   assert.deepEqual(events.map(({ action }) => action), ['activity.build_requested', 'activity.build_blocked', 'activity.build_requested']);

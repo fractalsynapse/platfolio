@@ -3,6 +3,7 @@ import Workspace from '../../../../layouts/Workspace.astro';
 import StatusChip from '../../../../features/account/StatusChip.astro';
 import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceCollectionFilters from '../../../../features/account/WorkspaceCollectionFilters.astro';
+import WorkspaceCollectionSummary from '../../../../features/account/WorkspaceCollectionSummary.astro';
 import WorkspaceCollectionTable from '../../../../features/account/WorkspaceCollectionTable.astro';
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
 import { appRoutes, deploymentLabels, deploymentPin, environmentName } from '../../../../features/deployment/app-overview.ts';
@@ -23,7 +24,8 @@ const appId = query.get('appId');
 const environment = query.get('environment');
 const cursor = query.get('cursor');
 const filters = { ...(appId ? { appId } : {}), ...(environment ? { environment } : {}) };
-const filtersHref = collection + (Object.keys(filters).length ? '?' + new URLSearchParams(filters) : '');
+const filtered = Boolean(appId || environment);
+const filtersHref = collection + (filtered ? '?' + new URLSearchParams(filters) : '');
 const [apps, response] = await Promise.all([
   readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
     params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } },
@@ -53,7 +55,7 @@ const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, c
       {environments.map((name) => <option value={name} selected={name === environment}>{environmentName(name)}</option>)}
     </select></label>
   </WorkspaceCollectionFilters>
-  <p class="deployment-count">{items.length} {items.length === 1 ? 'deployment' : 'deployments'}{nextCursor ? ' on this page' : ''}</p>
+  <WorkspaceCollectionSummary count={items.length} item="deployment" clearHref={filtered ? collection : undefined} />
   {items.length ? <WorkspaceCollectionTable label="Team deployments">
       <thead><tr><th scope="col">App and change</th><th scope="col">Environment</th><th scope="col">Result</th>
         <th scope="col">Release or source</th><th scope="col">Updated</th></tr></thead>
@@ -75,8 +77,11 @@ const returnTo = cursor ? collection + '?' + new URLSearchParams({ ...filters, c
           <td><span class="compact-label">Updated</span>{at ? <ObservationTime value={at} /> : '—'}</td>
         </tr>;
       })}</tbody>
-  </WorkspaceCollectionTable> : <section class="panel panel-body"><h2>No matching deployments</h2><p>Choose another app or environment to review its history.</p>
-    {Object.keys(filters).length > 0 && <a href={collection}>Clear filters</a>}</section>}
+  </WorkspaceCollectionTable> : <section class="panel panel-body">
+    <h2>{filtered ? 'No deployments match these filters' : 'No deployments to show'}</h2>
+    {filtered && <><p>Choose another app or environment to review its history.</p>
+      <a class="button" href={collection}>Clear deployment filters</a></>}
+  </section>}
   {(cursor || nextCursor) && <nav class="workspace-actions deployment-count" aria-label="Deployment pages">
     {cursor && <a href={filtersHref}>First page</a>}
     {nextCursor && <a href={collection + '?' + new URLSearchParams({ ...filters, cursor: nextCursor })}>Next page</a>}

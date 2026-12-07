@@ -35,7 +35,7 @@ const message = {
 function publicRun({ source, runId }: AppBuild) {
   return runId ? 'https://github.com/' + source.repository + '/actions/runs/' + runId : undefined;
 }
-function operationState({ state }: AppBuild): Operation['state'] {
+export function buildOperationState(state: AppBuild['state']): Operation['state'] {
   if (state === 'dispatching' || state === 'running') return 'applying';
   return state === 'awaiting_artifacts' ? 'verifying' : state;
 }
@@ -50,7 +50,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
     const observed = verifiedBuildPin(build);
     const result = state === 'succeeded' || state === 'awaiting_artifacts' || reason === 'registry' ? 'verified'
       : state === 'failed' ? 'failed' : state === 'uncertain' ? 'unknown' : 'pending';
-    const body: Operation = { id, scope: scope(build), action: 'build_source', state: operationState(build), createdAt, updatedAt,
+    const body: Operation = { id, scope: scope(build), action: 'build_source', state: buildOperationState(state), createdAt, updatedAt,
       link: { rel: 'operation', href }, before: buildSourcePin(build), retryable: (state === 'failed' || state === 'uncertain') && reason !== 'source',
       ...(observed ? { observed } : {}),
       evidence: [{ source: 'ci', freshness: 'current', observedAt: updatedAt, result, reference: source.commit,
@@ -198,7 +198,7 @@ export function sourceBuilds(store: BuildStore, siteOrigin: string, installation
       const record = await store.readAppBuild(address.id);
       if (!record || record.teamId !== teamId || record.appId !== address.appId || record.environment !== address.environment) return;
       const github = publicRun(record);
-      return { id: record.id, scope: scope(record), desired: verifiedBuildPin(record) ?? buildSourcePin(record), state: operationState(record),
+      return { id: record.id, scope: scope(record), desired: verifiedBuildPin(record) ?? buildSourcePin(record), state: buildOperationState(record.state),
         evidence: operation(record).body.evidence, ...(github ? { buildRun: github } : {}),
         ...(record.actorId === address.personId ? { operationId: record.id } : {}) };
     },

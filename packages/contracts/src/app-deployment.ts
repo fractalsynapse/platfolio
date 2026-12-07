@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AppBuild } from './app-build.ts';
 import { RailwayEnvironmentRemovalResultSchema } from './railway-environment-removal.ts';
 
 export const AppDeploymentServiceSchema = z.strictObject({
@@ -40,6 +41,7 @@ export type AppWorkEntry = Pick<AppDeploymentRecord, 'id' | 'appId' | 'environme
   kind: 'build' | 'deployment';
 };
 export type AppWorkWindow = { teamId: string; personId: string; appId?: string; environment?: string;
+  states?: readonly (AppBuild['state'] | AppDeploymentRecord['state'])[];
   before?: Pick<AppWorkEntry, 'createdAt' | 'id'>; limit: number };
 
 export function queuedAppDeployment({ id, teamId, actorId, appId, environment, action, createdAt, previous }: AppDeploymentIntent): AppDeploymentRecord {

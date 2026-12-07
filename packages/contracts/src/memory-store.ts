@@ -194,11 +194,11 @@ export class MemoryStore implements Store {
     return current && copy(current);
   }
 
-  async listAppWork({ teamId, personId, appId, environment, before, limit }: AppWorkWindow): Promise<AppWorkEntry[]> {
+  async listAppWork({ teamId, personId, appId, environment, states, before, limit }: AppWorkWindow): Promise<AppWorkEntry[]> {
     if (!this.members.has(teamId + '\u0000' + personId)) return [];
     const selected = (entries: Iterable<AppBuild | AppDeploymentRecord>, kind: AppWorkEntry['kind']) =>
       [...entries].filter((entry) => entry.teamId === teamId && (!appId || entry.appId === appId) &&
-        (!environment || entry.environment === environment) && (!before || entry.createdAt < before.createdAt ||
+        (!environment || entry.environment === environment) && (!states || states.includes(entry.state)) && (!before || entry.createdAt < before.createdAt ||
           (entry.createdAt === before.createdAt && entry.id < before.id)))
         .map(({ id, appId, environment, createdAt }) => ({ id, appId, environment, createdAt, kind }));
     return [...selected(this.appBuilds.values(), 'build'), ...selected(this.appDeployments.values(), 'deployment')]

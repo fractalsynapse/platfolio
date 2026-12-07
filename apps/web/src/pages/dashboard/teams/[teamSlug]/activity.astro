@@ -1,6 +1,7 @@
 ---
 import Workspace from '../../../../layouts/Workspace.astro';
 import WorkspaceCollectionFilters from '../../../../features/account/WorkspaceCollectionFilters.astro';
+import WorkspaceCollectionSummary from '../../../../features/account/WorkspaceCollectionSummary.astro';
 import WorkspaceCollectionTable from '../../../../features/account/WorkspaceCollectionTable.astro';
 import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
 import ObservationTime from '../../../../features/deployment/ObservationTime.astro';
@@ -68,10 +69,7 @@ const scopedLink = (link: { href: string; rel: string }) => {
       {Object.entries(labels).map(([value, label]) => <option {value} selected={value === type}>{label}</option>)}
     </select></label>
   </WorkspaceCollectionFilters>
-  <div class="workspace-heading-actions activity-toolbar">
-    <p>{result.items.length} {result.items.length === 1 ? 'event' : 'events'} shown</p>
-    {Object.keys(filters).length > 0 && <a href={href({})}>Clear filters</a>}
-  </div>
+  <WorkspaceCollectionSummary count={result.items.length} item="event" clearHref={Object.keys(filters).length ? href({}) : undefined} />
   {result.items.length ? <WorkspaceCollectionTable label="Team activity">
     <thead><tr><th scope="col">Event</th><th scope="col">App and environment</th><th scope="col">Actor</th><th scope="col">Updated</th></tr></thead>
     <tbody>{result.items.map(({ summary, target, recordedAt, link, actor, evidence }) => {
@@ -97,5 +95,4 @@ const scopedLink = (link: { href: string; rel: string }) => {
 
 <style>
   .activity-toolbar { margin-block: .7rem; font-size: .875rem; }
-  .activity-toolbar p { margin: 0; }
 </style>

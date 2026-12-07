@@ -5,6 +5,10 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Clear team deployment filters from the results list (#288)
+
+The Deployments results summary now offers a reset even when the filters match existing deployments.
+
 ### Fixed — Preserve deployment filters through review and retry (#288)
 
 Operators can return to the same deployment history or activity list after
