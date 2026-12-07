@@ -96,9 +96,10 @@ jobs:
         env:
           SITE_IMAGE: ${{ steps.site.outputs.image }}
         run: |
+          site_host=hub.example.test
           docker run -d --rm --name site-smoke --publish 127.0.0.1::4321 \
             -e PLATFOLIO_INSTALLATION_ROLE=hub -e PLATFOLIO_URL=http://127.0.0.1:8080 \
-            -e PLATFOLIO_SITE_ORIGIN=https://hub.example.test "$SITE_IMAGE"
+            -e PLATFOLIO_SITE_ORIGIN="https://$site_host" "$SITE_IMAGE"
           trap 'docker stop site-smoke >/dev/null' EXIT
           address=$(docker port site-smoke 4321/tcp)
           origin="http://$address"
@@ -110,21 +111,24 @@ jobs:
           test "$status" = '{"status":"ok"}'
           curl --fail --silent "$origin/version.json" > site-version.json
           jq -e --arg sha "$GITHUB_SHA" '.commit == $sha' site-version.json
-          curl --fail --silent "$origin/" --output site-home.html
-          grep -q 'Run private Platfolio' site-home.html
-          curl --fail --silent "$origin/docs" --output site-docs.html
-          # Railway terminates HTTPS before forwarding the request to the web container.
-          form_status() {
-            curl --silent --output /dev/null --write-out '%{http_code}' "$origin/sign-out" \
-              -H 'Host: hub.example.test' -H 'X-Forwarded-Host: hub.example.test' \
-              -H 'X-Forwarded-Proto: https' --data 'submit=yes' "$@"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/")" = 421
+          # Railway terminates HTTPS and forwards browser requests with the configured host.
+          site_request() {
+            curl --silent --show-error -H "Host: $site_host" -H "X-Forwarded-Host: $site_host" -H 'X-Forwarded-Proto: https' "$@"
           }
-          test "$(form_status -H 'Origin: https://hub.example.test')" = 303
+          site_request --fail "$origin/" --output site-home.html
+          grep -q 'Run private Platfolio' site-home.html
+          site_request --fail "$origin/docs" --output site-docs.html
+          grep -q 'Platfolio documentation' site-docs.html
+          form_status() {
+            site_request --output /dev/null --write-out '%{http_code}' "$origin/sign-out" --data 'submit=yes' "$@"
+          }
+          test "$(form_status -H "Origin: https://$site_host")" = 303
           test "$(form_status -H 'Origin: https://other.example.test')" = 403
           test "$(form_status)" = 403
-          test "$(form_status -H 'Origin: https://hub.example.test' -H 'Sec-Fetch-Site: cross-site')" = 403
+          test "$(form_status -H "Origin: https://$site_host" -H 'Sec-Fetch-Site: cross-site')" = 403
           for retired in /support /config.js; do
-            test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin$retired")" = 404
+            test "$(site_request --output /dev/null --write-out '%{http_code}' "$origin$retired")" = 404
           done
 
       - name: Build and smoke-test the identity image
