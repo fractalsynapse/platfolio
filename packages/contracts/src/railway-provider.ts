@@ -1402,16 +1402,20 @@ export class RailwayInfraProvider implements InfraProvider {
     return { ok: true, verified: present, refresh };
   }
 
-  /** The private worker calls this with a retained Marketplace install and its exact consumer callback. */
+  /** Verify or configure identity on the approved image and exact application callback. */
   async configureIdentityClient(input: {
     instanceId: string; environment: string; image: string; planHash: string; callback: string;
+    projectId?: string;
     variables?: Readonly<Record<string, string>>;
     checkOnly?: boolean;
+    verifyOnly?: boolean;
   }): Promise<void> {
     const names = ['OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_CLIENT_ID', 'OIDC_REDIRECT_URI', 'OIDC_CLIENT_SECRET'];
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
-    if (!this.project || this.project.instanceId !== input.instanceId || !project ||
-        project.description !== this.projectDescription(input.planHash)) throw new Error('Apply the pinned plan before changing identity configuration');
+    if (!this.project || this.project.instanceId !== input.instanceId || !project || !this.ownsBoundProject(project) ||
+        (input.projectId ? project.id !== input.projectId : project.description !== this.projectDescription(input.planHash))) {
+      throw new Error('Apply the pinned plan before changing identity configuration');
+    }
     const workspace = await this.credentials.workspace();
     const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === input.environment);
     const service = environment && await this.serviceInEnvironment(project.id, environment, 'web', workspace);
@@ -1419,14 +1423,20 @@ export class RailwayInfraProvider implements InfraProvider {
     const credential = await this.credentials.forEnvironment(project.id, environment.name);
     const active = await this.instanceStatus(project.id, environment.id, service.id, credential);
     const callback = new URL(input.callback);
-    if (!active || active.image !== input.image || callback.protocol !== 'https:' || callback.port ||
+    const digest = input.image.split('@').at(-1);
+    if (active?.status !== 'live' || active.image !== input.image || active.observedDeployment?.digest !== digest || callback.protocol !== 'https:' || callback.port ||
         callback.pathname !== '/auth/callback' || !active.domainHosts.includes(callback.hostname)) {
       throw new Error('The running image or callback does not match the pinned deployment');
     }
     if (input.checkOnly) return;
-    if (!this.registryCredentials?.(input.image)) throw new Error('The pinned image needs a renewed registry grant');
     const scope = { projectId: project.id, environmentId: environment.id, serviceId: service.id };
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
+    if (input.verifyOnly) {
+      const present = await readNames();
+      if (!names.every((name) => present.includes(name))) throw new Error('Railway could not verify the bound identity inputs');
+      return;
+    }
+    if (!this.registryCredentials?.(input.image)) throw new Error('The pinned image needs a renewed registry grant');
     if (input.variables) {
       const keys = Object.keys(input.variables);
       if (!names.slice(0, 4).every((name) => input.variables?.[name]) ||
@@ -1453,7 +1463,7 @@ export class RailwayInfraProvider implements InfraProvider {
     if (!result.verified) throw new Error('Railway did not verify a new web deployment');
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
-    if (settled.status !== 'live' || observed?.image !== input.image) {
+    if (settled.status !== 'live' || observed?.image !== input.image || observed.observedDeployment?.digest !== digest) {
       throw new Error('The pinned web deployment did not become healthy');
     }
   }

@@ -87,7 +87,7 @@ if (Astro.request.method === 'POST') {
   const header = { 'Idempotency-Key': value('key') };
   const action = value('action');
   if (action === 'send-access-request' && requestId && service) {
-    const prior = bindings?.data?.items.find((row) => row.serviceId === requestId && (row.state === 'requested' || row.state === 'approved'));
+    const prior = bindings?.data?.items.find((row) => row.serviceId === requestId && ['requested', 'approved', 'verifying', 'ready'].includes(row.state));
     if (prior) return redirect(page + '?binding=' + encodeURIComponent(prior.id));
     const version = value('contractVersion');
     if (service.version !== version) {
@@ -100,6 +100,14 @@ if (Astro.request.method === 'POST') {
       key = value('key');
       error = requested?.error?.detail ?? 'Platfolio couldn’t send this request. Try again.';
     }
+  } else if ((action === 'review-binding-connection' || action === 'review-binding-revocation') && binding) {
+    const intent = action === 'review-binding-revocation' ? 'revoke' : 'bind';
+    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+      params: { path, header }, body: { action: intent, bindingId: binding.id, ...(intent === 'bind' ? { serviceId: binding.serviceId } : {}) },
+    }).catch(() => null);
+    if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    key = value('key');
+    error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare this connection review.';
   } else if (action === 'decide-access-request' && providerId && selected) {
     const decision = value('decision');
     if (decision !== 'approve' && decision !== 'deny') return Astro.rewrite('/404');
@@ -152,13 +160,13 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
   <WorkspaceHeading {title} description={[app.displayName, label, (requestId || binding) && system?.data?.name].filter(Boolean).join(' · ')}>
     {title === 'Provided services' && headerState && <StatusChip slot="status" tone={headerState === 'published' ? 'success' : 'neutral'}>{publicationState[headerState]}</StatusChip>}
     {selected?.state === 'requested' && <StatusChip slot="status" tone="attention">Awaiting review</StatusChip>}
-    {(requestId || binding) && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
+    {(requestId || binding?.state === 'requested') && <EnvironmentPicker environment={name} environments={environments.map(({ name: entry }) => entry)} destination={reviewDestination} />}
   </WorkspaceHeading>
   <EnvironmentNavigation path={environment} lifecycle={owner} />
   {discovering ? <SharedServiceDiscovery {page} {capability} {owner} items={found?.data?.items} nextCursor={found?.data?.nextCursor} />
   : provider && requests?.data ? <ServiceAccessQueue {page} service={provider} items={requests.data.items} {selected}
     cursor={requestCursor} serviceCursor={cursor} nextCursor={requests.data.nextCursor} requestKey={key} {error} />
-  : requestId || binding ? <SharedServiceRequest {page} app={app.displayName} team={team.displayName}
+  : requestId || binding ? <SharedServiceRequest {page} {owner} app={app.displayName} appHref={routes.app} team={team.displayName}
     workspace={system?.data?.name ?? 'Private Platfolio'} environment={label} {service} {binding} requestKey={key} {error} /> : <>
   <p class:list={['workspace-notice', published && 'publication-published']} role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
     <strong>{published ? 'Service contract published' : Astro.url.searchParams.has('saved') ? 'Service draft saved' : 'Prepare a service contract for this environment'}</strong><br />

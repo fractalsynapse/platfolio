@@ -14,7 +14,7 @@ import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.t
 import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
 import { ServiceAdvertisementSchema } from './service-advertisements.ts';
 import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
-import { ServiceBindingProviderCommandSchema } from './service-binding-peer.ts';
+import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema } from './service-binding-peer.ts';
 
 export const RAILWAY_AUTHORIZATION_CALLBACK = '/api/v1/railway/callback';
 
@@ -35,6 +35,14 @@ export const HostingTargetSchema = z.object({
     images: SpokeVerifiedBuildSchema.shape.artifacts }).optional(),
 }).strict();
 export type HostingTarget = z.infer<typeof HostingTargetSchema>;
+export const IdentityHostingTargetSchema = HostingTargetSchema.extend({
+  provider: z.literal('railway'), image: z.string().min(1).max(512), planHash: z.string().min(1).max(128), projectId: z.string().min(1).max(160).optional(),
+});
+export type IdentityHostingTarget = z.infer<typeof IdentityHostingTargetSchema>;
+export const ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
+  target: IdentityHostingTargetSchema.extend({ workspaceId: z.string().min(1).max(128), projectId: z.string().min(1).max(160) }),
+});
+export type ServiceBindingConsumerCommand = z.infer<typeof ServiceBindingConsumerCommandSchema>;
 
 const selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 const empty = z.object({}).strict().optional();
@@ -190,6 +198,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   })),
   command('marketplace-prepare-service-message', ServiceRelayPrepareSchema),
   command('service-binding-provider', ServiceBindingProviderCommandSchema),
+  command('service-binding-consumer', ServiceBindingConsumerCommandSchema),
   command('marketplace-send-service-message', PreparedServiceRelaySchema),
   command('marketplace-read-service-messages', ServiceRelayPollSchema),
   command('marketplace-acknowledge-service-message', ServiceRelayAckSchema),

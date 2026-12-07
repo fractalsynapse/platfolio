@@ -9,12 +9,12 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createIdentityFixture, defaultIdentityConfig, GitScm, signToken, type StoreResult } from '../packages/contracts/src/index.ts';
 import { createKernel, disposeKernel } from '../packages/kernel/src/index.ts';
-import { readTemplate, SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manifest/src/index.ts';
+import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manifest/src/index.ts';
 import { buildCapabilities } from '../apps/control-plane/src/capabilities.ts';
 import { customerLaunch } from '../apps/control-plane/src/customer-launch.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from './customer-installation-topology.ts';
-import { withReleaseSource } from './source-release-upload.ts';
 import { createServiceRelayKey, openServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
+import { verifyStarterWebIdentity } from './shared-identity-app-smoke.ts';
 import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '../packages/contracts/src/service-binding-peer.ts';
 
 const checkout = process.argv[2];
@@ -31,8 +31,9 @@ const secret = () => randomBytes(36).toString('base64url');
 const workDir = mkdtempSync(resolve(tmpdir(), 'platfolio-shared-identity-'));
 const containers: string[] = [];
 const processes: ChildProcess[] = [];
-const docker = (args: string[], env?: NodeJS.ProcessEnv) => execFileSync('docker', args, {
-  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 240_000, ...(env ? { env: { ...process.env, ...env } } : {}),
+const docker = (args: string[], env?: NodeJS.ProcessEnv, input?: Buffer) => execFileSync('docker', args, {
+  encoding: 'utf8', stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'], timeout: 240_000,
+  ...(env ? { env: { ...process.env, ...env } } : {}), ...(input ? { input } : {}),
 }).trim();
 function run(image: string, port: number, env: NodeJS.ProcessEnv = {}, ...command: string[]) {
   const id = docker(['run', '--detach', '--rm', '--publish', '127.0.0.1::' + port,
@@ -68,7 +69,8 @@ const http = (url: string, init?: RequestInit) => fetch(url, { redirect: 'manual
 let vaultVolume: string | undefined;
 let api: Awaited<ReturnType<typeof createKernel>> | undefined;
 let stage = 'start local services';
-async function verifyDirectProvider(workerOrigin: string, workerKey: string, teamId: string, providerAppId: string, issuer: string, appOrigin: string) {
+async function verifyDirectProvider(workerOrigin: string, workerKey: string, teamId: string, providerAppId: string, issuer: string, appOrigin: string,
+  verifyApp: (env: Record<string, string>) => Promise<void>) {
   const peer = await createServiceRelayKey();
   const bindingId = randomUUID();
   const peerCommand = {
@@ -97,6 +99,7 @@ async function verifyDirectProvider(workerOrigin: string, workerKey: string, tea
   signIn.search = new URLSearchParams({ client_id: opened.configuration.OIDC_CLIENT_ID, redirect_uri: peerCommand.callback,
     response_type: 'code', scope: 'openid', code_challenge: 'bRi7sUV4NeTdNOmenEqBEbFDs3ryLQ5md46D-pVoA0w', code_challenge_method: 'S256' }).toString();
   await requireStatus(await http(signIn.href), 200, 'Keycloak accepts the exact redirect for the direct client');
+  await verifyApp(opened.configuration);
   assert.equal((await direct('revoke')).state, 'revoked');
   assert.equal((await direct('revoke')).state, 'revoked');
   await requireStatus(await http(signIn.href), 400, 'Keycloak rejects the revoked direct client');
@@ -241,6 +244,29 @@ async function runSmoke() {
     return child;
   }
   let worker = await startWorker();
+  async function buildStarter() {
+    stage = 'build pinned Starter Web';
+    const image = new URL(registry).host + '/starter-web:binding-local';
+    const localGit = new GitScm();
+    const readLocal: GitScm['readRepositoryFile'] = (file) => {
+      assert.equal(file.repo, starter.repo);
+      assert.equal(file.ref, revision);
+      return localGit.readRepositoryFile({ ...file, repo: pathToFileURL(source).href });
+    };
+    const archive = execFileSync('git', ['-C', source, 'archive', revision], { maxBuffer: 64 * 1024 * 1024 });
+    docker(['build', '--quiet', '--tag', image, '-'], undefined, archive);
+    const digest = docker(['push', image]).match(/digest: (sha256:[a-f0-9]{64})/)?.[1];
+    assert.ok(digest, 'OCI registry returned the built manifest pin');
+    return { image, digest, readLocal };
+  }
+
+  function startApp(image: string, digest: string, env: Record<string, string>) {
+    const runtime = { ...env, HOST: '127.0.0.1', PORT: String(appPort) };
+    const id = docker(['run', '--detach', '--network', 'host', '--pull=always',
+      ...Object.keys(runtime).flatMap((key) => ['-e', key]), image + '@' + digest], runtime);
+    containers.push(id);
+    return id;
+  }
   if (peerOnly) {
     stage = 'verify the direct provider worker with real Keycloak and OpenBao';
     const providerAppId = randomUUID();
@@ -248,22 +274,26 @@ async function runSmoke() {
       data: { issuer, clientId: managementId, clientSecret: managementSecret },
     }), 200, 'save the exact provider realm manager');
     await vaultPut('sys/policies/acl/platfolio-launcher', { policy: policy(true) });
-    await verifyDirectProvider(workerOrigin, workerKey, teamId, providerAppId, issuer, appOrigin);
+    const { image, digest } = await buildStarter();
+    stage = 'register a client for the pinned Starter Web';
+    await verifyDirectProvider(workerOrigin, workerKey, teamId, providerAppId, issuer, appOrigin, async (env) => {
+      stage = 'launch the built Starter Web with the peer-issued credential';
+      const container = startApp(image, digest, env);
+      try { await waitFor(appOrigin + '/healthz', 'Starter Web'); }
+      catch {
+        const state = docker(['inspect', '--format', '{{.State.Status}} ({{.State.ExitCode}})', container]);
+        throw new Error('Starter Web did not become ready. Container state ' + state);
+      }
+      stage = 'sign in to the pinned local app with the peer-issued credential';
+      await verifyStarterWebIdentity(appOrigin, kc, testUser, testPassword);
+      stage = 'verify the app client is refused after revocation';
+    });
+    const nextLogin = await requireStatus(await http(appOrigin + '/login'), 302, 'start a fresh app sign-in');
+    await requireStatus(await http(nextLogin.headers.get('location')!), 400, 'Keycloak refuses sign-in from the revoked app client');
     return;
   }
 
-  stage = 'build pinned Starter Web';
-  const image = new URL(registry).host + '/starter-web:binding-local';
-  const localGit = new GitScm();
-  const readLocal: GitScm['readRepositoryFile'] = (file) => {
-    assert.equal(file.repo, starter.repo);
-    assert.equal(file.ref, revision);
-    return localGit.readRepositoryFile({ ...file, repo: pathToFileURL(source).href });
-  };
-  const starterSource = await readTemplate(readLocal, starter, revision);
-  await withReleaseSource(starterSource.sources, async (archive) => docker(['build', '--quiet', '--tag', image, archive]));
-  const digest = docker(['push', image]).match(/digest: (sha256:[a-f0-9]{64})/)?.[1];
-  assert.ok(digest, 'OCI registry returned the built manifest pin');
+  const { image, digest, readLocal } = await buildStarter();
   const identity = createIdentityFixture();
   const controlToken = signToken(identity, { scope: 'platfolio.user', subject: 'owner' });
   const connectionString = 'postgresql://postgres:' + pgPassword + '@' + new URL(database).host + '/postgres';
@@ -395,36 +425,12 @@ async function runSmoke() {
   assert.equal(env.OIDC_CLIENT_ID, placementStatus.clientId);
   assert.ok(env.OIDC_CLIENT_SECRET);
   assert.ok(!(JSON.stringify(await api.store.recentAudit())).includes(env.OIDC_CLIENT_SECRET), 'Control-plane audit carries no client secret');
-  const runtime = { ...env, HOST: '127.0.0.1', PORT: String(appPort) };
-  const startApp = () => {
-    const id = docker(['run', '--detach', '--rm', '--network', 'host', '--pull=always',
-      ...Object.keys(runtime).flatMap((key) => ['-e', key]), image + '@' + digest], runtime);
-    containers.push(id);
-    return id;
-  };
-  const appContainer = startApp();
+  const appContainer = startApp(image, digest, env);
   await waitFor(appOrigin + '/healthz', 'Starter Web');
   docker(['stop', appContainer]);
-  assert.notEqual(startApp(), appContainer);
+  assert.notEqual(startApp(image, digest, env), appContainer);
   await waitFor(appOrigin + '/healthz', 'Starter Web cold restart');
-  const cookies = (response: Response) => response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; ');
-  const start = await requireStatus(await http(appOrigin + '/login'), 302, 'start application sign-in');
-  const authorization = new URL(start.headers.get('location')!);
-  assert.equal(authorization.origin, kc);
-  assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
-  const page = await requireStatus(await http(authorization.href), 200, 'display Keycloak login');
-  const action = (await page.text()).match(/id="kc-form-login"[^>]*\saction="([^"]+)"/)?.[1];
-  assert.ok(action, 'Keycloak served a username and password form');
-  const loginAction = new URL(action.replaceAll('&amp;', '&'));
-  assert.equal(loginAction.origin, kc);
-  const login = await requireStatus(await http(loginAction.href, { method: 'POST', headers: { cookie: cookies(page) },
-    body: new URLSearchParams({ username: testUser, password: testPassword }) }), 302, 'authentic application user');
-  const callback = new URL(login.headers.get('location')!);
-  assert.equal(callback.origin + callback.pathname, appOrigin + '/auth/callback');
-  const signed = await requireStatus(await http(callback.href, { headers: { cookie: cookies(start) } }), 302, 'validate OIDC callback');
-  const session = await requireStatus(await http(appOrigin + '/api/session', { headers: { cookie: cookies(signed) } }), 200, 'verify Starter Web session');
-  const sessionBody = await session.json() as { signedIn: boolean; subject: string };
-  assert.ok(sessionBody.signedIn && sessionBody.subject && sessionBody.subject !== 'owner');
+  await verifyStarterWebIdentity(appOrigin, kc, testUser, testPassword);
   await requireStatus(await http(appOrigin + '/api/session', { headers: { authorization: 'Bearer ' + controlToken } }), 401, 'control-plane credential does not authenticate app users');
   console.log('Starter Web completed a confidential client authorization-code flow and established an application session.');
 
@@ -445,6 +451,7 @@ try {
 } catch (error) {
   console.error('Shared Identity smoke failed during ' + stage);
   if (error instanceof assert.AssertionError) console.error(error.message);
+  else if (error instanceof Error && error.message.startsWith('Starter Web did not become ready. Container state ')) console.error(error.message);
   else console.error(error instanceof Error ? error.name : 'Unexpected error');
   process.exitCode = 1;
 } finally {
@@ -454,7 +461,10 @@ try {
     await store.close();
   }
   for (const child of processes) child.kill();
-  for (const id of containers.reverse()) { try { docker(['stop', id]); } catch {} }
+  for (const id of containers.reverse()) {
+    try { docker(['stop', id]); } catch {}
+    try { docker(['rm', id]); } catch {}
+  }
   if (vaultVolume) try { docker(['volume', 'rm', vaultVolume]); } catch {}
   rmSync(workDir, { recursive: true, force: true });
 }

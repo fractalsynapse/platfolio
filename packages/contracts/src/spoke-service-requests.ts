@@ -6,6 +6,9 @@ import type { ServiceBindingAccess } from './service-binding-peer.ts';
 
 export type ConsumerScope = z.infer<typeof ServiceConsumerScopeSchema>;
 export type PreparedServiceMessage = z.infer<typeof PreparedServiceRelaySchema>;
+export type ConsumerBindingAction = 'bind' | 'revoke';
+export type ConsumerBindingWork = { planId: string; actorId: string; approvalId: string; state: 'queued' | 'uncertain' | 'succeeded';
+  startedAt: string; observedAt?: string };
 export type SpokeServiceRequest = {
   id: string;
   requestId: string;
@@ -21,6 +24,7 @@ export type SpokeServiceRequest = {
   bindingCallback?: string;
   placement?: 'placing' | 'placed' | 'revoking' | 'revoked';
   placementKeys?: { place?: string; revoke?: string };
+  consumerWork?: Partial<Record<ConsumerBindingAction, ConsumerBindingWork>>;
   acceptedMessage?: string;
   appName: string;
   teamName: string;
@@ -42,6 +46,7 @@ export interface SpokeServiceRequests {
   byKey(installationId: string, key: string): Promise<SpokeServiceRequest | undefined>;
   list(scope: Scope): Promise<SpokeServiceRequest[]>;
   pending(installationId: string, time: string, limit: number): Promise<SpokeServiceRequest[]>;
+  pendingBindings(installationId: string, limit: number): Promise<SpokeServiceRequest[]>;
   hasPlacement(appId: string, environment: string): Promise<boolean>;
   reserve(record: SpokeServiceRequest, owner?: string): Promise<SpokeServiceRequest | undefined>;
   update(selector: Select, owner: string | undefined, write: (record: SpokeServiceRequest) => SpokeServiceRequest | undefined): Promise<SpokeServiceRequest | undefined>;

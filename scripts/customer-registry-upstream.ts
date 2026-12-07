@@ -1,17 +1,8 @@
-import { Resolver } from 'node:dns/promises';
-import { request as https } from 'node:https';
-import { BlockList } from 'node:net';
-import { Readable } from 'node:stream';
 import { RegistryUpstreamCredentialSchema, type RegistryUpstream, type RegistryUpstreamAttach } from '../packages/contracts/src/spoke-registry-key.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { verifyCustomerCopy } from './customer-marketplace-retention.ts';
 
-const blocked = new BlockList();
-for (const [address, bits] of [
-  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
-  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
-  ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3],
-] as const) blocked.addSubnet(address, bits);
+import { publicHttpsRequest } from './public-https.ts';
 
 type RegistryGrant = RegistryUpstream & { username: string; password: string };
 type Stored = { images: RegistryGrant[] };
@@ -25,40 +16,8 @@ function matches({ origin, repository, digest }: RegistryUpstream, image: string
     `${new URL(origin).host}/${repository}`;
 }
 
-/** Resolve on each verification and bind TLS connections to the addresses that passed the public-egress policy. */
 export function upstreamRegistryRequest(): typeof fetch {
-  const resolver = new Resolver({ timeout: 3500, tries: 1 });
-  const origins = new Map<string, Promise<string>>();
-  async function address(host: string) {
-    const results = await resolver.resolve4(host);
-    if (!results.length || results.some((ip) => blocked.check(ip))) throw new Error('Use a public HTTPS registry');
-    return results[0]!;
-  }
-  return async (input, init) => {
-    if (typeof input !== 'string') throw new Error('Use a verified registry URL');
-    const url = new URL(input);
-    const method = init?.method ?? 'GET';
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash || !['GET', 'HEAD'].includes(method)) {
-      throw new Error('Use a read-only HTTPS registry request');
-    }
-    if (!origins.has(url.hostname)) origins.set(url.hostname, address(url.hostname));
-    const ip = await origins.get(url.hostname)!;
-    return new Promise<Response>((resolve, reject) => {
-      const outgoing = https(url, { method, agent: false, family: 4, signal: init?.signal ?? undefined,
-        headers: Object.fromEntries(new Headers(init?.headers)), lookup: (_name, _opts, done) => done(null, ip, 4) }, (response) => {
-        const status = response.statusCode ?? 502;
-        const headers = new Headers();
-        for (const [name, value] of Object.entries(response.headers)) {
-          if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
-        }
-        const empty = method === 'HEAD' || [204, 205, 304].includes(status);
-        if (empty) response.resume();
-        resolve(new Response(empty ? null : Readable.toWeb(response) as ReadableStream<Uint8Array>, { status, headers }));
-      });
-      outgoing.once('error', reject);
-      outgoing.end();
-    });
-  };
+  return publicHttpsRequest(['GET', 'HEAD'], undefined, 'Unexpected read-only HTTPS registry request');
 }
 
 function registryPull(target: Omit<RegistryGrant, 'verifiedAt'>, request: typeof fetch): typeof fetch {

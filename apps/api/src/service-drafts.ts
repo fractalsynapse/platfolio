@@ -10,6 +10,7 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
 import { bindSpokeServiceRequests } from './spoke-service-requests.ts';
 import { bindServiceBindingPeer } from './service-binding-peer.ts';
+import { bindServiceBindingChanges } from './service-binding-changes.ts';
 
 export function bindServiceDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, apiOrigin: string, enabled: boolean,
   installed?: { worker: ReturnType<typeof customerLaunch>; teamId: string; workspaceName: string }) {
@@ -39,6 +40,7 @@ export function bindServiceDrafts(contract: ProductContract, context: KernelCont
   return {
     requests: enabled && installed ? bindSpokeServiceRequests(contract, context, installationId, siteOrigin, apiOrigin, installed) : undefined,
     peer: enabled && installed ? bindServiceBindingPeer(contract, context, installationId, apiOrigin, installed.worker) : undefined,
+    placement: enabled && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker) : undefined,
     reader: bindOperatorReader(contract, context, 'listProvidedServices', (personId, { path, query }) =>
       drafts.list(address(personId, path), Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined)),
     route: bindProtectedOperation(contract, context, 'draftService', ({ operator, path, body, headers }) =>

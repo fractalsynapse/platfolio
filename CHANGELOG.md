@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Apply approved Shared Identity connections on the consumer spoke (#288)
+
+Owners review the app environment, callback, and exact image before placing the
+credential. A private operation verifies the app's sign-in redirect, retries
+the same binding after interruption, and revokes the connection on approval.
+
 ### Added — Direct provider-spoke placement for approved identity bindings (#288)
 
 The provider checks the consumer worker's signature, saved approval, and exact

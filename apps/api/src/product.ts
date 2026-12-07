@@ -295,7 +295,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const services = role === 'spoke' ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services?.publication);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];
       const enrollment = role === 'hub' && config.marketplaceEnabled && config.hubBootstrapKey
         ? [bindMarketplaceEnrollment(contract, context, config.hubBootstrapKey, apiOrigin),
@@ -327,7 +327,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
-        planServicePublication: services?.publication?.tool };
+        planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool };
       const setup = bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status);
       const connectionReaders = bindConnectionDirectory(contract, context, config, id, workspace?.connections, setup, spokeRailway, spokeGithub);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
@@ -435,7 +435,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(processingIngress ? [processingIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
-        ...(services ? [services.route] : []), ...(services?.peer ? [services.peer] : []),
+        ...(services ? [services.route] : []), ...(services?.peer ? [services.peer] : []), ...(services?.placement ? [services.placement.route] : []),
         ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
@@ -483,7 +483,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (stopMarketplaceNotices) await stopMarketplaceNotices();
         if (stopNotificationDelivery) await stopNotificationDelivery();
         if (stopRelayExpiry) await stopRelayExpiry();
-        await services?.requests?.close();
+        await Promise.all([services?.requests?.close(), services?.placement?.close()]);
         await mcp.close();
       };
     },

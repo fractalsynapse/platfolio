@@ -3,6 +3,8 @@ import { sealServiceBindingCredential } from '../packages/contracts/src/service-
 import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import type { customerSharedIdentity } from './customer-shared-identity.ts';
+import type { ServiceBindingConsumerCommand } from '../packages/contracts/src/customer-hosting-commands.ts';
+import type { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
 
 export function customerServiceBindingProvider(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
   return async (input: ServiceBindingProviderCommand): Promise<ServiceBindingPeerResult | undefined> => {
@@ -28,7 +30,8 @@ export function customerServiceBindingProvider(team: string, identity: ReturnTyp
 }
 
 type Reply = (status: number, body: unknown) => void;
-export function customerIdentityCommands(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
+export function customerIdentityCommands(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity'],
+  consume: ReturnType<typeof customerServiceBindingConsumer>) {
   const reconcile = customerServiceBindingProvider(team, identity, bao);
   return {
     async direct(input: unknown, reply: Reply) {
@@ -40,6 +43,10 @@ export function customerIdentityCommands(team: string, identity: ReturnType<type
     async peer(input: ServiceBindingProviderCommand, reply: Reply) {
       const result = await reconcile(input);
       reply(result ? 200 : 409, result ?? null);
+    },
+    async consume(input: ServiceBindingConsumerCommand, reply: Reply) {
+      const result = await consume(input);
+      reply(result.status, 'body' in result ? result.body : null);
     },
   };
 }

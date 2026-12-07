@@ -126,5 +126,11 @@ async function verifyServiceAccess(page: Page, info: TestInfo) {
     await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 16_000 });
   await expect(page).toHaveURL(/\/dependencies\?binding=/);
+  await expect(page.getByRole('heading', { name: 'What this connection provides', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View app overview', exact: true })).toBeVisible();
   await captureLayout(page, info, 'consumer-access-approved');
+  await page.getByRole('button', { name: 'Review and connect', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Verify the pinned web deployment');
+  await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open app', exact: true })).toHaveCount(0);
 }

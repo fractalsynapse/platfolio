@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `82df430c53514e9b`.
- * MINOR 45.0.0 -> 45.1.0 (surface diff: 0 removed, 0 widened, 88 added, 2 reordered); acknowledged: Add signed peer placement and its scoped credential envelope to the private worker contract.
+ * Derived from the baseline digest `9dffae0744266a40`.
+ * MINOR 45.1.0 -> 45.2.0 (surface diff: 0 removed, 0 widened, 25 added, 0 reordered); acknowledged: Private worker command and persistence seam for the approved consumer identity binding
  */
-export const CONTRACT_VERSION: string = '45.1.0';
+export const CONTRACT_VERSION: string = '45.2.0';

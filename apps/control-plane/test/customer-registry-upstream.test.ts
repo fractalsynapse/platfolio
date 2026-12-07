@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { encryptRegistryHandoff, encryptVaultHandoff } from '../../../packages/workspaces/src/recovery-crypto.ts';
 import { customerOpenBao } from '../../../scripts/customer-openbao.ts';
 import { customerRegistryUpstream, upstreamRegistryRequest } from '../../../scripts/customer-registry-upstream.ts';
+import { publicHttpsRequest } from '../../../scripts/public-https.ts';
 
 const digest = (bytes: Buffer) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 
@@ -69,4 +70,10 @@ test('the upstream transport only accepts read-only HTTPS requests', async () =>
   const request = upstreamRegistryRequest();
   await assert.rejects(request('http://registry.example/v2/'), /read-only HTTPS/);
   await assert.rejects(request('https://registry.example/v2/', { method: 'PUT' }), /read-only HTTPS/);
+});
+
+test('the worker rejects any private address in the approved HTTPS hostname result', async () => {
+  const request = publicHttpsRequest(['POST'], async () => ['8.8.8.8', '169.254.169.254']);
+  await assert.rejects(request('https://provider.example/reconcile', { method: 'POST', body: '{}' }), /public HTTPS address/);
+  await assert.rejects(request('https://user@provider.example/reconcile', { method: 'POST' }), /Unexpected public HTTPS/);
 });

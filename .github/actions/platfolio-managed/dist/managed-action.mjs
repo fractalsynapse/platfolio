@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "45.1.0";
+var CONTRACT_VERSION = "45.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28075,11 +28075,13 @@ var RailwayInfraProvider = class {
     const refresh = stampBefore === void 0 || stampAfter === void 0 ? "unknown" : stampAfter !== stampBefore ? "redeployed" : "unchanged";
     return { ok: true, verified: present, refresh };
   }
-  /** The private worker calls this with a retained Marketplace install and its exact consumer callback. */
+  /** Verify or configure identity on the approved image and exact application callback. */
   async configureIdentityClient(input2) {
     const names = ["OIDC_ISSUER", "OIDC_JWKS_URI", "OIDC_CLIENT_ID", "OIDC_REDIRECT_URI", "OIDC_CLIENT_SECRET"];
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
-    if (!this.project || this.project.instanceId !== input2.instanceId || !project || project.description !== this.projectDescription(input2.planHash)) throw new Error("Apply the pinned plan before changing identity configuration");
+    if (!this.project || this.project.instanceId !== input2.instanceId || !project || !this.ownsBoundProject(project) || (input2.projectId ? project.id !== input2.projectId : project.description !== this.projectDescription(input2.planHash))) {
+      throw new Error("Apply the pinned plan before changing identity configuration");
+    }
     const workspace = await this.credentials.workspace();
     const environment3 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
     const service2 = environment3 && await this.serviceInEnvironment(project.id, environment3, "web", workspace);
@@ -28087,13 +28089,19 @@ var RailwayInfraProvider = class {
     const credential = await this.credentials.forEnvironment(project.id, environment3.name);
     const active = await this.instanceStatus(project.id, environment3.id, service2.id, credential);
     const callback = new URL(input2.callback);
-    if (!active || active.image !== input2.image || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
+    const digest6 = input2.image.split("@").at(-1);
+    if (active?.status !== "live" || active.image !== input2.image || active.observedDeployment?.digest !== digest6 || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
       throw new Error("The running image or callback does not match the pinned deployment");
     }
     if (input2.checkOnly) return;
-    if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
     const scope = { projectId: project.id, environmentId: environment3.id, serviceId: service2.id };
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
+    if (input2.verifyOnly) {
+      const present2 = await readNames();
+      if (!names.every((name2) => present2.includes(name2))) throw new Error("Railway could not verify the bound identity inputs");
+      return;
+    }
+    if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
       if (!names.slice(0, 4).every((name2) => input2.variables?.[name2]) || keys.some((name2) => !names.includes(name2) || !input2.variables?.[name2]) || input2.variables.OIDC_REDIRECT_URI !== input2.callback) throw new Error("Invalid OIDC placement");
@@ -28118,7 +28126,7 @@ var RailwayInfraProvider = class {
     if (!result.verified) throw new Error("Railway did not verify a new web deployment");
     const settled = await this.awaitDeployment(scope.projectId, scope.environmentId, scope.serviceId, credential, [], []);
     const observed = await this.instanceStatus(scope.projectId, scope.environmentId, scope.serviceId, credential);
-    if (settled.status !== "live" || observed?.image !== input2.image) {
+    if (settled.status !== "live" || observed?.image !== input2.image || observed.observedDeployment?.digest !== digest6) {
       throw new Error("The pinned web deployment did not become healthy");
     }
   }
@@ -30495,6 +30503,7 @@ var ServiceAdvertisementSchema = ServiceDraftInputSchema.omit({ publicDescriptio
 // packages/contracts/src/service-binding-peer.ts
 var id6 = external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 var publicKey = external_exports.string().regex(/^[A-Za-z0-9_-]{43}$/);
+var clientSecretInput = "OIDC_CLIENT_SECRET";
 function bindingCallback(raw) {
   try {
     const url3 = new URL(raw);
@@ -30522,6 +30531,18 @@ var ServiceBindingPeerResultSchema = external_exports.strictObject({
   clientId: id6.optional(),
   credentialEnvelope: external_exports.string().min(64).max(16384).regex(/^[A-Za-z0-9_-]+$/).optional()
 });
+var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
+var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
+  providerApiOrigin: ServiceBindingApiOriginSchema,
+  action: ServiceBindingPeerIntentSchema.shape.action,
+  approvalId: id6,
+  installationId: id6,
+  requestId: id6,
+  operationKey: external_exports.string().min(16).max(160),
+  callback: ServiceBindingAccessSchema.shape.callback,
+  controlPlaneIssuer: external_exports.string().min(1).max(1024),
+  environment: external_exports.enum(["production", "staging"])
+});
 var ServiceBindingProviderCommandSchema = external_exports.strictObject({
   action: ServiceBindingPeerIntentSchema.shape.action,
   teamId: id6,
@@ -30545,7 +30566,7 @@ var ServiceBindingCredentialSchema = external_exports.strictObject({
     OIDC_JWKS_URI: external_exports.url({ protocol: /^https?$/ }).max(1024),
     OIDC_CLIENT_ID: id6,
     OIDC_REDIRECT_URI: ServiceBindingAccessSchema.shape.callback,
-    OIDC_CLIENT_SECRET: external_exports.string().min(1).max(1024)
+    [clientSecretInput]: external_exports.string().min(1).max(1024)
   })
 });
 
@@ -30625,6 +30646,15 @@ var HostingTargetSchema = external_exports.object({
     images: SpokeVerifiedBuildSchema.shape.artifacts
   }).optional()
 }).strict();
+var IdentityHostingTargetSchema = HostingTargetSchema.extend({
+  provider: external_exports.literal("railway"),
+  image: external_exports.string().min(1).max(512),
+  planHash: external_exports.string().min(1).max(128),
+  projectId: external_exports.string().min(1).max(160).optional()
+});
+var ServiceBindingConsumerCommandSchema = ServiceBindingConsumerPeerSchema.extend({
+  target: IdentityHostingTargetSchema.extend({ workspaceId: external_exports.string().min(1).max(128), projectId: external_exports.string().min(1).max(160) })
+});
 var selectedRelease = { release: MarketplaceReleaseSelectionSchema.optional() };
 var empty = external_exports.object({}).strict().optional();
 var target = external_exports.object({ projectId: external_exports.string().min(1), deploymentId: external_exports.string().min(1) }).strict();
@@ -30792,6 +30822,7 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   })),
   command("marketplace-prepare-service-message", ServiceRelayPrepareSchema),
   command("service-binding-provider", ServiceBindingProviderCommandSchema),
+  command("service-binding-consumer", ServiceBindingConsumerCommandSchema),
   command("marketplace-send-service-message", PreparedServiceRelaySchema),
   command("marketplace-read-service-messages", ServiceRelayPollSchema),
   command("marketplace-acknowledge-service-message", ServiceRelayAckSchema),

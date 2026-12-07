@@ -15,6 +15,12 @@ export function postgresSpokeServiceRequests(pool: Pool, tables: { requests: str
   }
   return {
     async get({ installationId, id }) { return (await get(installationId, id)).rows[0]?.document; },
+    async pendingBindings(installationId, limit) {
+      const { rows } = await pool.query<Row>(`SELECT document FROM ${tables.requests} WHERE installation_id = $1 AND direction = 'outgoing'
+        AND COALESCE(document #>> '{consumerWork,revoke,state}', document #>> '{consumerWork,bind,state}') = 'queued'
+        ORDER BY id LIMIT $2`, [installationId, limit]);
+      return rows.map(({ document }) => document);
+    },
     async hasPlacement(appId, environment) {
       if (!uuid.test(appId)) return false;
       const { rows } = await pool.query<{ attached: boolean }>(`SELECT EXISTS (

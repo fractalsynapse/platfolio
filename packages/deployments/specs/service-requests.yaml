@@ -40,3 +40,16 @@ peerPlacement:
   retry: original_applied_scope_and_operation_key
   dependablePhases: [ placing, placed, revoking ]
   revoked: provider_observed_and_credential_erased
+consumerPlacement:
+  preview: ../../../docs/openapi.yaml#/components/schemas/BindingPlan
+  authority: interactive_consumer_team_owner
+  target: exact_applied_web_deployment_and_callback
+  pendingWork: durable_before_worker_dispatch
+  serialize: app_deployment_execution_lock
+  activeConnectionsPerEnvironment: 1
+  transport: public_https_with_dns_and_certificate_verification
+  delivery: sealed_peer_response_opened_in_consumer_worker
+  credentialStorage: scoped_consumer_vault_and_approved_web_service
+  verification: [ vault_read_back, provider_variable_presence, app_oidc_redirect ]
+  retry: original_review_target_and_peer_operation_key
+  revoke: [ disable_provider_client, remove_provider_variables, erase_consumer_vault_copy ]

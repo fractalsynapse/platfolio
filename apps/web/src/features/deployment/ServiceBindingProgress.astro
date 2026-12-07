@@ -1,0 +1,40 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from './ObservationTime.astro';
+
+interface Props {
+  operation: components['schemas']['Operation'];
+  target: string;
+  working: boolean;
+}
+const { operation, target, working } = Astro.props;
+const revoking = operation.action === 'revoke_service_binding';
+const ready = operation.state === 'succeeded';
+const checks = revoking ? [
+  { title: 'Revoke the provider client', description: 'Disable this app environment’s Keycloak client.' },
+  { title: 'Remove credentials', description: 'Clear the app inputs and the saved Vault credential.' },
+] : [
+  { title: 'Register client', description: 'Register the exact callback with the approved issuer.' },
+  { title: 'Place credentials', description: 'Verify the web service’s inputs through the private worker.' },
+  { title: 'Check issuer and redirect', description: 'Check issuer discovery and confirm the app redirects to it.' },
+  { title: 'Application sign-in', description: 'Complete sign-in through the registered callback.', needsUser: true },
+];
+---
+<p class="workspace-notice" role="status">
+  <strong>{ready ? revoking ? 'Identity access revoked' : 'Ready to test application sign-in' : working ? 'Checking the approved connection' : 'Connection needs attention'}</strong><br />
+  {target}{operation.updatedAt && <> · Last checked <ObservationTime value={operation.updatedAt} /></>}
+</p>
+<h2>Verification</h2>
+<ul class="panel workspace-list binding-checks" aria-label="Verification">
+  {checks.map(({ title, description, needsUser }) => <li>
+    <div><strong>{title}</strong><span>{description}</span></div>
+    <StatusChip tone={ready && !needsUser ? 'success' : 'neutral'}>{ready && !needsUser ? 'Verified' : 'Waiting'}</StatusChip>
+  </li>)}
+</ul>
+
+<style>
+  h2 { font-size: 1.05rem; margin-block: 1rem .55rem; }
+  .binding-checks li { justify-content: space-between; align-items: start; }
+  .binding-checks li > div { min-inline-size: 0; }
+</style>

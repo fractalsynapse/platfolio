@@ -6,6 +6,7 @@ import ImageRollbackProgress from '../../../features/deployment/ImageRollbackPro
 import AppHandover from '../../../features/deployment/AppHandover.astro';
 import AppRestoreProgress from '../../../features/deployment/AppRestoreProgress.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
+import ServiceBindingProgress from '../../../features/deployment/ServiceBindingProgress.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
@@ -51,6 +52,8 @@ const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const binding = operation.action === 'bind_service' || operation.action === 'revoke_service_binding';
+const revokingBinding = operation.action === 'revoke_service_binding';
 const backupPolicy = operation.action === 'set_backup_policy';
 const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
@@ -84,13 +87,13 @@ const update = operation.action === 'update_private_workspace';
 const appDomain = operation.action.endsWith('_app_domain');
 const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
-const title = removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
+const title = binding ? revokingBinding ? 'Revoke identity connection' : 'Connect identity service' : removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
   : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
-const progress = appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
+const progress = binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
-const heading = removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
+const heading = binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
   : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
   : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
   : stop ? ready ? 'Stopped with storage retained' : working ? 'Stopping workloads' : 'Stop needs attention'
@@ -148,12 +151,12 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint || appHealth || handover || publication || binding) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
-const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && !binding && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
 const currentEnvironment = configuring && ready && team && operation.scope.appId && operation.scope.environment
   ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
     params: { path: { teamId: team.id, appId: operation.scope.appId, environment: operation.scope.environment } },
@@ -212,7 +215,7 @@ if (handoverAddress && handoverData && Astro.request.method === 'POST') {
 const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, removalSpoke] = await Promise.all([
-  (disconnect || restore || removingSpoke || publication) && operation.planId && client.GET('/plans/{planId}', {
+  (disconnect || restore || removingSpoke || publication || binding) && operation.planId && client.GET('/plans/{planId}', {
     params: { path: { planId: operation.planId } },
   }).catch(() => null),
   removingSpoke && team && spokeId && client.GET('/teams/{teamId}/spokes/{spokeId}', {
@@ -225,10 +228,13 @@ const connectionId = disconnect && reviewed && reviewed.data?.targetConnection;
 const restorePlan = restore && reviewed ? reviewed.data : undefined;
 const restoreEnvironment = environmentName(operation.scope.environment ?? '');
 const restoreLink = restorePlan?.evidence?.find(({ link }) => link?.rel === 'railway-restore')?.link?.href;
-const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
+const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployments' : lifecyclePage ?? domainPage ?? (appHealth || binding ? environmentPage : undefined) ?? (deploymentPage || undefined) ?? draftPage ?? workspacePage ??
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 if (publication && (!routes || !app || !app.data || !environmentPage || !team)) return Astro.rewrite('/404');
+const dependencyLink = binding && reviewed && reviewed.data?.evidence?.find(({ link }) => link?.rel === 'dependencies')?.link;
+const dependencyLocation = dependencyLink && new URL(dependencyLink.href);
+const testSignIn = binding && ready && operation.evidence.find(({ link }) => link?.rel === 'application_sign_in')?.link?.href;
 const publicationDetails = publication && reviewed && reviewed.data ? reviewed.data.changes.filter((line) => /^(Contract|Availability|Audience) · /.test(line)) : [];
 const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
@@ -264,10 +270,10 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     registry={team.role === 'owner' ? base + '/connections/registry#pull-instructions' : undefined}
     recipientName={(nextOperator && nextOperator.data?.displayName) || 'the approved operator'} {error} />
 </Workspace> : <Workspace title={registryAttach ? 'Existing registry' : registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
-  {(rollback || restore || retained || removing) && environmentPage && app && app.data ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+  {(rollback || restore || retained || removing || binding) && environmentPage && app && app.data ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={base + '/apps'}>Apps</a> / <a href={base + '/apps/' + encodeURIComponent(app.data.slug)}>{app.data.displayName}</a> /
     <a href={environmentPage}>{environmentName(operation.scope.environment ?? '')}</a> /
-    <a href={lifecyclePage ?? environmentPage + '/deployments'}>{lifecyclePage ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Operation</span>
+    <a href={binding ? environmentPage + '/dependencies' : lifecyclePage ?? environmentPage + '/deployments'}>{binding ? 'Dependencies' : lifecyclePage ? 'Lifecycle' : 'Deployments'}</a> / <span aria-current="page">Operation</span>
   </nav> : <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{parent}</a> /
     {removalName && workspacePage && <><a href={workspacePage}>{removalName}</a> / </>}
     <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>}
@@ -279,21 +285,24 @@ const publicationOnHub = operation.evidence.some(({ source }) => source === 'wor
     <p>{registrySetup ? 'Check that the worker can reach the included OCI storage.'
       : registryAttach ? 'The workspace worker checks the exact image and saves the scoped credential to Vault.'
       : removalName ? removalName + ' · Production'
-      : (rollback || restore || retained || removing) && app && app.data ? app.data.displayName + ' · ' + environmentName(operation.scope.environment ?? '')
+      : (rollback || restore || retained || removing || binding) && app && app.data ? app.data.displayName + ' · ' + environmentName(operation.scope.environment ?? '')
       : retention ? ready ? 'The spoke verified the image digests in its registry.' : 'Check the copy before using it to recover the app.' : description}</p>
   </header>
-  {(restore || retained || removing) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={lifecyclePage} />}
-  <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke) && 'workspace-full']}>
+  {(restore || retained || removing || binding) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={binding ? environmentPage + '/dependencies' : lifecyclePage} />}
+  <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke || binding) && 'workspace-full']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <OperationProgress {working} {...(next ? { next } : {})} />
     {(retained || removing) && <p class:list={['workspace-notice', removing && ready && 'removal-verified']}>{description}</p>}
     {removing && <h2>{progress}</h2>}
     {removalName && removalPlan ? <WorkspaceRemovalProgress plan={removalPlan} {operation} name={removalName} />
       : restore ? <AppRestoreProgress plan={restorePlan} {operation} environment={app && app.data ? app.data.displayName + ' · ' + restoreEnvironment : restoreEnvironment}
-      {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} /> :
+      {ready} {working} waiting={restoreWaiting} /> : rollback ? <ImageRollbackProgress {operation} {ready} {working} />
+    : binding ? <ServiceBindingProgress {operation} {working} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} /> :
     <VerificationList observations={operation.evidence} label={progress} showTime={deployment || build || checkpoint || appHealth} />}
     {!restore && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
     <div class="workspace-actions">
+      {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
+      {binding && dependencyLocation && <a href={dependencyLocation.pathname + dependencyLocation.search}>Back to Dependencies</a>}
       {disconnect && <a class="button primary" href={base + '/connections' + (connectionId ? '/' + encodeURIComponent(connectionId) : '')}>
         {connectionId ? 'Back to connection' : 'Back to connections'}
       </a>}

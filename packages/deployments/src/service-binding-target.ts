@@ -1,9 +1,13 @@
 import type { Store } from '@platfolio/contracts';
 import type { ServiceAddress } from '../../contracts/src/service-drafts.ts';
+import type { ServiceBindingConsumerCommand } from '../../contracts/src/customer-hosting-commands.ts';
 import { bindingCallback } from '../../contracts/src/service-binding-peer.ts';
+import { buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackDeployment } from './image-rollback.ts';
+import { acquiredDeployment } from './acquired-release.ts';
+import { verifiedBuildPin } from './verified-build.ts';
 
-type Evidence = Pick<Store, 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'hasAppRemovalFence'>;
+type Evidence = Pick<Store, 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'hasAppRemovalFence' | 'findAppDraft'>;
 const names = ['OIDC_CLIENT_ID', 'OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_REDIRECT_URI'];
 
 export async function bindingConsumerTarget(store: Evidence, address: ServiceAddress) {
@@ -20,4 +24,31 @@ export async function bindingConsumerTarget(store: Evidence, address: ServiceAdd
       reference?.literal && reference.literal !== callback || !names.every((name) => web.env.some((row) => row.name === name)) ||
       !web.secrets.some(({ name, source }) => name === 'OIDC_CLIENT_SECRET' && (source === 'customer-held' || source === 'preserve'))) return;
   return { callback, ...matched };
+}
+
+export async function bindingHostingTarget(store: Evidence, address: ServiceAddress) {
+  const [app, matched] = await Promise.all([store.findAppDraft(address.teamId, { id: address.appId }), bindingConsumerTarget(store, address)]);
+  if (!app || !matched || matched.review.providerPlan.provider !== 'railway') return;
+  const { review, pin, record } = matched;
+  if (!review.providerTarget || !record.projectId) return;
+  const web = review.providerPlan.environments[0]!.services.find(({ name }) => name === 'web')!;
+  if (!web.image || !web.digest) return;
+  const target: ServiceBindingConsumerCommand['target'] = { id: app.id, name: app.slug, teamId: address.teamId,
+    provider: 'railway', workspaceId: review.providerTarget, projectId: record.projectId, planHash: review.providerPlan.planHash,
+    image: web.image + '@' + web.digest };
+  if (app.acquisition) {
+    const acquired = await store.readSpokeAcquisition(address.teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
+    if (!acquired || acquiredDeployment(acquired)?.source.digest !== pin.digest || !acquired.acquisition.release.images.includes(target.image)) return;
+    const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
+    target.artifact = { receiptId: acquired.receipt.id, selection: { platformId, version, descriptorDigest }, images };
+  } else {
+    const build = review.buildId ? await store.readAppBuild(review.buildId) : undefined;
+    const verified = verifiedBuildPin(build);
+    if (!build || !verified || verified.digest !== pin.digest || build.appId !== app.id || build.teamId !== address.teamId ||
+        (build.environment !== 'staging' && build.environment !== 'production') ||
+        !buildImagesMatchPlan(review.providerPlan, address.environment, verified.images)) return;
+    target.build = { id: build.id, environment: build.environment, images: verified.images };
+  }
+  return { target, callback: matched.callback, pin, digest: web.digest, deploymentId: record.id, revision: record.revision,
+    mappingRevision: review.mappingRevision, name: app.displayName, slug: app.slug };
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 const publicKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const clientSecretInput = 'OIDC_CLIENT_SECRET';
 const maxClockWindow = 120_000;
 
 export function bindingCallback(raw: string) {
@@ -30,9 +31,19 @@ export const ServiceBindingPeerResultSchema = z.strictObject({
   state: z.enum(['unconfigured', 'pending', 'placed', 'revoked']), clientId: id.optional(),
   credentialEnvelope: z.string().min(64).max(16_384).regex(/^[A-Za-z0-9_-]+$/).optional(),
 });
+export const ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
+export type ServiceBindingConsumerResult = z.infer<typeof ServiceBindingConsumerResultSchema>;
 export type ServiceBindingPeerIntent = z.infer<typeof ServiceBindingPeerIntentSchema>;
 export type ServiceBindingPeerResult = z.infer<typeof ServiceBindingPeerResultSchema>;
 export type ServiceBindingAccess = z.infer<typeof ServiceBindingAccessSchema>;
+export const ServiceBindingConsumerPeerSchema = z.strictObject({
+  providerApiOrigin: ServiceBindingApiOriginSchema,
+  action: ServiceBindingPeerIntentSchema.shape.action,
+  approvalId: id, installationId: id, requestId: id, operationKey: z.string().min(16).max(160),
+  callback: ServiceBindingAccessSchema.shape.callback,
+  controlPlaneIssuer: z.string().min(1).max(1024),
+  environment: z.enum(['production', 'staging']),
+});
 export const ServiceBindingProviderCommandSchema = z.strictObject({
   action: ServiceBindingPeerIntentSchema.shape.action,
   teamId: id, bindingId: id, requestId: id, approvalId: id, providerAppId: id,
@@ -48,7 +59,7 @@ export const ServiceBindingCredentialSchema = z.strictObject({
     OIDC_ISSUER: z.url({ protocol: /^https?$/ }).max(1024),
     OIDC_JWKS_URI: z.url({ protocol: /^https?$/ }).max(1024),
     OIDC_CLIENT_ID: id, OIDC_REDIRECT_URI: ServiceBindingAccessSchema.shape.callback,
-    OIDC_CLIENT_SECRET: z.string().min(1).max(1024),
+    [clientSecretInput]: z.string().min(1).max(1024),
   }),
 });
 

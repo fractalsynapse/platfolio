@@ -9,7 +9,7 @@ import { authorizeReviewedImages } from './reviewed-image-access.ts';
 import { privateAppBackups } from './private-app-backups.ts';
 import { privateAppRestore } from './private-app-restore.ts';
 import { privateRetainedLifecycle } from './private-retained-lifecycle.ts';
-import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
+import type { IdentityHostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { workerReportGrants, workerReportVariables } from '../../../packages/contracts/src/worker-report-grant.ts';
@@ -47,7 +47,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     appDomains(input: AppDomainTarget): ReturnType<RailwayInfraProvider['appDomains']>;
     appSecretConfiguration(input: AppSecretTarget, secrets: readonly { name: string; services: readonly string[] }[],
       value?: string): ReturnType<RailwayInfraProvider['appSecretConfiguration']>;
-    configureIdentity(target: NonNullable<IdentityClientRequest['railway']>, environment: string, callback: string, variables?: Readonly<Record<string, string>> | 'check'): Promise<void>;
+    configureIdentity(target: IdentityHostingTarget, environment: string, callback: string,
+      variables?: Readonly<Record<string, string>> | 'check' | 'verify'): Promise<void>;
     switchStagingRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin,
       bindingVariables?: Readonly<Record<string, string[]>>, recovery?: StagingCommand['recovery']): ReturnType<RailwayInfraProvider['switchStagingImages']>;
     promoteRelease(target: HostingTarget, plan: InfraPlan, previous: MarketplaceReleasePin, staged: MarketplaceReleasePin,
@@ -330,16 +331,23 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     },
     restoreRecovery: privateAppRestore(team, { perform, sources, aliasServices, authorize }),
     async configureIdentity(target, environment, callback, variables) {
-      if (target.teamId !== team || !target.artifact.images.includes(target.image)) throw new Error('Invalid hosting scope');
+      const { artifact, build } = target;
+      if (target.teamId !== team || artifact && build || !(artifact?.images.includes(target.image) ||
+          build?.images.some((image) => buildImageName(image) + '@' + image.digest === target.image))) throw new Error('Invalid hosting scope');
+      const readOnly = variables === 'check' || variables === 'verify';
       await perform(target, async (driver, credentials) => {
-        const retained = await sources.retained(target.artifact);
+        const retained = artifact && await sources.retained(artifact);
         const alias = retained?.images.get(target.image);
         const services = alias ? await observed(driver, target) : [];
         const web = services.find((service) => service.environment === environment && service.name === physicalServiceName('web', environment));
         const image = alias && web?.image === alias ? alias : target.image;
-        if (variables !== 'check') await authorize(target.artifact, retained, [image], credentials);
+        if (!readOnly) {
+          if (artifact) await authorize(artifact, retained, [image], credentials);
+          else if (sources.built) credentials.set(image, await sources.built(target));
+        }
         await driver.configureIdentityClient({ instanceId: target.id, environment, image, planHash: target.planHash, callback,
-          ...(variables === 'check' ? { checkOnly: true } : variables ? { variables } : {}) });
+          ...(target.projectId ? { projectId: target.projectId } : {}),
+          ...(variables === 'check' ? { checkOnly: true } : variables === 'verify' ? { verifyOnly: true } : variables ? { variables } : {}) });
       });
     },
     bindInstance(target) {

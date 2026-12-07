@@ -29,7 +29,18 @@ const conflict = { status: 409, reason: 'This request already has different save
 const unavailable = { status: 503, reason: 'The service directory is unavailable. Check the marketplace connection and try again.' } as const;
 
 function binding(record: SpokeServiceRequest): Types['Binding'] {
-  const { id, consumer, serviceId, decision, receipt, deliveryFailedAt } = record;
+  const { id, consumer, serviceId, decision, receipt, deliveryFailedAt, consumerWork, bindingCallback } = record;
+  const work = consumerWork?.revoke ?? consumerWork?.bind;
+  if (work) {
+    const ready = !consumerWork?.revoke && work.state === 'succeeded';
+    const state = work.state === 'uncertain' ? 'failed' : work.state === 'queued' ? 'verifying' : ready ? 'ready' : 'revoked';
+    const evidence = { source: 'worker' as const, freshness: 'current' as const, observedAt: work.observedAt ?? work.startedAt,
+      result: work.state === 'queued' ? 'pending' as const : work.state === 'uncertain' ? 'failed' as const : 'verified' as const,
+      reference: work.planId };
+    return { id, consumer, serviceId, state, evidence: [evidence],
+      ...(ready && bindingCallback ? { environmentUrl: new URL(bindingCallback).origin,
+        credentialPresence: { name: 'OIDC_CLIENT_SECRET', status: 'set' as const, destination: 'Railway · web', evidence } } : {}) };
+  }
   const state = decision?.choice === 'approve' ? 'approved' : decision || deliveryFailedAt ? 'failed' : 'requested';
   const observedAt = decision?.at ?? receipt?.acceptedAt ?? deliveryFailedAt ?? record.startedAt;
   const result = state === 'failed' ? 'failed' : decision || receipt ? 'verified' : 'pending';

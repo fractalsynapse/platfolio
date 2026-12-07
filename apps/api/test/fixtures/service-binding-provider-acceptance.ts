@@ -7,7 +7,7 @@ import { customerSharedIdentity } from '../../../../scripts/customer-shared-iden
 import type { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 
 export const fixtureCallback = 'https://app-fixture.up.railway.app/auth/callback';
-const issuer = 'https://realm.fixture.test/realms/shared';
+export const issuer = 'https://realm.fixture.test/realms/shared';
 const protocol = issuer + '/protocol/openid-connect';
 const clients = 'https://realm.fixture.test/admin/realms/shared/clients';
 const adminSecret = 'fixture-keycloak-manager-secret-1234';
@@ -30,7 +30,7 @@ export function fixtureBindingProvider(team: string) {
     },
     async deleteClient(id, environment) { vault.delete(JSON.stringify(['clients', id, environment])); },
   };
-  let client: { id: string; enabled: boolean } | undefined;
+  const registered = new Map<string, { id: string; enabled: boolean }>();
   const writes = { create: 0, issue: 0, revoke: 0 };
   const keycloak: typeof fetch = async (input, init) => {
     const url = String(input);
@@ -42,19 +42,23 @@ export function fixtureBindingProvider(team: string) {
       return Response.json({ access_token: 'fixture-admin-token' });
     }
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-admin-token');
-    if (url.startsWith(clients + '?search=false&clientId=')) return Response.json(client ? [client] : []);
+    if (url.startsWith(clients + '?search=false&clientId=')) {
+      const client = registered.get(new URL(url).searchParams.get('clientId')!);
+      return Response.json(client ? [client] : []);
+    }
     if (url === clients && init?.method === 'POST') {
-      assert.equal(client, undefined);
-      client = { ...JSON.parse(String(init.body)), id: 'fixture-client' };
+      const details = JSON.parse(String(init.body)) as { clientId: string; enabled: boolean };
+      assert.equal(registered.has(details.clientId), false);
+      registered.set(details.clientId, { ...details, id: details.clientId });
       writes.create++;
       return new Response(null, { status: 201 });
     }
-    if (url === clients + '/fixture-client/client-secret') {
+    const client = registered.get(url.slice(clients.length + 1).split('/')[0]!);
+    if (client && url === clients + '/' + client.id + '/client-secret') {
       writes.issue++;
       return Response.json({ value: clientSecret });
     }
-    if (url === clients + '/fixture-client' && init?.method === 'PUT') {
-      assert.ok(client);
+    if (client && url === clients + '/' + client.id && init?.method === 'PUT') {
       client.enabled = false;
       writes.revoke++;
       return new Response(null, { status: 204 });
