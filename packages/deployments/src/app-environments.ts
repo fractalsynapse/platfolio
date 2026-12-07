@@ -91,6 +91,14 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
   async function recordedDeployment(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
     const result = describe(draft);
     const current = await store.latestAppDeployment(address);
+    if (current?.action === 'remove' && current.removal) {
+      const saved = await store.readAppDeploymentEvidence({ ...address, id: current.id });
+      const href = (saved?.review as DeploymentReview | undefined)?.plan.review?.href;
+      return { ...result, state: 'unconfigured', evidence: [{ source: 'provider', freshness: 'current',
+        observedAt: current.updatedAt, result: 'verified', reference: 'Environment removal verified',
+        ...(href ? { link: { rel: 'environment-removal', href: new URL('/dashboard/operations/' + current.id, href).href } } : {}),
+      }] };
+    }
     if (!current?.observed?.length) return result;
     const [recorded, availability] = await Promise.all([store.readAppDeploymentEvidence({ ...address, id: current.id }),
       store.notificationInbox.availability(address)]);

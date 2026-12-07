@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RailwayEnvironmentRemovalResultSchema } from './railway-environment-removal.ts';
 
 export const AppDeploymentServiceSchema = z.strictObject({
   service: z.string().min(1), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
@@ -10,7 +11,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   actorId: z.string().min(1).max(160),
   appId: z.uuid(),
   environment: z.string().min(1).max(63),
-  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release', 'rollback_images', 'restore', 'stop_keep_data', 'resume']),
+  action: z.enum(['deploy', 'redeploy', 'stage_release', 'promote_release', 'rollback_images', 'restore', 'stop_keep_data', 'resume', 'remove']),
   state: z.enum(['queued', 'applying', 'failed', 'uncertain', 'succeeded', 'cancelled']),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -19,10 +20,11 @@ export const AppDeploymentRecordSchema = z.strictObject({
   projectId: z.string().min(1).max(160).optional(),
   previous: z.uuid().optional(),
   restoredVolume: z.string().min(1).max(128).optional(),
+  removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'secret_required', 'pin_changed', 'registry', 'volume_changed',
     'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy', 'rollback_unhealthy', 'recovery_required',
-    'restore_approval', 'restore_writers', 'restore_data', 'restore_volume']).optional(),
+    'restore_approval', 'restore_writers', 'restore_data', 'restore_volume', 'removal_dependants', 'removal_pending']).optional(),
 });
 export type AppDeploymentRecord = z.infer<typeof AppDeploymentRecordSchema>;
 
@@ -46,6 +48,8 @@ export function queuedAppDeployment({ id, teamId, actorId, appId, environment, a
 }
 
 export const appDeploymentInProgress = (record: AppDeploymentRecord) => ['queued', 'applying', 'uncertain'].includes(record.state);
+export const appRemovalFencesBindings = (record: AppDeploymentRecord) => record.action === 'remove' &&
+  (appDeploymentInProgress(record) || record.state === 'succeeded' || record.attempts > 0);
 
 export interface AppDeployments {
   reserveAppDeployment(intent: AppDeploymentIntent): Promise<AppDeploymentRecord | undefined>;
@@ -55,4 +59,6 @@ export interface AppDeployments {
   pendingAppDeployments(teamId: string): Promise<AppDeploymentRecord[]>;
   writeAppDeployment(next: AppDeploymentRecord): Promise<AppDeploymentRecord | undefined>;
   withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined>;
+  hasAppRemovalFence(appId: string, environment?: string): Promise<boolean>;
+  hasAppRemovalDependants(appId: string, environment: string): Promise<boolean>;
 }

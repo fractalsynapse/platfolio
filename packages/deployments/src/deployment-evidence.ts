@@ -8,6 +8,12 @@ export function deploymentEvidence(record: Record): Operation['evidence'] {
   const { action, state, updatedAt: observedAt } = record;
   const verified = { source: 'provider', freshness: 'current', result: 'verified', observedAt } as const;
   if (action === 'stop_keep_data' && state === 'succeeded') return [{ ...verified, reference: 'Workloads stopped and storage retained' }];
+  if (action === 'remove' && record.removal) {
+    if (state === 'succeeded') return [{ ...verified, reference: 'Railway verified the reviewed workloads and volumes are gone' }];
+    const { workloadsRemaining, volumesRemaining, volumesPendingDeletion } = record.removal;
+    return [{ ...verified, result: 'pending', reference: `Remaining workloads ${workloadsRemaining.length} · ` +
+      `Remaining volumes ${volumesRemaining.length} · Volumes pending deletion ${volumesPendingDeletion.length}` }];
+  }
   const evidence = (record.observed ?? []).map(({ service, digest }) => ({ ...verified, reference: service + ' · ' + digest }));
   if (state === 'succeeded' && action === 'restore') evidence.push({ ...verified, reference: 'Replacement volume, application data and health' });
   if (state === 'succeeded' && action === 'resume') evidence.unshift({ ...verified, reference: 'Same storage and release verified after resume' });

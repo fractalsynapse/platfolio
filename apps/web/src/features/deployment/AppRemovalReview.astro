@@ -1,0 +1,53 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props { plan: components['schemas']['Plan']; team: string; app: string; environment: string }
+const { plan, team, app, environment } = Astro.props;
+const blocked = plan.blockers.length > 0;
+const resources = [
+  ...(plan.services ?? []).map(({ service, kind }) => ({ label: service, detail: kind === 'storage' ? 'Database workload' : 'App workload' })),
+  ...plan.changes.slice(2).map((effect) => ({ label: effect, detail: undefined })),
+];
+---
+{blocked ? <>
+  <h2>Removal target</h2>
+  <WorkspaceFacts stacked>
+    <div><dt>Team</dt><dd>{team}</dd></div>
+    <div><dt>App</dt><dd>{app}</dd></div>
+    <div><dt>Environment</dt><dd>{environment}</dd></div>
+  </WorkspaceFacts>
+</> : <>
+  <div class="workspace-error removal-notice">
+    <strong>This removes {environment.toLowerCase()} and its attached storage</strong>
+    <div>{plan.changes[0]}</div>
+  </div>
+  <div class="workspace-launch-layout removal-layout">
+    <section aria-labelledby="remove-resources">
+      <h2 id="remove-resources">Remove</h2>
+      <ul class="panel workspace-list">
+        {resources.map(({ label, detail }) => <li>
+          <div>{detail ? <><strong>{label}</strong><span>{detail}</span></> : label}</div>
+          <span class="delete-chip"><StatusChip tone="danger">Delete</StatusChip></span>
+        </li>)}
+      </ul>
+    </section>
+    <section aria-labelledby="retain-resources">
+      <h2 id="retain-resources">Retain</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Other environments</dt><dd>Outside this removal scope</dd></div>
+        <div><dt>Release history and operation record</dt><dd>Available in this workspace</dd></div>
+        <div><dt>Separate exports</dt><dd>Previously exported copies are outside this removal scope.</dd></div>
+      </WorkspaceFacts>
+    </section>
+  </div>
+</>}
+
+<style>
+  .delete-chip { margin-inline-start: auto; align-self: start; }
+  .removal-notice { border-color: transparent; }
+  @container (min-width: 46rem) {
+    .removal-layout { grid-template-columns: minmax(0, 1fr) minmax(0, .42fr); }
+  }
+</style>

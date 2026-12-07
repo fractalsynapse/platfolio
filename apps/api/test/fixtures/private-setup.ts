@@ -29,6 +29,8 @@ const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
 const project = 'platfolio-private-setup-' + randomBytes(4).toString('hex');
 const wholeSpoke = process.argv.includes('--whole-spoke');
+const rehearseRemoval = process.argv.includes('--app-removal');
+assert.ok(!wholeSpoke || !rehearseRemoval, 'Choose one app or workspace rehearsal');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
 const execute = promisify(execFile);
@@ -294,7 +296,8 @@ try {
       ...(external ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: registryUser,
         PLATFOLIO_RETAINED_REGISTRY_PASSWORD: registryPassword } : {}),
       PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
-      PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile }));
+      PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1' } : {}) }));
     runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
       { ...state, ...recoveryInventory?.env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) }));
     runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
@@ -310,6 +313,7 @@ try {
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1', PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP: '1' } : {}),
       PLAYWRIGHT_REGISTRY_MODE: external ? 'existing' : 'included',

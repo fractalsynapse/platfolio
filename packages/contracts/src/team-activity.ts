@@ -39,7 +39,8 @@ export function buildTeamActivity(build: AppBuild, prior?: AppBuild['state']): T
 
 export function deploymentTeamActivity(deployment: AppDeploymentRecord, prior?: AppDeploymentRecord['state']): TeamActivityWrite | undefined {
   if (prior === deployment.state) return;
-  const type = prior === undefined ? 'deployment_requested' : deployment.state === 'succeeded' && deployment.observed?.length ? 'deployment_verified'
+  const type = prior === undefined ? 'deployment_requested' : deployment.state === 'succeeded' &&
+    (deployment.observed?.length || deployment.action === 'remove' && deployment.removal) ? 'deployment_verified'
     : deployment.state === 'failed' ? 'deployment_blocked' : deployment.state === 'uncertain' ? 'deployment_unconfirmed'
       : deployment.state === 'cancelled' ? 'deployment_cancelled' : undefined;
   if (!type) return;

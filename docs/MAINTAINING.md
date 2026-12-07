@@ -168,6 +168,15 @@ Docker client pulls the pinned image through the spoke gateway using a
 separate scoped key. The setup form for attaching new credentials is a separate
 workflow. [Distribution registry configuration](https://distribution.github.io/distribution/about/configuration/#htpasswd)
 
+Use `pnpm exec tsx apps/api/test/fixtures/private-setup.ts --app-removal` to rehearse
+removing only Starter Web staging. The browser checks the approved target and
+reviews the workloads and volumes before it approves. The isolated Railway
+fixture schedules disk deletion, reports it pending, then reports the disk and
+workloads gone. The browser checks the production release pin afterward. Run
+the default owner setup rehearsal separately for promotion, rollback, and restore.
+On Railway, queued volume deletion can take up to 48 hours. Check the saved
+operation to confirm completion. [Railway volume deletion](https://docs.railway.com/volumes/reference#deletion-and-restoration)
+
 ### Rehearse whole-spoke recovery
 
 Run the private owner fixture with `--whole-spoke` to exercise the offline Compose adapter. It

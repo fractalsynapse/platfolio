@@ -7,7 +7,7 @@ export const appKinds: Record<components['schemas']['PlatformKind'], string> = {
   starter_template: 'Source project', shared_service: 'Shared service', hosted_application: 'Hosted application',
 };
 
-export const environmentLabels = {
+const environmentLabels = {
   unconfigured: { label: 'Not configured', tone: 'neutral' },
   ready: { label: 'Ready to deploy', tone: 'info' },
   applying: { label: 'Deploying', tone: 'info' },
@@ -16,6 +16,14 @@ export const environmentLabels = {
   stopped: { label: 'Stopped', tone: 'neutral' },
   unknown: { label: 'Health unconfirmed', tone: 'attention' },
 } as const satisfies Record<Environment['state'], { label: string; tone: string }>;
+
+export function environmentRemovalEvidence(environment: Environment) {
+  return environment.evidence.find(({ link }) => link?.rel === 'environment-removal');
+}
+
+export function environmentStatus(environment: Environment) {
+  return environmentRemovalEvidence(environment) ? { label: 'Removed', tone: 'neutral' } as const : environmentLabels[environment.state];
+}
 
 export const deploymentLabels = {
   waiting: { label: 'Waiting', tone: 'neutral' },

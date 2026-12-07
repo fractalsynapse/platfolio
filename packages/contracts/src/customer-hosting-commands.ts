@@ -282,6 +282,7 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('hosting-redeploy', boundEnvironment),
   command('hosting-redeploy-reviewed', ReviewedRedeploySchema),
   command('hosting-retained-lifecycle', RetainedLifecycleCommandSchema),
+  command('hosting-environment-removal', EnvironmentRemovalCommandSchema),
 ]);
 
 export const MarketplaceCopyStatusSchema = z.discriminatedUnion('state', [

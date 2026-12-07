@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import Workspace from '../../../layouts/Workspace.astro';
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
+import AppRemovalReview from '../../../features/deployment/AppRemovalReview.astro';
 import { environmentName } from '../../../features/deployment/app-overview.ts';
 import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
@@ -31,8 +32,9 @@ const rollback = plan.action === 'rollback_images';
 const restore = plan.action === 'restore';
 const resume = plan.action === 'resume';
 const stop = plan.action === 'stop_keep_data';
+const removing = plan.action === 'remove';
 const retained = resume || stop;
-const lifecycle = restore || retained;
+const lifecycle = restore || retained || removing;
 const imageUpdate = staging || promotion || rollback;
 const appDomain = plan.action.endsWith('_app_domain');
 const deployment = (plan.action === 'deploy' || redeploy || imageUpdate || lifecycle) && plan.scope.appId && plan.scope.environment
@@ -49,7 +51,8 @@ const update = plan.action === 'update_private_workspace';
 const domain = appDomain || plan.action.endsWith('_workspace_domain');
 const disconnectName = connectionChangeName(plan.action);
 const disconnect = Boolean(disconnectName);
-const title = stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
+const title = removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
+  : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
   : disconnect ? `Review ${disconnectName} disconnection` : domain ? 'Review domain change' : update ? 'Review workspace update' : 'Review launch';
 const environmentPath = app && app.data && plan.scope.environment ? teamPath + '/apps/' + encodeURIComponent(app.data.slug) +
   '/environments/' + encodeURIComponent(plan.scope.environment) : undefined;
@@ -68,19 +71,24 @@ const installer = launch && plan.proposed?.releaseId ? (await client.GET('/spoke
   params: { path: { releaseId: plan.proposed.releaseId } },
 }).catch(() => null))?.data : undefined;
 const installerLabel = spokePackageLabel(installer?.version, plan.proposed?.sourceCommit);
+const removalTarget = removing && app?.data && deployment ? app.data.slug + '/' + deployment.environment : undefined;
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const digest = String(form?.get('digest') ?? '');
   const key = String(form?.get('requestKey') ?? '');
   const params = { path, header: { 'Idempotency-Key': key } };
-  const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest } }).catch(() => null);
-  if (approval?.data) {
-    const executor = appDomain ? productClient(Astro.request, identity.access, 20000) : client;
-    const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
-    if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
-    error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
-  } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
+  if (removing && (!removalTarget || form?.get('removeTarget') !== removalTarget)) {
+    error = 'Enter the exact app and environment to confirm removal.';
+  } else {
+    const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest } }).catch(() => null);
+    if (approval?.data) {
+      const executor = appDomain ? productClient(Astro.request, identity.access, 20000) : client;
+      const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
+      if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
+      error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
+    } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
+  }
 }
 ---
 <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback ? teamPath + '/deployments' : back}>
@@ -96,7 +104,7 @@ if (Astro.request.method === 'POST') {
       : 'Review which apps use this Railway connection and which actions require fresh access.')
       : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
   </header>
-  {restore && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + '/lifecycle'} />}
+  {(restore || removing) && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + '/lifecycle'} />}
   <section class:list={['workspace-block', (rollback || lifecycle) && 'workspace-full', launch && 'launch-review']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
@@ -104,10 +112,11 @@ if (Astro.request.method === 'POST') {
     {staging && <p class="workspace-notice">Deploy the acquired release to staging. Production keeps its current release.</p>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
     {!rollback && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
-      <h2>{stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : 'Before you can deploy'}</h2>
+      <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : 'Before you can deploy'}</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message }) => <li>{message}</li>)}</ul>
     </section>}
-    {retained ? <RetainedLifecycleReview {plan} target={app?.data?.displayName + ' · ' + environmentName(deployment?.environment ?? '')} />
+    {removing ? <AppRemovalReview {plan} team={team.displayName} app={app?.data?.displayName ?? ''} environment={environmentName(deployment?.environment ?? '')} />
+    : retained ? <RetainedLifecycleReview {plan} target={app?.data?.displayName + ' · ' + environmentName(deployment?.environment ?? '')} />
     : rollback && environmentPath ? <ImageRollbackReview {plan} app={app?.data?.displayName ?? ''} /> : restore ? <>
       <h2>Restore scope</h2>
       <WorkspaceFacts>
@@ -161,12 +170,18 @@ if (Astro.request.method === 'POST') {
         {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}</div>
     </li>)}</ul>}
     </>}
-    <form method="post" class:list={['workspace-form', rollback && 'rollback-approval']}>
+    <form method="post" class:list={['workspace-form', rollback && 'rollback-approval', removalTarget && !plan.blockers.length && 'panel remove-confirmation']}>
       <input type="hidden" name="digest" value={plan.digest} />
       <input type="hidden" name="requestKey" value={randomUUID()} />
+      {removalTarget && !expired && !plan.blockers.length && <>
+        <h2>Confirm the target</h2>
+        <label for="remove-target"><span>Type <code>{removalTarget}</code> to confirm</span></label>
+        <input id="remove-target" name="removeTarget" required autocomplete="off" spellcheck="false" />
+        <p>Export a newer copy first if you need to keep more recent data.</p>
+      </>}
       <div class="workspace-actions">
-        {!expired && !plan.blockers.length && <button class:list={['button', disconnect ? 'workspace-destructive' : 'primary']}
-          type="submit">{stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        {!expired && !plan.blockers.length && <button class:list={['button', disconnect || removing ? 'workspace-destructive' : 'primary']}
+          type="submit">{removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? 'Approve staging update' : redeploy ? 'Redeploy the current pin' : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
         {rollback && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
         <a href={stagingEvidence?.link ? new URL(stagingEvidence.link.href).pathname : back}>{lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>
       </div>
@@ -180,4 +195,7 @@ if (Astro.request.method === 'POST') {
   .launch-review-panels, .launch-review > .workspace-notice, .launch-review > form { margin-top: 1rem; }
   .launch-review-panels .workspace-highlight > p { margin-bottom: .35rem; }
   .rollback-approval { margin-top: 1rem; }
+  .remove-confirmation { max-width: none; padding: 1rem; margin-block-start: 1.25rem; gap: .65rem; }
+  .remove-confirmation input { max-width: 42rem; }
+  .remove-confirmation h2, .remove-confirmation p { margin: 0; }
 </style>

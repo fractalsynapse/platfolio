@@ -11,6 +11,7 @@ import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
 import { reviewAppRestore, type AppRestore, type CheckRestore } from './app-restore.ts';
 import { retainedLifecycleAction, retainedLifecycleReviews, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
+import type { RailwayEnvironmentRemoval } from '@platfolio/contracts';
 
 type Plan = components['schemas']['Plan'];
 type Connection = components['schemas']['Connection'];
@@ -36,6 +37,7 @@ export type DeploymentReview = {
   rollbackWitness?: ImageRollbackResult['witness'];
   restore?: AppRestore;
   retainedPlacement?: RailwayRetainedPlacement;
+  removal?: RailwayEnvironmentRemoval;
   stagingMappingRevision?: string;
   redeployService?: string;
   mappingRevision: string;
@@ -374,7 +376,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const settings = environments.find(({ name }) => name === environment);
     if (!app || !settings) return { status: 404 } as const;
     if (retainedLifecycleAction(input.action)) return retained(address, input, hash(key), settings.revision);
-    if ((await store.latestAppDeployment(address))?.action === 'stop_keep_data') {
+    const currentAction = (await store.latestAppDeployment(address))?.action;
+    if (currentAction === 'remove') return { status: 422, reason: 'This environment has been removed.' } as const;
+    if (currentAction === 'stop_keep_data') {
       return { status: 422, reason: 'Resume the stopped environment before changing its deployment.' } as const;
     }
     if (input.action === 'restore') return reviewAppRestore(store, siteOrigin, installationId, address, app, input, hash(key), settings.revision, checkRestore);

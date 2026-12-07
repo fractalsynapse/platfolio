@@ -15,17 +15,28 @@ const snapshotRecords = new Map<string, string>();
 const record = (environment: string) => records.get(environment) ?? 'original Starter Web fixture record';
 let lastEvent = '';
 
+async function publishVolumeFixture() {
+  const path = process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE;
+  if (path) await writeFile(path, JSON.stringify(provider.volumes), { mode: 0o600 });
+}
+
 async function applyRecoveryEvent() {
   const path = process.env.PLAYWRIGHT_RAILWAY_RECOVERY_FILE;
   if (!path) return;
   const event = await readFile(path, 'utf8').then((value) => JSON.parse(value) as {
-    action: 'change-data' | 'swap' | 'stop'; environmentId: string; id: string;
+    action: 'change-data' | 'swap' | 'stop' | 'confirm-volume-deletion'; environmentId: string; id: string;
   }, (error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
   if (!event || event.id === lastEvent) return;
   const { environmentId } = event;
   const environment = provider.environments.get(environmentId);
   assert.equal(environment?.name, 'staging');
   if (event.action === 'change-data') records.set(environmentId, 'newer Starter Web fixture record');
+  else if (event.action === 'confirm-volume-deletion') {
+    assert.equal(process.env.PLAYWRIGHT_APP_REMOVAL, '1');
+    const pending = provider.volumes.filter((volume) => volume.environmentId === environmentId && volume.pendingDeletion);
+    assert.equal(pending.length, 1);
+    provider.volumes = provider.volumes.filter((volume) => volume.id !== pending[0]?.id);
+  }
   else if (event.action === 'stop') {
     for (const [key, instance] of provider.instances) {
       if (key.startsWith(environmentId + ':') && instance.domains.length) instance.status = 'REMOVED';
@@ -111,6 +122,14 @@ globalThis.fetch = async (input, init) => {
   assert.ok(approved, 'Provider mutation requires the approved fixture workspace');
   try {
     await applyRecoveryEvent();
+    if (operation === 'volumeDelete' && process.env.PLAYWRIGHT_APP_REMOVAL === '1') {
+      const volume = provider.volumes.find(({ id }) => id === variables.volumeId);
+      assert.ok(volume);
+      assert.equal(provider.environments.get(volume.environmentId)?.name, 'staging');
+      volume.pendingDeletion = true;
+      await publishVolumeFixture();
+      return Response.json({ data: { volumeDelete: true } });
+    }
     const data = await provider.graphql({ operation, query, variables, credential: await provider.workspace() });
     if (operation === 'volumeInstanceBackupCreate') {
       const volume = provider.volumes.find(({ id }) => 'attachment-' + id === variables.volumeInstanceId);
@@ -122,9 +141,7 @@ globalThis.fetch = async (input, init) => {
       for (const { node } of edges) if (node.serviceId === '') node.serviceId = null;
     }
     if (operation === 'environment.serviceInstances') await markOutage(data, String(variables.environmentId));
-    if (operation === 'volumeCreate' && process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE) {
-      await writeFile(process.env.PLAYWRIGHT_RAILWAY_VOLUME_FILE, JSON.stringify(provider.volumes), { mode: 0o600 });
-    }
+    if (operation === 'volumeCreate') await publishVolumeFixture();
     return Response.json({ data });
   } catch (error) {
     return Response.json({ errors: [{ message: String(error) }] });

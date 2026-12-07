@@ -5,7 +5,7 @@ import StatusChip from '../../../../../../../../features/account/StatusChip.astr
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
-import { appRoutes, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, deploymentPin, environmentName, environmentRemovalEvidence, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 const scope = await readAppPage(Astro);
@@ -18,7 +18,7 @@ const path = { teamId: team.id, appId: app.id, environment };
 const pointId = Astro.url.searchParams.get('point');
 const form = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : null;
 const action = form?.get('lifecycleAction');
-const retainedChange = action === 'stop_keep_data' || action === 'resume';
+const retainedChange = action === 'stop_keep_data' || action === 'resume' || action === 'remove';
 const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST' && !pointId && !retainedChange;
 const cursor = Astro.url.searchParams.get('cursor');
 const pointsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points' as const;
@@ -38,6 +38,7 @@ const verified = lastProviderDeployment(current.data);
 const pin = current.data.applied;
 const stopped = current.data.state === 'stopped';
 const retainedEvidence = current.data.evidence.find(({ link }) => link?.rel === 'retained-lifecycle');
+const removalEvidence = environmentRemovalEvidence(current.data);
 const resumed = !stopped && Boolean(retainedEvidence);
 const retainedVolumes = current.data.evidence.filter(({ link }) => link?.rel === 'retained-volume').flatMap(({ reference }) => reference ?? []);
 const imageSources = [...new Set(pin?.images?.flatMap(({ repository }) => repository ?? []) ?? [])];
@@ -175,13 +176,19 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
     : <p class="workspace-notice">Restore point inventory is unavailable for this environment.</p>}
     {inventory?.data?.nextCursor && <a href={lifecycle + '?cursor=' + encodeURIComponent(inventory.data.nextCursor)}>Older restore points</a>}
   </section>
-  {pin && !stopped && <section class="workspace-block workspace-full">
+  {removalEvidence?.link && <section class="workspace-block workspace-full">
+    <h2>{environmentName(environment)} removed</h2>
+    <a class="button secondary" href={new URL(removalEvidence.link.href).pathname}>View removal evidence</a>
+  </section>}
+  {pin && <section class="workspace-block workspace-full">
     <h2>Stop or remove</h2>
-    <p>Stop workloads in {environmentName(environment)} and keep the attached storage and current release.</p>
+    <p>{stopped ? 'Review permanent removal of the stopped workloads and attached disks.'
+      : 'Stop workloads and keep the data, or review permanent removal of this environment’s resources.'}</p>
     <form method="post" class="workspace-actions">
       <input type="hidden" name="requestKey" value={requestKey} />
       <input type="hidden" name="pin" value={pin.digest} />
-      <button name="lifecycleAction" value="stop_keep_data" class="button secondary" type="submit">Review stop with data retained</button>
+      {!stopped && <button name="lifecycleAction" value="stop_keep_data" class="button secondary" type="submit">Review stop with data retained</button>}
+      <button name="lifecycleAction" value="remove" class="button secondary" type="submit">Review permanent removal</button>
     </form>
   </section>}
   </>}

@@ -48,13 +48,29 @@ export function sharedServiceWorker(teamId: string, release: Acquired) {
   };
 }
 
-export async function verifySharedServiceDeployment({ client, mcp, owner, outside, path, pin, provider }: {
+export async function verifySharedServiceDeployment({ client, mcp, owner, outside, teamId, release, provider }: {
   client: () => ReturnType<typeof createProductClient>; mcp: Client;
-  owner: { Authorization: string }; outside: { Authorization: string }; path: { teamId: string; appId: string };
-  pin: Acquired['receipt']['pin']; provider: RailwayMock;
+  owner: { Authorization: string }; outside: { Authorization: string }; teamId: string;
+  release: Acquired['receipt']; provider: RailwayMock;
 }) {
-  const scope = { ...path, environment: 'production' };
   const key = () => ({ 'Idempotency-Key': randomUUID() });
+  const { id: receiptId, releaseId, pin } = release;
+  const receipt = await client().POST('/teams/{teamId}/receipts', {
+    headers: owner, params: { path: { teamId }, header: key() }, body: { releaseId },
+  });
+  assert.equal(receipt.data?.id, receiptId);
+  const service = await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: { teamId, requestKey: randomUUID(), input: {
+    slug: 'shared-identity', displayName: 'Shared Identity', source: { kind: 'acquisition', receiptId, releaseId },
+  } } });
+  assert.equal(service.isError, false, JSON.stringify(service.structuredContent));
+  const operation = (service.structuredContent as { result: components['schemas']['Operation'] }).result;
+  assert.equal(operation.state, 'succeeded');
+  assert.ok(operation.scope.appId);
+  const path = { teamId, appId: operation.scope.appId };
+  const app = await client().GET('/teams/{teamId}/apps/{appId}', { headers: owner, params: { path } });
+  assert.equal(app.data?.kind, 'shared_service');
+  assert.deepEqual(app.data?.source, pin);
+  const scope = { ...path, environment: 'production' };
   assert.equal((await client().POST('/teams/{teamId}/apps/{appId}/environments', {
     headers: owner, params: { path, header: key() }, body: { name: 'production' },
   })).response.status, 201);

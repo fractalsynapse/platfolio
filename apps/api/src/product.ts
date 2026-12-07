@@ -6,7 +6,8 @@ import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { ImageRollbackResultSchema, ApplyResultSchema, EndpointKeySource, IdentityConfigSchema, JwksIdentityProvider, RailwayRetainedPlacementSchema,
-  MarketplaceRecoveryResultSchema, MarketplaceRecoveryPreparedSchema, StateSnapshotSchema } from '@platfolio/contracts';
+  MarketplaceRecoveryResultSchema, MarketplaceRecoveryPreparedSchema, StateSnapshotSchema,
+  RailwayEnvironmentRemovalSchema, RailwayEnvironmentRemovalResultSchema } from '@platfolio/contracts';
 import { configuredIdentityMail, customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { ExtensionDescriptor } from '@platfolio/kernel';
 import { MCP_METADATA_PATH, MCP_PATH, productMcp } from '@platfolio/mcp';
@@ -192,6 +193,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const code = (response.detail as { code?: unknown } | undefined)?.code;
           if (code === 'recovery-placement-changed') return 'pin_changed';
           if (code === 'recovery-image-unavailable') return 'registry';
+        },
+        async removeEnvironment(input) {
+          const response = await worker.call('hosting-environment-removal', input);
+          if (response.ok) return (input.mode === 'remove' ? RailwayEnvironmentRemovalResultSchema
+            : RailwayEnvironmentRemovalSchema).safeParse(response.body).data;
+          if (response.status === 409 && (response.detail as { code?: unknown } | undefined)?.code === 'recovery-placement-changed') {
+            return 'pin_changed';
+          }
         },
         async stage(target, plan, previous) {
           const response = await worker.call('hosting-staging-release', { target, plan, previous });

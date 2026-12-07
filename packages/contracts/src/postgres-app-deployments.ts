@@ -8,7 +8,10 @@ import type { AppDraft } from './app-draft.ts';
 
 export function postgresAppDeployments(pool: Pool, tables: {
   deployments: string; reviews: string; environments: string; apps: string; membership: string;
-}, recordActivity: WriteTeamActivity, publish: (client: PoolClient, signal: InboxSignal) => Promise<void>): Omit<AppDeployments, 'withAppDeploymentExecution'> {
+}, recordActivity: WriteTeamActivity, publish: (client: PoolClient, signal: InboxSignal) => Promise<void>):
+  Omit<AppDeployments, 'withAppDeploymentExecution' | 'hasAppRemovalDependants' | 'hasAppRemovalFence'> & {
+    hasAppRemovalFence(appId: string, environment?: string, transaction?: PoolClient): Promise<boolean>;
+  } {
   const select = async (where: string, values: unknown[], suffix = '') => {
     const { rows } = await pool.query<{ document: unknown }>(
       `SELECT document FROM ${tables.deployments} WHERE ${where} ${suffix}`, values);
@@ -58,6 +61,15 @@ export function postgresAppDeployments(pool: Pool, tables: {
     async latestAppDeployment({ teamId, appId, environment }) {
       return (await select("team_id = $1 AND app_id = $2 AND environment = $3 AND state = 'succeeded'", [teamId, appId, environment],
         'ORDER BY created_at DESC, id DESC LIMIT 1'))[0];
+    },
+    async hasAppRemovalFence(appId, environment, transaction) {
+      if (!z.uuid().safeParse(appId).success) return false;
+      const { rows } = await (transaction ?? pool).query<{ fenced: boolean }>(`SELECT EXISTS (
+        SELECT 1 FROM ${tables.deployments} WHERE app_id = $1 AND action = 'remove'
+          AND ($2::text IS NULL OR environment = $2)
+          AND (state IN ('queued', 'applying', 'uncertain', 'succeeded') OR (document ->> 'attempts')::int > 0)
+      ) AS fenced`, [appId, environment ?? null]);
+      return rows[0]?.fenced === true;
     },
     async readAppDeploymentEvidence({ id, teamId, appId, environment, personId }) {
       if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(appId).success) return;

@@ -17,7 +17,7 @@ type Worker = (input: AppDomainTarget) => Promise<ObservedAppDomains | undefined
 type Failure = { status: 403 | 404 | 409 | 412 | 422 | 503; reason?: string };
 type DomainStore = Pick<Store, 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'latestAppDeployment' |
   'readAppDeploymentEvidence' | 'reserveWorkspaceReview' | 'readWorkspaceReview' | 'findWorkspaceReviewByRequest' |
-  'recordAppDomainExecution' | 'withAppDeploymentExecution'>;
+  'recordAppDomainExecution' | 'withAppDeploymentExecution' | 'hasAppRemovalFence'>;
 export type AppDomainReview = {
   kind: 'app-domain';
   command: AppDomainCommand;
@@ -57,6 +57,9 @@ export function appDomains(store: DomainStore, team: string, installationId: str
     if (owner && member.value.role !== 'owner') return { status: 403 };
     const app = await store.findAppDraft(teamId, { id: appId });
     if (!app || !(await store.listAppEnvironments(teamId, appId)).some(({ name }) => name === environment)) return { status: 404 };
+    if (owner && await store.hasAppRemovalFence(appId, environment)) {
+      return { status: 422, reason: 'Domain changes are unavailable for an environment being removed.' };
+    }
     const applied = await store.latestAppDeployment(address);
     if (!applied?.projectId || !applied.observed) return [];
     const saved = await store.readAppDeploymentEvidence({ ...address, id: applied.id });

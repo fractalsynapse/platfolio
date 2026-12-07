@@ -3,7 +3,7 @@ import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceFacts from '../../../../../../features/account/WorkspaceFacts.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import StatusChip from '../../../../../../features/account/StatusChip.astro';
-import { appKinds, appRoutes, deploymentPin, environmentLabels, environmentName } from '../../../../../../features/deployment/app-overview.ts';
+import { appKinds, appRoutes, deploymentPin, environmentStatus, environmentName } from '../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../server/app.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 
@@ -31,15 +31,15 @@ const canPrepare = team.role === 'owner' && !environments.length;
     <section aria-labelledby="environments">
       <h2 id="environments">Environments</h2>
       {environments.length ? <ul class="panel workspace-list">
-        {environments.map((environment) => <li>
+        {environments.map((environment) => { const status = environmentStatus(environment); return <li>
           <div>
             <a href={routes.environment(environment.name)}>{environmentName(environment.name)}</a>
             {environment.applied && <span>Applied {deploymentPin(environment.applied)}</span>}
             {environment.desired && environment.desired.digest !== environment.applied?.digest &&
               <span>Requested {deploymentPin(environment.desired)}</span>}
           </div>
-          <StatusChip tone={environmentLabels[environment.state].tone}>{environmentLabels[environment.state].label}</StatusChip>
-        </li>)}
+          <StatusChip tone={status.tone}>{status.label}</StatusChip>
+        </li>; })}
       </ul> : <p>No environments have been configured.</p>}
     </section>
     <section aria-labelledby="app-details">

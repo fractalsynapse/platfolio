@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "32.1.0";
+var CONTRACT_VERSION = "33.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -29484,7 +29484,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release", "rollback_images", "restore", "stop_keep_data", "resume"]),
+  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release", "rollback_images", "restore", "stop_keep_data", "resume", "remove"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
@@ -29493,6 +29493,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   projectId: external_exports.string().min(1).max(160).optional(),
   previous: external_exports.uuid().optional(),
   restoredVolume: external_exports.string().min(1).max(128).optional(),
+  removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: external_exports.enum([
     "settings_changed",
@@ -29512,7 +29513,9 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
     "restore_approval",
     "restore_writers",
     "restore_data",
-    "restore_volume"
+    "restore_volume",
+    "removal_dependants",
+    "removal_pending"
   ]).optional()
 });
 
@@ -30593,7 +30596,8 @@ var CustomerHostingCommandSchema = external_exports.discriminatedUnion("action",
   command("hosting-remove", external_exports.object({ target: HostingTargetSchema, options: HostingRemovalSchema }).strict()),
   command("hosting-redeploy", boundEnvironment),
   command("hosting-redeploy-reviewed", ReviewedRedeploySchema),
-  command("hosting-retained-lifecycle", RetainedLifecycleCommandSchema)
+  command("hosting-retained-lifecycle", RetainedLifecycleCommandSchema),
+  command("hosting-environment-removal", EnvironmentRemovalCommandSchema)
 ]);
 var MarketplaceCopyStatusSchema = external_exports.discriminatedUnion("state", [
   external_exports.object({ state: external_exports.enum(["available", "copying", "failed"]) }).strict(),

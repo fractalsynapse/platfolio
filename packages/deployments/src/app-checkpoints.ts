@@ -13,7 +13,7 @@ type Types = components['schemas'];
 type Job = AppCheckpointJob;
 type Subject = Awaited<ReturnType<typeof checkpointSubject>>;
 type StoreUse = Parameters<typeof checkpointSubject>[0] & Pick<Store, 'appCheckpoints' | 'getTeamMember' |
-  'listAppEnvironments' | 'withAppDeploymentExecution'>;
+  'listAppEnvironments' | 'withAppDeploymentExecution' | 'hasAppRemovalFence'>;
 export type AppBackupWorker = (input: AppBackupCommand) => Promise<{ ok: true; body: unknown } | { ok: false; status: number | undefined; detail?: unknown }>;
 const pendingWindow = 5 * 60 * 1000;
 const retryInterval = 5000;
@@ -71,13 +71,15 @@ export function appCheckpoints(store: StoreUse, installationId: string, siteOrig
     const backups = job.result?.volumes.flatMap(({ backup }) => backup ? [backup] : []) ?? [];
     const expiry = backups.flatMap(({ expiresAt }) => expiresAt ? [new Date(expiresAt).toISOString()] : []).sort()[0];
     const captured = backups.map(({ createdAt }) => new Date(createdAt).toISOString()).sort()[0];
-    const status = job.state === 'succeeded' ? expiry && Date.parse(expiry) <= Date.now() ? 'expired' : 'verified'
+    const removing = await store.hasAppRemovalFence(job.appId, job.environment);
+    const status = removing ? 'invalid' : job.state === 'succeeded' ? expiry && Date.parse(expiry) <= Date.now() ? 'expired' : 'verified'
       : job.state === 'failed' || job.state === 'uncertain' ? 'invalid' : 'pending';
     return { id: job.id, scope: scope(job), status, capturedAt: captured ?? job.createdAt,
       ...(expiry ? { retainedUntil: expiry } : {}), ...(evidence ? { pin: evidence.pin } : {}),
       ...(job.result?.data ? { schemaVersion: job.result.data.schema } : {}),
       dataScopes: job.prepared?.volumes.map((volume) => volume.scope) ?? job.scopes,
-      evidence: operation(job).evidence,
+      evidence: removing ? [{ source: 'provider', freshness: 'unknown', result: 'unknown', observedAt: job.updatedAt,
+        reference: 'Volume-bound checkpoint unavailable during or after environment removal' }] : operation(job).evidence,
     };
   }
 
@@ -88,6 +90,7 @@ export function appCheckpoints(store: StoreUse, installationId: string, siteOrig
       const save = (change: Partial<Job>, row = job) => journal.write({ ...row, ...change, updatedAt: stamp(), revision: row.revision + 1 });
       if (Date.parse(job.expiresAt) <= Date.now()) return save({ state: 'uncertain', reason: 'unconfirmed' });
       if (!await appAccess(job.actorId, address(job), true)) return save({ state: 'failed', reason: 'pin' });
+      if (await store.hasAppRemovalFence(job.appId, job.environment)) return save({ state: 'failed', reason: 'pin' });
       const subject: Subject = await checkpointSubject(store, hosting, address(job), job.actorId, job.deploymentId);
       if ('reason' in subject) return save({ state: 'failed', reason: subject.reason });
       const { target, plan, pin, probe } = subject;
@@ -140,6 +143,9 @@ export function appCheckpoints(store: StoreUse, installationId: string, siteOrig
     close: queue.close,
     async request(personId: string, target: AppCheckpointAddress, key: string, input: Types['CheckpointRequest']) {
       if (!await appAccess(personId, target, true)) return { status: 404 } as const;
+      if (await store.hasAppRemovalFence(target.appId, target.environment)) {
+        return { status: 422, reason: 'A checkpoint is unavailable while this environment is being removed.' } as const;
+      }
       const requested = [...new Set(input.dataScopes)].sort();
       const requestDigest = createHash('sha256').update(JSON.stringify([address(target), requested, input.reason])).digest('hex');
       const prior = await journal.byRequest(target.teamId, personId, key);

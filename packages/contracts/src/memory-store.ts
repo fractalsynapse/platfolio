@@ -5,7 +5,7 @@ import { sameAcquisitionRequest, SpokeAcquiredReleaseSchema, SpokeAcquisitionReq
 import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCreate, type AppEnvironmentDraft,
   type AppEnvironmentWrite, type AppEnvironmentWriteResult } from './app-environment.ts';
 import { AppDraftSchema, appDraftDefinitionDigest, type AppDraft } from './app-draft.ts';
-import { appDeploymentInProgress, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
+import { appDeploymentInProgress, appRemovalFencesBindings, AppDeploymentRecordSchema, queuedAppDeployment, type AppDeploymentAddress,
   type AppDeploymentIntent, type AppDeploymentRecord, type AppDeploymentScope, type AppWorkEntry, type AppWorkWindow } from './app-deployment.ts';
 import { activeBuild, AppBuildSchema, queuedBuild, sameBuild, type AppBuild, type AppBuildIntent } from './app-build.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
@@ -236,6 +236,20 @@ export class MemoryStore implements Store {
 
   withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>): Promise<T | undefined> {
     return this.withMarketplaceReleaseExecution('app-deployment/' + appId, execute);
+  }
+
+  async hasAppRemovalFence(appId: string, environment?: string) {
+    return this.appRemovalFence(appId, environment);
+  }
+
+  private appRemovalFence(appId: string, environment?: string) {
+    return [...this.appDeployments.values()].some((entry) => entry.appId === appId &&
+      (environment === undefined || entry.environment === environment) && appRemovalFencesBindings(entry));
+  }
+
+  async hasAppRemovalDependants(appId: string, environment: string) {
+    return [...this.bindings.values()].some(({ providerInstanceId }) => providerInstanceId === appId) ||
+      this.identityClients.has(appId + '\u0000' + environment);
   }
   readonly driver = 'memory';
   private readonly appDrafts = new Map<string, AppDraft>();
@@ -1850,6 +1864,7 @@ export class MemoryStore implements Store {
 
     if (replay) return copy(appEnvironmentReplay(replay, input.requestHash));
     if (appDraftDefinitionDigest(app) !== draft.mappings.definitionDigest) return { status: 'stale' };
+    if (this.appRemovalFence(draft.appId, draft.name)) return { status: 'conflict' };
     if (updating && !existing) return { status: 'missing' };
     if (updating && existing?.revision !== input.previousRevision) return { status: 'stale' };
     if (!updating) {
@@ -2124,6 +2139,15 @@ export class MemoryStore implements Store {
   ensureCapabilityBinding(binding: NewBinding) { return this.saveCapabilityBinding(binding, true); }
 
   private async saveCapabilityBinding(binding: NewBinding, preserve: boolean) {
+    if (!z.uuid().safeParse(binding.providerInstanceId).success) return this.writeCapabilityBinding(binding, preserve);
+    const result = await this.withAppDeploymentExecution(binding.providerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(binding.providerInstanceId)) return;
+      return this.writeCapabilityBinding(binding, preserve);
+    });
+    return result ?? err({ code: 'conflict' as const, reason: 'The provider app is changing or has a removal record.' });
+  }
+
+  private async writeCapabilityBinding(binding: NewBinding, preserve: boolean) {
     if (this.closed) return this.refuse('bindCapability');
     const admitted = admit(BindingRecordSchema, { ...binding, boundAt: binding.boundAt ?? this.clock() }, 'binding');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
@@ -2165,6 +2189,14 @@ export class MemoryStore implements Store {
 
   async reserveIdentityClient(input: IdentityClientTarget) {
     const target = IdentityClientTargetSchema.parse(input);
+    if (!z.uuid().safeParse(target.consumerInstanceId).success) return this.writeIdentityClientReservation(target);
+    return this.withAppDeploymentExecution(target.consumerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(target.consumerInstanceId, target.environment)) return;
+      return this.writeIdentityClientReservation(target);
+    });
+  }
+
+  private writeIdentityClientReservation(target: IdentityClientTarget) {
     const { consumerInstanceId, providerInstanceId, teamId, environment, boundAt } = target;
     const consumer = this.instances.get(consumerInstanceId);
     const provider = this.instances.get(providerInstanceId);

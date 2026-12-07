@@ -59,7 +59,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
       try {
         const recovery = command.data.action === 'hosting-recovery-inventory';
         const verifyRecoveryImages = command.data.action === 'hosting-recovery-inventory' && command.data.body.verifyImages;
-        const retainedLifecycle = command.data.action === 'hosting-retained-lifecycle';
+        const retainedLifecycle = action === 'hosting-retained-lifecycle' || action === 'hosting-environment-removal';
         const response = await request(config.workerUrl + '/launch', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
             : verifyRecoveryImages || retainedLifecycle ? privateOperationTimeoutMs

@@ -573,6 +573,8 @@ export interface Store {
   pendingAppDeployments: AppDeployments['pendingAppDeployments'];
   writeAppDeployment: AppDeployments['writeAppDeployment'];
   withAppDeploymentExecution: AppDeployments['withAppDeploymentExecution'];
+  hasAppRemovalFence: AppDeployments['hasAppRemovalFence'];
+  hasAppRemovalDependants: AppDeployments['hasAppRemovalDependants'];
   reserveAppBuild: AppBuilds['reserveAppBuild'];
   readAppBuild: AppBuilds['readAppBuild'];
   findVerifiedAppBuild: AppBuilds['findVerifiedAppBuild'];

@@ -129,6 +129,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   pendingAppDeployments(teamId: string) { return this.inner.pendingAppDeployments(teamId); }
   writeAppDeployment(...args: Parameters<Store['writeAppDeployment']>) { return this.inner.writeAppDeployment(...args); }
   withAppDeploymentExecution<T>(appId: string, execute: () => Promise<T>) { return this.inner.withAppDeploymentExecution(appId, execute); }
+  hasAppRemovalFence(appId: string, environment?: string) { return this.inner.hasAppRemovalFence(appId, environment); }
+  hasAppRemovalDependants(appId: string, environment: string) { return this.inner.hasAppRemovalDependants(appId, environment); }
   reserveWorkspaceReview(...args: Parameters<Store['reserveWorkspaceReview']>) { return this.inner.reserveWorkspaceReview(...args); }
   findWorkspaceReviewByRequest(...args: Parameters<Store['findWorkspaceReviewByRequest']>) {
     return this.inner.findWorkspaceReviewByRequest(...args);

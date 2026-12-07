@@ -127,7 +127,7 @@ export class PostgresStore implements Store {
   private readonly schema: string;
   private readonly workspaceReviews: WorkspaceReviews;
   private readonly setupOperations: SetupOperations;
-  private readonly appDeployments: Omit<AppDeployments, 'withAppDeploymentExecution'>;
+  private readonly appDeployments: ReturnType<typeof postgresAppDeployments>;
   private readonly appBuilds: AppBuilds;
   readonly listAppWork: Store['listAppWork'];
   readonly listTeamActivity: Store['listTeamActivity'];
@@ -2215,6 +2215,17 @@ export class PostgresStore implements Store {
     return this.withExecution('app-deployment/' + appId, execute);
   }
 
+  hasAppRemovalFence(appId: string, environment?: string) { return this.appDeployments.hasAppRemovalFence(appId, environment); }
+
+  async hasAppRemovalDependants(appId: string, environment: string) {
+    const { rows } = await this.pool.query<{ attached: boolean }>(`SELECT EXISTS (
+      SELECT 1 FROM ${this.q('capability_bindings')} WHERE provider_instance_id = $1
+    ) OR EXISTS (
+      SELECT 1 FROM ${this.q('identity_client_reservations')} WHERE consumer_instance_id = $1 AND environment = $2
+    ) AS attached`, [appId, environment]);
+    return rows[0]?.attached === true;
+  }
+
   private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {
     const draft = AppEnvironmentDraftSchema.parse(input.draft);
     const { teamId, appId, name, revision, mappings } = draft;
@@ -2239,6 +2250,7 @@ export class PostgresStore implements Store {
       if (previous) return appEnvironmentReplay({ requestHash: previous.request_hash,
         draft: AppEnvironmentDraftSchema.parse(previous.document) }, input.requestHash);
       if (scope.digest !== mappings.definitionDigest) return { status: 'stale' };
+      if (await this.appDeployments.hasAppRemovalFence(appId, name, client)) return { status: 'conflict' };
 
       if (updating) {
         const { rows: [current] } = await client.query<{ revision: string }>(
@@ -2473,6 +2485,15 @@ export class PostgresStore implements Store {
   ensureCapabilityBinding(binding: NewBinding) { return this.saveCapabilityBinding(binding, true); }
 
   private async saveCapabilityBinding(binding: NewBinding, preserve: boolean) {
+    if (!z.uuid().safeParse(binding.providerInstanceId).success) return this.writeCapabilityBinding(binding, preserve);
+    const result = await this.withAppDeploymentExecution(binding.providerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(binding.providerInstanceId)) return;
+      return this.writeCapabilityBinding(binding, preserve);
+    });
+    return result ?? err({ code: 'conflict' as const, reason: 'The provider app is changing or has a removal record.' });
+  }
+
+  private async writeCapabilityBinding(binding: NewBinding, preserve: boolean) {
     const admitted = admit(BindingRecordSchema, { ...binding, boundAt: binding.boundAt ?? new Date().toISOString() }, 'binding');
     if (!admitted.accepted) return err({ code: 'conflict', reason: admitted.reason });
     const b = admitted.value;
@@ -2540,6 +2561,14 @@ export class PostgresStore implements Store {
 
   async reserveIdentityClient(input: IdentityClientTarget) {
     const target = IdentityClientTargetSchema.parse(input);
+    if (!z.uuid().safeParse(target.consumerInstanceId).success) return this.writeIdentityClientReservation(target);
+    return this.withAppDeploymentExecution(target.consumerInstanceId, async () => {
+      if (await this.hasAppRemovalFence(target.consumerInstanceId, target.environment)) return;
+      return this.writeIdentityClientReservation(target);
+    });
+  }
+
+  private async writeIdentityClientReservation(target: IdentityClientTarget) {
     const { consumerInstanceId, providerInstanceId, boundAt, environment, teamId } = target;
     try {
       const result = await this.pool.query(`INSERT INTO ${this.q('identity_client_reservations')}

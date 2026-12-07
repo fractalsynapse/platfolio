@@ -2,7 +2,8 @@ import { physicalServiceName, type HostingTarget, type StateSnapshot, type Store
 import type { AppDeploymentRecord } from '../../../packages/contracts/src/app-deployment.ts';
 
 type ReadProvider = (target: HostingTarget) => Promise<StateSnapshot | undefined>;
-type AvailabilityStore = Pick<Store, 'listAppDrafts' | 'listAppEnvironments' | 'latestAppDeployment' | 'notificationInbox' | 'withAppDeploymentExecution'>;
+type AvailabilityStore = Pick<Store, 'listAppDrafts' | 'listAppEnvironments' | 'latestAppDeployment' | 'notificationInbox' |
+  'withAppDeploymentExecution' | 'hasAppRemovalFence'>;
 
 function available(applied: AppDeploymentRecord, snapshot: StateSnapshot) {
   if (snapshot.instanceId !== applied.appId || snapshot.projectExternalId !== applied.projectId || !applied.observed?.length) return;
@@ -19,7 +20,8 @@ export async function observeAppliedAppAvailability(store: AvailabilityStore, te
   for (const { id: appId, slug: name, kind: platformKind } of await store.listAppDrafts(teamId)) {
     await store.withAppDeploymentExecution(appId, async () => {
       const environments = await store.listAppEnvironments(teamId, appId);
-      const applied = (await Promise.all(environments.map(({ name: environment }) => store.latestAppDeployment({ teamId, appId, environment }))))
+      const applied = (await Promise.all(environments.map(async ({ name: environment }) =>
+        await store.hasAppRemovalFence(appId, environment) ? undefined : store.latestAppDeployment({ teamId, appId, environment }))))
         .filter((record): record is AppDeploymentRecord =>
           Boolean(record?.observed?.length && record.projectId && record.action !== 'stop_keep_data'));
       if (!applied.length) return;

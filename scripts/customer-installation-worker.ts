@@ -463,6 +463,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         reply(200, await hosting.redeployReviewed(command.body));
         return;
       case 'hosting-retained-lifecycle':
+      case 'hosting-environment-removal':
         try {
           reply(200, await hosting.retainedLifecycle(command.body));
         } catch (error) {

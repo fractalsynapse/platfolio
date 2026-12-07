@@ -68,7 +68,7 @@ export function matchingInboxRule(signal: InboxSignal, settings: NotificationSet
 
 export function deploymentInboxSignal(record: AppDeploymentRecord, previous: AppDeploymentRecord['state'],
   platformKind: AppDraft['kind']): InboxSignal | undefined {
-  if (record.state === previous) return;
+  if (record.state === previous || record.action === 'remove') return;
   const kind = record.state === 'failed' && record.reason !== 'secret_required' ? 'deployment_failed'
     : record.state === 'succeeded' && record.observed?.length &&
       !['redeploy', 'stop_keep_data', 'resume'].includes(record.action) ? 'release_applied' : undefined;

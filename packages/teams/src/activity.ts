@@ -18,6 +18,7 @@ const labels: Record<TeamActivityType, string> = {
 const lifecycleLabels = {
   stop_keep_data: { deployment_requested: 'Requested stop with data retained', deployment_verified: 'Stopped with storage retained' },
   resume: { deployment_requested: 'Requested resume', deployment_verified: 'Resume verified on the saved release' },
+  remove: { deployment_requested: 'Requested environment removal', deployment_verified: 'Environment removal verified' },
 } as const;
 
 function cursorId(cursor: string, scope: string) {

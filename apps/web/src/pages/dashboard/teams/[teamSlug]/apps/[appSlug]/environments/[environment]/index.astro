@@ -6,7 +6,7 @@ import WorkspaceHeading from '../../../../../../../../features/account/Workspace
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
-import { appKinds, appRoutes, deploymentPin, environmentLabels, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { appKinds, appRoutes, deploymentPin, environmentRemovalEvidence, environmentStatus, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { sessionUnavailable } from '../../../../../../../../server/session.ts';
 
@@ -25,7 +25,8 @@ if (!response?.data) return sessionUnavailable();
 const environment = response.data;
 const label = environmentName(environment.name);
 const title = app.displayName + ' · ' + label;
-const status = environmentLabels[environment.state];
+const status = environmentStatus(environment);
+const removed = environmentRemovalEvidence(environment);
 const observed = lastProviderDeployment(environment);
 const currentHealth = environment.evidence.find(({ source, freshness }) => source === 'provider' && freshness === 'current');
 const deployment = observed?.reference && path + '/deployments/' + encodeURIComponent(observed.reference);
@@ -48,7 +49,8 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
     <section aria-labelledby="recent-deployment">
       <div class="workspace-heading-actions"><h2 id="recent-deployment">Last verified deployment</h2>
         <a href={path + '/deployments'}>Deployment history</a></div>
-      {deployment ? <WorkspaceFacts>
+      {removed?.link ? <p>Railway confirmed removal. <a href={new URL(removed.link.href).pathname}>View removal evidence</a></p>
+      : deployment ? <WorkspaceFacts>
         <div><dt>Result</dt><dd><StatusChip tone="success">Verified</StatusChip>
           {recordedAt && <> · <ObservationTime value={recordedAt} /></>}</dd></div>
         <div><dt>Record</dt><dd><a href={deployment}>View deployment</a></dd></div>
@@ -59,10 +61,10 @@ const desired = environment.desired?.digest !== applied?.digest ? environment.de
       <WorkspaceFacts stacked>
         <div><dt>Applied pin</dt><dd>{applied ? <details class="workspace-wrap-code">
           <summary>{deploymentPin(applied)}</summary><code>{applied.digest}</code>
-        </details> : 'Awaiting verification'}</dd></div>
+        </details> : removed ? 'Environment removed' : 'Awaiting verification'}</dd></div>
         {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}
         {environment.hostingConnectionId === 'railway' && <div><dt>Hosting</dt><dd>Railway</dd></div>}
-        {currentHealth?.observedAt && <div><dt>Availability checked</dt><dd><ObservationTime value={currentHealth.observedAt} /></dd></div>}
+        {currentHealth?.observedAt && <div><dt>{removed ? 'Removal verified' : 'Availability checked'}</dt><dd><ObservationTime value={currentHealth.observedAt} /></dd></div>}
         {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl}>{new URL(environment.webUrl).host}</a></dd></div>}
       </WorkspaceFacts>
     </section>

@@ -1,11 +1,12 @@
 name: Remove a deployed app environment
 workflow: ../../../docs/workflows.md#permanently-remove-an-app-or-private-installation
-status: planned
+status: local-implementation
 review:
   authority: A current app team owner reviews and approves the exact environment and applied pin.
   effects: Show workload, domain, and storage effects and any retained recovery references.
   protection: Block removal while a required consumer remains. A revoked share may still have a running consumer.
   concurrency: Serialize binding changes and removal for the affected provider app. A preview alone cannot reserve the topology.
+  identity: Require revocation of any current sign-in client for the selected environment before removal.
 provider:
   scope: Bind the reviewed project, environment, service instances, and volume placements. Verify that their removal cannot affect another environment.
   apply: Check the current binding inventory and provider placement again before executing the approved scope.
@@ -13,4 +14,5 @@ provider:
   replay: Reconcile an interrupted response against the same reviewed resource IDs. Preserve the journal across retries.
 record:
   retention: Keep the operation and recovery references available after removal.
+  recovery: Volume-bound checkpoints become unavailable once removal is queued. Separate exports and retained OCI artifacts remain outside this operation.
   separation: Whole-workspace removal is managed by the hub. App environment removal preserves sibling environments and the spoke.

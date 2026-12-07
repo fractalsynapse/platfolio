@@ -21,6 +21,8 @@ import { sharedServiceWorker, verifySharedServiceDeployment } from './fixtures/s
 import { fixtureBuildRegistry, proveRegistryReport, verifySourceBuild } from './fixtures/source-build-acceptance.ts';
 import { newerSourceCommit, sourceComposeForBuild, sourcePromotionProvider, verifySourcePromotion } from './fixtures/source-promotion.ts';
 import { checkpointWorker, verifyCheckpoint } from './fixtures/checkpoint-acceptance.ts';
+import { verifyAppRemoval } from './fixtures/app-removal-acceptance.ts';
+import { withRemovalBindingFixture } from '../../../packages/contracts/test/removal-binding-fixture.ts';
 
 const database = process.env.PLATFOLIO_DB_URL;
 test('Compose drafts and independent hosting settings survive restart and share authorization across REST and MCP', { skip: !database }, async (t) => {
@@ -408,25 +410,8 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_app_deployment_definition', arguments: ociPath })).structuredContent,
     { ok: true, result: ociDefinition.data });
   assert.doesNotMatch(JSON.stringify(ociDefinition.data), /ghcr\.io|x-platfolio/);
-  const sharedReceipt = await client().POST('/teams/{teamId}/receipts', {
-    headers: auth('draft-owner'), params: { path: { teamId }, header: { 'Idempotency-Key': randomUUID() } },
-    body: { releaseId: shared.receipt.releaseId },
-  });
-  assert.equal(sharedReceipt.data?.id, shared.receipt.id);
-  const service = await mcp.callTool({ name: 'platfolio_prepare_app_draft', arguments: { teamId, requestKey: randomUUID(), input: {
-    slug: 'shared-identity', displayName: 'Shared Identity',
-    source: { kind: 'acquisition', receiptId: shared.receipt.id, releaseId: shared.receipt.releaseId },
-  } } });
-  assert.equal(service.isError, false, JSON.stringify(service.structuredContent));
-  const sharedOperation = (service.structuredContent as { result: components['schemas']['Operation'] }).result;
-  assert.equal(sharedOperation.state, 'succeeded');
-  const sharedApp = await client().GET('/teams/{teamId}/apps/{appId}', {
-    headers: auth('draft-owner'), params: { path: { teamId, appId: sharedOperation.scope.appId! } },
-  });
-  assert.equal(sharedApp.data?.kind, 'shared_service');
-  assert.deepEqual(sharedApp.data?.source, shared.receipt.pin);
   await verifySharedServiceDeployment({ client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
-    path: { teamId, appId: sharedOperation.scope.appId! }, pin: shared.receipt.pin, provider: sharedWorker.provider });
+    teamId, release: shared.receipt, provider: sharedWorker.provider });
   const toolMapping = await mcp.callTool({ name: 'platfolio_set_hosting_mappings', arguments: {
     ...environment, requestKey: randomUUID(), revision: success.data!.revision,
     input: { ...mapping, services: [] },
@@ -500,6 +485,9 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(starterInspections, 1);
 
   const recoverRetention = await verifyRetention({ client, auth, mcp, teamId, acquired: oci, worker: retention });
+  const verifyRemoved = await withRemovalBindingFixture(database!, schema, ociPath.appId, teamId, (markStale) =>
+    verifyAppRemoval({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
+      outside: auth('outside-team'), store: () => running!.ctx.store, worker: delivery.removal, markStale }));
   await mcp.close();
   await running.stop();
   running = await start();
@@ -508,4 +496,5 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.deepEqual((await client().GET('/operations/{operationId}', { headers: auth('draft-owner'),
     params: { path: { operationId: deployed.id } } })).data, deployed);
   await recoverRetention();
+  await verifyRemoved();
 });

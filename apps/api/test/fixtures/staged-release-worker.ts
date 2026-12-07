@@ -4,6 +4,7 @@ import type { coldDeploymentFixture } from './cold-deployment-acceptance.ts';
 import { fixtureOciAcquisition } from './oci-acquisition.ts';
 import { domainWorker } from './app-domain-acceptance.ts';
 import { retainedLifecycleFixture } from './retained-lifecycle-worker.ts';
+import { appRemovalWorker } from './app-removal-worker.ts';
 
 export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquisition>, cold: ReturnType<typeof coldDeploymentFixture>,
   requireSecret = false) {
@@ -31,11 +32,12 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   const candidateImage = candidate.acquisition.release.images[0]!;
   const domains = domainWorker();
   const lifecycle = retainedLifecycleFixture();
+  const removal = appRemovalWorker();
   return {
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
     domainWrites: domains.writes,
-    lifecycle,
+    lifecycle, removal,
     stagingAttempts: () => switches,
     promotionAttempts: () => promotions,
     rollbackAttempts: () => rollbacks,
@@ -54,6 +56,10 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
       if (command.action === 'hosting-retained-lifecycle') {
         assert.ok(installed);
         return lifecycle.reply(command.body, installed, (next) => { installed = next; });
+      }
+      if (command.action === 'hosting-environment-removal') {
+        assert.ok(installed);
+        return removal.reply(command.body, installed, (next) => { installed = next; });
       }
       if (command.action === 'hosting-app-backups' && command.body.target.artifact) {
         const { mode, pin } = command.body;
