@@ -3,24 +3,25 @@ import { writeFile } from 'node:fs/promises';
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { captureLayout } from './capture-layout.ts';
 
-export async function saveAppCheckpoint(page: Page) {
-  const deployment = page.url();
-  await page.goto(deployment.split('/deployments/')[0]! + '/lifecycle');
+export async function saveAppCheckpoint(page: Page, onRestorePoint = false) {
+  const from = page.url();
+  if (!onRestorePoint) await page.goto(from.split('/deployments/')[0]! + '/lifecycle');
   await page.getByRole('link', { name: 'Create checkpoint', exact: true }).click();
   await page.getByRole('button', { name: 'Create checkpoint', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Checkpoint verified' })).toBeVisible({ timeout: 25_000 });
   await page.getByRole('link', { name: 'View restore point' }).click();
   await expect(page.getByText('starter-v1', { exact: true })).toBeVisible();
   const point = page.url();
-  await page.goto(deployment);
+  await page.goto(from);
   return point;
 }
 
-export async function verifyCheckpointRestore(page: Page, info: TestInfo, point: string, originalPin: string, safetyCheckpoint?: string) {
+export async function verifyCheckpointRestore(page: Page, info: TestInfo, point: string, originalPin: string,
+  production?: { currentPin: string; safetyCheckpoint: string }) {
   const hub = process.env.PLAYWRIGHT_MARKETPLACE_HUB!;
   const network = (status: 'online' | 'offline') => page.request.post(hub + '/fixture/recovery-' + status);
   const heading = () => page.getByRole('heading', { level: 1 });
-  const capture = (state: string) => captureLayout(page, info, (safetyCheckpoint ? 'production-' : '') + 'restore-' + state);
+  const capture = (state: string) => captureLayout(page, info, (production ? 'production-' : '') + 'restore-' + state);
   try {
     expect((await network('offline')).status()).toBe(204);
     expect((await page.request.get(hub + '/readyz')).status()).toBe(503);
@@ -29,9 +30,10 @@ export async function verifyCheckpointRestore(page: Page, info: TestInfo, point:
     await expect(heading()).toHaveText('Review checkpoint restore');
     await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
     await expect(page.getByText(originalPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
-    if (safetyCheckpoint) {
-      const backup = new URL(safetyCheckpoint);
+    if (production) {
+      const backup = new URL(production.safetyCheckpoint);
       await expect(page.getByRole('link', { name: 'View safety checkpoint' })).toHaveAttribute('href', backup.href);
+      await expect(page.getByText(production.currentPin.replace(/^Applied /, ''), { exact: true })).toBeVisible();
     }
     await capture('review');
     await page.getByRole('button', { name: 'Approve checkpoint restore' }).click();
@@ -57,6 +59,7 @@ export async function verifyCheckpointRestore(page: Page, info: TestInfo, point:
     await page.getByRole('link', { name: 'View deployment evidence' }).click();
     await page.getByText('Show exact pins').click();
     await expect(page.getByText(originalPin, { exact: true })).toBeVisible();
+    if (production) await expect(page.getByText(production.currentPin, { exact: true })).toHaveCount(0);
   } finally {
     expect((await network('online')).status()).toBe(204);
   }

@@ -38,6 +38,7 @@ export async function verifyAppRestore({ client, auth, mcp, delivery, original, 
   original: Types['Plan']; current: Types['Plan']; point: string;
 }) {
   const scope = address(original);
+  assert.notEqual(current.proposed?.digest, original.proposed?.digest);
   const headers = auth('draft-owner');
   const intent = { action: 'restore' as const, restorePointId: point, expectedAppliedDigest: current.proposed!.digest };
   const header = key();
@@ -51,12 +52,13 @@ export async function verifyAppRestore({ client, auth, mcp, delivery, original, 
     const missing = await preview();
     assert.equal(missing.response.status, 422);
     assert.match(missing.error?.title ?? '', /currently applied production release/);
-    await recordAppPoint(client, headers, original);
+    await recordAppPoint(client, headers, current);
   }
   assert.equal((await preview(scope, headers, 'sha256:' + '0'.repeat(64))).response.status, 412);
   const planned = await preview();
   assert.equal(planned.response.status, 201, JSON.stringify(planned.error));
   assert.deepEqual(planned.data?.blockers, []);
+  assert.deepEqual(planned.data?.expected, current.proposed);
   assert.deepEqual(planned.data?.proposed, original.proposed);
   assert.equal(Boolean(planned.data?.evidence?.find(({ link }) => link?.rel === 'safety-checkpoint')), scope.environment === 'production');
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment',
@@ -87,4 +89,5 @@ export async function verifyAppRestore({ client, auth, mcp, delivery, original, 
     { ok: true, result: completed });
   assert.ok(completed.evidence.some(({ reference }) => reference === 'Replacement volume, application data and health'));
   assert.doesNotMatch(JSON.stringify(completed), /replacement-attachment|original-storage|\bab{20}/);
+  return planned.data!;
 }

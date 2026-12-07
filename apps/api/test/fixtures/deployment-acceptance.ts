@@ -146,10 +146,17 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
   const point = await recordAppPoint(client, auth('draft-owner'), current);
   const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });
-  await verifyPromotion({ current: staged, production: plan, client, auth, mcp, delivery,
+  const promotion = (production: typeof plan) => verifyPromotion({ current: staged, production, client, auth, mcp, delivery,
     withWorkerHeld: (run) => withWorkerHeld(plan.scope.appId!, run) });
+  const promoted = await promotion(plan);
+  const productionRestore = await verifyAppRestore({ client, auth, mcp, delivery, original: plan, current: promoted, point: productionPoint });
+  assert.deepEqual((await environmentView('draft-owner')).data?.applied, plan.proposed);
+  const stage = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    headers: auth('draft-owner'), params: { path: { ...target, environment: 'staging' } },
+  });
+  assert.deepEqual(stage.data?.applied, staged.proposed);
+  await promotion(productionRestore);
   await verifyRollback({ current: staged, production: plan, client, auth, mcp, delivery });
-  await verifyAppRestore({ client, auth, mcp, delivery, original: plan, current: plan, point: productionPoint });
   await verifyAppRestore({ client, auth, mcp, delivery, original: current, current: staged, point });
   const first = await history('draft-owner');
   const cursor = first.data?.nextCursor;

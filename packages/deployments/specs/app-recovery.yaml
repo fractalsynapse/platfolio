@@ -49,7 +49,8 @@ appRestore:
     environment. Before approval require a newer, verified checkpoint of the currently applied
     release on the same original placement. Bind that checkpoint and its retained images to the
     review. Recheck its backup during execution, including after Railway detaches the original
-    volume. Display both points, downtime, and the write cutoff on the existing review.
+    volume. Display both points, the changed release pins, downtime, and the write cutoff on
+    the existing review.
 wholeSpokeBoundary:
   http: getSpokeBackupStatus, setSpokeBackupPolicy, listSpokeRestorePoints, planSpokeRestore
   offline: The owner needs the recovery manifest and instructions outside the failed workspace.

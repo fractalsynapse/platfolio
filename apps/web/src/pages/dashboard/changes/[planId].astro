@@ -150,6 +150,8 @@ if (Astro.request.method === 'POST') {
         <div><dt>Environment</dt><dd>{app?.data?.displayName} · {environmentName(deployment?.environment ?? '')}</dd></div>
         <div><dt>Checkpoint</dt><dd>{recoveryPoint?.observedAt && <ObservationTime value={recoveryPoint.observedAt} />}</dd></div>
         <div><dt>Storage and schema</dt><dd>{recoveryPoint?.reference}</dd></div>
+        {safetyPoint && plan.expected && plan.expected.digest !== plan.proposed?.digest &&
+          <div><dt>Current release pin</dt><dd class="workspace-wrap-code"><code>{plan.expected.digest}</code></dd></div>}
         <div><dt>Retained release</dt><dd class="workspace-wrap-code">{recoveryPoint?.link?.label} <code>{plan.proposed?.digest}</code></dd></div>
         {safetyPoint?.link && <div><dt>Safety checkpoint</dt><dd><a href={safetyPoint.link.href}>{safetyPoint.link.label}</a>
           {safetyPoint.observedAt && <> · <ObservationTime value={safetyPoint.observedAt} /></>}</dd></div>}

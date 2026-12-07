@@ -43,17 +43,18 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await verifyNewerRelease(page, pin!);
   const staging = page.url();
   await verifyProductionPromotion(page, pin!);
-  const rolledBack = await verifyImageRollback(page, info, production, staging, pin!);
+  const currentPin = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).textContent();
+  expect(currentPin).not.toEqual(pin);
   await page.goto(productionPoint!);
   await page.getByRole('button', { name: 'Review checkpoint restore' }).click();
   await expect(page.getByRole('alert')).toContainText('currently applied production release');
-  await page.getByRole('link', { name: 'Create checkpoint', exact: true }).focus();
-  await page.goto(rolledBack);
-  const safetyCheckpoint = await saveAppCheckpoint(page);
-  await verifyCheckpointRestore(page, info, productionPoint!, pin!, safetyCheckpoint);
+  const safetyCheckpoint = await saveAppCheckpoint(page, true);
+  await verifyCheckpointRestore(page, info, productionPoint!, pin!, { currentPin: currentPin!, safetyCheckpoint });
   await page.goto(staging);
   await page.getByText('Show exact pins').click();
-  await expect(page.getByText(pin!, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(currentPin!, { exact: true })).toBeVisible();
+  await verifyProductionPromotion(page, pin!);
+  await verifyImageRollback(page, info, production, staging, pin!);
   await verifyCheckpointRestore(page, info, checkpoint, pin!);
   await page.goto(production);
   await page.getByText('Show exact pins').click();
@@ -84,11 +85,9 @@ async function verifyImageRollback(page: Page, info: TestInfo, previous: string,
   await expect(page).toHaveURL(/\/environments\/production\/deployments\//);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(original, { exact: true })).toBeVisible();
-  const rolledBack = page.url();
   await page.goto(staging);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(original, { exact: true })).toHaveCount(0);
-  return rolledBack;
 }
 
 export async function verifyProductionPromotion(page: Page, originalPin: string) {

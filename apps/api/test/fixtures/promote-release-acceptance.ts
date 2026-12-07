@@ -11,6 +11,7 @@ export async function verifyPromotion({ current, production, client, auth, mcp, 
   withWorkerHeld(run: () => Promise<void>): Promise<boolean | undefined>;
 }) {
   const previous = production.proposed!;
+  const priorPromotions = delivery.promotionAttempts();
   const path = { teamId: current.scope.teamId!, appId: current.scope.appId!, environment: 'production' };
   const input = { action: 'promote_release' as const, expectedAppliedDigest: previous.digest, stagingDeploymentId: current.id };
   const headers = auth('draft-owner');
@@ -24,7 +25,7 @@ export async function verifyPromotion({ current, production, client, auth, mcp, 
   delivery.blockPromotion('staging-changed');
   const blocked = await preview();
   assert.match(blocked.data?.blockers[0]?.message ?? '', /Staging no longer matches/);
-  assert.equal(delivery.promotionAttempts(), 0);
+  assert.equal(delivery.promotionAttempts(), priorPromotions);
   delivery.blockPromotion();
   const key = randomUUID();
   const draft = await preview(input, key);
@@ -60,7 +61,7 @@ export async function verifyPromotion({ current, production, client, auth, mcp, 
     assert.equal(replay.data?.state, 'cancelled');
     assert.deepEqual(tool.structuredContent, { ok: true, result: replay.data });
   }), true);
-  assert.equal(delivery.promotionAttempts(), 0);
+  assert.equal(delivery.promotionAttempts(), priorPromotions);
 
   const fresh = await preview();
   assert.deepEqual(fresh.data?.blockers, []);
@@ -78,7 +79,7 @@ export async function verifyPromotion({ current, production, client, auth, mcp, 
     assert.fail('Production promotion did not reach ' + state);
   };
   assert.equal((await wait('uncertain')).observed, undefined);
-  assert.equal(delivery.promotionAttempts(), 1);
+  assert.equal(delivery.promotionAttempts(), priorPromotions + 1);
   assert.equal((await cancel(plan)).response.status, 409);
   delivery.revealProduction();
   assert.equal((await client().POST('/operations/{operationId}/retries', {
@@ -86,7 +87,7 @@ export async function verifyPromotion({ current, production, client, auth, mcp, 
   })).response.status, 202);
   const confirmed = await wait('succeeded');
   assert.deepEqual(confirmed.observed, current.proposed);
-  assert.equal(delivery.promotionAttempts(), 1);
+  assert.equal(delivery.promotionAttempts(), priorPromotions + 1);
   const active = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers, params: { path } });
   assert.deepEqual(active.data?.applied, current.proposed);
   const historical = await client().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
@@ -94,4 +95,5 @@ export async function verifyPromotion({ current, production, client, auth, mcp, 
   });
   assert.deepEqual(historical.data?.applied, previous);
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: opPath })).structuredContent, { ok: true, result: confirmed });
+  return plan;
 }

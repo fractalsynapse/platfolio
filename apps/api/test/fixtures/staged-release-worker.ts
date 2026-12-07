@@ -72,7 +72,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         return Response.json({ ...scope, volumes: [{ ...placement, backup: { id, createdAt: new Date().toISOString() } }], data });
       }
       if (command.action === 'hosting-recovery-apply') {
-        const { target, plan, reviewStep, checkpoint, replacementVolumeId, fallback } = command.body;
+        const { target, plan, previous, reviewStep, checkpoint, replacementVolumeId, fallback } = command.body;
         const environment = checkpoint.pin.environment;
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.equal(checkpoint.backup.id, environment === 'staging' ? 'saved-backup' : checkpoint.id);
@@ -80,6 +80,9 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
           assert.ok(fallback);
           assert.equal(fallback.id, fallback.backup.id);
           assert.notEqual(fallback.id, checkpoint.id);
+          assert.equal(previous.receiptId, candidate.receipt.id);
+          assert.equal(fallback.artifact.receiptId, candidate.receipt.id);
+          assert.deepEqual(fallback.artifact.images, [candidateImage]);
         } else assert.equal(fallback, undefined);
         assert.deepEqual(checkpoint.data, data);
         assert.deepEqual(plan.environments.map(({ name }) => name), [environment]);
@@ -137,7 +140,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(plan.teamId, teamId);
         assert.equal(plan.instanceId, target.id);
         assert.equal(previous.receiptId, original.receipt.id);
-        assert.equal(previous.services[0]?.deploymentId, 'fixture-redeploy');
+        assert.equal(previous.services[0]?.deploymentId, restored.has('production') ? 'fixture-data-restored-production' : 'fixture-redeploy');
         assert.equal(previous.projectId, staged.projectId);
         assert.equal(previous.projectId, installed?.projectExternalId);
         assert.equal(staged.planHash, reviewedStagingPlan?.planHash);
@@ -153,8 +156,9 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
           return Response.json(installed);
         }
         promotions++;
+        visibleProduction = false;
         installed = { ...installed!, services: installed!.services.map((row) => row.environment === 'production'
-          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-new-production' } : row) };
+          ? { ...row, image: candidateImage, deployedDigest: digest!, deploymentId: 'fixture-promoted-production-' + promotions } : row) };
         return new Response(null, { status: 503 });
       }
       if (command.action === 'hosting-rollback-images') {
@@ -164,7 +168,7 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         assert.equal(target.artifact?.receiptId, original.receipt.id);
         assert.deepEqual(plan.environments.map(({ name }) => name), ['production']);
         assert.equal(previous.projectId, installed?.projectExternalId);
-        assert.equal(previous.services[0]?.deploymentId, 'fixture-new-production');
+        assert.equal(previous.services[0]?.deploymentId, 'fixture-promoted-production-' + promotions);
         assert.equal(plan.environments[0]?.services[0]?.image, reference);
         if (rollbackBlocked) return Response.json({ code: rollbackBlocked }, { status: 409 });
         if (readOnly === 'check') return Response.json({ snapshot: installed, witness: expected });
