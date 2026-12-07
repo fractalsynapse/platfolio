@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import VerificationList from '../../../features/deployment/VerificationList.astro';
 import ImageRollbackProgress from '../../../features/deployment/ImageRollbackProgress.astro';
+import AppHandover from '../../../features/deployment/AppHandover.astro';
 import AppRestoreProgress from '../../../features/deployment/AppRestoreProgress.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
@@ -47,6 +48,7 @@ const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
+const handover = operation.action === 'handover_app';
 const backupPolicy = operation.action === 'set_backup_policy';
 const workspaceBackup = backupPolicy && !operation.scope.teamId;
 const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
@@ -144,7 +146,7 @@ const gitCommit = starter && operation.evidence.find(({ link }) => link?.rel ===
 const repository = gitCommit && /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[a-f0-9]{40}$/.test(gitCommit)
   ? gitCommit.split('/commit/')[0] : undefined;
 const workspacePage = spokeId ? base + '/spokes/' + encodeURIComponent(spokeId) + (domain ? '/domains' : '') : undefined;
-const app = (deployment || build || appDomain || checkpoint || appHealth) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
+const app = (deployment || build || appDomain || checkpoint || appHealth || handover) && team && operation.scope.appId && await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId: operation.scope.appId } },
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
@@ -158,7 +160,35 @@ const webUrl = deployedWebUrl(currentEnvironment?.data, operation.id);
 const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
   promotion ? routes?.environment('staging') : undefined) : undefined;
 const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
-if (team && Astro.request.method === 'POST') {
+const handoverAddress = handover && operation.scope.teamId && operation.scope.appId && operation.scope.environment ? {
+  teamId: operation.scope.teamId, appId: operation.scope.appId, environment: operation.scope.environment, handoverId: operation.id,
+} : undefined;
+const handoverRecord = handoverAddress ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}',
+  { params: { path: handoverAddress } }).catch(() => null) : null;
+if (handover && (!handoverRecord?.data || !team || !environmentPage || !routes)) {
+  return handoverRecord?.response.status === 404 || handoverRecord?.response.status === 403 ? Astro.rewrite('/404') : sessionUnavailable();
+}
+const handoverData = handoverRecord?.data;
+const nextOperator = handoverData && await client.GET('/teams/{teamId}/members/{memberId}', {
+  params: { path: { teamId: handoverAddress!.teamId, memberId: handoverData.details.recipientId } },
+}).catch(() => null);
+if (handoverAddress && handoverData && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const identity = form?.get('identity');
+  const dependencies = form?.get('dependencies');
+  const status = (value: unknown): value is 'confirmed' | 'not_applicable' => value === 'confirmed' || value === 'not_applicable';
+  const checks = form?.get('digest') === handoverData.digest && form?.get('images') === 'on' && form?.get('health') === 'on' &&
+    (!handoverData.details.restorePointId || form?.get('data') === 'on') && status(identity) && status(dependencies);
+  if (checks && handoverData.canRecordVerification) {
+    const result = await client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification', {
+      params: { path: handoverAddress }, body: { digest: handoverData.digest, destination: handoverData.details.destination,
+        checks: { images: handoverData.details.images.map(({ service, digest }) => ({ service, digest })), identity, dependencies,
+          health: true, data: handoverData.details.restorePointId ? 'confirmed' : 'not_applicable' } },
+    }).catch(() => null);
+    if (result?.data) return redirect(Astro.url.pathname);
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t record the destination checks.';
+  } else error = 'Confirm the required destination checks before recording verification.';
+} else if (team && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
   if (form?.get('action') === 'reconnect') {
@@ -177,7 +207,7 @@ if (team && Astro.request.method === 'POST') {
     error = retry?.error?.detail ?? retry?.error?.title ?? 'Platfolio couldn’t resume this operation.';
   }
 }
-const lifecyclePage = (checkpoint || restore || retained || removing) && environmentPage ? environmentPage + '/lifecycle' : undefined;
+const lifecyclePage = (checkpoint || restore || retained || removing || handover) && environmentPage ? environmentPage + '/lifecycle' : undefined;
 const domainPage = appDomain && environmentPage ? environmentPage + '/domains' : undefined;
 const [reviewed, removalSpoke] = await Promise.all([
   (disconnect || restore || removingSpoke) && operation.planId && client.GET('/plans/{planId}', {
@@ -197,7 +227,13 @@ const navigationPath = backupPolicy ? backupsPage : rollback ? base + '/deployme
   (connectionId || registrySetup || registryAttach || marketplace ? base + '/connections' : retention ? base + '/marketplace' : base);
 const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'github-run')?.link?.href;
 ---
-<Workspace title={registryAttach ? 'Existing registry' : registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
+{handoverData && team && routes && environmentPage ? <Workspace title={(app && app.data?.displayName || 'App') + ' handover'}
+  {team} teams={teams ?? []} navigationPath={routes.apps}>
+  <AppHandover record={handoverData} appName={app && app.data?.displayName || 'App'} environment={restoreEnvironment}
+    apps={routes.apps} app={routes.app} {environmentPage} lifecycle={environmentPage + '/lifecycle'}
+    registry={team.role === 'owner' ? base + '/connections/registry#pull-instructions' : undefined}
+    recipientName={(nextOperator && nextOperator.data?.displayName) || 'the approved operator'} {error} />
+</Workspace> : <Workspace title={registryAttach ? 'Existing registry' : registrySetup ? 'Included registry' : title} {...(team ? { team } : {})} teams={teams ?? []} setup={fromSetup} {navigationPath}>
   {(rollback || restore || retained || removing) && environmentPage && app && app.data ? <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={base + '/apps'}>Apps</a> / <a href={base + '/apps/' + encodeURIComponent(app.data.slug)}>{app.data.displayName}</a> /
     <a href={environmentPage}>{environmentName(operation.scope.environment ?? '')}</a> /
@@ -281,7 +317,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {!appHealth && !rollback && !checkpoint && !restore && !retained && !removing && !backupPolicy && !(removingSpoke && ready) && <a class={setup ? 'button primary' : undefined} href={base}>{setup ? (fromSetup ? 'Return to setup' : 'Open Administration') : 'Back to team'}</a>}
     </div>
   </section>
-</Workspace>
+</Workspace>}
 
 <style>
   .removal-verified { background: var(--success-bg); color: var(--success); }

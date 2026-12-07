@@ -5,7 +5,7 @@ import { AppEnvironmentDraftSchema, appEnvironmentReplay, type AppEnvironmentCre
 import { AppDraftSchema, type AppDraft } from './app-draft.ts';
 import { postgresAppDeployments } from './postgres-app-deployments.ts';
 import { postgresAppCheckpoints } from './postgres-app-checkpoints.ts';
-import { postgresAppHandoverArchives } from './postgres-app-handover-archives.ts';
+import { postgresRegistryHandovers } from './postgres-registry-handovers.ts';
 import { postgresTeamBackupPolicy } from './postgres-team-backup-policy.ts';
 import type { AppDeployments } from './app-deployment.ts';
 import type { AppBuilds } from './app-build.ts';
@@ -120,7 +120,7 @@ interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
   readonly appCheckpoints: Store['appCheckpoints'];
-  readonly appHandoverArchives: Store['appHandoverArchives'];
+  readonly registryHandovers: Store['registryHandovers'];
   readonly teamBackupPolicy: Store['teamBackupPolicy'];
   readonly personalNotifications: PersonalNotifications;
   readonly notificationInbox: NotificationInbox;
@@ -168,8 +168,8 @@ export class PostgresStore implements Store {
     this.appDeployments = postgresAppDeployments(this.pool, { deployments: this.q('app_deployments'), reviews: this.q('workspace_reviews'),
       environments: this.q('app_environments'), apps: this.q('app_drafts'), membership: this.q('team_members') }, recordActivity, inbox.publish);
     this.appCheckpoints = postgresAppCheckpoints(this.pool, this.q('app_checkpoints'), this.q('team_members'));
-    this.appHandoverArchives = postgresAppHandoverArchives(this.pool, this.workspaceReviews.readWorkspaceReview, {
-      archives: this.q('app_handover_archives'), reviews: this.q('workspace_reviews'),
+    this.registryHandovers = postgresRegistryHandovers(this.pool, this.workspaceReviews.readWorkspaceReview, {
+      handovers: this.q('registry_handovers'), reviews: this.q('workspace_reviews'),
       membership: this.q('team_members'), deployments: this.q('app_deployments'),
     });
     this.teamBackupPolicy = postgresTeamBackupPolicy(this.pool, this.q('team_backup_policies'), this.q('team_members'));

@@ -40,12 +40,12 @@ var __toESM = (mod, isNodeMode, target2) => (target2 = mod != null ? __create(__
 var require_postgres_array = __commonJS({
   "node_modules/.pnpm/postgres-array@2.0.0/node_modules/postgres-array/index.js"(exports) {
     "use strict";
-    exports.parse = function(source, transform2) {
-      return new ArrayParser(source, transform2).parse();
+    exports.parse = function(source2, transform2) {
+      return new ArrayParser(source2, transform2).parse();
     };
     var ArrayParser = class _ArrayParser {
-      constructor(source, transform2) {
-        this.source = source;
+      constructor(source2, transform2) {
+        this.source = source2;
         this.transform = transform2 || identity;
         this.position = 0;
         this.entries = [];
@@ -135,10 +135,10 @@ var require_arrayParser = __commonJS({
   "node_modules/.pnpm/pg-types@2.2.0/node_modules/pg-types/lib/arrayParser.js"(exports, module) {
     var array2 = require_postgres_array();
     module.exports = {
-      create: function(source, transform2) {
+      create: function(source2, transform2) {
         return {
           parse: function() {
-            return array2.parse(source, transform2);
+            return array2.parse(source2, transform2);
           }
         };
       }
@@ -240,10 +240,10 @@ var require_mutable = __commonJS({
     var hasOwnProperty = Object.prototype.hasOwnProperty;
     function extend2(target2) {
       for (var i = 1; i < arguments.length; i++) {
-        var source = arguments[i];
-        for (var key in source) {
-          if (hasOwnProperty.call(source, key)) {
-            target2[key] = source[key];
+        var source2 = arguments[i];
+        for (var key in source2) {
+          if (hasOwnProperty.call(source2, key)) {
+            target2[key] = source2[key];
           }
         }
       }
@@ -1209,7 +1209,7 @@ var require_utils2 = __commonJS({
       postgresMd5PasswordHash,
       randomBytes,
       deriveKey,
-      sha256: sha2562,
+      sha256,
       hashByName,
       hmacSha256,
       md5
@@ -1234,7 +1234,7 @@ var require_utils2 = __commonJS({
       const outer = await md5(Buffer.concat([Buffer.from(inner), salt]));
       return "md5" + outer;
     }
-    async function sha2562(text2) {
+    async function sha256(text2) {
       return await subtleCrypto.digest("SHA-256", text2);
     }
     async function hashByName(hashName, text2) {
@@ -1913,9 +1913,9 @@ var require_connection_parameters = __commonJS({
         if (this.client_encoding) {
           params.push("client_encoding=" + quoteParamValue(this.client_encoding));
         }
-        dns.lookup(this.host, function(err, address3) {
+        dns.lookup(this.host, function(err, address2) {
           if (err) return cb(err, null);
-          params.push("hostaddr=" + quoteParamValue(address3));
+          params.push("hostaddr=" + quoteParamValue(address2));
           return cb(null, params.join(" "));
         });
       }
@@ -6059,10 +6059,10 @@ function cached(getter) {
 function nullish(input2) {
   return input2 === null || input2 === void 0;
 }
-function cleanRegex(source) {
-  const start = source.startsWith("^") ? 1 : 0;
-  const end = source.endsWith("$") ? source.length - 1 : source.length;
-  return source.slice(start, end);
+function cleanRegex(source2) {
+  const start = source2.startsWith("^") ? 1 : 0;
+  const end = source2.endsWith("$") ? source2.length - 1 : source2.length;
+  return source2.slice(start, end);
 }
 function floatSafeRemainder(val, step2) {
   const ratio = val / step2;
@@ -6130,28 +6130,28 @@ function putProp(target2, key, value) {
   else
     target2[key] = value;
 }
-function mirrorShape(target2, source, keys, wrap) {
-  const raw = sourceShape(source);
+function mirrorShape(target2, source2, keys, wrap) {
+  const raw = sourceShape(source2);
   for (const key of keys) {
     const desc = Object.getOwnPropertyDescriptor(raw, key);
     if (!desc.enumerable)
       continue;
     if (desc.get) {
       deferProp(target2, key, () => {
-        const value = source._zod.def.shape[key];
+        const value = source2._zod.def.shape[key];
         return wrap ? wrap(value, key) : value;
       });
     } else
       putProp(target2, key, wrap ? wrap(desc.value, key) : desc.value);
   }
 }
-function mirrorProps(target2, source) {
-  for (const key of Reflect.ownKeys(source)) {
-    const desc = Object.getOwnPropertyDescriptor(source, key);
+function mirrorProps(target2, source2) {
+  for (const key of Reflect.ownKeys(source2)) {
+    const desc = Object.getOwnPropertyDescriptor(source2, key);
     if (!desc.enumerable)
       continue;
     if (desc.get)
-      deferProp(target2, key, () => source[key]);
+      deferProp(target2, key, () => source2[key]);
     else
       putProp(target2, key, desc.value);
   }
@@ -7376,8 +7376,8 @@ var creditCard = /^\d(?:[ -]?\d){11,18}$/;
 var currencyCode = /^(?:AED|AFN|ALL|AMD|AOA|ARS|AUD|AWG|AZN|BAM|BBD|BDT|BHD|BIF|BMD|BND|BOB|BOV|BRL|BSD|BTN|BWP|BYN|BZD|CAD|CDF|CHE|CHF|CHW|CLF|CLP|CNY|COP|COU|CRC|CUP|CVE|CZK|DJF|DKK|DOP|DZD|EGP|ERN|ETB|EUR|FJD|FKP|GBP|GEL|GHS|GIP|GMD|GNF|GTQ|GYD|HKD|HNL|HTG|HUF|IDR|ILS|INR|IQD|IRR|ISK|JMD|JOD|JPY|KES|KGS|KHR|KMF|KPW|KRW|KWD|KYD|KZT|LAK|LBP|LKR|LRD|LSL|LYD|MAD|MDL|MGA|MKD|MMK|MNT|MOP|MRU|MUR|MVR|MWK|MXN|MXV|MYR|MZN|NAD|NGN|NIO|NOK|NPR|NZD|OMR|PAB|PEN|PGK|PHP|PKR|PLN|PYG|QAR|RON|RSD|RUB|RWF|SAR|SBD|SCR|SDG|SEK|SGD|SHP|SLE|SOS|SRD|SSP|STN|SVC|SYP|SZL|THB|TJS|TMT|TND|TOP|TRY|TTD|TWD|TZS|UAH|UGX|USD|USN|UYI|UYU|UYW|UZS|VED|VES|VND|VUV|WST|XAD|XAF|XAG|XAU|XBA|XBB|XBC|XBD|XCD|XCG|XDR|XOF|XPD|XPF|XPT|XSU|XTS|XUA|XXX|YER|ZAR|ZMW|ZWG)$/;
 var iban = /^[A-Z]{2}(?!00|01|99)\d{2}[A-Z0-9]{11,30}$/;
 var dateSource = `(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))`;
-function anchor(source) {
-  return new RegExp(`^${source}$`);
+function anchor(source2) {
+  return new RegExp(`^${source2}$`);
 }
 var date = /* @__PURE__ */ anchor(dateSource);
 function timeSource(args) {
@@ -8333,7 +8333,7 @@ function isValidCIDRv6(value) {
   const parts = value.split("/");
   if (parts.length !== 2)
     return false;
-  const [address3, prefix] = parts;
+  const [address2, prefix] = parts;
   if (!prefix)
     return false;
   const prefixNum = Number(prefix);
@@ -8341,7 +8341,7 @@ function isValidCIDRv6(value) {
     return false;
   if (prefixNum < 0 || prefixNum > 128)
     return false;
-  return isValidIPv6(address3);
+  return isValidIPv6(address2);
 }
 var $ZodCIDRv6 = /* @__PURE__ */ $constructor("$ZodCIDRv6", (inst, def) => {
   def.pattern ?? (def.pattern = cidrv6);
@@ -8968,15 +8968,15 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     const syms = normalized.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
-    const prefixStr = (id7, k) => `
-          let ${id7}_ab = false;
-          for (let i = 0; i < ${id7}.issues.length; i++) {
-            const iss = ${id7}.issues[i];
+    const prefixStr = (id8, k) => `
+          let ${id8}_ab = false;
+          for (let i = 0; i < ${id8}.issues.length; i++) {
+            const iss = ${id8}.issues[i];
             iss.path = iss.path ? [${k}, ...iss.path] : [${k}];
             payload.issues.push(iss);
-            if (iss.continue !== true) ${id7}_ab = true;
+            if (iss.continue !== true) ${id8}_ab = true;
           }
-          if (${id7}_ab && ctx && ctx.abortEarly) {
+          if (${id8}_ab && ctx && ctx.abortEarly) {
             payload.value = newResult;
             return payload;
           }`;
@@ -8990,34 +8990,34 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     for (const key of normalized.allKeys) {
       if (key === "__proto__")
         continue;
-      const id7 = ids[key];
+      const id8 = ids[key];
       const k = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
       const isPresent = `${k} in input`;
       const schema = shape[key];
       const optin = schema?._zod?.optin;
       const isOptionalIn = optin !== void 0;
       const isOptionalOut = schema?._zod?.optout === "optional";
-      doc.write(`const ${id7} = ${parseStr(k)};`);
+      doc.write(`const ${id8} = ${parseStr(k)};`);
       if (isOptionalIn && isOptionalOut) {
-        const assign = optin === "optional" ? `${id7}_present` : `${id7}.value !== undefined || ${id7}_present`;
+        const assign = optin === "optional" ? `${id8}_present` : `${id8}.value !== undefined || ${id8}_present`;
         doc.write(`
-        const ${id7}_present = ${isPresent};
-        if (!${id7}.issues.length || ${id7}_present) {
-          if (${id7}.issues.length) {${prefixStr(id7, k)}
+        const ${id8}_present = ${isPresent};
+        if (!${id8}.issues.length || ${id8}_present) {
+          if (${id8}.issues.length) {${prefixStr(id8, k)}
           }
 
           if (${assign}) {
-            newResult[${k}] = ${id7}.value;
+            newResult[${k}] = ${id8}.value;
           }
         }
 
       `);
       } else if (!isOptionalIn) {
         doc.write(`
-        const ${id7}_present = ${isPresent};
-        if (${id7}.issues.length) {${prefixStr(id7, k)}
+        const ${id8}_present = ${isPresent};
+        if (${id8}.issues.length) {${prefixStr(id8, k)}
         }
-        if (!${id7}_present && !${id7}.issues.length) {
+        if (!${id8}_present && !${id8}.issues.length) {
           payload.issues.push({
             code: "invalid_type",
             expected: "nonoptional",
@@ -9030,22 +9030,22 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
           }
         }
 
-        if (${id7}_present) {
-          newResult[${k}] = ${id7}.value;
+        if (${id8}_present) {
+          newResult[${k}] = ${id8}.value;
         }
 
       `);
       } else {
         doc.write(`
-        if (${id7}.issues.length) {${prefixStr(id7, k)}
+        if (${id8}.issues.length) {${prefixStr(id8, k)}
         }
       `);
         if (optin === "defaulted") {
-          doc.write(`newResult[${k}] = ${id7}.value;`);
+          doc.write(`newResult[${k}] = ${id8}.value;`);
         } else {
           doc.write(`
-        if (${id7}.value !== undefined || ${isPresent}) {
-          newResult[${k}] = ${id7}.value;
+        if (${id8}.value !== undefined || ${isPresent}) {
+          newResult[${k}] = ${id8}.value;
         }
       `);
         }
@@ -10228,11 +10228,11 @@ var $ZodTemplateLiteral = /* @__PURE__ */ $constructor("$ZodTemplateLiteral", (i
   const regexParts = [];
   for (const part of def.parts) {
     if (typeof part === "object" && part !== null) {
-      const source = partPattern(part);
-      if (!source) {
+      const source2 = partPattern(part);
+      if (!source2) {
         throw new Error(`Invalid template literal part, no pattern found: ${[...part._zod.traits].shift()}`);
       }
-      regexParts.push(cleanRegex(source));
+      regexParts.push(cleanRegex(source2));
     } else if (part === null || primitiveTypes.has(typeof part)) {
       regexParts.push(escapeRegex(`${part}`));
     } else {
@@ -10425,7 +10425,7 @@ function isRecursive(inst, stack, resolve) {
     return PROVEN;
   stack.add(inst);
   let result = NONE;
-  const check2 = (child) => {
+  const check3 = (child) => {
     if (result !== PROVEN && child?._zod) {
       const answer = isRecursive(child, stack, resolve);
       if (answer > result)
@@ -10454,32 +10454,32 @@ function isRecursive(inst, stack, resolve) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
-      check2(def.catchall);
+      check3(def.catchall);
       break;
     }
     case "array":
-      check2(def.element);
+      check3(def.element);
       break;
     case "tuple":
       for (const el of def.items)
-        check2(el);
-      check2(def.rest);
+        check3(el);
+      check3(def.rest);
       break;
     case "record":
     case "map":
-      check2(def.keyType);
-      check2(def.valueType);
+      check3(def.keyType);
+      check3(def.valueType);
       break;
     case "set":
-      check2(def.valueType);
+      check3(def.valueType);
       break;
     case "union":
       for (const el of def.options)
-        check2(el);
+        check3(el);
       break;
     case "intersection":
-      check2(def.left);
-      check2(def.right);
+      check3(def.left);
+      check3(def.right);
       break;
     case "optional":
     case "nullable":
@@ -10490,15 +10490,15 @@ function isRecursive(inst, stack, resolve) {
     case "nonoptional":
     case "promise":
     case "success":
-      check2(def.innerType);
+      check3(def.innerType);
       break;
     case "pipe":
-      check2(def.in);
-      check2(def.out);
+      check3(def.in);
+      check3(def.out);
       break;
     case "function":
-      check2(def.input);
-      check2(def.output);
+      check3(def.input);
+      check3(def.output);
       break;
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
@@ -10539,10 +10539,10 @@ function isRecursive(inst, stack, resolve) {
         if (!value || typeof value !== "object")
           continue;
         if (value._zod)
-          check2(value);
+          check3(value);
         else if (Array.isArray(value))
           for (const el of value)
-            check2(el);
+            check3(el);
       }
     }
   }
@@ -18358,9 +18358,9 @@ function withParser(schema, parser) {
     installCompiledUserMethods(clone2, schema, parser);
   return clone2;
 }
-function installCompiledUserMethods(target2, source, parser) {
+function installCompiledUserMethods(target2, source2, parser) {
   const targetAny = target2;
-  const sourceAny = source;
+  const sourceAny = source2;
   if (typeof sourceAny.safeParse === "function") {
     const originalSafeParse = sourceAny.safeParse;
     targetAny.safeParse = (data, params) => {
@@ -18488,8 +18488,8 @@ function generateChecks(doc, ctx, schema, accessor) {
   if (!schemaChecks || schemaChecks.length === 0)
     return accessor;
   let currentAccessor = accessor;
-  for (const check2 of schemaChecks) {
-    const def = check2._zod.def;
+  for (const check3 of schemaChecks) {
+    const def = check3._zod.def;
     if (def.when && !WHEN_DEFAULTED_CHECKS.has(def.check)) {
       throw new ZodCompileUnsupportedError(`check with a custom "when" condition`);
     }
@@ -18537,7 +18537,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         currentAccessor = generateStringFormatCheck(doc, ctx, def, currentAccessor);
         break;
       case "custom":
-        currentAccessor = generateCustomRefineCheck(doc, ctx, check2, currentAccessor);
+        currentAccessor = generateCustomRefineCheck(doc, ctx, check3, currentAccessor);
         break;
       case "bigint_format":
         generateBigIntFormatCheck(doc, def, currentAccessor);
@@ -18553,7 +18553,7 @@ function generateChecks(doc, ctx, schema, accessor) {
         break;
       case "overwrite": {
         const newAccessor = newVar(ctx);
-        generateOverwriteCheck(doc, ctx, check2, currentAccessor, newAccessor);
+        generateOverwriteCheck(doc, ctx, check3, currentAccessor, newAccessor);
         currentAccessor = newAccessor;
         break;
       }
@@ -18676,8 +18676,8 @@ function generatePropertyCheck(doc, ctx, def, accessor) {
   const propAccessor = `${accessor}[${JSON.stringify(def.property)}]`;
   generateCheck(doc, ctx, def.schema, propAccessor);
 }
-function generateOverwriteCheck(doc, ctx, check2, currentAccessor, newAccessor) {
-  const tx = check2._zod.def.tx;
+function generateOverwriteCheck(doc, ctx, check3, currentAccessor, newAccessor) {
+  const tx = check3._zod.def.tx;
   if (!tx) {
     throw new ZodCompileUnsupportedError("overwrite check without a transform function");
   }
@@ -18693,8 +18693,8 @@ function throwAsync() {
 function pushIssue(issue2) {
   this.issues.push(issue2);
 }
-function generateCustomRefineCheck(doc, ctx, check2, accessor) {
-  const def = check2._zod.def;
+function generateCustomRefineCheck(doc, ctx, check3, accessor) {
+  const def = check3._zod.def;
   if (def.fn) {
     if (isAsyncFunction(def.fn)) {
       throw new ZodCompileAsyncError("z.compile: async .refine() predicates are not supported");
@@ -18707,11 +18707,11 @@ function generateCustomRefineCheck(doc, ctx, check2, accessor) {
     doc.write(`if (!${resVar}) return INVALID;`);
     return accessor;
   }
-  if (check2._zod.check) {
-    if (isAsyncFunction(check2._zod.check)) {
+  if (check3._zod.check) {
+    if (isAsyncFunction(check3._zod.check)) {
       throw new ZodCompileAsyncError("z.compile: async .superRefine() / check functions are not supported");
     }
-    const checkFn = check2._zod.check;
+    const checkFn = check3._zod.check;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
       const result = checkFn(fakePayload);
@@ -19333,8 +19333,8 @@ function generateNullableCheck(doc, ctx, schema, accessor, buildsValue = true) {
   return outputVar;
 }
 function generateSizeGate(doc, schema, size) {
-  for (const [max, check2] of sizeCaps(schema._zod.def.checks)) {
-    doc.write(`if (${size} > ${numericOperand(max, check2._zod.def.check)}) return INVALID;`);
+  for (const [max, check3] of sizeCaps(schema._zod.def.checks)) {
+    doc.write(`if (${size} > ${numericOperand(max, check3._zod.def.check)}) return INVALID;`);
   }
 }
 function generateArrayCheck(doc, ctx, schema, accessor, buildsValue = true) {
@@ -20963,10 +20963,10 @@ function _stringFormat(Class2, format, fnOrRegex, _params = {}) {
 
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/to-json-schema.js
 function assignProps(target2, ...sources) {
-  for (const source of sources) {
-    for (const key of Reflect.ownKeys(source)) {
-      if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-        assignProp(target2, key, source[key]);
+  for (const source2 of sources) {
+    for (const key of Reflect.ownKeys(source2)) {
+      if (Object.prototype.propertyIsEnumerable.call(source2, key)) {
+        assignProp(target2, key, source2[key]);
       }
     }
   }
@@ -21073,26 +21073,26 @@ function extractDefs(ctx, schema) {
     return;
   const idToSchema = /* @__PURE__ */ new Map();
   for (const entry of ctx.seen.entries()) {
-    const id7 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id7) {
-      const existing = idToSchema.get(id7);
+    const id8 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id8) {
+      const existing = idToSchema.get(id8);
       if (existing && existing !== entry[0]) {
-        throw new Error(`Duplicate schema id "${id7}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
+        throw new Error(`Duplicate schema id "${id8}" detected during JSON Schema conversion. Two different schemas cannot share the same id when converted together.`);
       }
-      idToSchema.set(id7, entry[0]);
+      idToSchema.set(id8, entry[0]);
     }
   }
   const makeURI = (entry) => {
     const defsSegment = ctx.target === "draft-2020-12" ? "$defs" : "definitions";
     if (ctx.external) {
       const externalId = ctx.external.registry.get(entry[0])?.id;
-      const uriGenerator = ctx.external.uri ?? ((id8) => id8);
+      const uriGenerator = ctx.external.uri ?? ((id9) => id9);
       if (externalId) {
         return { ref: uriGenerator(externalId) };
       }
-      const id7 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
-      entry[1].defId = id7;
-      return { defId: id7, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id7)}` };
+      const id8 = entry[1].defId ?? entry[1].schema.id ?? `schema${ctx.counter++}`;
+      entry[1].defId = id8;
+      return { defId: id8, ref: `${uriGenerator("__shared")}#/${defsSegment}/${encodeJSONPointerSegment(id8)}` };
     }
     const uriPrefix = `#`;
     const defUriPrefix = `${uriPrefix}/${defsSegment}/`;
@@ -21140,8 +21140,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         continue;
       }
     }
-    const id7 = ctx.metadataRegistry.get(entry[0])?.id;
-    if (id7) {
+    const id8 = ctx.metadataRegistry.get(entry[0])?.id;
+    if (id8) {
       extractToDef(entry);
       continue;
     }
@@ -21374,10 +21374,10 @@ function finalize(ctx, schema) {
   } else {
   }
   if (ctx.external?.uri) {
-    const id7 = ctx.external.registry.get(schema)?.id;
-    if (!id7)
+    const id8 = ctx.external.registry.get(schema)?.id;
+    if (!id8)
       throw new Error("Schema is missing an `id` property");
-    result.$id = ctx.external.uri(id7);
+    result.$id = ctx.external.uri(id8);
   }
   assignProps(result, root.defId ? root.schema : root.def ?? root.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema)?.id;
@@ -21983,7 +21983,7 @@ function stringifyKeyNames(bySchema, json2, visited) {
   const values = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
   if (!numericType && !values?.some((v) => typeof v === "number"))
     return json2;
-  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id7, ...rest } = json2;
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id: id8, ...rest } = json2;
   if (rest.enum)
     rest.enum = rest.enum.map((v) => typeof v === "number" ? String(v) : v);
   else if (typeof rest.const === "number")
@@ -22634,8 +22634,8 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
     reg.add(this, meta3);
     return this;
   },
-  refine(check2, params) {
-    return this.check(refine(check2, params));
+  refine(check3, params) {
+    return this.check(refine(check3, params));
   },
   superRefine(refinement, params) {
     return this.check(superRefine(refinement, params));
@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "40.0.0";
+var CONTRACT_VERSION = "41.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25163,7 +25163,7 @@ var EnvironmentPlanSchema = external_exports.object({
   })).optional()
 });
 function existingVolumeSelections(environment3) {
-  return (environment3.volumes ?? []).flatMap(({ existingVolumeId, service, mountPath }) => existingVolumeId ? [{ resourceId: existingVolumeId, service, mountPath }] : []);
+  return (environment3.volumes ?? []).flatMap(({ existingVolumeId, service: service2, mountPath }) => existingVolumeId ? [{ resourceId: existingVolumeId, service: service2, mountPath }] : []);
 }
 var InfraPlanSchema = external_exports.object({
   instanceId: NameSchema,
@@ -25339,17 +25339,17 @@ function planIssues(plan) {
       issues.push({ path: ["environments", env.name, "databases", name2], code: "duplicate-database", message: `database "${name2}" is declared more than once in "${env.name}"` });
     }
     const databases = new Set(env.databases.map((d) => d.name));
-    for (const service of env.services) {
-      if (service.port === void 0 && service.healthPath) {
+    for (const service2 of env.services) {
+      if (service2.port === void 0 && service2.healthPath) {
         issues.push({
-          path: ["environments", env.name, "services", service.name, "healthPath"],
+          path: ["environments", env.name, "services", service2.name, "healthPath"],
           code: "health-port-required",
           message: "An HTTP health check needs a declared container port."
         });
       }
-      for (const reference of service.references ?? []) {
+      for (const reference of service2.references ?? []) {
         if (!databases.has(reference.database)) {
-          issues.push({ path: ["environments", env.name, "services", service.name, "references", reference.variable], code: "unknown-database", message: `references database "${reference.database}" is not declared by "${env.name}"` });
+          issues.push({ path: ["environments", env.name, "services", service2.name, "references", reference.variable], code: "unknown-database", message: `references database "${reference.database}" is not declared by "${env.name}"` });
         }
       }
     }
@@ -25359,10 +25359,10 @@ function planIssues(plan) {
       }
     }
     for (const d of env.domains) {
-      const service = services.get(d.service);
-      if (!service) {
+      const service2 = services.get(d.service);
+      if (!service2) {
         issues.push({ path: ["environments", env.name, "domains", d.host], code: "unknown-service", message: `domain targets service "${d.service}" which is not in environment "${env.name}"` });
-      } else if (service.port === void 0) {
+      } else if (service2.port === void 0) {
         issues.push({
           path: ["environments", env.name, "domains", d.host],
           code: "domain-port-mismatch",
@@ -25923,7 +25923,7 @@ async function observeRailwayAppDomains(driver, command2, port, ingress, verifyD
     }
   }
   const live = await verifyDeployment();
-  const domains = await Promise.all((await driver.list()).filter(({ id: id7, domain: domain4 }) => id7 && customHostname(domain4) === domain4).slice(0, 100).map(async (raw) => {
+  const domains = await Promise.all((await driver.list()).filter(({ id: id8, domain: domain4 }) => id8 && customHostname(domain4) === domain4).slice(0, 100).map(async (raw) => {
     const domain4 = readRailwayCustomDomain(raw);
     const endpoint = domain4.dnsStatus !== "verified" || domain4.certificateStatus !== "issued" ? "pending" : live && ingress && railwayIngress(ingress) && await probe(ingress, domain4.host) ? "verified" : "failed";
     return { ...domain4, id: raw.id, endpoint };
@@ -25932,8 +25932,8 @@ async function observeRailwayAppDomains(driver, command2, port, ingress, verifyD
 }
 
 // packages/contracts/src/managed-action.ts
-function parseDispatchIntent(source) {
-  return DispatchIntentSchema.parse(source);
+function parseDispatchIntent(source2) {
+  return DispatchIntentSchema.parse(source2);
 }
 function staleIntent(input2) {
   const fetched = normalizeHash(input2.fetchedPlanHash);
@@ -25983,8 +25983,8 @@ function attestationFromApply(input2) {
     finishedAt: input2.finishedAt
   });
 }
-function normalizeHash(digest5) {
-  return digest5.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
+function normalizeHash(digest6) {
+  return digest6.replace(/^sha256:/, "").slice(0, 64).toLowerCase();
 }
 function redactCredentialShaped(text2) {
   return text2.replace(/(?:gh[pousr]_|github_pat_)[A-Za-z0-9]{8,}/g, "[redacted-token]").replace(/Bearer\s+[A-Za-z0-9._-]{8,}/g, "Bearer [redacted]").replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[redacted-key]").replace(/([?&](?:access_token|token|password)=)[^&\\s]+/gi, "$1[redacted]").replace(/:\/\/([^/:@\s]+):([^@\s]+)@/g, "://$1:[redacted]@");
@@ -26055,8 +26055,8 @@ var WorkerReportDeliverySchema = external_exports.strictObject({
   })
 });
 function reportableWorkerServices(environment3) {
-  const publicServices = new Set(environment3.domains.map(({ service }) => service));
-  return environment3.services.filter((service) => service.port === void 0 && !publicServices.has(service.name) && !reportNames.some((name2) => service.env.some((entry) => entry.name === name2) || service.secrets.some((entry) => entry.name === name2) || service.references?.some((entry) => entry.variable === name2))).map(({ name: name2 }) => name2);
+  const publicServices = new Set(environment3.domains.map(({ service: service2 }) => service2));
+  return environment3.services.filter((service2) => service2.port === void 0 && !publicServices.has(service2.name) && !reportNames.some((name2) => service2.env.some((entry) => entry.name === name2) || service2.secrets.some((entry) => entry.name === name2) || service2.references?.some((entry) => entry.variable === name2))).map(({ name: name2 }) => name2);
 }
 
 // packages/contracts/src/railway-project.ts
@@ -26137,13 +26137,13 @@ var wipeReadbackDelays = [0, 1e3, 2e3, 3e3, 4e3, 5e3, 5e3, 5e3, 5e3];
 async function stopRailwayDeployments(input2) {
   const { transport, credential, read, sleep } = input2;
   const initial = await read();
-  const ids = new Set(initial.filter(({ status }) => !stopped.has(status) && status !== "REMOVING").map(({ id: id7 }) => id7));
-  for (const id7 of ids) {
+  const ids = new Set(initial.filter(({ status }) => !stopped.has(status) && status !== "REMOVING").map(({ id: id8 }) => id8));
+  for (const id8 of ids) {
     await transport.graphql({
       operation: "deploymentRemove",
       credential,
       query: "mutation ($id: String!) { deploymentRemove(id: $id) }",
-      variables: { id: id7 }
+      variables: { id: id8 }
     }).catch(() => void 0);
   }
   for (let attempt = 0; attempt < input2.attempts; attempt++) {
@@ -26275,7 +26275,7 @@ var MarketplacePlatformReleaseSchema = external_exports.object({
   offer: MarketplaceBundleSchema.shape.offer.optional()
 }).strict();
 var MarketplacePlatformDescriptorSchema = MarketplacePlatformReleaseSchema.omit({ descriptorDigest: true, offer: true }).refine(
-  ({ source, bundle }) => Boolean(source) !== Boolean(bundle),
+  ({ source: source2, bundle }) => Boolean(source2) !== Boolean(bundle),
   "Use one pinned source or one release bundle"
 );
 function marketplacePlatformDescriptorDigest(descriptor) {
@@ -26555,10 +26555,10 @@ var MarketplaceInstallRecordSchema = external_exports.object({
   instance: InstanceSchema,
   verified: VerifiedMarketplaceInstallSchema
 }).strict().refine(({ instance, verified: { receipt, plan } }) => {
-  const { source, bundle } = receipt.release;
-  if (instance.state !== "pending" || instance.template !== receipt.release.platformId || Boolean(source) === Boolean(bundle) || instance.templateRef?.commitSha !== source?.revision) return false;
-  if (receipt.variant === "starter-template") return Boolean(source) && !plan && instance.desiredPlanHash === void 0;
-  return plan !== void 0 && instance.templateRef?.repo === source?.repo && plan.instanceId === instance.id && plan.teamId === instance.teamId && plan.provider === instance.provider && instance.desiredPlanHash === plan.planHash;
+  const { source: source2, bundle } = receipt.release;
+  if (instance.state !== "pending" || instance.template !== receipt.release.platformId || Boolean(source2) === Boolean(bundle) || instance.templateRef?.commitSha !== source2?.revision) return false;
+  if (receipt.variant === "starter-template") return Boolean(source2) && !plan && instance.desiredPlanHash === void 0;
+  return plan !== void 0 && instance.templateRef?.repo === source2?.repo && plan.instanceId === instance.id && plan.teamId === instance.teamId && plan.provider === instance.provider && instance.desiredPlanHash === plan.planHash;
 }, { message: "The verified release and plan must belong to the new instance" });
 
 // packages/contracts/src/installation-provider.ts
@@ -26787,9 +26787,9 @@ var ScheduledAppBackupInventorySchema = AppBackupInventorySchema.extend({
 function appBackupScopes(environment3) {
   return [
     ...environment3.databases.map(({ name: name2 }) => ({ scope: name2, service: name2 })),
-    ...(environment3.volumes ?? []).map(({ name: name2, service, mountPath, existingVolumeId }) => ({
-      scope: service + "." + name2,
-      service,
+    ...(environment3.volumes ?? []).map(({ name: name2, service: service2, mountPath, existingVolumeId }) => ({
+      scope: service2 + "." + name2,
+      service: service2,
       mountPath,
       ...existingVolumeId ? { existingVolumeId } : {}
     }))
@@ -26809,7 +26809,7 @@ var RailwayRetainedPlacementSchema = external_exports.strictObject({
     sourceImage: imageReference,
     image: imageReference,
     deploymentId: id2
-  }).refine(({ sourceImage, image }) => image.includes("@") && (sourceImage.includes("@") ? sourceImage === image : image.startsWith(sourceImage + "@")))).min(1).max(100),
+  }).refine(({ sourceImage, image: image2 }) => image2.includes("@") && (sourceImage.includes("@") ? sourceImage === image2 : image2.startsWith(sourceImage + "@")))).min(1).max(100),
   volumes: external_exports.array(external_exports.strictObject({
     id: id2,
     volumeId: id2,
@@ -26827,9 +26827,9 @@ function readRetainedPlacement(input2) {
     const serviceId = idFor(name2);
     const found = serviceId && instances.get(serviceId);
     const expected = saved?.workloads.find((row) => row.name === name2);
-    const service = recipe.services.find((row) => row.name === name2);
+    const service2 = recipe.services.find((row) => row.name === name2);
     const pinned = pin2.services.find((row) => row.name === name2);
-    if (!serviceId || !found || found.hasRepository || !found.image || found.image === "unknown" || service && (!pinned || service.digest !== pinned.digest || found.image !== service.image + "@" + pinned.digest)) {
+    if (!serviceId || !found || found.hasRepository || !found.image || found.image === "unknown" || service2 && (!pinned || service2.digest !== pinned.digest || found.image !== service2.image + "@" + pinned.digest)) {
       throw changed();
     }
     if (saved) {
@@ -26840,12 +26840,12 @@ function readRetainedPlacement(input2) {
     if (found.status !== "live" || !found.deploymentId || !observed || observed.id !== found.deploymentId || pinned && (observed.id !== pinned.deploymentId || observed.digest !== pinned.digest) || found.image.includes("@") && !found.image.endsWith("@" + observed.digest)) {
       throw changed();
     }
-    const image = found.image.split("@")[0] + "@" + observed.digest;
-    return { name: name2, serviceId, instanceId: found.instanceId, sourceImage: found.image, image, deploymentId: found.deploymentId };
+    const image2 = found.image.split("@")[0] + "@" + observed.digest;
+    return { name: name2, serviceId, instanceId: found.instanceId, sourceImage: found.image, image: image2, deploymentId: found.deploymentId };
   });
-  const placements2 = volumes.map(({ id: id7, volumeId, serviceId, mountPath, isPendingDeletion }) => {
-    if (!id7 || !serviceId || !mountPath || isPendingDeletion || !workloads.some((row) => row.serviceId === serviceId)) throw changed();
-    return { id: id7, volumeId, serviceId, mountPath };
+  const placements2 = volumes.map(({ id: id8, volumeId, serviceId, mountPath, isPendingDeletion }) => {
+    if (!id8 || !serviceId || !mountPath || isPendingDeletion || !workloads.some((row) => row.serviceId === serviceId)) throw changed();
+    return { id: id8, volumeId, serviceId, mountPath };
   }).sort((left, right) => left.id.localeCompare(right.id));
   for (const declared of appBackupScopes(recipe)) {
     const matches = placements2.filter(({ serviceId, mountPath, volumeId }) => serviceId === idFor(declared.service) && (!("mountPath" in declared) || mountPath === declared.mountPath) && (!("existingVolumeId" in declared) || volumeId === declared.existingVolumeId));
@@ -26858,14 +26858,14 @@ async function resumeRailwayWorkloads(input2) {
   const { saved, recipe, instances, sleep, deploy, read, healthy, interval, deadline } = input2;
   requireRetainedState(saved, instances);
   for (const row of saved.workloads) {
-    const service = recipe.services.find(({ name: name2 }) => name2 === row.name);
-    const digest5 = row.image.slice(row.image.lastIndexOf("@") + 1);
+    const service2 = recipe.services.find(({ name: name2 }) => name2 === row.name);
+    const digest6 = row.image.slice(row.image.lastIndexOf("@") + 1);
     let seen = instances.get(row.serviceId);
     if (seen?.deploymentsStopped) await deploy(row.serviceId);
     for (; ; ) {
       seen = await read(row.serviceId) ?? void 0;
       if (!seen || seen.instanceId !== row.instanceId || seen.image !== row.image || seen.hasRepository) throw changed();
-      if (seen.status === "live" && seen.deploymentId && seen.deploymentId !== row.deploymentId && seen.observedDeployment?.digest === digest5 && await healthy(seen, service?.healthPath)) break;
+      if (seen.status === "live" && seen.deploymentId && seen.deploymentId !== row.deploymentId && seen.observedDeployment?.digest === digest6 && await healthy(seen, service2?.healthPath)) break;
       if (Date.now() >= deadline || !starting.has(seen.status) && seen.status !== "live") {
         throw new Error("Railway did not verify a healthy new deployment on the saved release");
       }
@@ -26897,8 +26897,8 @@ function scopedRemovalEvidence(saved, inventory) {
   const { placement, hostnames } = saved;
   const invalid = () => new Error("The reviewed Railway removal scope changed or could not be verified");
   if (inventory.projectId !== placement.projectId || inventory.environmentId !== placement.environmentId || placement.workloads.some(({ serviceId }) => inventory.otherWorkloads.has(serviceId)) || placement.volumes.some(({ volumeId }) => inventory.otherVolumes.has(volumeId))) throw invalid();
-  for (const [id7, workload] of inventory.workloads) {
-    const expected = placement.workloads.find(({ serviceId }) => serviceId === id7);
+  for (const [id8, workload] of inventory.workloads) {
+    const expected = placement.workloads.find(({ serviceId }) => serviceId === id8);
     if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository || ![expected.sourceImage, expected.image].includes(workload.image) || workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped) || workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
   }
   for (const volume of inventory.volumes) {
@@ -26923,10 +26923,10 @@ async function namedBackups({ transport, credential }, volumeInstanceId) {
     query: "query ($volumeInstanceId: String!) { volumeInstanceBackupList(volumeInstanceId: $volumeInstanceId) { id name createdAt expiresAt scheduleId } }",
     variables: { volumeInstanceId }
   });
-  return volumeInstanceBackupList.map(({ name: name2, id: id7, createdAt, expiresAt, scheduleId }) => ({
+  return volumeInstanceBackupList.map(({ name: name2, id: id8, createdAt, expiresAt, scheduleId }) => ({
     ...scheduleId ? { scheduleId } : {},
     name: name2,
-    ...MarketplaceRecoveryBackupSchema.parse({ id: id7, createdAt, ...expiresAt ? { expiresAt } : {} })
+    ...MarketplaceRecoveryBackupSchema.parse({ id: id8, createdAt, ...expiresAt ? { expiresAt } : {} })
   }));
 }
 async function railwayVolumeBackups(connection, volumeInstanceId) {
@@ -26942,14 +26942,14 @@ async function railwayBackupSchedules({ transport, credential }, volumeInstanceI
     query: "query ($volumeInstanceId: String!) { volumeInstanceBackupScheduleList(volumeInstanceId: $volumeInstanceId) { id kind retentionSeconds } }",
     variables: { volumeInstanceId }
   });
-  return BackupScheduleSchema.array().max(10).parse(volumeInstanceBackupScheduleList.map(({ id: id7, kind, retentionSeconds }) => ({ id: id7, kind, ...retentionSeconds === null ? {} : { retentionSeconds } })));
+  return BackupScheduleSchema.array().max(10).parse(volumeInstanceBackupScheduleList.map(({ id: id8, kind, retentionSeconds }) => ({ id: id8, kind, ...retentionSeconds === null ? {} : { retentionSeconds } })));
 }
 async function reconcileRailwayBackupSchedule(connection, volumeInstanceId, kind, removeId) {
   const schedules = await railwayBackupSchedules(connection, volumeInstanceId);
   const current = schedules.find((entry) => entry.kind === kind);
   if (removeId ? current?.id !== removeId : current) return { schedules };
   const { transport, credential } = connection;
-  const kinds = removeId ? schedules.filter(({ id: id7 }) => id7 !== removeId).map((entry) => entry.kind) : [...schedules.map((entry) => entry.kind), kind];
+  const kinds = removeId ? schedules.filter(({ id: id8 }) => id8 !== removeId).map((entry) => entry.kind) : [...schedules.map((entry) => entry.kind), kind];
   const updated = await transport.graphql({
     operation: "volumeInstanceBackupScheduleUpdate",
     credential,
@@ -27007,11 +27007,11 @@ var STATUS_MAP = {
   SKIPPED: "removed"
 };
 var PRIVATE_CAPABLE_REGISTRIES = ["ghcr.io", "quay.io", "mcr.microsoft.com", "public.ecr.aws"];
-function registryPullHint(image) {
-  const host = image.split("/")[0] ?? "";
+function registryPullHint(image2) {
+  const host = image2.split("/")[0] ?? "";
   if (!host.includes(".") && !host.includes("localhost")) return void 0;
   if (!PRIVATE_CAPABLE_REGISTRIES.some((known) => host === known || host.endsWith(`.${known}`))) return void 0;
-  return `"${image}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
+  return `"${image2}" is pulled from ${host}, which routinely holds private repositories. If the deployment failed to start, the likely cause is that this Railway project cannot pull the image: attach a read-only registry credential for ${host} in the project's settings. platfolio cannot do this for you and does not hold such a credential -- it is yours to grant, and is never stored here.`;
 }
 var IN_FLIGHT = /* @__PURE__ */ new Set(["pending", "building", "deploying"]);
 function matchingVolume(inventory, serviceId, mountPath, resourceId2) {
@@ -27083,10 +27083,10 @@ var RailwayInfraProvider = class {
       issues.push({ path: ["provider"], code: "unknown-provider", message: `railway provider asked to plan for "${plan.provider}"` });
     }
     for (const env of parsed.data.environments) {
-      for (const service of env.services) {
-        const lastSlash = service.image.lastIndexOf("/");
-        if (!service.image.slice(lastSlash + 1).includes(":")) {
-          issues.push({ path: ["environments", env.name, "services", service.name, "image"], code: "image-tag-missing", message: `Railway needs "repo:tag@digest"; "${service.image}" has no tag and will hang` });
+      for (const service2 of env.services) {
+        const lastSlash = service2.image.lastIndexOf("/");
+        if (!service2.image.slice(lastSlash + 1).includes(":")) {
+          issues.push({ path: ["environments", env.name, "services", service2.name, "image"], code: "image-tag-missing", message: `Railway needs "repo:tag@digest"; "${service2.image}" has no tag and will hang` });
         }
       }
       if (env.name.length > 64) issues.push({ path: ["environments", env.name], code: "provider-name-limit", message: "environment names are limited to 64 characters" });
@@ -27166,13 +27166,13 @@ var RailwayInfraProvider = class {
         [...environment3.services.map((s) => s.name), ...environment3.databases.map((d) => d.name)]
       );
       const previousFailures = failures.length;
-      const deployService = async (service, name3, serviceId) => {
+      const deployService = async (service2, name3, serviceId) => {
         const deployed = await this.deploy(serviceId, environmentId, token, failures);
         const outcome = deployed ? await this.awaitDeployment(projectId, environmentId, serviceId, token, failures, notes) : { status: "pending", instanceId: serviceId };
         if (outcome.status !== "live") {
-          const hint = registryPullHint(service.image);
+          const hint = registryPullHint(service2.image);
           if (hint) {
-            notes.push({ step: `services.${service.name}`, code: "image-pull-authorization-hint", message: hint });
+            notes.push({ step: `services.${service2.name}`, code: "image-pull-authorization-hint", message: hint });
           }
         }
         services.push({
@@ -27183,15 +27183,15 @@ var RailwayInfraProvider = class {
           environment: environment3.name,
           externalId: outcome.instanceId,
           status: outcome.status,
-          image: `${service.image}@${service.digest}`,
-          numReplicas: service.replicas
+          image: `${service2.image}@${service2.digest}`,
+          numReplicas: service2.replicas
         });
       };
-      for (const service of environment3.services) {
-        const name3 = physical.get(service.name) ?? service.name;
+      for (const service2 of environment3.services) {
+        const name3 = physical.get(service2.name) ?? service2.name;
         let known = projectServices.find((s) => s.name === name3);
         if (!known) {
-          const legacy = await this.renameLegacyRow(projectId, environmentId, environment3.name, service.name, name3, projectServices, placed, workspaceCredential, notes, failures);
+          const legacy = await this.renameLegacyRow(projectId, environmentId, environment3.name, service2.name, name3, projectServices, placed, workspaceCredential, notes, failures);
           if (legacy.blocked) continue;
           known = legacy.row ? { id: legacy.row.id, name: name3 } : void 0;
         }
@@ -27207,24 +27207,24 @@ var RailwayInfraProvider = class {
             placedHere = false;
           } else {
             failures.push({
-              step: `services.${service.name}@${environment3.name}`,
+              step: `services.${service2.name}@${environment3.name}`,
               code: "instance-missing-in-environment",
-              message: `"${service.name}" resolves to "${known.name}" in "${environment3.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
+              message: `"${service2.name}" resolves to "${known.name}" in "${environment3.name}", which exists in this project but has no instance here; Railway creates an instance only as part of serviceCreate, and serviceCreate refuses a name the project already holds, so the row has to be deleted by an operator or renamed to whatever the other environment is actually using (D57)`
             });
             continue;
           }
         }
-        const serviceId = await this.ensureService(projectId, environmentId, service, name3, known, placedHere, token, notes, deferSource);
-        serviceIds.set(`${environment3.name}/${service.name}`, serviceId);
-        for (const entry of service.env) {
+        const serviceId = await this.ensureService(projectId, environmentId, service2, name3, known, placedHere, token, notes, deferSource);
+        serviceIds.set(`${environment3.name}/${service2.name}`, serviceId);
+        for (const entry of service2.env) {
           if (entry.literal === void 0) continue;
           await this.upsertVariable(projectId, environmentId, serviceId, entry.name, entry.literal, token);
         }
-        await this.ensureSecrets(projectId, environmentId, serviceId, service, environment3.name, failures, token);
-        if (reporting.has(service.name) && !placed.get(serviceId)?.domainHosts.length) {
-          await this.placeWorkerReport(projectId, environmentId, serviceId, environment3.name, service.name, token);
+        await this.ensureSecrets(projectId, environmentId, serviceId, service2, environment3.name, failures, token);
+        if (reporting.has(service2.name) && !placed.get(serviceId)?.domainHosts.length) {
+          await this.placeWorkerReport(projectId, environmentId, serviceId, environment3.name, service2.name, token);
         }
-        if (service.limits) {
+        if (service2.limits) {
           try {
             await this.transport.graphql({
               operation: "serviceInstanceLimitsUpdate",
@@ -27233,16 +27233,16 @@ var RailwayInfraProvider = class {
               // Introspected 2026-11-08: the input is { environmentId, serviceId, memoryGB, vCPUs }. An
               // earlier draft guessed memoryMegabytes/cpuCount, which would have failed on the first live
               // call; a plan states MB and cores, so the conversion happens here.
-              variables: { input: { environmentId, serviceId, memoryGB: service.limits.memoryMB / 1024, vCPUs: service.limits.cpu } }
+              variables: { input: { environmentId, serviceId, memoryGB: service2.limits.memoryMB / 1024, vCPUs: service2.limits.cpu } }
             });
           } catch (error62) {
-            failures.push({ step: `services.${service.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service.limits.cpu} / ${service.limits.memoryMB}MB and this is not enforced` });
+            failures.push({ step: `services.${service2.name}.limits`, code: "ceilings-not-applied", message: `${error62.message.slice(0, 120)} \u2014 the plan asks for cpu ${service2.limits.cpu} / ${service2.limits.memoryMB}MB and this is not enforced` });
           }
         }
         if (deployAfterResources && !deferSource && serviceId !== known?.id) {
-          await this.updateService(serviceId, environmentId, service, token);
+          await this.updateService(serviceId, environmentId, service2, token);
         }
-        if (!deployAfterResources) await deployService(service, name3, serviceId);
+        if (!deployAfterResources) await deployService(service2, name3, serviceId);
       }
       for (const database of environment3.databases) {
         await this.provisionDatabase(projectId, environmentId, environment3.name, database, environment3, physical, token, serviceIds, failures, notes, projectServices, placed, workspaceCredential);
@@ -27253,13 +27253,13 @@ var RailwayInfraProvider = class {
       if (deployAfterResources) {
         if (failures.length > previousFailures) continue;
         if (deferSource) {
-          for (const service of environment3.services) {
-            await this.updateService(serviceIds.get(`${environment3.name}/${service.name}`), environmentId, service, token);
+          for (const service2 of environment3.services) {
+            await this.updateService(serviceIds.get(`${environment3.name}/${service2.name}`), environmentId, service2, token);
           }
         }
-        for (const service of environment3.services) {
-          const serviceId = serviceIds.get(`${environment3.name}/${service.name}`);
-          if (serviceId) await deployService(service, physical.get(service.name) ?? service.name, serviceId);
+        for (const service2 of environment3.services) {
+          const serviceId = serviceIds.get(`${environment3.name}/${service2.name}`);
+          if (serviceId) await deployService(service2, physical.get(service2.name) ?? service2.name, serviceId);
         }
       }
       for (const domain4 of environment3.domains) {
@@ -27350,11 +27350,11 @@ var RailwayInfraProvider = class {
     const credential = await this.credentials.forEnvironment(project.id, environment3.name);
     const services = await this.listServices(project.id, workspace);
     const placed = await this.environmentInstances(project.id, environment3.id, credential);
-    const stages = new Map(services.flatMap(({ id: id7, name: name2 }) => {
-      const instance = placed.get(id7);
+    const stages = new Map(services.flatMap(({ id: id8, name: name2 }) => {
+      const instance = placed.get(id8);
       return instance ? [[name2, instance]] : [];
     }));
-    const databaseService = services.find(({ id: id7, name: name2 }) => name2 === physicalServiceName(database, environment3.name) && placed.get(id7)?.status === "live");
+    const databaseService = services.find(({ id: id8, name: name2 }) => name2 === physicalServiceName(database, environment3.name) && placed.get(id8)?.status === "live");
     if (!databaseService) throw new MarketplaceRecoveryBlocked("recovery-storage-unsupported");
     const inventory = await this.transport.graphql({
       operation: "environment.recoveryVolumes",
@@ -27385,9 +27385,9 @@ var RailwayInfraProvider = class {
   async readStagingRecoveryInventory(instanceId, pin2, database, images) {
     if (pin2.environment !== "staging") throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     const { stages, target: target2, credential } = await this.recoveryPlacement(instanceId, pin2.projectId, database, pin2.environment);
-    if (!pin2.services.every(({ name: name2, digest: digest5, deploymentId }) => {
-      const service = stages.get(physicalServiceName(name2, "staging"));
-      return service?.status === "live" && service.image === images.get(name2) && service.observedDeployment?.digest === digest5 && service.observedDeployment.id === deploymentId;
+    if (!pin2.services.every(({ name: name2, digest: digest6, deploymentId }) => {
+      const service2 = stages.get(physicalServiceName(name2, "staging"));
+      return service2?.status === "live" && service2.image === images.get(name2) && service2.observedDeployment?.digest === digest6 && service2.observedDeployment.id === deploymentId;
     })) throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     return MarketplaceRecoveryInventorySchema.parse({ target: target2, backups: await this.recoveryBackups(target2.volumeInstanceId, credential) });
   }
@@ -27423,7 +27423,7 @@ var RailwayInfraProvider = class {
     const probe = MarketplaceRecoveryDeclarationSchema.parse(input2);
     const name2 = physicalServiceName(probe.service, environment3);
     const host = snapshot.domains.find((domain4) => domain4.targetService === name2 && domain4.certificateStatus === "issued" && /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4.host))?.host;
-    if (!host || !snapshot.services.some((service) => service.name === name2 && service.environment === environment3 && service.status === "live")) {
+    if (!host || !snapshot.services.some((service2) => service2.name === name2 && service2.environment === environment3 && service2.status === "live")) {
       throw new MarketplaceRecoveryBlocked("recovery-data-mismatch");
     }
     try {
@@ -27479,7 +27479,7 @@ var RailwayInfraProvider = class {
     );
   }
   async switchProductionImages(instanceId, previous, candidate, staged, stagingServices, bindingVariables, stagedBindingVariables = {}, options = {}) {
-    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest5 }) => staged.services.some((service) => service.name === name2 && service.digest === digest5))) {
+    if (previous.environment !== "production" || staged.environment !== "staging" || staged.projectId !== previous.projectId || staged.services.length !== candidate.length || stagingServices.length !== candidate.length || !candidate.every(({ name: name2, digest: digest6 }) => staged.services.some((service2) => service2.name === name2 && service2.digest === digest6))) {
       throw new ReleaseSwitchBlocked("staging-changed");
     }
     return this.switchReleaseImages(
@@ -27508,8 +27508,8 @@ var RailwayInfraProvider = class {
   async appBackupPlacement(instanceId, pin2, recipe) {
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== pin2.projectId || !this.ownsBoundProject(project) || recipe.name !== pin2.environment || !isDeepStrictEqual2(
-      pin2.services.map(({ name: name2, digest: digest5 }) => name2 + ":" + digest5).sort(),
-      recipe.services.map(({ name: name2, digest: digest5 }) => name2 + ":" + digest5).sort()
+      pin2.services.map(({ name: name2, digest: digest6 }) => name2 + ":" + digest6).sort(),
+      recipe.services.map(({ name: name2, digest: digest6 }) => name2 + ":" + digest6).sort()
     )) {
       throw new MarketplaceRecoveryBlocked("recovery-placement-changed");
     }
@@ -27588,8 +27588,8 @@ var RailwayInfraProvider = class {
       ...readOnly ? { readOnly } : {}
     });
   }
-  async releaseHealthy(service, healthPath) {
-    const host = service.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
+  async releaseHealthy(service2, healthPath) {
+    const host = service2.domainHosts.find((domain4) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain4));
     if (!host) return true;
     if (!healthPath) return false;
     const origin = "https://" + host;
@@ -27694,16 +27694,16 @@ var RailwayInfraProvider = class {
   async readEnvironmentRemoval(scope) {
     const { project, environment: environment3, workspace, credential } = scope;
     const environments = await this.environments(project.id, workspace, true);
-    if (!environments.some(({ id: id7, name: name2 }) => id7 === environment3.id && name2 === environment3.name)) {
+    if (!environments.some(({ id: id8, name: name2 }) => id8 === environment3.id && name2 === environment3.name)) {
       throw new Error("The reviewed Railway environment changed");
     }
     const [workloads, volumes, allVolumes, siblings] = await Promise.all([
       this.environmentInstances(project.id, environment3.id, credential, true),
       this.volumeInstances(project.id, environment3.id, credential),
       this.listVolumes(project.id, workspace),
-      Promise.all(environments.filter(({ id: id7 }) => id7 !== environment3.id).map(async ({ id: id7, name: name2 }) => {
+      Promise.all(environments.filter(({ id: id8 }) => id8 !== environment3.id).map(async ({ id: id8, name: name2 }) => {
         const token = await this.credentials.forEnvironment(project.id, name2);
-        return Promise.all([this.environmentInstances(project.id, id7, token, true), this.volumeInstances(project.id, id7, token)]);
+        return Promise.all([this.environmentInstances(project.id, id8, token, true), this.volumeInstances(project.id, id8, token)]);
       }))
     ]);
     return {
@@ -27711,7 +27711,7 @@ var RailwayInfraProvider = class {
       environmentId: environment3.id,
       workloads,
       volumes,
-      projectVolumes: new Set(allVolumes.map(({ id: id7 }) => id7)),
+      projectVolumes: new Set(allVolumes.map(({ id: id8 }) => id8)),
       otherWorkloads: new Set(siblings.flatMap(([instances]) => [...instances.keys()])),
       otherVolumes: new Set(siblings.flatMap(([, attachments]) => attachments.map(({ volumeId }) => volumeId)))
     };
@@ -27730,14 +27730,14 @@ var RailwayInfraProvider = class {
   }
   async inspectResume(instanceId, pin2, recipe, saved, bindingVariables) {
     const scope = await this.inspectRetainedEnvironment(instanceId, pin2, recipe, saved);
-    for (const service of recipe.services) {
+    for (const service2 of recipe.services) {
       const required2 = [
-        ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
-        ...service.secrets.map(({ name: name2 }) => name2),
-        ...(service.references ?? []).map(({ variable }) => variable),
-        ...bindingVariables[service.name] ?? []
+        ...service2.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
+        ...service2.secrets.map(({ name: name2 }) => name2),
+        ...(service2.references ?? []).map(({ variable }) => variable),
+        ...bindingVariables[service2.name] ?? []
       ];
-      const row = saved.workloads.find(({ name: name2 }) => name2 === service.name);
+      const row = saved.workloads.find(({ name: name2 }) => name2 === service2.name);
       if (!required2.length) continue;
       const configured = await this.configVariableNames(saved.projectId, saved.environmentId, row.serviceId, true);
       if (required2.some((name2) => !configured.includes(name2))) throw new Error("The saved environment is missing required configuration");
@@ -27758,7 +27758,7 @@ var RailwayInfraProvider = class {
       sleep: this.sleep,
       deadline: Date.now() + this.deployTimeoutMs,
       interval: this.pollIntervalMs,
-      read: (id7) => this.instanceStatus(saved.projectId, saved.environmentId, id7, credential),
+      read: (id8) => this.instanceStatus(saved.projectId, saved.environmentId, id8, credential),
       healthy: (seen, path2) => this.releaseHealthy(seen, path2),
       deploy: async (serviceId) => {
         if (this.deploymentsUsed >= this.deployBudget) throw new Error("The deployment budget is exhausted.");
@@ -27800,29 +27800,29 @@ var RailwayInfraProvider = class {
     const placed = await this.environmentInstances(project.id, environment3.id, credential);
     const services = await this.listServices(project.id, workspace);
     const jobs = previous.services.map((old) => {
-      const id7 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment3.name))?.id;
-      const service = candidate.find(({ name: name2 }) => name2 === old.name);
-      const image = service && service.image + "@" + service.digest;
-      const observed = id7 && placed.get(id7);
-      const registryCredentials = image && this.registryCredentials?.(image);
-      if (!id7 || !image || !service || !observed) throw changed2();
+      const id8 = services.find(({ name: name2 }) => name2 === physicalServiceName(old.name, environment3.name))?.id;
+      const service2 = candidate.find(({ name: name2 }) => name2 === old.name);
+      const image2 = service2 && service2.image + "@" + service2.digest;
+      const observed = id8 && placed.get(id8);
+      const registryCredentials = image2 && this.registryCredentials?.(image2);
+      if (!id8 || !image2 || !service2 || !observed) throw changed2();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
-      const unchanged = reuseUnchanged && expected && service.digest === old.digest && observed.image === image;
+      const unchanged = reuseUnchanged && expected && service2.digest === old.digest && observed.image === image2;
       if (!registryCredentials && !readOnly && !unchanged) throw changed2();
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
-      const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
-      if (recovery && (!replay || readOnly === "check") && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || readOnly !== "check" && observed.image === image))) {
+      const replay = observed.image === image2 && (deploying || observed.observedDeployment?.digest === service2.digest && observed.observedDeployment.id !== old.deploymentId);
+      if (recovery && (!replay || readOnly === "check") && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || readOnly !== "check" && observed.image === image2))) {
         throw new MarketplaceRecoveryBlocked("recovery-writers-running");
       }
-      if (!recovery && !expected && (strictPrevious && readOnly !== "verify" || observed.image !== image)) throw changed2();
-      const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
+      if (!recovery && !expected && (strictPrevious && readOnly !== "verify" || observed.image !== image2)) throw changed2();
+      const bound = Object.hasOwn(bindingVariables, service2.name) ? bindingVariables[service2.name] : [];
       const required2 = [
-        ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
-        ...service.secrets.map(({ name: name2 }) => name2),
-        ...(service.references ?? []).map(({ variable }) => variable),
+        ...service2.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name: name2 }) => name2),
+        ...service2.secrets.map(({ name: name2 }) => name2),
+        ...(service2.references ?? []).map(({ variable }) => variable),
         ...bound
       ];
-      return { id: id7, image, name: service.name, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
+      return { id: id8, image: image2, name: service2.name, digest: service2.digest, healthPath: service2.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required2 };
     });
     for (const job of jobs) {
       if (!job.required.length) continue;
@@ -27846,15 +27846,15 @@ var RailwayInfraProvider = class {
       if (!stagedEnvironment) throw new ReleaseSwitchBlocked("staging-changed");
       const stagedCredential = await this.credentials.forEnvironment(project.id, stagedEnvironment.name);
       const observations = await this.environmentInstances(project.id, stagedEnvironment.id, stagedCredential);
-      for (const { name: name2, digest: digest5, deploymentId } of staging.pin.services) {
-        const id7 = services.find((service) => service.name === physicalServiceName(name2, "staging"))?.id;
-        const observed = id7 && observations.get(id7);
-        const definition = staging.services.find((service) => service.name === name2);
-        if (!observed || !definition || observed.image !== definition.image + "@" + digest5 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest5 || !await this.releaseHealthy(observed, definition.healthPath)) {
+      for (const { name: name2, digest: digest6, deploymentId } of staging.pin.services) {
+        const id8 = services.find((service2) => service2.name === physicalServiceName(name2, "staging"))?.id;
+        const observed = id8 && observations.get(id8);
+        const definition = staging.services.find((service2) => service2.name === name2);
+        if (!observed || !definition || observed.image !== definition.image + "@" + digest6 || observed.status !== "live" || observed.observedDeployment?.id !== deploymentId || observed.observedDeployment.digest !== digest6 || !await this.releaseHealthy(observed, definition.healthPath)) {
           throw new ReleaseSwitchBlocked("staging-changed");
         }
         if (Object.hasOwn(staging.bindingVariables, name2)) {
-          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id7, true);
+          const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id8, true);
           if (staging.bindingVariables[name2].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
         }
       }
@@ -27917,10 +27917,10 @@ var RailwayInfraProvider = class {
     }
     const environments = await this.environments(project.id, credential);
     const volumes = await this.listVolumes(project.id, credential);
-    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id7 }) => id7 === project.id);
+    const projectExists = async () => (await this.workspaceProjects(credential)).some(({ id: id8 }) => id8 === project.id);
     if (data === "keep") {
       try {
-        const placements3 = () => Promise.all(environments.map(({ id: id7 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id7)));
+        const placements3 = () => Promise.all(environments.map(({ id: id8 }) => railwayRetainedVolumeIds({ transport: this.transport, credential }, id8)));
         const keptPlacements = await placements3();
         for (const environment3 of environments) {
           const token = await this.credentials.forEnvironment(project.id, environment3.name);
@@ -27933,8 +27933,8 @@ var RailwayInfraProvider = class {
             intervalMs: this.pollIntervalMs
           });
         }
-        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id7 }) => id7));
-        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id7 }) => stillPresent.has(id7)) || JSON.stringify(await placements3()) !== JSON.stringify(keptPlacements)) {
+        const stillPresent = new Set((await this.listVolumes(project.id, credential)).map(({ id: id8 }) => id8));
+        if (!await projectExists() || stillPresent.size !== volumes.length || !volumes.every(({ id: id8 }) => stillPresent.has(id8)) || JSON.stringify(await placements3()) !== JSON.stringify(keptPlacements)) {
           throw new Error("Railway storage changed while stopping workloads");
         }
         await this.writeMarker(project.id, "none", credential);
@@ -27950,22 +27950,22 @@ var RailwayInfraProvider = class {
     const placements2 = (await Promise.all(environments.map(async (environment3) => {
       const token = await this.credentials.forEnvironment(project.id, environment3.name);
       const placed = await this.environmentInstances(project.id, environment3.id, token);
-      return services.filter((service) => placed.has(service.id)).map((service) => ({ environment: environment3, service }));
+      return services.filter((service2) => placed.has(service2.id)).map((service2) => ({ environment: environment3, service: service2 }));
     }))).flat();
     const expected = [
       ...volumes.map(({ name: name2 }) => `volume:${name2}`),
       ...(await this.buckets(project.id, credential)).map((name2) => `bucket:${name2}`),
-      ...placements2.map(({ environment: environment3, service }) => `service:${environment3.name}/${service.name}`)
+      ...placements2.map(({ environment: environment3, service: service2 }) => `service:${environment3.name}/${service2.name}`)
     ];
     const accepted = [];
     const failures = [];
     for (const volume of volumes) {
       if (await requestRailwayVolumeDeletion(this.transport, credential, volume.id)) accepted.push(`volume:${volume.name}`);
     }
-    for (const { environment: environment3, service } of placements2) {
-      const step2 = `service:${environment3.name}/${service.name}`;
+    for (const { environment: environment3, service: service2 } of placements2) {
+      const step2 = `service:${environment3.name}/${service2.name}`;
       try {
-        await this.deleteServiceWithRetry(environment3, service, credential);
+        await this.deleteServiceWithRetry(environment3, service2, credential);
         accepted.push(step2);
       } catch (error62) {
         failures.push({ step: step2, code: "service-delete-failed", message: redactCredentialShaped(error62.message).slice(0, 200) });
@@ -28004,7 +28004,7 @@ var RailwayInfraProvider = class {
         const active = [...node2.activeDeployments, ...node2.latestDeployment ? [node2.latestDeployment] : []];
         if (retained) {
           const expected = retained.workloads.find(({ serviceId }) => serviceId === node2.serviceId);
-          if (!expected || checked.has(node2.serviceId) || expected.instanceId !== node2.id || expected.sourceImage !== node2.source?.image || active.some(({ id: id7 }) => id7 !== expected.deploymentId)) {
+          if (!expected || checked.has(node2.serviceId) || expected.instanceId !== node2.id || expected.sourceImage !== node2.source?.image || active.some(({ id: id8 }) => id8 !== expected.deploymentId)) {
             throw new Error("Railway workloads changed after the stop was reviewed");
           }
           checked.add(node2.serviceId);
@@ -28082,17 +28082,17 @@ var RailwayInfraProvider = class {
     if (!this.project || this.project.instanceId !== input2.instanceId || !project || project.description !== this.projectDescription(input2.planHash)) throw new Error("Apply the pinned plan before changing identity configuration");
     const workspace = await this.credentials.workspace();
     const environment3 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
-    const service = environment3 && await this.serviceInEnvironment(project.id, environment3, "web", workspace);
-    if (!environment3 || !service) throw new Error("The pinned web service is missing from this environment");
+    const service2 = environment3 && await this.serviceInEnvironment(project.id, environment3, "web", workspace);
+    if (!environment3 || !service2) throw new Error("The pinned web service is missing from this environment");
     const credential = await this.credentials.forEnvironment(project.id, environment3.name);
-    const active = await this.instanceStatus(project.id, environment3.id, service.id, credential);
+    const active = await this.instanceStatus(project.id, environment3.id, service2.id, credential);
     const callback = new URL(input2.callback);
     if (!active || active.image !== input2.image || callback.protocol !== "https:" || callback.port || callback.pathname !== "/auth/callback" || !active.domainHosts.includes(callback.hostname)) {
       throw new Error("The running image or callback does not match the pinned deployment");
     }
     if (input2.checkOnly) return;
     if (!this.registryCredentials?.(input2.image)) throw new Error("The pinned image needs a renewed registry grant");
-    const scope = { projectId: project.id, environmentId: environment3.id, serviceId: service.id };
+    const scope = { projectId: project.id, environmentId: environment3.id, serviceId: service2.id };
     const readNames = () => this.configVariableNames(scope.projectId, scope.environmentId, scope.serviceId, true);
     if (input2.variables) {
       const keys = Object.keys(input2.variables);
@@ -28145,13 +28145,13 @@ var RailwayInfraProvider = class {
     for (const n of input2.names) out[n] = set2.has(n) ? "set" : "missing";
     return out;
   }
-  async appDomains(instanceId, { projectId, environment: environment3, service, command: command2 }) {
+  async appDomains(instanceId, { projectId, environment: environment3, service: service2, command: command2 }) {
     if (instanceId !== this.project?.instanceId) return;
     const project = await this.findProject(this.projectName({ instanceId }));
     if (project?.id !== projectId) return;
     const workspace = await this.credentials.workspace();
     const selected = (await this.environments(projectId, workspace)).find(({ name: name2 }) => name2 === environment3);
-    const placed = selected && await this.serviceInEnvironment(projectId, selected, service.service, workspace);
+    const placed = selected && await this.serviceInEnvironment(projectId, selected, service2.service, workspace);
     if (!selected || !placed) return;
     const credential = await this.credentials.forEnvironment(projectId, environment3);
     const read = () => this.instanceStatus(projectId, selected.id, placed.id, credential);
@@ -28159,7 +28159,7 @@ var RailwayInfraProvider = class {
     const ingress = active?.domainHosts.find(railwayIngress);
     const verify = async () => {
       const current = await read();
-      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment?.id === service.deploymentId && current.observedDeployment.digest === service.digest);
+      return Boolean(ingress && current?.domainHosts.includes(ingress) && current.status === "live" && current.observedDeployment?.id === service2.deploymentId && current.observedDeployment.digest === service2.digest);
     };
     const domains = railwayServiceDomains(
       { transport: this.transport, credential },
@@ -28169,7 +28169,7 @@ var RailwayInfraProvider = class {
     return observeRailwayAppDomains(
       domains,
       command2,
-      service.port,
+      service2.port,
       ingress,
       verify,
       void 0,
@@ -28184,29 +28184,29 @@ var RailwayInfraProvider = class {
     const target2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
     if (!target2) return;
     const placements2 = /* @__PURE__ */ new Map();
-    for (const service of new Set(input2.secrets.flatMap(({ services }) => services))) {
-      const configured = await this.serviceInEnvironment(project.id, target2, service, workspace);
+    for (const service2 of new Set(input2.secrets.flatMap(({ services }) => services))) {
+      const configured = await this.serviceInEnvironment(project.id, target2, service2, workspace);
       if (!configured) return;
-      placements2.set(service, configured.id);
+      placements2.set(service2, configured.id);
     }
     if (input2.value !== void 0) {
       const credential = await this.credentials.forEnvironment(project.id, target2.name);
       const [secret] = input2.secrets;
-      for (const service of secret.services) {
+      for (const service2 of secret.services) {
         try {
-          await this.upsertVariable(project.id, target2.id, placements2.get(service), secret.name, input2.value, credential, true);
+          await this.upsertVariable(project.id, target2.id, placements2.get(service2), secret.name, input2.value, credential, true);
         } catch {
           return [{ name: secret.name, status: "unverifiable" }];
         }
       }
     }
     const names = /* @__PURE__ */ new Map();
-    for (const [service, id7] of placements2) {
-      names.set(service, await this.configVariableNames(project.id, target2.id, id7, true, true).catch(() => void 0));
+    for (const [service2, id8] of placements2) {
+      names.set(service2, await this.configVariableNames(project.id, target2.id, id8, true, true).catch(() => void 0));
     }
     return input2.secrets.map(({ name: name2, services }) => ({
       name: name2,
-      status: services.some((service) => names.get(service) === void 0) ? "unverifiable" : services.every((service) => names.get(service)?.includes(name2)) ? "set" : "missing"
+      status: services.some((service2) => names.get(service2) === void 0) ? "unverifiable" : services.every((service2) => names.get(service2)?.includes(name2)) ? "set" : "missing"
     }));
   }
   /**
@@ -28383,14 +28383,14 @@ var RailwayInfraProvider = class {
     if (project && this.project && !this.ownsBoundProject(project)) throw new Error("The named Railway project belongs to another instance");
     return project;
   }
-  async findProjectById(id7) {
+  async findProjectById(id8) {
     const credential = await this.credentials.workspace();
     try {
       const data = await this.transport.graphql({
         operation: "project",
         credential,
         query: "query ($id: String!) { project(id: $id) { id name description } }",
-        variables: { id: id7 }
+        variables: { id: id8 }
       });
       return this.toProject(data.project ?? null);
     } catch {
@@ -28419,7 +28419,7 @@ var RailwayInfraProvider = class {
     });
     const page = data.project.environments;
     const environments = page.edges.map(({ node: node2 }) => node2);
-    if (requireComplete && (page.pageInfo?.hasNextPage !== false || environments.some(({ id: id7, name: name2 }) => !id7 || !name2) || new Set(environments.map(({ id: id7 }) => id7)).size !== environments.length || new Set(environments.map(({ name: name2 }) => name2)).size !== environments.length)) {
+    if (requireComplete && (page.pageInfo?.hasNextPage !== false || environments.some(({ id: id8, name: name2 }) => !id8 || !name2) || new Set(environments.map(({ id: id8 }) => id8)).size !== environments.length || new Set(environments.map(({ name: name2 }) => name2)).size !== environments.length)) {
       throw new Error("Railway environment inventory is incomplete");
     }
     return environments;
@@ -28627,11 +28627,11 @@ var RailwayInfraProvider = class {
    * against an environment with no instance there returns true and changes nothing (measured in E25), so an
    * update is never a way to place one.
    */
-  async ensureService(projectId, environmentId, service, physicalName, known, placedHere, token, notes, deferSource) {
-    if (!known || !placedHere) return this.createService(projectId, environmentId, deferSource ? void 0 : service, physicalName, token);
+  async ensureService(projectId, environmentId, service2, physicalName, known, placedHere, token, notes, deferSource) {
+    if (!known || !placedHere) return this.createService(projectId, environmentId, deferSource ? void 0 : service2, physicalName, token);
     if (deferSource) return known.id;
     try {
-      await this.updateService(known.id, environmentId, service, token);
+      await this.updateService(known.id, environmentId, service2, token);
       return known.id;
     } catch (error62) {
       const message = error62.message;
@@ -28641,12 +28641,12 @@ var RailwayInfraProvider = class {
         code: "instance-created-by-fallback",
         message: "serviceInstanceUpdate reported no instance for this environment although the placement read said otherwise; the service was created in it instead"
       });
-      return this.createService(projectId, environmentId, service, physicalName, token);
+      return this.createService(projectId, environmentId, service2, physicalName, token);
     }
   }
-  async createService(projectId, environmentId, service, physicalName, credential) {
-    const image = service && `${service.image}@${service.digest}`;
-    const registryCredentials = image && this.registryCredentials?.(image);
+  async createService(projectId, environmentId, service2, physicalName, credential) {
+    const image2 = service2 && `${service2.image}@${service2.digest}`;
+    const registryCredentials = image2 && this.registryCredentials?.(image2);
     const data = await this.transport.graphql({
       operation: "serviceCreate",
       credential,
@@ -28659,7 +28659,7 @@ var RailwayInfraProvider = class {
           // Measured: a workspace grant is refused here. The environment-scoped token is required. Measured
           // differently, and just as load-bearing: a name the project already holds is refused outright, which
           // is why this call gets the resolved name and never the plan's (D57).
-          ...image ? { source: { image } } : {},
+          ...image2 ? { source: { image: image2 } } : {},
           ...registryCredentials ? { registryCredentials } : {}
         }
       }
@@ -28669,17 +28669,17 @@ var RailwayInfraProvider = class {
     });
     return data.serviceCreate.id;
   }
-  async updateService(serviceId, environmentId, service, credential) {
-    const image = `${service.image}@${service.digest}`;
-    const registryCredentials = this.registryCredentials?.(image);
+  async updateService(serviceId, environmentId, service2, credential) {
+    const image2 = `${service2.image}@${service2.digest}`;
+    const registryCredentials = this.registryCredentials?.(image2);
     const input2 = {
-      numReplicas: service.replicas,
-      ...service.healthPath ? { healthcheckPath: service.healthPath } : {},
-      source: { image },
+      numReplicas: service2.replicas,
+      ...service2.healthPath ? { healthcheckPath: service2.healthPath } : {},
+      source: { image: image2 },
       ...registryCredentials ? { registryCredentials } : {}
     };
-    if (service.command) input2.startCommand = service.command;
-    if (service.preDeployCommand) input2.preDeployCommand = service.preDeployCommand;
+    if (service2.command) input2.startCommand = service2.command;
+    if (service2.preDeployCommand) input2.preDeployCommand = service2.preDeployCommand;
     await configureRailwayService({ transport: this.transport, credential }, { environmentId, serviceId }, input2).catch((error62) => {
       if (registryCredentials) throw new Error("Railway refused the private registry grant. Check private registry access on this workspace.");
       throw error62;
@@ -28688,8 +28688,8 @@ var RailwayInfraProvider = class {
   upsertVariable(projectId, environmentId, serviceId, name2, value, credential, skipDeploys = true) {
     return writeRailwayVariable({ transport: this.transport, credential }, { projectId, environmentId, serviceId, name: name2, value, skipDeploys });
   }
-  async placeWorkerReport(projectId, environmentId, serviceId, environment3, service, credential) {
-    const variables = this.workerReportVariables?.(environment3, service);
+  async placeWorkerReport(projectId, environmentId, serviceId, environment3, service2, credential) {
+    const variables = this.workerReportVariables?.(environment3, service2);
     if (!variables) return;
     try {
       await writeRailwayServiceVariables({ transport: this.transport, credential }, { projectId, environmentId, serviceId }, variables);
@@ -28729,20 +28729,20 @@ var RailwayInfraProvider = class {
    * put the value in our memory for no reason, and that is the difference between a claim we can keep and
    * one we cannot.
    */
-  async ensureSecrets(projectId, environmentId, serviceId, service, envName, failures, token) {
-    if (service.secrets.length === 0) return;
+  async ensureSecrets(projectId, environmentId, serviceId, service2, envName, failures, token) {
+    if (service2.secrets.length === 0) return;
     const present = new Set(await this.configVariableNames(projectId, environmentId, serviceId));
-    for (const secret of service.secrets) {
+    for (const secret of service2.secrets) {
       if (secret.source === "platfolio-held") {
         throw new Error(`secret "${secret.name}" declares platfolio-held custody, which the contract forbids (D4: platfolio-held custody was removed before 1.0.0 shipped) (docs/design/03)`);
       }
       if (!present.has(secret.name)) {
-        const initial = this.initialSecret?.({ environment: envName, service: service.name, name: secret.name });
+        const initial = this.initialSecret?.({ environment: envName, service: service2.name, name: secret.name });
         if (initial && secret.source === "preserve") {
           try {
             await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
           } catch {
-            throw new Error(`Railway rejected the initial value for ${envName}/${service.name}.${secret.name}`);
+            throw new Error(`Railway rejected the initial value for ${envName}/${service2.name}.${secret.name}`);
           }
           if ((await this.configVariableNames(projectId, environmentId, serviceId)).includes(secret.name)) continue;
         }
@@ -28750,7 +28750,7 @@ var RailwayInfraProvider = class {
           // The environment belongs in the step: with two environments this failure was reported twice under an
           // identical step, which tells a tenant nothing about where to set the value (found by the
           // manifest->plan->provider chain test in #84).
-          step: `environments.${envName}.services.${service.name}.secrets.${secret.name}`,
+          step: `environments.${envName}.services.${service2.name}.secrets.${secret.name}`,
           code: "secret-unavailable",
           message: `no variable named "${secret.name}" exists in this environment (source "${secret.source}"); the deploy is not healthy until the tenant supplies it`
         });
@@ -28841,13 +28841,13 @@ var RailwayInfraProvider = class {
       const deployment = node2.latestDeployment;
       const active = node2.activeDeployments;
       const deployedDigest = deployment?.meta?.imageDigest;
-      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id7, status }) => id7 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
-      const source = node2.source;
+      const observedDeployment = deployment?.id && deployment.status === "SUCCESS" && active?.some(({ id: id8, status }) => id8 === deployment.id && status === "SUCCESS") && typeof deployedDigest === "string" && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { id: deployment.id, digest: deployedDigest } : void 0;
+      const source2 = node2.source;
       const domains = node2.domains;
       out.set(serviceId, {
         instanceId: typeof node2.id === "string" ? node2.id : serviceId,
         ...deployment?.id ? { deploymentId: deployment.id } : {},
-        hasRepository: Boolean(source?.repo),
+        hasRepository: Boolean(source2?.repo),
         rawStatus: typeof deployment?.status === "string" ? deployment.status : void 0,
         // After removal, Railway clears latestDeployment even though the source image remains configured.
         deploymentsStopped: active?.length === 0 && (deployment === null || deployment?.status === "REMOVED" || deployment?.status === "SUCCESS"),
@@ -28862,7 +28862,7 @@ var RailwayInfraProvider = class {
           const running = active === void 0 ? true : active.some((a) => a.status === "SUCCESS");
           return mapped === "live" && !running ? "stopped" : mapped;
         })(),
-        image: source?.image ?? "unknown",
+        image: source2?.image ?? "unknown",
         ...observedDeployment ? { observedDeployment } : {},
         numReplicas: typeof node2.numReplicas === "number" ? node2.numReplicas : 0,
         ...(() => {
@@ -28932,11 +28932,11 @@ var RailwayInfraProvider = class {
     for (const environment3 of environments) {
       const token = await this.credentials.forEnvironment(projectId, environment3.name).catch(() => credential);
       const instances = await this.environmentInstances(projectId, environment3.id, token);
-      for (const service of services) {
-        const info = instances.get(service.id);
+      for (const service2 of services) {
+        const info = instances.get(service2.id);
         if (!info) continue;
         out.push({
-          name: service.name,
+          name: service2.name,
           environment: environment3.name,
           externalId: info.instanceId,
           status: info.status,
@@ -28952,7 +28952,7 @@ var RailwayInfraProvider = class {
             dnsStatus: state?.dnsStatus ?? "pending",
             certificateStatus: state?.certificateStatus ?? "pending",
             ...info.domainRecords[host] ? { records: info.domainRecords[host] } : {},
-            targetService: service.name,
+            targetService: service2.name,
             environment: environment3.name
           });
         }
@@ -29139,17 +29139,17 @@ var RailwayInfraProvider = class {
    */
   async wireReferences(projectId, environmentId, database, databaseName, envName, environment3, serviceIds, credential, failures, notes, stepLabel, renamedFrom) {
     const rewritten = [];
-    for (const service of environment3.services) {
-      for (const reference of service.references ?? []) {
+    for (const service2 of environment3.services) {
+      for (const reference of service2.references ?? []) {
         if (reference.database !== database.name) continue;
-        const target2 = serviceIds.get(`${envName}/${service.name}`);
+        const target2 = serviceIds.get(`${envName}/${service2.name}`);
         if (!target2) continue;
         const output2 = reference.output ?? "DATABASE_URL";
         const sourceId = serviceIds.get(`${envName}/${database.name}`);
         const available = sourceId ? await this.configVariableNames(projectId, environmentId, sourceId) : [];
         if (sourceId && available.length > 0 && !available.includes(output2)) {
           failures.push({
-            step: `references.${service.name}.${reference.variable}`,
+            step: `references.${service2.name}.${reference.variable}`,
             code: "reference-output-missing",
             message: `database "${database.name}" (service "${databaseName}") exposes no variable named "${output2}"; available: ${[...new Set(available)].sort().slice(0, 12).join(", ")} (names only -- values are redacted by the provider)`
           });
@@ -29157,14 +29157,14 @@ var RailwayInfraProvider = class {
         }
         if (!sourceId || available.length === 0) {
           notes.push({
-            step: `references.${service.name}.${reference.variable}`,
+            step: `references.${service2.name}.${reference.variable}`,
             code: "reference-output-unverified",
             message: `the database service's variable list could not be read, so "${output2}" was written without checking it exists`
           });
         }
         const expression = `\${{${databaseName}.${output2}}}`;
         await this.upsertVariable(projectId, environmentId, target2, reference.variable, expression, credential);
-        rewritten.push({ service: service.name, variable: reference.variable, expression });
+        rewritten.push({ service: service2.name, variable: reference.variable, expression });
       }
     }
     if (renamedFrom !== void 0 && rewritten.length > 0) {
@@ -29179,7 +29179,7 @@ var RailwayInfraProvider = class {
   }
   async verifyExistingVolumes(instanceId, environment3, selections) {
     const options = await this.listExistingVolumes(instanceId, environment3, selections);
-    return Boolean(options && selections.every(({ service, mountPath, resourceId: resourceId2 }) => options.some((option) => option.service === service && option.mountPath === mountPath && option.resourceId === resourceId2)));
+    return Boolean(options && selections.every(({ service: service2, mountPath, resourceId: resourceId2 }) => options.some((option) => option.service === service2 && option.mountPath === mountPath && option.resourceId === resourceId2)));
   }
   async listExistingVolumes(instanceId, environment3, mounts) {
     if (!mounts.length || this.project?.instanceId !== instanceId) return;
@@ -29190,11 +29190,11 @@ var RailwayInfraProvider = class {
     const placed = environments.find(({ name: name2 }) => name2 === environment3);
     if (!placed) return;
     const inventory = await this.volumeInstances(project.id, placed.id, credential);
-    return mounts.flatMap(({ service, mountPath }) => {
-      const owner2 = services.find(({ name: name2 }) => name2 === physicalServiceName(service, environment3));
+    return mounts.flatMap(({ service: service2, mountPath }) => {
+      const owner2 = services.find(({ name: name2 }) => name2 === physicalServiceName(service2, environment3));
       const attached = owner2 && matchingVolume(inventory, owner2.id, mountPath);
       return attached ? [{
-        service,
+        service: service2,
         mountPath,
         resourceId: attached.volumeId,
         ...attached.volume?.name && attached.volume.name.length <= 120 ? { displayName: attached.volume.name } : {}
@@ -29207,8 +29207,8 @@ var RailwayInfraProvider = class {
       const environment3 = environments.find((row) => row.name === name2);
       if (!environment3) return false;
       const mounted = await this.volumeInstances(projectId, environment3.id, credential);
-      if (!selections.every(({ resourceId: resourceId2, service, mountPath }) => {
-        const owner2 = services.find((row) => row.name === physicalServiceName(service, name2));
+      if (!selections.every(({ resourceId: resourceId2, service: service2, mountPath }) => {
+        const owner2 = services.find((row) => row.name === physicalServiceName(service2, name2));
         return owner2 && matchingVolume(mounted, owner2.id, mountPath, resourceId2);
       })) return false;
     }
@@ -29241,7 +29241,7 @@ var RailwayInfraProvider = class {
     const survivors = atMount.filter((entry) => entry.volume?.name === expectedName);
     try {
       const survivor = survivors[0];
-      const knownOwners = new Set(atMount.length ? (await this.listServices(projectId, credential)).map(({ id: id7 }) => id7) : []);
+      const knownOwners = new Set(atMount.length ? (await this.listServices(projectId, credential)).map(({ id: id8 }) => id8) : []);
       const unclaimed = atMount.filter(({ serviceId: serviceId2 }) => !serviceId2 || !knownOwners.has(serviceId2));
       if (survivor ? survivors.length !== 1 || survivor.isPendingDeletion || !unclaimed.includes(survivor) : unclaimed.length > 0) {
         failures.push({ step: step2, code: "volume-attachment-conflict", message: "The retained disk has an active owner, a pending deletion, or an ambiguous identity. Review the volume in Railway." });
@@ -29281,7 +29281,7 @@ var RailwayInfraProvider = class {
    * deleted inside the window. One retry with a short pause keeps the surface honest -- if both attempts
    * fail, the reason still lands in DeleteResult.failures rather than in an empty catch.
    */
-  async deleteServiceWithRetry(environment3, service, credential) {
+  async deleteServiceWithRetry(environment3, service2, credential) {
     let lastError;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -29289,7 +29289,7 @@ var RailwayInfraProvider = class {
           operation: "serviceDelete",
           credential,
           query: "mutation ($environmentId: String!, $id: String!) { serviceDelete(environmentId: $environmentId, id: $id) }",
-          variables: { environmentId: environment3.id, id: service.id }
+          variables: { environmentId: environment3.id, id: service2.id }
         });
         if (result.serviceDelete !== true) throw new Error("Railway refused serviceDelete");
         return;
@@ -30536,7 +30536,7 @@ var ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   checkOnly: external_exports.literal(true).optional(),
   configuration: reviewedConfiguration.optional()
-}).refine(({ configuration, service }) => !configuration || Boolean(service));
+}).refine(({ configuration, service: service2 }) => !configuration || Boolean(service2));
 var ReviewedRedeployResultSchema = external_exports.union([
   external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]),
   external_exports.strictObject({ configurationDeploymentId: external_exports.string().min(1).max(160) })
@@ -30852,47 +30852,63 @@ var AppCheckpointJobSchema = external_exports.strictObject({
   result: AppCheckpointResultSchema.optional()
 });
 
-// packages/contracts/src/app-handover-verification.ts
-var reportedCheck = external_exports.enum(["confirmed", "not-applicable"]);
-var checksSchema = external_exports.strictObject({ checksums: external_exports.literal(true), data: reportedCheck, identity: reportedCheck, health: external_exports.literal(true) });
-var submission = external_exports.strictObject({
-  archiveDigest: external_exports.string().regex(/^sha256:[a-f0-9]{64}$/),
-  destination: external_exports.string().min(1).max(160),
-  checks: checksSchema
+// packages/contracts/src/handover-evidence.ts
+var id7 = external_exports.string().min(1).max(160);
+var digest5 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
+var service = external_exports.string().min(1).max(128);
+var check2 = external_exports.enum(["confirmed", "not_applicable"]);
+var imageDigest = external_exports.strictObject({ service, digest: digest5 });
+var ociReference = external_exports.string().max(512).refine((value) => {
+  const match = /^([a-z0-9][a-z0-9.-]*(?::[0-9]+)?)\/(.+)@(sha256:[a-f0-9]{64})$/.exec(value);
+  return Boolean(match && RegistryRepositorySchema.safeParse(match[2]).success);
 });
-
-// packages/contracts/src/app-handover-archive.ts
-var sha256 = external_exports.string().regex(/^sha256:[a-f0-9]{64}$/);
-var address2 = external_exports.strictObject({
-  id: external_exports.uuid(),
-  teamId: external_exports.string().min(1).max(160),
+var image = imageDigest.extend({ sourceReference: ociReference.optional() }).refine(
+  ({ digest: digest6, sourceReference }) => !sourceReference || sourceReference.endsWith("@" + digest6)
+);
+var source = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({ kind: external_exports.literal("source"), commit: external_exports.string().regex(/^[a-f0-9]{40,64}$/) }),
+  external_exports.strictObject({ kind: external_exports.literal("release"), platformId: id7, releaseId: id7, version: id7 })
+]);
+var HandoverDetailsSchema = external_exports.strictObject({
+  recipientId: id7,
+  destination: external_exports.string().trim().min(1).max(160),
+  source,
+  images: image.array().min(1).max(100),
+  restorePointId: external_exports.uuid().optional(),
+  cutoff: external_exports.iso.datetime().optional()
+}).refine(({ images, source: source2 }) => new Set(images.map((image2) => image2.service)).size === images.length && images.every(({ sourceReference }) => Boolean(sourceReference) === (source2.kind === "source")));
+var HandoverDocumentNameSchema = external_exports.enum([
+  "compose.yaml",
+  "hosting.json",
+  "inputs.json",
+  "backup.json",
+  "dns.json",
+  "publisher-hosting.yaml"
+]);
+var HandoverDocumentsSchema = external_exports.strictObject({
+  name: HandoverDocumentNameSchema,
+  text: external_exports.string().max(1048576)
+}).array().min(5).max(6).refine((documents) => {
+  const names = new Set(documents.map(({ name: name2 }) => name2));
+  return documents.length === names.size && HandoverDocumentNameSchema.options.slice(0, 5).every((name2) => names.has(name2));
+});
+var HandoverSelectionSchema = external_exports.strictObject({
+  kind: external_exports.literal("registry-handover"),
+  installationId: id7,
   appId: external_exports.uuid(),
   environment: external_exports.enum(["production", "staging"]),
-  personId: external_exports.string().min(1).max(160)
-});
-var publication = address2.omit({ appId: true, environment: true, personId: true }).extend({
-  actorId: external_exports.string().min(1).max(160),
-  approvalId: external_exports.uuid(),
-  archiveDigest: sha256
-});
-var AppHandoverReviewSchema = address2.omit({ id: true, teamId: true, personId: true }).extend({
-  kind: external_exports.literal("app-handover"),
-  recipientId: external_exports.string().min(1).max(160),
-  destination: external_exports.string().min(1).max(160),
+  details: HandoverDetailsSchema,
   deploymentId: external_exports.uuid(),
   deploymentRevision: external_exports.number().int().nonnegative(),
-  archiveDigest: sha256,
-  appliedDigest: sha256,
-  filename: external_exports.string().regex(/^[a-z0-9-]+-(production|staging)-handover\.zip$/).max(128),
-  source: external_exports.discriminatedUnion("kind", [
-    external_exports.strictObject({ kind: external_exports.literal("source"), commit: external_exports.string().min(1).max(64) }),
-    external_exports.strictObject({ kind: external_exports.literal("release"), version: external_exports.string().min(1).max(160) })
-  ]),
-  images: AppDeploymentServiceSchema.pick({ service: true, digest: true }).array().min(1).max(100),
-  restorePointId: external_exports.uuid().optional(),
-  cutoff: external_exports.iso.datetime().optional(),
-  backupSchema: MarketplaceRecoveryDeclarationSchema.shape.schema.optional()
+  appliedDigest: digest5,
+  documentsDigest: digest5
 });
+var HandoverVerificationSchema = external_exports.strictObject({
+  digest: digest5,
+  destination: external_exports.string().trim().min(1).max(160),
+  checks: external_exports.strictObject({ images: imageDigest.array().min(1).max(100), health: external_exports.literal(true), data: check2, identity: check2, dependencies: check2 })
+});
+var HandoverRecordedSchema = HandoverVerificationSchema.extend({ recipientId: id7, recordedAt: external_exports.iso.datetime() });
 
 // packages/contracts/src/team-backup-policy.ts
 var TeamBackupPolicySchema = external_exports.strictObject({
@@ -31028,23 +31044,23 @@ function hostingProviders(providers, requiredRange = `^${CONTRACT_VERSION}`) {
   const registered = /* @__PURE__ */ new Map();
   for (const implementation of providers) {
     const info = CapabilityInfoSchema.parse(implementation.describe());
-    const id7 = HostingProviderIdSchema.parse(info.provider);
-    if (registered.has(id7)) throw new Error(`${CONTRACT_NAME}: provider "${id7}" is registered twice`);
+    const id8 = HostingProviderIdSchema.parse(info.provider);
+    if (registered.has(id8)) throw new Error(`${CONTRACT_NAME}: provider "${id8}" is registered twice`);
     if (!satisfiesRange(info.contract, requiredRange)) {
-      throw new Error(`${CONTRACT_NAME}: provider "${id7}" at ${info.contract} does not satisfy required range "${requiredRange}"`);
+      throw new Error(`${CONTRACT_NAME}: provider "${id8}" at ${info.contract} does not satisfy required range "${requiredRange}"`);
     }
     for (const operation of info.operations) {
       if (typeof implementation[operation] !== "function") {
-        throw new Error(`${CONTRACT_NAME}: provider "${id7}" advertises "${operation}" without implementing it`);
+        throw new Error(`${CONTRACT_NAME}: provider "${id8}" advertises "${operation}" without implementing it`);
       }
     }
-    registered.set(id7, implementation);
+    registered.set(id8, implementation);
   }
   return {
-    get: (id7) => registered.get(id7),
-    require(id7) {
-      const provider2 = registered.get(id7);
-      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id7}" is not configured`);
+    get: (id8) => registered.get(id8),
+    require(id8) {
+      const provider2 = registered.get(id8);
+      if (!provider2) throw new Error(`${CONTRACT_NAME}: provider "${id8}" is not configured`);
       return provider2;
     }
   };
@@ -31082,7 +31098,7 @@ var AgentDefinitionSchema = external_exports.object({
   sources: external_exports.array(external_exports.object({ name, filter: name.optional() }).strict()).min(1).max(6),
   tools: external_exports.array(tool).min(1).max(40)
 }).strict().refine((value) => new Set(value.tools).size === value.tools.length, "Choose each tool once").refine(
-  (value) => new Set(value.sources.map((source) => source.name + "/" + (source.filter ?? ""))).size === value.sources.length,
+  (value) => new Set(value.sources.map((source2) => source2.name + "/" + (source2.filter ?? ""))).size === value.sources.length,
   "Choose each source and filter once"
 );
 var AgentConfigurationSchema = external_exports.object({

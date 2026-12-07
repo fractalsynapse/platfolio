@@ -1622,6 +1622,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review registry delivery and verification for the exact applied deployment */
+        post: operations["planAppHandover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the approved registry references and handover checklist
+         * @description Require a first-party session for the approving current owner or the named current recipient.
+         */
+        get: operations["getAppHandover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record the named recipient’s checks on the approved destination
+         * @description Verify the submitted image digests against the approved handover and keep the initial verification on an identical retry.
+         */
+        put: operations["recordAppHandoverVerification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/apps/{appId}/environments/{environment}/domains": {
         parameters: {
             query?: never;
@@ -3564,7 +3621,7 @@ export interface components {
         /** @enum {string} */
         OperationState: "waiting" | "queued" | "applying" | "verifying" | "succeeded" | "failed" | "uncertain" | "cancelled";
         /** @enum {string} */
-        LifecycleKind: "deploy" | "redeploy" | "apply_configuration" | "restart_service" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "export" | "remove" | "replace_binding";
+        LifecycleKind: "deploy" | "redeploy" | "apply_configuration" | "restart_service" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "remove" | "replace_binding";
         /** @enum {string} */
         ProblemCode: "invalid_request" | "authentication_required" | "permission_denied" | "not_found" | "feature_disabled" | "idempotency_conflict" | "precondition_failed" | "plan_expired" | "approval_required" | "approval_invalid" | "operation_not_cancellable" | "operation_not_retryable" | "provider_authorization_required" | "integration_unverified" | "provider_rate_limited" | "provider_unavailable" | "provider_state_uncertain" | "unsupported_capability" | "dependency_in_use" | "service_unreachable" | "secret_unverified" | "receipt_scope_mismatch" | "release_unavailable" | "artifact_verification_failed" | "entitlement_required" | "checkpoint_unverified" | "payment_unconfirmed" | "order_conflict" | "credit_budget_exceeded" | "verification_required" | "rate_limited" | "temporarily_unavailable" | "last_owner_required";
         Link: {
@@ -4366,13 +4423,12 @@ export interface components {
             stagingDeploymentId?: components["schemas"]["Id"];
             expectedAppliedDigest?: components["schemas"]["Digest"];
             restorePointId?: components["schemas"]["Id"];
-            destination?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
             /** @description Name of the saved nonsensitive configuration setting to apply. */
             configurationName?: string;
-        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown);
         SpokeRestorePlan: {
             restorePointId: components["schemas"]["Id"];
             recoveryTargetId: components["schemas"]["Id"];
@@ -4392,6 +4448,78 @@ export interface components {
             /** @description Recorded nonsensitive literal from the applied plan, when known. This is not provider variable read-back. */
             previousValue?: string;
         };
+        AppHandoverInput: {
+            recipientId: components["schemas"]["Id"];
+            destination: string;
+            expectedAppliedDigest: components["schemas"]["Digest"];
+            restorePointId?: components["schemas"]["Id"];
+        };
+        AppHandoverImageDigest: {
+            service: string;
+            digest: components["schemas"]["Digest"];
+        };
+        AppHandoverImage: {
+            service: string;
+            digest: components["schemas"]["Digest"];
+            /** @description Exact source spoke registry reference for unpublished content accessible through a separate grant. */
+            sourceReference?: string;
+        };
+        AppHandoverSource: {
+            /** @constant */
+            kind: "source";
+            commit: string;
+        } | {
+            /** @constant */
+            kind: "release";
+            platformId: components["schemas"]["Id"];
+            releaseId: components["schemas"]["Id"];
+            version: string;
+        };
+        AppHandoverDetails: {
+            recipientId: components["schemas"]["Id"];
+            destination: string;
+            source: components["schemas"]["AppHandoverSource"];
+            images: components["schemas"]["AppHandoverImage"][];
+            restorePointId?: components["schemas"]["Id"];
+            cutoff?: components["schemas"]["Timestamp"];
+        };
+        /** @enum {string} */
+        AppHandoverCheckStatus: "confirmed" | "not_applicable";
+        AppHandoverChecks: {
+            images: components["schemas"]["AppHandoverImageDigest"][];
+            /** @constant */
+            health: true;
+            data: components["schemas"]["AppHandoverCheckStatus"];
+            identity: components["schemas"]["AppHandoverCheckStatus"];
+            dependencies: components["schemas"]["AppHandoverCheckStatus"];
+        };
+        AppHandoverVerificationInput: {
+            digest: components["schemas"]["Digest"];
+            destination: string;
+            checks: components["schemas"]["AppHandoverChecks"];
+        };
+        AppHandoverVerification: {
+            digest: components["schemas"]["Digest"];
+            destination: string;
+            checks: components["schemas"]["AppHandoverChecks"];
+            recipientId: components["schemas"]["Id"];
+            recordedAt: components["schemas"]["Timestamp"];
+        };
+        AppHandoverDocument: {
+            /** @enum {string} */
+            name: "compose.yaml" | "hosting.json" | "inputs.json" | "backup.json" | "dns.json" | "publisher-hosting.yaml";
+            text: string;
+        };
+        AppHandover: {
+            id: components["schemas"]["Id"];
+            scope: components["schemas"]["Scope"];
+            digest: components["schemas"]["Digest"];
+            details: components["schemas"]["AppHandoverDetails"];
+            documents: components["schemas"]["AppHandoverDocument"][];
+            publishedAt: components["schemas"]["Timestamp"];
+            canRecordVerification: boolean;
+            verification?: components["schemas"]["AppHandoverVerification"];
+        };
         Plan: {
             id: components["schemas"]["Id"];
             digest: components["schemas"]["Digest"];
@@ -4405,6 +4533,7 @@ export interface components {
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
             restorePointId?: components["schemas"]["Id"];
@@ -9108,6 +9237,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planAppHandover: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppHandoverInput"];
+            };
+        };
+        responses: {
+            /** @description Created exact handover review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAppHandover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+                handoverId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped handover result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppHandover"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordAppHandoverVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+                handoverId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppHandoverVerificationInput"];
+            };
+        };
+        responses: {
+            /** @description Scoped handover result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppHandoverVerification"];
                 };
             };
             400: components["responses"]["Invalid"];

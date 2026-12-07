@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { strFromU8, unzipSync } from 'fflate';
 import { samplePlan } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDraft } from '../../contracts/src/app-draft.ts';
-import { assembleAppHandover, handoverSource, type AppHandoverPackageInput } from '../src/handover-package.ts';
+import { appHandoverFiles, handoverSource, type AppHandoverPackageInput } from '../src/handover-package.ts';
 
 const compose = [
   '# This exact source belongs in the export.',
@@ -71,13 +70,11 @@ function setup() {
 
 test('the package preserves exact Compose bytes and image pins, scoped backup and DNS evidence, and only safe settings', () => {
   const { input, service } = setup();
-  const result = assembleAppHandover(input);
-  assert.equal(result.filename, 'source-app-staging-handover.zip');
-  assert.equal(result.digest, 'sha256:' + hash(result.archive));
-  assert.deepEqual(assembleAppHandover(input).archive, result.archive);
+  const result = appHandoverFiles(input);
+  assert.deepEqual(appHandoverFiles(input), result);
   assert.equal(result.cutoff, new Date(capturedAt).toISOString());
-  const files = unzipSync(result.archive);
-  const read = (name: string) => strFromU8(files[name]!);
+  const { files } = result;
+  const read = (name: keyof typeof files) => files[name]!;
   assert.equal(read('compose.yaml'), compose);
   assert.match(read('compose.pinned.yaml'), /build: !reset null/);
   assert.match(read('compose.pinned.yaml'), /profiles: !reset \[\]/);
@@ -90,13 +87,10 @@ test('the package preserves exact Compose bytes and image pins, scoped backup an
     { service: 'api', dependency: 'local-only', condition: 'service_healthy', required: true },
     { service: 'api', dependency: 'optional-local', condition: 'service_started', required: false },
   ]);
-  assert.doesNotMatch(Object.values(files).map((bytes) => strFromU8(bytes)).join('\n'), /test-fixture-password/);
+  assert.doesNotMatch(Object.values(files).join('\n'), /test-fixture-password/);
   assert.equal(JSON.parse(read('dns.json'))[0].records[0].fullName, 'app.example.test');
   assert.equal(JSON.parse(read('backup.json')).backups[0].backupId, 'fixture-backup');
-  for (const row of read('SHA256SUMS').trim().split('\n')) {
-    const [digest, name] = row.split('  ');
-    assert.equal(hash(files[name!]!), digest);
-  }
+
 });
 
 test('the data cutoff follows the first capture instant across provider offsets', () => {
@@ -109,22 +103,21 @@ test('the data cutoff follows the first capture instant across provider offsets'
   first.backup.createdAt = '2026-11-20T08:00:00-05:00';
   checkpoint.result!.volumes.push({ ...first, scope: 'api.state', mountPath: '/state', volumeId: 'fixture-state',
     volumeInstanceId: 'fixture-state-placement', backup: { id: 'fixture-state-backup', createdAt: '2026-11-20T14:30:00+02:00' } });
-  const result = assembleAppHandover(input);
+  const result = appHandoverFiles(input);
   assert.equal(result.cutoff, '2026-11-20T12:30:00.000Z');
-  const files = unzipSync(result.archive);
-  assert.deepEqual(JSON.parse(strFromU8(files['backup.json']!)).backups.map(({ capturedAt: instant }: { capturedAt: string }) => instant),
+  assert.deepEqual(JSON.parse(result.files['backup.json']).backups.map(({ capturedAt: instant }: { capturedAt: string }) => instant),
     ['2026-11-20T13:00:00.000Z', '2026-11-20T12:30:00.000Z']);
 });
 
 test('an expired or foreign backup, changed source bytes, and image or credential mismatches block export', () => {
   const { app, input, pin } = setup();
-  assert.throws(() => assembleAppHandover({ ...input, now: Date.parse(validUntil) }), /backup that still covers/);
-  assert.throws(() => assembleAppHandover({ ...input, projectId: 'different-project' }), /verified backup/);
+  assert.throws(() => appHandoverFiles({ ...input, now: Date.parse(validUntil) }), /backup that still covers/);
+  assert.throws(() => appHandoverFiles({ ...input, projectId: 'different-project' }), /verified backup/);
   const { checkpoint: _checkpoint, ...withoutBackup } = input;
-  assert.throws(() => assembleAppHandover(withoutBackup), /verified backup/);
+  assert.throws(() => appHandoverFiles(withoutBackup), /verified backup/);
   assert.throws(() => handoverSource({ ...app, compose: { ...app.compose!, text: compose + '# changed' } }, pin), /differs/);
-  assert.throws(() => assembleAppHandover({ ...input, pin: { ...pin, images: [{ service: 'api', digest: blockDigest }] } }), /verified workload image/);
-  assert.throws(() => assembleAppHandover({ ...input, deliveryImages: { api: 'registry.example.test/api:copy@' + blockDigest } }), /verified workload image/);
+  assert.throws(() => appHandoverFiles({ ...input, pin: { ...pin, images: [{ service: 'api', digest: blockDigest }] } }), /verified workload image/);
+  assert.throws(() => appHandoverFiles({ ...input, deliveryImages: { api: 'registry.example.test/api:copy@' + blockDigest } }), /verified workload image/);
   const credential = compose.replace('${API_TOKEN:?Supply securely}', 'test-credential-fixture');
-  assert.throws(() => assembleAppHandover({ ...input, source: { ...input.source, compose: credential } }), /Review the saved Compose/);
+  assert.throws(() => appHandoverFiles({ ...input, source: { ...input.source, compose: credential } }), /Review the saved Compose/);
 });

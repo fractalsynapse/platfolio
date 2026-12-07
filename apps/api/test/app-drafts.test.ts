@@ -401,6 +401,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const reviewer = await running!.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'deployment-reviewer' });
   assert.ok(reviewer.ok);
   assert.ok((await running!.ctx.store.putTeamMember({ teamId, personId: reviewer.value.person.id, role: 'member' })).ok);
+  retention.complete();
   const deployed = await verifyFirstDeployment({ plan: ociPreview.data!, pin: ociPreview.data!.proposed!, receiptId: oci.receipt.id, client, auth, mcp,
     setWorkspace: (target) => { workspace = target; }, deploymentAttempts: delivery.deploymentAttempts, cold, delivery,
     withWorkerHeld: (appId, run) => running!.ctx.store.withAppDeploymentExecution(appId, async () => { await run(); return true; }) });
@@ -506,6 +507,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   assert.equal(changedReview.response.status, 409);
   assert.equal(starterInspections, 1);
 
+  retention.offer();
   const recoverRetention = await verifyRetention({ client, auth, mcp, teamId, acquired: oci, worker: retention });
   const verifyRemoved = await withRemovalBindingFixture(database!, schema, ociPath.appId, teamId, (markStale) =>
     verifyAppRemoval({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),

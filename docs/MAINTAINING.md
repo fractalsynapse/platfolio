@@ -62,16 +62,16 @@ pnpm exec tsx packages/deployments/test/fixtures/stateful-handover.ts /path/to/p
 ```
 
 The rehearsal pins the Starter Web image and saves a known record in PostgreSQL.
-It reads the transferred ZIP back from disk, checks the approved SHA-256 digest,
-and validates the complete file manifest before unpacking destination inputs.
+It writes and validates the reviewed Compose inputs on the destination. The destination
+pulls the pinned image from the local registry.
 It restores the database backup separately into a fresh Compose project with
 new credentials. Both apps must report the same saved record and the
 destination must run the reviewed image. Playwright signs in through separate
 Keycloak realms and checks that the source session and callback cannot be
 reused at the destination. Identity and database credentials are supplied
-separately from the ZIP.
+separately from the reviewed deployment inputs.
 The fixture removes its two projects, volumes, local identity service, and
-loopback registry. It uses PostgreSQL's custom archive format for the local
+both loopback registries. It uses PostgreSQL's custom archive format for the local
 transfer. [PostgreSQL backup and restore](https://www.postgresql.org/docs/17/app-pgdump.html) · [Keycloak realm import](https://www.keycloak.org/server/importExport)
 
 ### Rehearse private workspace launch

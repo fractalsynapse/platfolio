@@ -1,26 +1,27 @@
 name: App handover
 workflow: ../../../docs/workflows.md#export-or-move-an-app-to-another-operator-or-provider
+interfaces:
+  prepare: planAppHandover opens the exact review on Lifecycle.
+  approval: Only the current initiating owner can approve and prepare the reviewed handover in the first-party browser.
+  delivery: getAppHandover returns the approved OCI digests, deployment inputs, and recorded verification to the current approving owner or named current recipient.
+  verification: recordAppHandoverVerification accepts the current recipient’s checks on the approved destination and exact image set.
+  mcp: The existing get-operation tool exposes scoped status. Compose inputs, registry credentials, and approval are browser operations.
 authorization:
-  prepare: An owner selects one applied environment, intended operator, rehearsal destination, and compatible backup.
-  freshness: After collecting image and DNS evidence, recheck the selected deployment, its hosting connection, and both parties' current team access before returning the package. If any changed, show the owner what to review again.
-  custody: Store the immutable package and review evidence on the source spoke. Publish only an archive whose digest matches an approved review, while the intended operator is still a member and the reviewed deployment is current. Use the same stored bytes for a retried apply. Keep the running app and source grants in place.
-  review: The local review binds the applied pin and deployment revision, restore point when selected, destination, recipient, and ZIP checksum before publication. Recheck these inputs on first publication. A repeated publication checks the recorded approval and current team access before returning the existing result.
-  delivery: The named recipient and the approving owner can reopen the same published package and download its ZIP with current local access. Read the reviewed source version or commit, image digests, backup cutoff, and destination confirmation without loading the ZIP. Recheck the caller on each read and download. A recorded handover does not establish current source health.
-  verification: Record the named recipient’s checks against the exact published package digest and selected destination. Require checksums and health. With a selected restore point, require confirmation that the expected data was restored. Capture the recipient’s explicit report on destination identity. Show the original record to the current recipient and the approving owner. An identical retry returns the original timestamp. No verification command changes traffic, hosting, or grants.
-package:
-  format: Deterministic ZIP with SHA-256 checksums for each file and the complete archive.
-  verifyArchive: The recipient supplies the archive digest from the approved record. Compare it before opening the ZIP, then require the exact supported file layout and the complete matching checksum manifest before any destination files are written.
-  source: Original Compose bytes from the exact applied source or acquired release and an overlay with its verified OCI pins.
-  standalone: Enable the reviewed workloads. Keep other Compose services outside the default run.
-    Preserve startup dependencies between included workloads. List dependencies on excluded
-    services so the destination operator can configure and verify them before starting the app.
-  settings: The applied hosting and runtime settings. Include input names and instructions for destination-managed dependencies.
-  recovery: Reference verified, unexpired provider backups and the application-data cutoff. Transfer backup contents through the approved storage provider.
-  dns: Include source DNS and known verification status for review. The destination independently supplies its required records.
-  secrets: Keep secret values, provider credentials, and pull credentials out of the package.
-  operation: Export and recipient verification leave traffic, source storage, and access grants in place.
+  scope: Resolve the installation, team, app, environment, initiating owner, and current named recipient.
+  freshness: Recheck the latest verified deployment revision, selected registry images, team membership, hosting connection, and any backup before preparing the handover.
+  replay: An identical apply reopens the recorded handover. A changed selection requires a fresh approval. A repeated identical verification preserves the original timestamp.
+delivery:
+  marketplace: The destination spoke acquires the immutable release through the hub registry, verifies and retains the exact images, and deploys from its own registry.
+  unpublished: The owner can issue a pull-only key from the source spoke’s registry. Confirm the exact images before making the destination’s private copy. The hub receives no unpublished images.
+  manual: Operators can use Docker and Podman with the recorded digest references and repository-scoped registry credentials.
+  ownership: Image delivery uses the selected registry. The source spoke holds the reviewed deployment inputs and observation record.
+inputs:
+  compose: Keep the exact Compose source and the separately saved deployment settings.
+  recovery: Include references to verified provider backups and the recorded application data cutoff.
+  dns: Include source DNS and verification status. The destination supplies its own required records.
+  credentials: Include names for required inputs and dependencies. Obtain secret values and access grants through their owners.
 acceptance:
-  statefulCompose: Restore an independently transferred PostgreSQL backup into a fresh destination.
-  evidence: Verify the reviewed OCI digest, the expected application data through the running app,
-    and the continued operation of the source while the hub is absent.
-  identity: When an app uses Shared Identity, configure the destination client separately. Verify its login and callback with a destination account. Confirm the source login still works and its session does not grant access at the destination.
+  custody: Reject another team member, a former recipient, a different source scope, or an unapproved change.
+  verification: Verify the named operator’s exact image set, application health, and applicable data, identity, and dependency checks.
+  statefulCompose: Cold pull the pinned image into a separate destination and restore the transferred PostgreSQL backup.
+  cutover: Leave the source running during the rehearsal. Any traffic change and retirement of old grants are separate actions.

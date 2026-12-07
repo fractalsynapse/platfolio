@@ -30,6 +30,6 @@ export function describeHistoryRow({ review, summary, state, evidence }: Deploym
   const origin = summary?.origin === 'github_actions' ? 'GitHub Actions' : undefined;
   const at = summary?.updatedAt ?? evidence.find(({ observedAt }) => observedAt)?.observedAt;
   return { change, attribution: [change, actor, origin].filter(Boolean).join(' · '), at, build,
-    status: review ? reviewLabels[review.status] : deploymentLabels[state],
+    status: review ? reviewLabels[review.status] : state === 'failed' ? reviewLabels.blocked : deploymentLabels[state],
     action: review ? 'Review plan' : state === 'failed' || state === 'uncertain' ? 'Open blocker' : 'View evidence' };
 }

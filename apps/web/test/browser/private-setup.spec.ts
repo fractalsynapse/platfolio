@@ -4,6 +4,7 @@ import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/t
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
+import { verifyRegistryHandoverInBrowser } from './registry-handover.ts';
 import { verifyWorkerProcessingCheck } from './worker-processing.ts';
 import { expectServiceImageDigest } from './deployment-evidence.ts';
 import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environment-configuration.ts';
@@ -21,7 +22,7 @@ import { verifyMarketplaceReleaseNotification, verifyNotificationInbox } from '.
 import { verifyNotificationSettings } from './notification-settings.ts';
 test.skip(process.env.PLAYWRIGHT_PRIVATE_SETUP_FIXTURE !== '1', 'Requires the isolated Compose owner, Keycloak, and TLS Mailpit fixture.');
 test('the first spoke owner verifies mail and resumes encrypted vault recovery after reload', async ({ page, request }, info) => {
-  test.setTimeout(360_000);
+  test.setTimeout(540_000);
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   await page.goto(site + '/dashboard');
   await page.locator('#username').fill('owner@fixture.test');
@@ -362,6 +363,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await verifyDailyOperations(page, info, ociReceipt);
   await verifyWorkerProcessingCheck(page, info);
   await verifyColdRedeployFromEvidence(page, info);
+  await verifyRegistryHandoverInBrowser(page, info);
   const acquiredPin = await verifyAcquiredStaging(page, info);
   await verifyHeaderLabelReview(page, info);
   if (process.env.PLAYWRIGHT_RECOVERY_PIN_FILE) {

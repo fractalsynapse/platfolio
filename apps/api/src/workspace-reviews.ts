@@ -16,11 +16,13 @@ import type { AppDomainReview } from '@platfolio/deployments/domains';
 import type { AppHealthReview } from '@platfolio/deployments/health';
 import type { WorkspaceRemovalReview } from '@platfolio/workspaces/removal';
 import type { workspaceRemoval } from './workspace-removal.ts';
+import { presentRegistryHandoverPlan } from '@platfolio/deployments/registry-handover';
+import { HandoverSelectionSchema, type HandoverSelection } from '../../../packages/contracts/src/handover-evidence.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
-  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview;
+  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -80,6 +82,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     const review = stored.document as StoredReviewDocument;
     if ('kind' in review) {
+      if (review.kind === 'registry-handover') {
+        const selection = HandoverSelectionSchema.safeParse(review);
+        return selection.success && selection.data.installationId === installationId && operator?.claims.clientId === 'platfolio-web'
+          ? { status: 200, body: presentRegistryHandoverPlan(stored, selection.data, siteOrigin) } : { status: 404 };
+      }
       if (review.kind === 'app-health') return { status: 404 };
       if (review.kind === 'spoke-restore') return await recovery?.readPlan(operator, review) ?? { status: 404 };
       if (review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };
@@ -95,6 +102,8 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 404 };
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
+    if ('kind' in review && review.kind === 'registry-handover' && (review.installationId !== installationId ||
+      operator.claims.clientId !== 'platfolio-web')) return { status: 404 };
     if ('kind' in review && review.kind === 'app-health') return { status: 404 };
     if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };
     if ('kind' in review && review.kind === 'app-domain' && review.command.action === 'list') return { status: 404 };

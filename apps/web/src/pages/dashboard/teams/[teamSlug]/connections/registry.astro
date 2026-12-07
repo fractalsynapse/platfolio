@@ -6,6 +6,7 @@ import Workspace from '../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
 import StatusChip from '../../../../../features/account/StatusChip.astro';
+import RegistryPullInstructions from '../../../../../features/deployment/RegistryPullInstructions.astro';
 import { UpstreamRegistryForm } from '../../../../../features/deployment/UpstreamRegistryForm.tsx';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -178,16 +179,8 @@ const latestCheck = registry?.evidence?.find(({ observedAt }) => observedAt)?.ob
   {host && <section class="workspace-block workspace-full">
     <h2>Use your registry</h2>
     <p class="muted">Sign in from Docker or Podman using a scoped key.</p>
-    <details id="pull-instructions" open={Astro.url.searchParams.has('instructions')} class="registry-instructions"><summary>Docker and Podman instructions</summary>
-      <p>Create a <strong>Pull only</strong> key for the image repository. Sign in with the issued username and enter the token when prompted.</p>
-      <p>Copy the full reference under <a href={teamPath + '/marketplace/acquisitions'}>Acquisitions</a> and replace the example reference in the pull command.</p>
-      <div class="panel workspace-list">
-        <div><strong>Docker</strong><br /><code class="workspace-wrap-code">docker login --username YOUR_REGISTRY_USERNAME {host}</code>
-          <br /><code class="workspace-wrap-code">docker pull {host}/path/to/image@sha256:RECORDED_DIGEST</code></div>
-        <div><strong>Podman</strong><br /><code class="workspace-wrap-code">podman login --username YOUR_REGISTRY_USERNAME {host}</code>
-          <br /><code class="workspace-wrap-code">podman pull {host}/path/to/image@sha256:RECORDED_DIGEST</code></div>
-      </div>
-    </details>
+    <p><a href={teamPath + '/marketplace/acquisitions'}>Open Acquisitions</a> to copy the pinned reference for a retained release.</p>
+    <RegistryPullInstructions {host} open={Astro.url.searchParams.has('instructions')} />
   </section>}
   {host && !credential && <section class="workspace-block" id="create-key" data-open={Boolean(rotate || error || selectedRepository)}>
     <h2>{rotate ? 'Review access key rotation' : 'Create access key'}</h2>

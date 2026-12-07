@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { appBackupScopes, redactCredentialShaped, type InfraPlan } from '@platfolio/contracts';
 import type { AppCheckpointJob } from '../../contracts/src/app-checkpoint-journal.ts';
@@ -5,7 +6,6 @@ import type { AppDraft } from '../../contracts/src/app-draft.ts';
 import { SpokeAcquiredReleaseSchema, type SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import { inspectComposeSource, marketplaceBundleManifest, renderProdOverlay } from '@platfolio/manifest';
 import { safeConfigurationValue } from './configuration-inputs.ts';
-import { createAppHandoverArchive, handoverSha256 } from './handover-archive.ts';
 
 type Pin = components['schemas']['Pin'];
 type Domain = components['schemas']['Domain'];
@@ -24,13 +24,14 @@ export type AppHandoverPackageInput = {
   now: number;
 };
 
+const handoverSha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const json = (data: unknown) => JSON.stringify(data, null, 2) + '\n';
 const imageTag = /^([A-Za-z0-9][A-Za-z0-9._:/-]*):([A-Za-z0-9_][A-Za-z0-9_.-]*)$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 const inputName = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const instructions = `# App handover
 
-1. Verify the archive digest against the approved handover record. Unpack it and verify the files with \`sha256sum --check SHA256SUMS\`.
+1. Match the registry digest of each image against the approved handover record. Pull the verified images from the destination registry.
 2. Read hosting.json and inputs.json. Configure the destination's registry, runtime inputs, identity, and services with access granted to you. Obtain secret values through the owner's secure channel. Review externalDependencies and verify the required services and their startup conditions at the destination before starting the pinned app.
 3. Restore the selected backups using backup.json. Verify the application data at the recorded cutoff. Review any provider-managed resources before running the app.
 4. For a Compose rehearsal, inspect \`docker compose -f compose.yaml -f compose.pinned.yaml config\` before starting the app with \`--no-build\`. Leave the platfolio-outside-handover profile disabled. It contains services outside the reviewed workload, including any separately managed storage. Supply required files, variables, and managed service connections on the destination.
@@ -96,9 +97,9 @@ function backupReferences(input: AppHandoverPackageInput) {
     cutoff: backups.map(({ capturedAt }) => capturedAt).sort()[0], ...(result.data ? { data: result.data } : {}) };
 }
 
-/** Package the exact saved input bytes and derive a portable image overlay without credentials. */
-export function assembleAppHandover(input: AppHandoverPackageInput) {
-  const { app, pin, recipe, source, domains } = input;
+/** Collect the exact saved input bytes and derive a portable image overlay without credentials. */
+export function appHandoverFiles(input: AppHandoverPackageInput) {
+  const { pin, recipe, source, domains } = input;
   const compose = nonsecretText(source.compose);
   const detected = inspectComposeSource(compose);
   if (Buffer.byteLength(compose, 'utf8') > 1_048_576 || !detected.services.length ||
@@ -144,5 +145,5 @@ export function assembleAppHandover(input: AppHandoverPackageInput) {
     ...(source.publisherSettings ? { 'publisher-hosting.yaml': source.publisherSettings } : {}),
   };
   for (const text of Object.values(files)) nonsecretText(text);
-  return { ...createAppHandoverArchive(files), filename: app.slug + '-' + recipe.name + '-handover.zip', cutoff: backups.cutoff };
+  return { files, cutoff: backups.cutoff };
 }

@@ -9,6 +9,8 @@ import type { starterReviews } from '@platfolio/deployments/starter-review';
 import type { deploymentExecution } from '@platfolio/deployments/execution';
 import type { sourceBuilds } from '@platfolio/deployments/builds';
 import type { appCheckpoints } from '@platfolio/deployments/checkpoints';
+import { HandoverSelectionSchema } from '../../../packages/contracts/src/handover-evidence.ts';
+import type { bindAppHandover } from './app-handover.ts';
 import type { StoredReviewDocument } from './workspace-reviews.ts';
 import { bindRecordTool } from './record-tool.ts';
 import type { bindAppDomains } from './app-domains.ts';
@@ -17,7 +19,8 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   connections: readonly ReturnType<typeof bindConnectionReviews>[], workspace: ReturnType<typeof bindWorkspaceLaunch> | undefined,
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
-  domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry']) {
+  domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
+  handover?: ReturnType<typeof bindAppHandover>) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -33,6 +36,11 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && review.kind === 'app-health') return { status: 404 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
+      if ('kind' in review && review.kind === 'registry-handover') {
+        if (operator.claims.clientId !== 'platfolio-web') return { status: 403 };
+        const selection = HandoverSelectionSchema.safeParse(review);
+        return selection.success ? await handover?.apply(selection.data, saved, input.approvalId) ?? { status: 404 } : { status: 404 };
+      }
       if ('kind' in review && review.kind === 'spoke-restore') return { status: 404 };
       if ('kind' in review && review.kind === 'app-domain') {
         if (operator.claims.clientId !== 'platfolio-web' || review.command.action === 'list') return { status: 403 };
@@ -76,10 +84,12 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
     }),
     cancelTool: deployments && bindRecordTool(contract, 'cancelOperation', (args, personId) => cancel(personId, String(args.operationId)), 'cancel'),
     async readOperation(personId: string, id: string) {
+      const handoverOperation = await handover?.readOperation(personId, id);
+      if (handoverOperation) return handoverOperation;
       const saved = await store.readWorkspaceReview(id, personId);
       if (!saved) return;
       const review = saved.document as StoredReviewDocument;
-      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health')) return;
+      if ('kind' in review && (review.kind === 'spoke-restore' || review.kind === 'app-health' || review.kind === 'registry-handover')) return;
       if ('kind' in review && review.kind === 'app-domain') return domains?.operation(review, saved);
       if ('kind' in review && review.kind === 'deployment') return deployments?.read(review, id);
       if ('kind' in review && review.kind === 'starter') return starters?.operation(review, saved.completedAt);

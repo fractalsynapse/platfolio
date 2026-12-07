@@ -4,7 +4,7 @@ import type { DeploymentAddress, ReadConnection } from './deployment-reviews.ts'
 import { checkpointSubject } from './checkpoint-subject.ts';
 import { sameDeploymentRecipe } from './hosting-plan.ts';
 import { rollbackDeployment } from './image-rollback.ts';
-import { assembleAppHandover, handoverSource } from './handover-package.ts';
+import { appHandoverFiles, handoverSource, type AppHandoverPackageInput } from './handover-package.ts';
 
 type Types = components['schemas'];
 type HandoverStore = Parameters<typeof checkpointSubject>[0] & Pick<Store, 'getTeamMember' | 'appCheckpoints'>;
@@ -13,7 +13,7 @@ type Coverage = Pick<PinSubject, 'target' | 'plan' | 'pin'>;
 type Readers = {
   connection: ReadConnection;
   domains: (address: DeploymentAddress) => Promise<readonly Types['Domain'][] | undefined>;
-  images: (subject: Coverage) => Promise<Readonly<Record<string, string>> | undefined>;
+  images: (subject: Coverage & { address: DeploymentAddress }) => Promise<Readonly<Record<string, string>> | undefined>;
 };
 export type AppHandoverSelection = {
   destination: string;
@@ -22,7 +22,7 @@ export type AppHandoverSelection = {
   expectedAppliedDigest?: string;
 };
 
-export function prepareAppHandover(store: HandoverStore, readers: Readers, now = Date.now) {
+export function prepareHandoverSubject(store: HandoverStore, readers: Readers, now = Date.now) {
   async function accessFailure({ teamId, personId }: DeploymentAddress, recipientId: string) {
     const [owner, recipient] = await Promise.all([
       store.getTeamMember(teamId, personId),
@@ -61,7 +61,7 @@ export function prepareAppHandover(store: HandoverStore, readers: Readers, now =
       }
     }
     const [deliveryImages, domains] = await Promise.all([
-      readers.images({ target, plan, pin }).catch(() => undefined),
+      readers.images({ target, plan, pin, address }).catch(() => undefined),
       recipe.domains.length ? readers.domains(address).catch(() => undefined) : [],
     ]);
     const current = await checkpointSubject(store, readers.connection, { ...address, environment }, personId, active.id).catch(() => undefined);
@@ -80,12 +80,15 @@ export function prepareAppHandover(store: HandoverStore, readers: Readers, now =
     if (!domains) return { status: 503, reason: 'Check the source environment’s DNS inventory before exporting.' } as const;
     try {
       const source = handoverSource(app, matched.pin, acquired);
-      const bundle = assembleAppHandover({ app, pin: matched.pin, source, recipe, deliveryImages, projectId: pin.projectId,
-        ...(checkpoint ? { checkpoint } : {}), domains, destination: selection.destination, now: now() });
+      const input: AppHandoverPackageInput = { app, pin: matched.pin, source, recipe, deliveryImages, projectId: pin.projectId,
+        ...(checkpoint ? { checkpoint } : {}), domains, destination: selection.destination, now: now() };
+      const contents = appHandoverFiles(input);
       const version = matched.pin.kind === 'source' ? { kind: 'source', commit: matched.pin.sourceCommit } as const
         : { kind: 'release', version: acquired?.acquisition.release.version } as const;
-      return { status: 200, bundle, pin: matched.pin, deploymentId: active.id, deploymentRevision: matched.record.revision,
-        source: version, images: recipe.services.map(({ name, digest }) => ({ service: name, digest })),
+      return { status: 200, contents, pin: matched.pin,
+        deploymentId: active.id, deploymentRevision: matched.record.revision,
+        source: version, published: acquired?.acquisition.release, deliveryImages,
+        images: recipe.services.map(({ name, digest }) => ({ service: name, digest })),
         backupSchema: checkpoint?.result?.data?.schema } as const;
     } catch {
       return { status: 422, reason: 'Check the applied Compose source, exact images, and backup coverage before exporting.' } as const;

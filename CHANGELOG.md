@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Hand over apps through private registries (#288)
+
+Owners review the exact applied images, deployment inputs and backup cutoff
+for a named teammate. The recipient retains the images in the destination
+workspace’s registry and records the destination checks. The source keeps running
+throughout the handover.
+
 ### Added — Filter deployments that need attention (#288)
 
 Team and environment history show owner reviews, blocked work, and exact status

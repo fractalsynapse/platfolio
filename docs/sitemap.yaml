@@ -1,6 +1,6 @@
 # Locked contract. Role-aware browser routes and shared contract governance.
 contract: platfolio.sitemap
-version: 0.1.1
+version: 0.1.2
 governance:
   state: locked
   approval:
@@ -462,7 +462,7 @@ routes:
     parent: workspace
     role: both
     access: record_policy
-    operations: [ getOperation, retryOperation, cancelOperation ]
+    operations: [ getOperation, retryOperation, cancelOperation, getAppHandover, recordAppHandoverVerification ]
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
@@ -679,7 +679,7 @@ routes:
     parent: environment
     role: spoke
     access: team_owner
-    operations: [ getEnvironment, listRestorePoints, getRestorePoint, requestCheckpoint, planEnvironmentChange ]
+    operations: [ getEnvironment, listRestorePoints, getRestorePoint, requestCheckpoint, planEnvironmentChange, listMembers, planAppHandover ]
   team-backups:
     label: Backups and restore points
     path: /dashboard/teams/{teamSlug}/backups

@@ -9,6 +9,7 @@ import AppBackupCoverage from '../../../../../../../../features/deployment/AppBa
 import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
 import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
 import { appRoutes, deploymentPin, environmentName, environmentRemovalEvidence, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { readProductCollection } from '../../../../../../../../server/collection.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
 const scope = await readAppPage(Astro);
@@ -22,19 +23,23 @@ const pointId = Astro.url.searchParams.get('point');
 const form = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : null;
 const action = form?.get('lifecycleAction');
 const retainedChange = action === 'stop_keep_data' || action === 'resume' || action === 'remove';
-const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST' && !pointId && !retainedChange;
+const handover = Astro.url.searchParams.has('handover');
+const review = Astro.url.searchParams.has('checkpoint') || Astro.request.method === 'POST' && !pointId && !retainedChange && !handover;
 const cursor = Astro.url.searchParams.get('cursor');
 const pointsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points' as const;
-const overview = !review && !pointId;
+const overview = !review && !pointId && !handover;
 const listRestorePoints = (cursor?: string) => client.GET(pointsPath, { params: { path, ...(cursor ? { query: { cursor } } : {}) } }).catch(() => null);
-const [current, inventory, recent, backup, configuration, selected] = await Promise.all([
+const [current, inventory, recent, backup, configuration, selected, members] = await Promise.all([
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
-  overview ? listRestorePoints(cursor ?? undefined) : undefined,
+  overview || handover ? listRestorePoints(cursor ?? undefined) : undefined,
   overview && cursor ? listRestorePoints() : undefined,
   overview ? client.GET('/teams/{teamId}/backups', { params: { path: { teamId: team.id } } }).catch(() => null) : undefined,
   review ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings', { params: { path } }).catch(() => null) : undefined,
   pointId ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points/{restorePointId}',
     { params: { path: { ...path, restorePointId: pointId } } }).catch(() => null) : undefined,
+  handover ? readProductCollection((cursor) => client.GET('/teams/{teamId}/members', {
+    params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+  })) : undefined,
 ]);
 if (current?.response.status === 404 || selected?.response.status === 404) return Astro.rewrite('/404');
 if (!current?.data) return sessionUnavailable();
@@ -55,7 +60,16 @@ const requestKey = randomUUID();
 let error: string | undefined;
 const point = selected?.data;
 if (Astro.request.method === 'POST') {
-  if (retainedChange) {
+  if (handover) {
+    const restorePointId = String(form?.get('restorePointId') ?? '');
+    const requested = form && verified && pin && await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/handovers', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: { recipientId: String(form.get('recipientId') ?? ''), destination: String(form.get('destination') ?? ''),
+        expectedAppliedDigest: String(form.get('pin') ?? ''), ...(restorePointId ? { restorePointId } : {}) },
+    }).catch(() => null);
+    if (requested && requested.data) return redirect('/dashboard/changes/' + encodeURIComponent(requested.data.id));
+    error = requested ? requested.error?.detail ?? requested.error?.title : 'Verify the current app before preparing its handover.';
+  } else if (retainedChange) {
     const response = pin && form?.get('pin') === pin.digest && await client.POST(
       '/teams/{teamId}/apps/{appId}/environments/{environment}/plans', { params: { path, header: {
         'Idempotency-Key': String(form.get('requestKey') ?? ''),
@@ -80,7 +94,7 @@ if (Astro.request.method === 'POST') {
     error = response?.error?.detail ?? 'Platfolio couldn’t request the checkpoint. Check the environment and try again.';
   }
 }
-const title = review ? 'Create checkpoint' : point ? 'Restore point' : 'Lifecycle';
+const title = handover ? 'Prepare app handover' : review ? 'Create checkpoint' : point ? 'Restore point' : 'Lifecycle';
 const status = { pending: ['Checking', 'neutral'], verified: ['Verified', 'success'],
   expired: ['Expired', 'attention'], invalid: ['Unavailable', 'attention'] } as const;
 const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service, runtime, volumes }) => runtime === 'container'
@@ -103,7 +117,39 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
   </WorkspaceHeading>
   <EnvironmentNavigation path={base} lifecycle />
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  {review ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
+  {handover ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
+    <section>
+      {verified && pin && members ? <form class="workspace-form" method="post">
+        <input type="hidden" name="requestKey" value={requestKey} />
+        <input type="hidden" name="pin" value={pin.digest} />
+        <label>Next operator <span class="muted">(required)</span>
+          <select name="recipientId" required><option value="">Choose a current team member</option>
+            {members.map(({ id, displayName }) => <option value={id} selected={form?.get('recipientId') === id}>{displayName}</option>)}
+          </select>
+        </label>
+        <label>Destination <span class="muted">(required)</span>
+          <input name="destination" required maxlength="160" placeholder="Team recovery workspace" value={String(form?.get('destination') ?? '')} />
+        </label>
+        <label>Verified restore point
+          <select name="restorePointId"><option value="">No data to restore</option>
+            {(inventory?.data?.items ?? []).filter(({ status }) => status === 'verified').map(({ id, capturedAt }) =>
+              <option value={id} selected={id === form?.get('restorePointId')}>{new Date(capturedAt).toLocaleString('en-US', { timeZone: 'UTC' })} UTC</option>)}
+          </select>
+        </label>
+        <p class="muted">Select a compatible restore point if the app has data to transfer.</p>
+        <div class="workspace-actions"><button class="button primary">Review handover</button><a href={lifecycle}>Back to Lifecycle</a></div>
+      </form> : <p class="workspace-notice">Verify the current deployment and team access before preparing a handover.</p>}
+    </section>
+    <section>
+      <h2>Current deployment</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Environment</dt><dd>{app.displayName} · {environmentName(environment)}</dd></div>
+        <div><dt>Applied pin</dt><dd>{pin ? deploymentPin(pin) : 'Awaiting verification'}</dd></div>
+        <div><dt>Image delivery</dt><dd>{pin?.kind === 'release' ? 'Acquire through the hub, then retain in the destination registry.'
+          : 'Grant the next operator pull access to the source spoke registry.'}</dd></div>
+      </WorkspaceFacts>
+    </section>
+  </div> : review ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
     <section>
       <div class="panel checkpoint-description">
         <h2>What this checkpoint includes</h2>
@@ -203,6 +249,11 @@ const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service
               <button name="lifecycleAction" value="remove" class="button secondary" type="submit">Review permanent removal</button></li>
           </ul>
         </form>
+      </section>}
+      {verified && pin && !removalEvidence && <section class="workspace-block workspace-full">
+        <h2>Hand over this app</h2>
+        <p class="muted">Share the pinned images, deployment inputs, and recovery instructions with a current team member.</p>
+        <a class="button secondary" href={lifecycle + '?handover=1'}>Prepare handover</a>
       </section>}
       {!stopped && !removalEvidence && <section class="workspace-block workspace-full">
         <h2>Image rollback</h2>

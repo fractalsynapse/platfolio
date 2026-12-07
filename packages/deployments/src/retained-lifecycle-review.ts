@@ -22,7 +22,7 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
   inspect?: InspectRetainedLifecycle) {
   return async (address: DeploymentAddress, input: Intent, requestKey: string, mappingRevision: string): Promise<ReviewResult> => {
     if (!retainedLifecycleAction(input.action) || input.candidateReleaseId || input.stagingDeploymentId || input.previousDeploymentId ||
-        input.restorePointId || input.service || input.destination) {
+        input.restorePointId || input.service) {
       return { status: 422, reason: 'Choose a lifecycle action for the deployed environment.' };
     }
     const resuming = input.action === 'resume';

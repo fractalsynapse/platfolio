@@ -2,17 +2,18 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { MemoryStore, samplePlan } from '@platfolio/contracts';
-import { appHandoverReviews } from '@platfolio/deployments/handover';
+import { registryHandover } from '@platfolio/deployments/registry-handover';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { memoryAppCheckpoints } from '../../../packages/contracts/src/app-checkpoint-journal.ts';
 import type { AppDraft } from '../../../packages/contracts/src/app-draft.ts';
 import type { AppDeploymentRecord } from '../../../packages/contracts/src/app-deployment.ts';
-import { memoryAppHandoverArchives } from '../../../packages/contracts/src/app-handover-archive.ts';
+import { HandoverSelectionSchema } from '../../../packages/contracts/src/handover-evidence.ts';
+import { memoryRegistryHandovers } from '../../../packages/contracts/src/registry-handover-store.ts';
 import { acquiredDeployment } from '../../../packages/deployments/src/acquired-release.ts';
 import type { DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
-import { prepareAppHandover } from '../../../packages/deployments/src/handover-subject.ts';
+import { prepareHandoverSubject } from '../../../packages/deployments/src/handover-subject.ts';
 
-test('preparation binds an acquired package to the verified release, registry, owner, and recipient', async () => {
+test('preparation binds a registry handover to the verified release, owner, and named recipient', async () => {
   const acquired = fixtureOciAcquisition({ staging: true });
   const pin = acquiredDeployment(acquired)?.source;
   assert.ok(pin?.recipeDigest && pin.kind === 'release');
@@ -53,7 +54,7 @@ test('preparation binds an acquired package to the verified release, registry, o
   const review: DeploymentReview = { kind: 'deployment', providerPlan: plan, providerTarget: 'fixture-workspace', mappingRevision: 'original',
     plan: { id: deploymentId, scope: { teamId, installationId: 'fixture-installation', appId, environment }, action: 'deploy',
       approval: 'human', digest: pin.digest, expiresAt: at, proposed: pin, targetConnection: 'railway', blockers: [], changes: [] } };
-  const store: Parameters<typeof prepareAppHandover>[0] = {
+  const store: Parameters<typeof prepareHandoverSubject>[0] = {
     getTeamMember: journal.getTeamMember.bind(journal),
     async latestAppDeployment() { return current; },
     async readAppDeploymentEvidence({ id }) { if (id === current.id) return { record: current, review }; },
@@ -66,8 +67,8 @@ test('preparation binds an acquired package to the verified release, registry, o
   let current = applied;
   let connected = true;
   let duringVerification: (() => void | Promise<unknown>) | undefined;
-  let alias = 'registry.fixture.test/retained/starter-web:0.1.0';
-  const prepare = prepareAppHandover(store, {
+  const alias = 'registry.fixture.test/retained/starter-web:0.1.0';
+  const prepare = prepareHandoverSubject(store, {
     connection: async () => connected ? { id: 'railway', integrationId: 'railway', teamId, status: 'verified', allowedResources: ['fixture-workspace'] } : undefined,
     domains: async () => [],
     images: async (subject) => {
@@ -89,61 +90,67 @@ test('preparation binds an acquired package to the verified release, registry, o
   if (ready.status !== 200) assert.fail('Expected the reviewed package');
   assert.deepEqual(ready.pin, pin);
   assert.equal(ready.deploymentId, deploymentId);
-  assert.ok(ready.bundle.files.includes('publisher-hosting.yaml'));
-  assert.match(ready.bundle.digest, /^sha256:[a-f0-9]{64}$/);
-  assert.deepEqual((await prepare(address, selection)), ready);
-
-  const archives = memoryAppHandoverArchives({ readWorkspaceReview: journal.readWorkspaceReview.bind(journal), ...store }, clock);
-  const handover = appHandoverReviews({ readWorkspaceReview: journal.readWorkspaceReview.bind(journal),
-    reserveWorkspaceReview: journal.reserveWorkspaceReview.bind(journal), findWorkspaceReviewByRequest: journal.findWorkspaceReviewByRequest.bind(journal),
-    appHandoverArchives: archives }, prepare, () => time);
-  const [preview, repeated] = await Promise.all([handover.preview(address, selection, 'handover-first-preview'),
-    handover.preview(address, selection, 'handover-first-preview')]);
-  assert.equal(preview.status, 200);
+  assert.ok(ready.contents.files['publisher-hosting.yaml']);
+  assert.deepEqual(await prepare(address, selection), ready);
+  const readWorkspaceReview = journal.readWorkspaceReview.bind(journal);
+  const registryHandovers = memoryRegistryHandovers({ readWorkspaceReview, ...store }, clock);
+  const installationId = 'fixture-installation';
+  const handover = registryHandover({ getTeamMember: store.getTeamMember,
+    reserveWorkspaceReview: journal.reserveWorkspaceReview.bind(journal),
+    findWorkspaceReviewByRequest: journal.findWorkspaceReviewByRequest.bind(journal), registryHandovers },
+  prepare, installationId, 'https://spoke.fixture.test', () => time);
+  const requestKey = 'handover-first-preview';
+  const [preview, repeated] = await Promise.all([handover.plan(address, selection, requestKey), handover.plan(address, selection, requestKey)]);
+  assert.equal(preview.status, 201);
   assert.deepEqual(repeated, preview);
-  if (preview.status !== 200) assert.fail('Expected a saved review');
-  const { id, digest: planDigest, selection: reviewed } = preview.review;
-  assert.equal(reviewed.archiveDigest, ready.bundle.digest);
-  assert.equal(reviewed.filename, ready.bundle.filename);
-  assert.equal(reviewed.deploymentRevision, applied.revision);
-  assert.deepEqual(reviewed.source, { kind: 'release', version: '0.1.0' });
-  assert.deepEqual(reviewed.images, [{ service: 'web', digest }]);
-  assert.ok(!('archive' in reviewed));
-  assert.equal((await handover.preview(address, { ...selection, destination: 'different-destination' }, 'handover-first-preview')).status, 409);
+  const { id, digest: planDigest, handover: details } = preview.body;
+  assert.deepEqual(details?.source, { kind: 'release', releaseId: pin.releaseId, platformId: acquired.acquisition.release.platformId, version: '0.1.0' });
+  assert.deepEqual(details?.images, [{ service: 'web', digest }]);
+  assert.equal((await handover.plan(address, { ...selection, destination: 'different-destination' }, requestKey)).status, 409);
+  const saved = await readWorkspaceReview(id, owner);
+  assert.ok(saved);
+  const reviewed = HandoverSelectionSchema.parse(saved.document);
   const approvalId = randomUUID();
-  assert.equal((await handover.publish(address, id, approvalId)).status, 409);
-  assert.ok(await journal.approveWorkspaceReview(id, owner, planDigest, approvalId, clock()));
-  assert.equal((await handover.publish({ ...address, personId: recipient }, id, approvalId)).status, 404);
-  assert.equal((await handover.publish({ ...address, environment: 'production' }, id, approvalId)).status, 404);
-  const download = { ...address, id, personId: recipient, environment } as const;
-  const previousAlias = alias;
-  alias = 'registry.fixture.test/another-path/starter-web:0.1.0';
-  assert.equal((await handover.publish(address, id, approvalId)).status, 409);
-  assert.equal(await archives.read(download), undefined);
-  alias = previousAlias;
-  const result = await handover.publish(address, id, approvalId);
-  assert.equal(result.status, 200);
-  assert.deepEqual((await archives.read(download))?.archive, ready.bundle.archive);
-  assert.deepEqual((await archives.read({ ...download, personId: owner }))?.archive, ready.bundle.archive);
-  assert.equal(await archives.read({ ...download, personId: teammate }), undefined);
-  const originalSummary = await archives.summarize(download);
-  assert.deepEqual(originalSummary, { id, selection: reviewed, publishedAt: clock() });
-  const confirmed = await archives.recordDestination(download, { archiveDigest: reviewed.archiveDigest, destination: reviewed.destination,
-    checks: { checksums: true, data: 'not-applicable', identity: 'not-applicable', health: true } });
-  assert.ok(confirmed);
-  assert.equal(confirmed.recipientId, recipient);
-  assert.equal(confirmed.recordedAt, clock());
+  const accessing = { ...address, id, installationId, personId: recipient };
+  assert.equal((await handover.apply(reviewed, saved, approvalId)).status, 409);
+  const approved = await journal.approveWorkspaceReview(id, owner, planDigest, approvalId, clock());
+  assert.ok(approved);
+  const report = { digest: planDigest, destination: selection.destination,
+    checks: { images: [{ service: 'web', digest }], data: 'not_applicable', identity: 'not_applicable',
+      dependencies: 'not_applicable', health: true } } as const;
+  const confirmation = { ...report, checks: { ...report.checks, images: [...report.checks.images] } };
+  assert.equal((await handover.confirm(accessing, confirmation)).status, 404);
+  assert.equal((await handover.read(accessing)).status, 404);
+  const result = await handover.apply(reviewed, approved, approvalId);
+  assert.equal(result.status, 202);
+  const opened = await handover.read(accessing);
+  assert.equal(opened.status, 200);
+  assert.equal(opened.body.canRecordVerification, true);
+  assert.ok(opened.body.documents.some(({ name }) => name === 'compose.yaml'));
+  assert.equal((await handover.read({ ...accessing, personId: teammate })).status, 404);
+  assert.equal((await handover.read({ ...accessing, installationId: 'another-spoke' })).status, 404);
+  assert.equal((await handover.confirm({ ...accessing, personId: owner }, confirmation)).status, 404);
+  assert.equal((await handover.confirm(accessing, { ...confirmation, destination: 'different-destination' })).status, 409);
+  const confirmed = await handover.confirm(accessing, confirmation);
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.recipientId, recipient);
+  assert.equal(confirmed.body.recordedAt, clock());
+  assert.deepEqual(await handover.confirm(accessing, confirmation), confirmed);
   assert.equal(current, applied);
-  const expiring = await handover.preview(address, selection, 'handover-expiring-preview');
-  if (expiring.status !== 200) assert.fail('Expected a second review');
+
+  const expiring = await handover.plan(address, selection, 'handover-expiring-preview');
+  assert.equal(expiring.status, 201);
+  const expiringId = expiring.body.id;
   const expiringApproval = randomUUID();
-  assert.ok(await journal.approveWorkspaceReview(expiring.review.id, owner, expiring.review.digest, expiringApproval, clock()));
+  const scheduled = await journal.approveWorkspaceReview(expiringId, owner, expiring.body.digest, expiringApproval, clock());
+  assert.ok(scheduled);
   connected = false;
   time += 60 * 60_000;
-  assert.deepEqual(await handover.publish(address, id, approvalId), result);
-  assert.deepEqual(await archives.summarize(download), { ...originalSummary, verification: confirmed });
-  assert.equal((await handover.publish(address, expiring.review.id, expiringApproval)).status, 409);
-  assert.equal(await archives.read({ ...download, id: expiring.review.id }), undefined);
+  const replayed = await handover.apply(reviewed, approved, approvalId);
+  assert.equal(replayed.status, 202);
+  assert.equal(replayed.body.id, result.body.id);
+  assert.equal((await handover.apply(HandoverSelectionSchema.parse(scheduled.document), scheduled, expiringApproval)).status, 409);
+  assert.equal((await handover.read({ ...accessing, id: expiringId })).status, 404);
   connected = true;
 
   duringVerification = () => { current = { ...applied, id: 'ccfa9485-f867-40d5-ad94-57c21d15228e' }; };
@@ -165,9 +172,11 @@ test('preparation binds an acquired package to the verified release, registry, o
   assert.deepEqual(await prepare(address, selection), {
     status: 422, reason: 'Choose a current member of this team as the next operator.',
   });
-  assert.equal(await archives.read(download), undefined);
-  assert.equal(await archives.readDestination(download), undefined);
-  assert.deepEqual(await archives.readDestination({ ...download, personId: owner }), confirmed);
+  assert.equal((await handover.read(accessing)).status, 404);
+  assert.equal((await handover.confirm(accessing, confirmation)).status, 404);
+  const ownerView = await handover.read({ ...accessing, personId: owner });
+  assert.equal(ownerView.status, 200);
+  assert.deepEqual(ownerView.body.verification, confirmed.body);
   assert.ok((await journal.putTeamMember({ teamId, personId: recipient, role: 'member' })).ok);
   assert.ok((await journal.putTeamMember({ teamId, personId: teammate, role: 'owner' })).ok);
   duringVerification = () => journal.changeTeamMember(teamId, teammate, owner, null);

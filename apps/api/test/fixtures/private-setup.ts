@@ -22,6 +22,7 @@ import { seedMarketplaceLaunch } from './marketplace-launch.ts';
 import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
 import { interruptedRegistryProxy } from './interrupted-registry.ts';
+import { seedHandoverOperators } from './handover-operators.ts';
 import { browserBuildReport } from './build-report-browser.ts';
 import { initializeRecoveryStore, prepareRecoveryInventory, rehearseSpokeRecovery } from './spoke-recovery-rehearsal.ts';
 
@@ -132,6 +133,8 @@ try {
   const owner = randomUUID();
   const setupKey = randomSecret();
   const dbPassword = randomSecret();
+  const identityAdmin = 'fixture-admin';
+  const identityPassword = randomSecret();
   const ownerAddress = 'owner@fixture.test';
   const ownerPassword = 'fixture-temporary-owner-password-0123456789';
   const cert = join(directory, 'smtp-cert.pem');
@@ -151,7 +154,8 @@ try {
       environment: { PLATFOLIO_INSTALLATION_ROLE: 'private', PLATFOLIO_INSTALL_OWNER_SUBJECT: owner,
         PLATFOLIO_INSTALL_OWNER_EMAIL: ownerAddress, PLATFOLIO_INSTALL_OWNER_PASSWORD: ownerPassword,
         PLATFOLIO_PRIVATE_SETUP_KEY: setupKey, PLATFOLIO_SITE_ORIGIN: origin(sitePort),
-        PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, KC_TRUSTSTORE_PATHS: '/smtp-cert.pem' },
+        PLATFOLIO_ADDITIONAL_SITE_ORIGIN: additionalSite, KC_BOOTSTRAP_ADMIN_USERNAME: identityAdmin,
+        KC_BOOTSTRAP_ADMIN_PASSWORD: identityPassword, KC_TRUSTSTORE_PATHS: '/smtp-cert.pem' },
       volumes: [cert + ':/smtp-cert.pem:ro', 'identity:/opt/keycloak/data'] },
     mailpit: { image: 'axllent/mailpit:v1.24.0', ports: publish(mailPort, 8025),
       environment: { MP_SMTP_TLS_CERT: '/smtp-cert.pem', MP_SMTP_TLS_KEY: '/smtp-key.pem', MP_SMTP_REQUIRE_STARTTLS: 'true',
@@ -304,6 +308,7 @@ try {
     await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   }
   await startRuntime(stateDirectory);
+  const handoverOperators = await seedHandoverOperators(origin(identityPort), identityAdmin, identityPassword);
   const pullKey = join(directory, 'disposable-registry-pull.json');
   const recoveryPin = join(directory, 'recovery-pin.txt');
   const browser = spawn('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
@@ -311,6 +316,7 @@ try {
     env: { ...clean, PLAYWRIGHT_PRIVATE_SETUP_FIXTURE: '1', PLAYWRIGHT_BASE_URL: origin(sitePort),
       PLAYWRIGHT_IDENTITY_ORIGIN: origin(identityPort), PLAYWRIGHT_MAILPIT_ORIGIN: origin(mailPort),
       PLATFOLIO_TEST_GITHUB_STATE: githubState, PLAYWRIGHT_MARKETPLACE_HUB: hubOrigin, PLAYWRIGHT_RETAINED_PULL_KEY: pullKey,
+      PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1', PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile } : {}),

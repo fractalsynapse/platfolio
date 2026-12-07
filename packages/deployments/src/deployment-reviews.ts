@@ -137,7 +137,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     app: NonNullable<Awaited<ReturnType<Store['findAppDraft']>>>, settings: Awaited<ReturnType<Store['listAppEnvironments']>>[number]) {
     const { teamId, personId, appId, environment } = address;
     if (environment !== 'staging' || !input.candidateReleaseId || !input.expectedAppliedDigest || !app.acquisition ||
-      input.stagingDeploymentId || input.previousDeploymentId || input.restorePointId || input.service || input.destination) {
+      input.stagingDeploymentId || input.previousDeploymentId || input.restorePointId || input.service) {
       return { status: 422, reason: 'Choose an acquired OCI release for this app’s staging environment.' } as const;
     }
     const intentDigest = hash(['stage_release', address, settings.revision, input.candidateReleaseId, input.expectedAppliedDigest, input.hostingConnectionId]);
@@ -195,7 +195,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     stagingSettings: Awaited<ReturnType<Store['listAppEnvironments']>>[number] | undefined) {
     const { teamId, personId, appId, environment } = address;
     if (environment !== 'production' || !input.stagingDeploymentId || !input.expectedAppliedDigest ||
-      input.candidateReleaseId || input.previousDeploymentId || input.restorePointId || input.service || input.destination) {
+      input.candidateReleaseId || input.previousDeploymentId || input.restorePointId || input.service) {
       return { status: 422, reason: 'Open this app’s verified staging deployment to prepare production promotion.' } as const;
     }
     const intentDigest = hash(['promote_release', address, settings.revision, stagingSettings?.revision,
@@ -292,7 +292,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const { teamId, personId, appId, environment } = address;
     const selected = input.previousDeploymentId;
     if (!selected || !input.expectedAppliedDigest || (environment !== 'staging' && environment !== 'production') ||
-      input.candidateReleaseId || input.stagingDeploymentId || input.restorePointId || input.service || input.destination) {
+      input.candidateReleaseId || input.stagingDeploymentId || input.restorePointId || input.service) {
       return { status: 422, reason: 'Select a previous verified deployment in this environment.' } as const;
     }
     const intentDigest = hash(['rollback_images', address, mappingRevision, selected, input.expectedAppliedDigest, input.hostingConnectionId]);
@@ -393,11 +393,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (input.action === 'stage_release') return stage(address, input, hash(key), app, settings);
     if (input.action === 'promote_release') return promote(address, input, hash(key), app, settings, environments.find(({ name }) => name === 'staging'));
     if (input.action === 'redeploy' && !input.candidateReleaseId && !input.stagingDeploymentId &&
-      !input.previousDeploymentId && !input.restorePointId && !input.destination) {
+      !input.previousDeploymentId && !input.restorePointId) {
       return redeploy(address, input, hash(key), settings.revision);
     }
     if (input.action !== 'deploy' || input.candidateReleaseId || input.stagingDeploymentId ||
-      input.previousDeploymentId || input.restorePointId || input.service || input.destination ||
+      input.previousDeploymentId || input.restorePointId || input.service ||
       input.expectedAppliedDigest && (environment !== 'staging' || app.acquisition || !app.compose?.repositorySource)) {
       return { status: 422, reason: 'Choose a first deployment or a source build for an existing staging environment.' } as const;
     }

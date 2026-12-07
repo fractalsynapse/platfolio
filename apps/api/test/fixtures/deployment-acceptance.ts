@@ -8,6 +8,7 @@ import { type coldDeploymentFixture, verifyColdRedeploy } from './cold-deploymen
 import type { stagedReleaseWorker } from './staged-release-worker.ts';
 import { verifyStageRelease } from './stage-release-acceptance.ts';
 import { verifyRollback } from './rollback-acceptance.ts';
+import { verifyRegistryHandover } from './registry-handover-acceptance.ts';
 import { verifyPromotion } from './promote-release-acceptance.ts';
 
 export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth, mcp, setWorkspace, deploymentAttempts, cold, delivery, withWorkerHeld }: {
@@ -185,6 +186,7 @@ export async function verifyFirstDeployment({ plan, pin, receiptId, client, auth
   assert.equal((await activity('draft-owner', { type: 'approval', cursor: firstEvent.data.nextCursor })).response.status, 400);
   await verifyColdRedeploy({ applied: completed, client, headers: auth('draft-owner'), mcp, provider: cold });
   const productionPoint = await recordAppPoint(client, auth('draft-owner'), plan);
+  await verifyRegistryHandover(client, auth, mcp, target, pin, productionPoint);
   const current = await verifyInitialStaging({ plan, pin, client, auth, mcp });
   const point = await recordAppPoint(client, auth('draft-owner'), current);
   const staged = await verifyStageRelease({ current, production: plan, client, auth, mcp, delivery });

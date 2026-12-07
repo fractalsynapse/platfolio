@@ -13,7 +13,8 @@
     "./domains": "./src/app-domains.ts",
     "./health": "./src/app-health.ts",
     "./worker-processing": "./src/worker-processing.ts",
-    "./handover": "./src/handover-review.ts",
+    "./registry-handover": "./src/registry-handover.ts",
+    "./handover-subject": "./src/handover-subject.ts",
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",
     "./starter-review": "./src/starter-review.ts"
@@ -21,7 +22,6 @@
   "dependencies": {
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",
-    "@platfolio/manifest": "workspace:*",
-    "fflate": "0.8.3"
+    "@platfolio/manifest": "workspace:*"
   }
 }

@@ -5,12 +5,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { strFromU8 } from 'fflate';
 import { renderProdOverlay, SHARED_IDENTITY_RELEASE } from '@platfolio/manifest';
 import type { AppDraft } from '../../../contracts/src/app-draft.ts';
 import type { AppCheckpointJob } from '../../../contracts/src/app-checkpoint-journal.ts';
-import { assembleAppHandover, handoverSource } from '../../src/handover-package.ts';
-import { verifyAppHandoverArchive } from '../../src/handover-archive.ts';
+import { artifactImages } from '../../../../apps/control-plane/src/marketplace-artifacts.ts';
+import { copyImage, verifyCustomerCopy } from '../../../../scripts/customer-marketplace-retention.ts';
+import { appHandoverFiles, handoverSource } from '../../src/handover-package.ts';
 import { prepareHandoverIdentity, verifyHandoverIdentity, waitForHandoverIdentity } from './handover-identity.ts';
 
 // The approved recovery-probe source and original schema from Starter Web PR #5.
@@ -89,7 +89,7 @@ async function writeHandover(source: string, destination: string, tag: string, d
       mountPath: '/var/lib/postgresql/data', backup: { id: backupId, createdAt: capturedAt, expiresAt },
     }] },
   };
-  const bundle = assembleAppHandover({
+  const bundle = appHandoverFiles({
     app, pin, source: handoverSource(app, pin), projectId: 'handover-source', destination: 'local-compose-handover',
     now: Date.now(), checkpoint, domains: [], recipe: {
       name: 'staging', databases: [{ name: 'app-db', kind: 'postgres' }], buckets: [], domains: [], services: [{
@@ -99,21 +99,17 @@ async function writeHandover(source: string, destination: string, tag: string, d
       }],
     },
   });
-  const transfer = join(destination, bundle.filename);
-  await writeFile(transfer, bundle.archive, { flag: 'wx', mode: 0o600 });
-  const files = verifyAppHandoverArchive(await readFile(transfer), bundle.digest);
-  assert.equal(strFromU8(files['compose.yaml']!), text);
+  const { files } = bundle;
+  assert.equal(files['compose.yaml'], text);
   const expectedInputs = ['DATABASE_URL', ...credentials.identityNames].sort().map((name) => `${name}=\n`).join('');
-  assert.equal(strFromU8(files['.env.example']!), expectedInputs);
-  const backup = JSON.parse(strFromU8(files['backup.json']!));
+  assert.equal(files['.env.example'], expectedInputs);
+  const backup = JSON.parse(files['backup.json']);
   assert.deepEqual(backup.data, data);
   assert.equal(backup.cutoff, capturedAt);
   assert.deepEqual(backup.backups.map((item: { backupId: string }) => item.backupId), [backupId]);
-  assert.equal(files['handover.dump'], undefined);
-  assert.equal(JSON.parse(strFromU8(files['hosting.json']!)).destination, 'local-compose-handover');
-  assert.deepEqual(Object.keys(files).sort(), [...bundle.files, 'SHA256SUMS'].sort());
+  assert.equal(JSON.parse(files['hosting.json']).destination, 'local-compose-handover');
   for (const [name, bytes] of Object.entries(files)) {
-    assert.ok(credentials.privateValues.every((value) => !strFromU8(bytes).includes(value)), 'Keep identity and database credentials outside the handover');
+    assert.ok(credentials.privateValues.every((value) => !bytes.includes(value)), 'Keep identity and database credentials outside the handover');
     await writeFile(join(destination, name), bytes, { flag: 'wx', mode: 0o600 });
   }
 }
@@ -125,7 +121,8 @@ async function rehearse(repository: string) {
   const source = join(root, 'source');
   const destination = join(root, 'destination');
   const prefix = 'platfolio-handover-' + randomBytes(5).toString('hex');
-  const registry = prefix + '-registry';
+  const sourceRegistry = prefix + '-source-registry';
+  const destinationRegistry = prefix + '-destination-registry';
   const identityName = prefix + '-identity';
   const realms = join(root, 'realms');
   const transfer = '/tmp/handover.dump';
@@ -140,14 +137,26 @@ async function rehearse(repository: string) {
       '-v', `${realms}:/opt/keycloak/data/import:ro`, SHARED_IDENTITY_RELEASE.image,
       'start-dev', '--import-realm', `--hostname=${identity.keycloak}`);
     cleanup.push(() => docker('rm', '-f', '-v', identityName));
-    await runDocker('run', '-d', '--name', registry, '-p', '127.0.0.1::5000', 'registry:3');
-    cleanup.push(() => docker('rm', '-f', '-v', registry));
-    const tag = (await runDocker('port', registry, '5000/tcp')) + '/starter-web:handover';
+    async function registry(name: string) {
+      await runDocker('run', '-d', '--name', name, '-p', '127.0.0.1::5000', 'registry:3');
+      cleanup.push(() => docker('rm', '-f', '-v', name));
+      const host = await runDocker('port', name, '5000/tcp');
+      return { host, origin: 'http://' + host };
+    }
+    const sourceRegistryAddress = await registry(sourceRegistry);
+    const destinationRegistryAddress = await registry(destinationRegistry);
+    const tag = sourceRegistryAddress.host + '/starter-web/web:handover';
+    const destinationTag = destinationRegistryAddress.host + '/starter-web/web:handover';
     await runDocker('build', '--build-arg', 'RECOVERY_SCHEMA=1', '--tag', tag, source);
     cleanup.push(() => docker('image', 'rm', tag));
     await runDocker('push', tag);
     const digest = (await runDocker('image', 'inspect', tag, '--format', '{{index .RepoDigests 0}}')).split('@')[1]!;
     assert.match(digest, /^sha256:[a-f0-9]{64}$/);
+    const [published] = artifactImages(sourceRegistryAddress, 'starter-web', [tag + '@' + digest]);
+    const [retained] = artifactImages(destinationRegistryAddress, 'starter-web', [destinationTag + '@' + digest]);
+    assert.ok(published && retained);
+    await copyImage(sourceRegistryAddress, destinationRegistryAddress, published, retained);
+    await verifyCustomerCopy(destinationRegistryAddress, retained);
     const text = await readFile(join(source, 'compose.yaml'), 'utf8');
     await writeFile(join(source, 'compose.pinned.yaml'), renderProdOverlay(text, {
       web: { image: tag.slice(0, -':handover'.length), tag: 'handover', digest },
@@ -167,13 +176,13 @@ async function rehearse(repository: string) {
     await runDocker('cp', sourceDatabase + ':' + transfer, dump);
     const backupId = 'sha256:' + sha256(await readFile(dump));
     const target = await fixtureProject(destination, prefix + '-destination', identity.destination);
-    await writeHandover(source, destination, tag, digest, saved, backupId, capturedAt, {
+    await writeHandover(source, destination, destinationTag, digest, saved, backupId, capturedAt, {
       identityNames: Object.keys(identity.source.environment),
       privateValues: [origin.password, target.password, identity.source.user.password, identity.destination.user.password,
         identity.source.environment.OIDC_CLIENT_SECRET, identity.destination.environment.OIDC_CLIENT_SECRET],
     });
     cleanup.push(target.cleanup);
-    const expectedImage = tag + '@' + digest;
+    const expectedImage = destinationTag + '@' + digest;
     assert.ok((await target.compose('config', '--images')).split('\n').includes(expectedImage));
     await target.compose(...start, 'app-db');
     const targetDatabase = await target.compose('ps', '-q', 'app-db');
@@ -183,11 +192,13 @@ async function rehearse(repository: string) {
     assert.equal('sha256:' + sha256(await readFile(dump)), backupId);
     await runDocker('cp', dump, targetDatabase + ':' + transfer);
     await target.compose('exec', '-T', 'app-db', 'pg_restore', '-U', 'starter', '--no-owner', '--no-privileges', '--exit-on-error', '-d', 'starter', transfer);
+    await runDocker('stop', sourceRegistry);
     await target.compose('pull', 'web');
     await target.compose(...start, 'web');
     assert.equal(await runDocker('inspect', await target.compose('ps', '-q', 'web'), '--format', '{{.Config.Image}}'), expectedImage);
     assert.deepEqual(await probe(identity.destination.origin, 'GET'), saved);
     assert.deepEqual(await probe(identity.source.origin, 'GET'), saved);
+    console.log('The destination cold-pulled the same OCI digest from its own registry with the source registry stopped.');
     console.log('Starter Web restored the same saved record in a fresh Compose project and the original app still serves it.');
     interruption.signal.throwIfAborted();
     await verifyHandoverIdentity(identity.source, identity.destination);

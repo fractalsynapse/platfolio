@@ -24,6 +24,7 @@ export function retentionWorker(acquired: SpokeAcquiredRelease) {
       }
       return Response.json(status);
     },
+    offer() { status = { state: 'available' }; },
     complete() { status = { ...retained, verifiedAt: new Date().toISOString() }; },
     fail() { status = { state: 'failed' }; },
     restoreEarlierProof() { status = { ...retained, verifiedAt: '2024-01-01T00:00:00.000Z' }; },

@@ -98,7 +98,7 @@ export async function restoreSelection(store: RestoreStore, address: DeploymentA
 export async function reviewAppRestore(store: RestoreStore & Pick<Store, 'getTeam' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview'>,
   siteOrigin: string, installationId: string, address: DeploymentAddress, app: AppDraft, input: Types['LifecyclePlanInput'],
   requestKey: string, mappingRevision: string, check?: CheckRestore) {
-  if (!input.restorePointId || input.candidateReleaseId || input.stagingDeploymentId || input.previousDeploymentId || input.destination || input.service) {
+  if (!input.restorePointId || input.candidateReleaseId || input.stagingDeploymentId || input.previousDeploymentId || input.service) {
     return { status: 422, reason: 'Select the verified checkpoint to restore in this environment.' } as const;
   }
   const intentDigest = digest(['restore', address, mappingRevision, input.restorePointId, input.expectedAppliedDigest, input.hostingConnectionId]);
