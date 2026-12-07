@@ -44,7 +44,11 @@ export function bindServiceDrafts(contract: ProductContract, context: KernelCont
     retirement,
     requests: enabled && installed ? bindSpokeServiceRequests(contract, context, installationId, siteOrigin, apiOrigin, installed) : undefined,
     peer: enabled && installed ? bindServiceBindingPeer(contract, context, installationId, apiOrigin, installed.worker) : undefined,
-    placement: retirement && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker, retirement) : undefined,
+    placement: retirement && publication && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker, retirement,
+      async (personId, serviceId) => {
+        const service = await publication.read(personId, serviceId);
+        return service.status === 200 ? service.body.name : undefined;
+      }) : undefined,
     providerSetup: enabled && installed ? bindIdentityProviderSetup(contract, context, installationId, installed.worker) : [],
     reader: bindOperatorReader(contract, context, 'listProvidedServices', (personId, { path, query }) =>
       drafts.list(address(personId, path), Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined)),

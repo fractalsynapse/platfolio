@@ -20,6 +20,7 @@
     "./service-retirements": "./src/service-retirements.ts",
     "./service-requests": "./src/service-requests.ts",
     "./service-binding-changes": "./src/service-binding-changes.ts",
+    "./service-binding-replacements": "./src/service-binding-replacements.ts",
     "./identity-provider-target": "./src/identity-provider-target.ts",
     "./history": "./src/deployment-history.ts",
     "./reviews": "./src/deployment-reviews.ts",

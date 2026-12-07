@@ -22,6 +22,8 @@ export async function verifyServiceRetirement(page: Page, info: TestInfo, store:
   assert.ok(await store.serviceRequests.reserve({ id, requestId: id, key: id, direction: 'incoming', scope,
     consumer: { ...scope, appId: randomUUID(), environment: 'staging' }, serviceId: published.id, contractVersion: '1.0',
     peerId: scope.installationId, appName: 'Starter Web', teamName: 'Workspace', startedAt: new Date().toISOString(), placement: 'placed' }));
+  const incoming = await store.serviceRequests.list({ ...scope, direction: 'incoming', serviceId: published.id });
+  assert.equal(incoming.find((record) => record.id === id)?.placement, 'placed');
   await page.getByRole('button', { name: 'Review retirement', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review service retirement', exact: true })).toBeVisible();
   await expect(page.getByText('Starter Web · staging', { exact: true })).toBeVisible();

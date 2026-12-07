@@ -37,7 +37,7 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
       if (prior && prior.scope !== scope || mode === 'observe' && (!prior || prior.planId !== planId)) return conflict;
       const expired = prior && Date.parse(prior.check.expiresAt) <= now();
       if (prior && prior.planId !== planId && !expired) return conflict;
-      if (expired && (mode === 'observe' || prior.planId === planId)) return result({ state: 'expired' });
+      if (expired && (mode === 'observe' || prior.planId === planId)) return result({ state: 'expired', expiresAt: prior.check.expiresAt });
 
       const active = (await vault.read<BindingCheckpoint>('state', previous.requestId, environment)).grant;
       const savedActive = ServiceBindingCredentialSchema.shape.configuration.safeParse((await vault.read('clients', previous.requestId, environment)).grant).data;
@@ -61,7 +61,7 @@ export function customerServiceBindingSuccessor(team: string, vault: Vault, deli
         if (current === journal.previousDeployment || expected && current !== expected) return conflict;
         await live();
         if (!journal.hostedDeployment) await vault.write('state', id, environment, { ...journal, hostedDeployment: current }, version);
-        return result({ state: proof.verdict, observedAt: proof.observedAt });
+        return result({ state: proof.verdict, observedAt: proof.observedAt, expiresAt: journal.check.expiresAt });
       }
 
       if (hosted !== journal.previousDeployment || journal.hostedDeployment) return await observe(journal.hostedDeployment ?? hosted) ?? unavailable;

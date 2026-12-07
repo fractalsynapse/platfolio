@@ -23,7 +23,8 @@ export function memorySpokeServiceRequests(store: Pick<Store, 'getTeamMember' | 
     async get({ installationId, id }) { return structuredClone(rows.get(address(installationId, id))); },
     async pendingBindings(installationId, limit) {
       return structuredClone([...rows.values()].filter((row) => row.scope.installationId === installationId && row.direction === 'outgoing' &&
-        (row.consumerWork?.revoke ?? row.consumerWork?.bind)?.state === 'queued').slice(0, limit));
+        ((row.consumerWork?.revoke ?? row.consumerWork?.bind)?.state === 'queued' || row.successorWork?.state === 'queued'))
+        .sort((a, b) => (a.successorWork?.observedAt ?? '').localeCompare(b.successorWork?.observedAt ?? '')).slice(0, limit));
     },
     async hasPlacement(appId, environment) {
       return [...rows.values()].some((row) => row.scope.appId === appId && row.scope.environment === environment &&

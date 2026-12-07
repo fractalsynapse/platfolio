@@ -133,6 +133,10 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByRole('status')).toHaveText('Check your email for a password reset link.');
   expect(new URL(await mailLink(owner, /reset|update your account/i)).origin).toBe(identity);
   await verifyNotificationSettings(page, info);
+  if (process.env.PLAYWRIGHT_SHARED_IDENTITY_ONLY === '1') {
+    await verifyIdentityProviderSetup(page, info);
+    return;
+  }
 
   await page.goto(site + '/dashboard');
   await page.locator('.workspace-list a[href^="/dashboard/teams/"]').first().click();

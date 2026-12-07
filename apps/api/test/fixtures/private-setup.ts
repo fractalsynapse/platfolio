@@ -32,7 +32,8 @@ const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
 const project = 'platfolio-private-setup-' + randomBytes(4).toString('hex');
 const wholeSpoke = process.argv.includes('--whole-spoke');
 const rehearseRemoval = process.argv.includes('--app-removal');
-assert.ok(!wholeSpoke || !rehearseRemoval, 'Choose one app or workspace rehearsal');
+const sharedIdentityOnly = process.argv.includes('--shared-identity');
+assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly].filter(Boolean).length <= 1, 'Choose one targeted rehearsal');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
 const execute = promisify(execFile);
@@ -124,7 +125,7 @@ async function stopHub() {
   await marketplaceOci?.stop();
   marketplaceOci = undefined;
 }
-try {
+async function rehearse() {
   const [dbPort, identityPort, mailPort, vaultPort, workerPort, apiPort, sitePort, hubPort, registryPort, gatewayPort,
     hubRegistryPort, hubRegistryBackendPort, registryProxyPort] = await ports(13) as
     [number, number, number, number, number, number, number, number, number, number, number, number, number];
@@ -287,6 +288,8 @@ try {
   const volumesFile = join(directory, 'railway-volumes.json');
   const outageFile = join(directory, 'railway-outage.json');
   const recoveryFile = join(directory, 'railway-recovery.json');
+  const successorProof = join(directory, 'successor-proof');
+  await writeFile(successorProof, 'pending', { mode: 0o600 });
   const external = process.env.PLAYWRIGHT_REGISTRY_MODE === 'existing';
   if (wholeSpoke && external) throw new Error('Use the included registry for the whole-spoke Compose recovery rehearsal');
   const registryOrigin = (external ? 'https://' : 'http://') + '127.0.0.1:' + registryProxyPort;
@@ -320,8 +323,10 @@ try {
       PLATFOLIO_SPOKE_REGISTRY_PORT: String(gatewayPort), PLATFOLIO_TEST_GITHUB_STATE: githubState, PATH: starter.path,
       PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile, PLAYWRIGHT_RAILWAY_OUTAGE_FILE: outageFile, PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1' } : {}) }));
-    runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts', 'apps/api/src/index.ts'],
-      { ...state, ...recoveryInventory?.env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk) }));
+    runtime.push(await start('api' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-github-jwks.ts',
+      '--import', './apps/api/test/fixtures/spoke-successor-worker.ts', 'apps/api/src/index.ts'],
+      { ...state, ...recoveryInventory?.env, PORT: String(apiPort), PLATFOLIO_TEST_BUILD_JWK: JSON.stringify(buildReport.jwk),
+        PLATFOLIO_TEST_SUCCESSOR_PROOF: successorProof }));
     runtime.push(await start('web' + suffix, ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(sitePort)], state));
     await Promise.all([waitFor(origin(apiPort), '/readyz'), waitFor(origin(sitePort), '/status')]);
   }
@@ -337,6 +342,8 @@ try {
       PLAYWRIGHT_HANDOVER_OPERATORS: JSON.stringify({ issuer, operators: handoverOperators }),
       PLAYWRIGHT_RETAINED_REGISTRY_BACKEND: origin(registryPort),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile,
+      PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
+      ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
       ...(rehearseRemoval ? { PLAYWRIGHT_APP_REMOVAL: '1', PLAYWRIGHT_RAILWAY_VOLUME_FILE: volumesFile } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_RECOVERY_PIN_FILE: recoveryPin } : {}),
       ...(wholeSpoke ? { PLAYWRIGHT_SCHEDULED_WORKSPACE_BACKUP: '1' } : {}),
@@ -349,6 +356,7 @@ try {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
+  if (sharedIdentityOnly) return;
   assert.equal(interruptPublication, false, 'The browser must exercise a lost hub read-back after publication');
   interruptedRegistry.verify();
   console.log('The interrupted registry copy reused the committed blob and verified the original digest.');
@@ -453,6 +461,9 @@ try {
       },
     });
   }
+}
+try {
+  await rehearse();
 } catch (error) {
   failed = true;
   console.error(error instanceof Error ? error.message : 'The local rehearsal failed');

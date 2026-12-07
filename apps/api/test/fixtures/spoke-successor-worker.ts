@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { CustomerHostingCommandSchema } from '@platfolio/contracts';
+import { ServiceBindingSuccessorResultSchema } from '../../../../packages/contracts/src/service-binding-peer.ts';
+
+const statusFile = process.env.PLATFOLIO_TEST_SUCCESSOR_PROOF;
+const worker = new URL('/launch', process.env.PLATFOLIO_LAUNCH_WORKER_URL!);
+assert.equal(worker.hostname, '127.0.0.1');
+const original = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+  if (statusFile && String(input) === worker.href && typeof init?.body === 'string') {
+    const request = JSON.parse(init.body);
+    if (request.action === 'service-binding-successor') {
+      const command = CustomerHostingCommandSchema.parse(request);
+      assert.equal(command.action, 'service-binding-successor');
+      assert.equal(command.body.target.name, 'starter-web-identity');
+      assert.equal(command.body.target.teamId, process.env.PLATFOLIO_LAUNCH_TEAM);
+      const state = (await readFile(statusFile, 'utf8')).trim();
+      const observedAt = new Date().toISOString();
+      return Response.json(ServiceBindingSuccessorResultSchema.parse({ state, observedAt,
+        expiresAt: new Date(Date.now() + 600_000).toISOString() }));
+    }
+  }
+  return original(input, init);
+};

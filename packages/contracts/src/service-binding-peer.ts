@@ -36,7 +36,9 @@ export type ServiceBindingConsumerResult = z.infer<typeof ServiceBindingConsumer
 export const ServiceBindingSuccessorResultSchema = z.strictObject({
   state: z.enum(['pending', 'verified', 'account_mismatch', 'role_mismatch', 'expired']),
   observedAt: z.iso.datetime({ offset: true }).optional(),
-});
+  expiresAt: z.iso.datetime({ offset: true }),
+}).refine(({ state, expiresAt, observedAt }) => state === 'expired' ||
+  observedAt !== undefined && Date.parse(observedAt) <= Date.parse(expiresAt));
 export type ServiceBindingSuccessorResult = z.infer<typeof ServiceBindingSuccessorResultSchema>;
 export const successorIdentityInputs = ['OIDC_SUCCESSOR_CLIENT', 'OIDC_SUCCESSOR_CHECK'] as const;
 export type SuccessorIdentityInputs = Readonly<Record<typeof successorIdentityInputs[number], string>>;

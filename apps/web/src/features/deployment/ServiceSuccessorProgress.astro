@@ -1,0 +1,44 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props { operation: components['schemas']['Operation']; }
+const { operation } = Astro.props;
+const callback = operation.evidence.find(({ link }) => link?.rel === 'application_callback')?.link?.href;
+const proof = operation.evidence.find(({ source }) => source === 'application');
+const placed = Boolean(callback);
+const verified = proof?.result === 'verified';
+const mismatch = proof?.result === 'failed';
+const stopped = operation.state === 'failed' || operation.state === 'uncertain';
+const issue = operation.blockers[0]?.message;
+const mismatchTitle = proof?.reference === 'role_mismatch' ? 'The successor sign-in returned without the expected role'
+  : 'The successor sign-in returned a different app account';
+const checks = [
+  { title: 'Issuer discovery', description: 'Reach the approved successor issuer from the private workspace.', status: placed ? 'Verified' : 'Waiting' },
+  { title: 'Client and callback', description: callback ?? 'Register the exact redirect URL for this environment.', status: placed ? 'Verified' : 'Waiting' },
+  { title: 'Credential placement', description: 'Check the candidate inputs through the private workspace.', status: placed ? 'Verified' : 'Waiting' },
+  { title: 'Sign-in and app role', description: verified ? 'The existing app account and its role matched.' : 'Complete sign-in from the app to check the account and role.',
+    status: verified ? 'Verified' : mismatch ? 'Failed' : placed ? 'Needs test' : 'Waiting' },
+];
+---
+<p class:list={['workspace-notice', (mismatch || stopped) && 'verification-blocked']} role="status">
+  <strong>{verified ? 'Successor sign-in verified' : mismatch ? mismatchTitle : stopped ? 'Successor verification needs attention' : placed ? 'Test sign-in before switching the binding' : 'Preparing the successor connection'}</strong><br />
+  {issue ?? (verified ? 'The successor passed the app account and role checks. The current service still handles sign-in.'
+    : placed ? 'Sign in as an existing app user on the successor. Return here to see the result.'
+    : 'Platfolio is checking the approved client and the exact web deployment. Normal sign-in uses the current binding.')}
+  {(stopped || mismatch) && <> Normal sign-in uses the current binding.</>}
+</p>
+<h2>Binding checks</h2>
+<ul class="panel workspace-list successor-checks" aria-label="Binding checks">
+  {checks.map(({ title, description, status }) => <li>
+    <div><strong>{title}</strong><span>{description}</span></div>
+    <StatusChip tone={status === 'Verified' ? 'success' : status === 'Failed' ? 'attention' : 'neutral'}>{status}</StatusChip>
+  </li>)}
+</ul>
+<style>
+  h2 { font-size: 1.05rem; margin-block: 1rem .55rem; }
+  .verification-blocked { color: var(--attention); background: var(--attention-bg); }
+  .successor-checks li { justify-content: space-between; align-items: start; padding: .55rem .75rem; font-size: .875rem; line-height: 1.4; }
+  .successor-checks li > div { min-inline-size: 0; }
+  .successor-checks li div span { color: var(--muted); overflow-wrap: anywhere; }
+</style>

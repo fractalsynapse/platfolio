@@ -15,31 +15,33 @@ type Target = NonNullable<Awaited<ReturnType<typeof bindingHostingTarget>>>;
 export type ServiceBindingReview = { kind: 'service-binding'; bindingId: string; intent: ConsumerBindingAction; plan: Plan;
   selection: Target; approval: string; providerOrigin: string; details: string[] };
 type Worker = (command: ServiceBindingConsumerCommand) => Promise<ServiceBindingConsumerResult | undefined>;
-type ReviewStore = Pick<Store, 'serviceRequests' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'latestAppDeployment' |
+export type BindingReviewStore = Pick<Store, 'serviceRequests' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'latestAppDeployment' |
   'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'hasAppRemovalFence' | 'findWorkspaceReviewByRequest' |
   'reserveWorkspaceReview' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'readTeamDirectory'>;
-const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const bindingReviewDigest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const conflict = { status: 409, reason: 'This binding or its deployment changed. Review the environment again.' } as const;
 const unreachable = { code: 'integration_unverified', message: 'Verify that Shared Identity and its provider spoke are reachable, and that Railway still serves the approved consumer deployment.' } as const;
 const actions = { bind: 'bind_service', revoke: 'revoke_service_binding' } as const;
 
-export function serviceBindingChanges(store: ReviewStore, installationId: string, teamId: string, siteOrigin: string, issuer: string,
-  worker: Worker, now = Date.now) {
+export async function bindingReviewOwner(store: Pick<BindingReviewStore, 'getTeamMember'>, installationId: string, teamId: string, address: ServiceAddress) {
+  if (address.installationId !== installationId || address.teamId !== teamId) return 404;
+  const membership = await store.getTeamMember(teamId, address.personId);
+  if (!membership.ok) return 404;
+  return membership.value.role === 'owner' ? 200 : 403;
+}
+
+export function serviceBindingChanges(store: BindingReviewStore, installationId: string, teamId: string, siteOrigin: string, issuer: string,
+  worker: Worker, now = Date.now, executeSuccessor?: (record: SpokeServiceRequest) => Promise<void>) {
   const records = store.serviceRequests;
   const currentTime = () => new Date(now()).toISOString();
   let pending: Promise<void> | undefined;
 
-  async function owner(address: ServiceAddress) {
-    if (address.installationId !== installationId || address.teamId !== teamId) return 404;
-    const membership = await store.getTeamMember(address.teamId, address.personId);
-    if (!membership.ok) return 404;
-    return membership.value.role === 'owner' ? 200 : 403;
-  }
+  const owner = (address: ServiceAddress) => bindingReviewOwner(store, installationId, teamId, address);
 
   function fromReview(review: ServiceBindingReview, record: SpokeServiceRequest, action: ServiceBindingConsumerCommand['action']): ServiceBindingConsumerCommand {
     const scope = review.plan.scope;
     return { action, requestId: record.requestId, approvalId: review.approval, installationId, providerApiOrigin: review.providerOrigin,
-      operationKey: hash(['service-binding-execution', record.id, review.approval, action]),
+      operationKey: bindingReviewDigest(['service-binding-execution', record.id, review.approval, action]),
       callback: review.selection.callback, controlPlaneIssuer: issuer, target: review.selection.target,
       environment: scope.environment as ServiceBindingConsumerCommand['environment'] };
   }
@@ -102,7 +104,8 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
   function tick() {
     pending ??= (async () => {
       const queued = await records.pendingBindings(installationId, 16);
-      const settled = await Promise.allSettled(queued.map(execute));
+      const settled = await Promise.allSettled(queued.map((row) =>
+        row.successorWork?.state === 'queued' && executeSuccessor ? executeSuccessor(row) : execute(row)));
       const failure = settled.find((result) => result.status === 'rejected');
       if (failure) throw failure.reason;
     })().finally(() => { pending = undefined; });
@@ -116,10 +119,10 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
       if (input.action !== 'bind' && input.action !== 'revoke') {
         return { status: 422, reason: 'Review a running identity connection or its revocation from Dependencies.' } as const;
       }
-      const requestKey = hash(['binding-review', key]);
+      const requestKey = bindingReviewDigest(['binding-review', key]);
       const intent = input.action;
       const prior = await store.findWorkspaceReviewByRequest(teamId, address.personId, requestKey);
-      const intentDigest = hash([address, input.action, input.serviceId, input.bindingId]);
+      const intentDigest = bindingReviewDigest([address, input.action, input.serviceId, input.bindingId]);
       const reply = (plan: Plan) => ({ status: 201, body: plan, location: plan.review!.href } as const);
       if (prior) return prior.intentDigest === intentDigest ? reply((prior.document as ServiceBindingReview).plan) : conflict;
       const scope = { installationId, teamId, appId: address.appId, environment: address.environment };
@@ -128,6 +131,7 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
       if (!matches.length) return { status: 404 } as const;
       if (matches.length > 1) return { status: 409, reason: 'Select the exact approved access request on Dependencies.' } as const;
       const record = matches[0]!;
+      if (record.successorWork) return { status: 409, reason: 'There is a replacement under review. Resume the replacement from Dependencies.' } as const;
       const selected = await bindingHostingTarget(store, address);
       const approval = record.decision?.messageId;
       const providerOrigin = record.decision?.providerApiOrigin;
@@ -155,7 +159,7 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
         services: [{ service: 'web', kind: 'web', change: 'update', public: true, imageDigest: selected.digest }],
         evidence: [{ source: 'platfolio', freshness: 'current', observedAt: currentTime(), result: 'verified',
           link: { rel: 'dependencies', href: new URL(deps, siteOrigin).href } }],
-        digest: 'sha256:' + hash([id, selected, record.id, approval, providerOrigin, intent, expiresAt]),
+        digest: 'sha256:' + bindingReviewDigest([id, selected, record.id, approval, providerOrigin, intent, expiresAt]),
         review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href } };
       const review: ServiceBindingReview = { kind: 'service-binding', bindingId: record.id, intent, plan, selection: selected, approval, providerOrigin, details };
       if (intent === 'bind') {
@@ -164,7 +168,7 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
           message: 'Ask the provider owner to verify the application realm before you connect.' });
         else if (!check || check.state === 'revoked') plan.blockers.push(unreachable);
       }
-      plan.digest = 'sha256:' + hash([plan.digest, plan.blockers]);
+      plan.digest = 'sha256:' + bindingReviewDigest([plan.digest, plan.blockers]);
       const saved = await store.reserveWorkspaceReview({ id, actorId: address.personId, teamId, requestKey, intentDigest, expiresAt,
         digest: plan.digest, document: review });
       return saved ? reply((saved.document as ServiceBindingReview).plan) : conflict;
@@ -191,7 +195,7 @@ export function serviceBindingChanges(store: ReviewStore, installationId: string
         if (await otherConnection(target, review.bindingId) || !await current(review, target, found)) return;
         return records.update(lookup, saved.actorId, (row) => {
           if (!sameServiceEnvironment(row.scope, target) || row.direction !== 'outgoing' || row.decision?.messageId !== review.approval ||
-              intent === 'bind' && row.consumerWork?.revoke || intent === 'revoke' && row.consumerWork?.bind?.state === 'queued') return;
+              row.successorWork || intent === 'bind' && row.consumerWork?.revoke || intent === 'revoke' && row.consumerWork?.bind?.state === 'queued') return;
           const existing = row.consumerWork?.[intent];
           if (existing?.planId && existing.planId !== plan.id) return;
           if (existing && (!retry || existing.state !== 'uncertain')) return row;

@@ -28,7 +28,7 @@ const digest = (parts: unknown[]) => createHash('sha256').update(JSON.stringify(
 const conflict = { status: 409, reason: 'This request already has different saved details. Open Dependencies to review it.' } as const;
 const unavailable = { status: 503, reason: 'The service directory is unavailable. Check the marketplace connection and try again.' } as const;
 
-function binding(record: SpokeServiceRequest): Types['Binding'] {
+function binding(record: SpokeServiceRequest, siteOrigin: string): Types['Binding'] {
   const { id, consumer, serviceId, decision, receipt, deliveryFailedAt, consumerWork, bindingCallback } = record;
   const work = consumerWork?.revoke ?? consumerWork?.bind;
   if (work) {
@@ -37,7 +37,11 @@ function binding(record: SpokeServiceRequest): Types['Binding'] {
     const evidence = { source: 'worker' as const, freshness: 'current' as const, observedAt: work.observedAt ?? work.startedAt,
       result: work.state === 'queued' ? 'pending' as const : work.state === 'uncertain' ? 'failed' as const : 'verified' as const,
       reference: work.planId };
-    return { id, consumer, serviceId, state, evidence: [evidence],
+    const successor = record.successorWork;
+    const progress: Types['Observation'][] = !successor ? [] : [{ source: 'worker', freshness: 'unknown',
+      observedAt: successor.observedAt ?? successor.startedAt,
+      link: { rel: 'successor_operation', href: new URL('/dashboard/operations/' + successor.planId, siteOrigin).href } }];
+    return { id, consumer, serviceId, state, evidence: [evidence, ...progress],
       ...(ready && bindingCallback ? { environmentUrl: new URL(bindingCallback).origin,
         credentialPresence: { name: 'OIDC_CLIENT_SECRET', status: 'set' as const, destination: 'Railway · web', evidence } } : {}) };
   }
@@ -155,7 +159,7 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       const saved = await records.list({ ...address, direction: 'outgoing' });
       const page = paginateById(saved.sort((a, b) => a.id.localeCompare(b.id)), limit, cursor,
         ['service-bindings', installationId, teamId, address.appId, address.environment, address.personId]);
-      return { status: 200, body: { ...page, items: page.items.map(binding) } } as const;
+      return { status: 200, body: { ...page, items: page.items.map((row) => binding(row, siteOrigin)) } } as const;
     },
     async listRequests(address: ServiceAddress, serviceId: string, limit: number, cursor?: string) {
       const allowed = await scopeOf(address, true);
@@ -181,7 +185,7 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
         if (record.direction !== 'outgoing' || !sameServiceEnvironment(record.scope, consumer) || record.serviceId !== serviceId ||
             record.contractVersion !== contractVersion) return conflict;
         location.searchParams.set('binding', record.id);
-        return { status: 201, body: binding(await deliver(record)), location: location.href } as const;
+        return { status: 201, body: binding(await deliver(record), siteOrigin), location: location.href } as const;
       };
       const existing = await records.byKey(installationId, key);
       if (existing) return respond(existing);

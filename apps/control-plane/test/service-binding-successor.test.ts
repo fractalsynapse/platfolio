@@ -102,7 +102,7 @@ test('the private successor worker reconciles placement without changing the act
   assert.equal((await worker()(command)).status, 503);
   assert.deepEqual({ placements, peerWrites }, { placements: 1, peerWrites: 1 });
   const pending = await worker()({ ...command, mode: 'observe' });
-  assert.deepEqual(pending, { status: 200, body: { state: 'pending', observedAt: new Date(time).toISOString() } });
+  assert.deepEqual(pending, { status: 200, body: { state: 'pending', observedAt: new Date(time).toISOString(), expiresAt: challenge!.expiresAt } });
   assert.ok('body' in pending);
   assert.deepEqual(await worker()(command), pending);
   verdict = 'role_mismatch';
@@ -121,7 +121,7 @@ test('the private successor worker reconciles placement without changing the act
   assert.equal((await worker()({ ...command, mode: 'observe' })).status, 409);
   hostedDeployment = savedDeployment;
   time = Date.parse(challenge!.expiresAt);
-  assert.deepEqual(await worker()({ ...command, mode: 'observe' }), { status: 200, body: { state: 'expired' } });
+  assert.deepEqual(await worker()({ ...command, mode: 'observe' }), { status: 200, body: { state: 'expired', expiresAt: challenge!.expiresAt } });
   const oldChallenge = challenge!.challenge;
   verdict = 'pending';
   const renewed = await worker()({ ...command, planId: randomUUID() });

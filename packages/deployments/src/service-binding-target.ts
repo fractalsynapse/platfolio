@@ -1,7 +1,7 @@
 import type { Store } from '@platfolio/contracts';
 import type { ServiceAddress } from '../../contracts/src/service-drafts.ts';
 import type { ServiceBindingConsumerCommand } from '../../contracts/src/customer-hosting-commands.ts';
-import { bindingCallback } from '../../contracts/src/service-binding-peer.ts';
+import { bindingCallback, successorIdentityInputs } from '../../contracts/src/service-binding-peer.ts';
 import { buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackDeployment } from './image-rollback.ts';
 import { acquiredDeployment } from './acquired-release.ts';
@@ -49,6 +49,8 @@ export async function bindingHostingTarget(store: Evidence, address: ServiceAddr
         !buildImagesMatchPlan(review.providerPlan, address.environment, verified.images)) return;
     target.build = { id: build.id, environment: build.environment, images: verified.images };
   }
-  return { target, callback: matched.callback, pin, digest: web.digest, deploymentId: record.id, revision: record.revision,
+  const supportsSuccessor = [...successorIdentityInputs, 'OIDC_APP_ACCOUNTS'].every((input) =>
+    web.secrets.some(({ name, source }) => name === input && (source === 'customer-held' || source === 'preserve')));
+  return { target, callback: matched.callback, pin, digest: web.digest, deploymentId: record.id, revision: record.revision, supportsSuccessor,
     mappingRevision: review.mappingRevision, name: app.displayName, slug: app.slug };
 }

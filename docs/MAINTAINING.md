@@ -174,6 +174,11 @@ and volumes and prints the private local directory containing evidence.
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
 
+Pass `--shared-identity` to stop after browser verification of provider setup,
+retirement, and successor preparation. The fixture supplies the worker verdicts
+for that browser flow. The local identity successor smoke checks those verdicts
+with Keycloak and Starter Web.
+
 If the trace or registry copy fails with `ENOSPC`, check both `df -h /tmp`
 and `df -i /tmp`. Set `TMPDIR` to a writable directory on a filesystem with
 free space and inodes before rerunning the fixture.

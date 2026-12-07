@@ -6,6 +6,7 @@ import { PostgresStore } from '../../../../packages/contracts/src/postgres-store
 import { SHARED_IDENTITY_RELEASE } from '../../../../packages/manifest/src/template-catalog.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyServiceRetirement } from './service-retirement.ts';
+import { verifySuccessorInBrowser } from './service-successor.ts';
 
 export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
   const from = page.url();
@@ -71,6 +72,7 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
     await page.getByRole('link', { name: 'Back to provided services', exact: true }).click();
     await expect(page).toHaveURL(dependencies);
     await verifyServiceRetirement(page, info, store, scope, id);
+    await verifySuccessorInBrowser(page, info, store, { ...scope, personId: actorId }, team.value.name);
   } finally {
     await store.close();
   }

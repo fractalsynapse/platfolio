@@ -15,8 +15,10 @@ interface Props {
   requestKey: string;
   owner: boolean;
   error?: string | undefined;
+  successors?: { id: string; name: string; version: string }[];
+  candidateCursor?: string | undefined;
 }
-const { page, app, appHref, team, workspace, environment, service, binding, requestKey, owner, error } = Astro.props;
+const { page, app, appHref, team, workspace, environment, service, binding, requestKey, owner, error, successors, candidateCursor } = Astro.props;
 const target = app + ' · ' + environment;
 const provider = service?.provider?.displayName;
 const serviceName = service?.name ?? 'Shared service';
@@ -24,7 +26,9 @@ const waiting = binding?.state === 'requested';
 const identity = service?.capability === 'identity' || service?.capability === 'oidc';
 const connection = identity && (binding?.state === 'approved' || binding?.state === 'ready' || binding?.state === 'verifying');
 const operation = binding?.evidence?.find(({ source }) => source === 'worker')?.reference;
-const revoke = binding?.state === 'ready' || (binding?.state === 'failed' && operation !== undefined);
+const successorOperation = binding?.evidence?.find(({ link }) => link?.rel === 'successor_operation')?.link;
+const replace = owner && binding?.state === 'ready' ? page + '?' + new URLSearchParams({ binding: binding.id, replace: '1' }) : undefined;
+const revoke = !successorOperation && (binding?.state === 'ready' || (binding?.state === 'failed' && operation !== undefined));
 const statusByState = {
   approved: { title: 'Access approved', description: 'The provider approved this environment. Verify the connection before using the service.', tone: 'success', chip: 'Approved' },
   verifying: { title: 'Checking connection', description: 'The private worker is verifying placement and the app sign-in path.', tone: 'info', chip: 'Verifying' },
@@ -89,6 +93,22 @@ const status = binding?.state === 'requested'
     </WorkspaceFacts>}
   </section>
 </div>
+{replace && successors && <section class="successor-picker" aria-labelledby="successor-picker">
+  <h2 id="successor-picker">Choose a successor</h2>
+  {successors.length ? <form method="post" class="workspace-form">
+    <input type="hidden" name="key" value={requestKey} />
+    <label for="replacement-service">Approved service (required)</label>
+    <select id="replacement-service" name="replacementServiceId" required>
+      <option value="">Select a service</option>
+      {successors.map(({ id, name, version }) => <option value={id}>{name} · {version}</option>)}
+    </select>
+    <div class="workspace-actions"><button class="button primary" name="action" value="review-binding-replacement">Review identity replacement</button></div>
+  </form> : <p>Request access to another identity service for this environment before you replace the connection.</p>}
+  <div class="workspace-actions">
+    <a href={page + '?discover=1'}>Find a shared service</a>
+    {candidateCursor && <a href={replace + '&candidateCursor=' + encodeURIComponent(candidateCursor)}>More approved services</a>}
+  </div>
+</section>}
 {!binding && service ? <>
   <p class="muted">The service owner must approve this request before {app} can connect.</p>
   <form method="post" class="workspace-actions">
@@ -108,6 +128,8 @@ const status = binding?.state === 'requested'
     </button>
   </form>}
   {operation && <a href={'/dashboard/operations/' + encodeURIComponent(operation)}>View operation</a>}
+  {owner && successorOperation && <a href={new URL(successorOperation.href).pathname}>View successor verification</a>}
+  {replace && !successors && <a class="button secondary" href={replace}>Replace identity service</a>}
   {binding?.state === 'approved' ? <a href={appHref}>View app overview</a> : <a href={page}>Back to Dependencies</a>}
 </div>}
 
@@ -121,6 +143,7 @@ const status = binding?.state === 'requested'
   .requirement { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; padding: .7rem .85rem; }
   .requirement + h2 { margin-block-start: 1rem; }
   .request-columns + .workspace-actions { margin-block-start: 1rem; }
+  .successor-picker { margin-block: 1rem; }
   .success { color: var(--success); background: var(--success-bg); }
   @container (width < 38rem) { .request-columns { grid-template-columns: minmax(0, 1fr); } }
 </style>

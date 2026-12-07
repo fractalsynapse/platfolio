@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "45.5.0";
+var CONTRACT_VERSION = "45.6.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -26093,8 +26093,9 @@ var ServiceBindingPeerResultSchema = external_exports.strictObject({
 var ServiceBindingConsumerResultSchema = ServiceBindingPeerResultSchema.omit({ credentialEnvelope: true });
 var ServiceBindingSuccessorResultSchema = external_exports.strictObject({
   state: external_exports.enum(["pending", "verified", "account_mismatch", "role_mismatch", "expired"]),
-  observedAt: external_exports.iso.datetime({ offset: true }).optional()
-});
+  observedAt: external_exports.iso.datetime({ offset: true }).optional(),
+  expiresAt: external_exports.iso.datetime({ offset: true })
+}).refine(({ state, expiresAt, observedAt }) => state === "expired" || observedAt !== void 0 && Date.parse(observedAt) <= Date.parse(expiresAt));
 var successorIdentityInputs = ["OIDC_SUCCESSOR_CLIENT", "OIDC_SUCCESSOR_CHECK"];
 var ServiceBindingConsumerPeerSchema = external_exports.strictObject({
   providerApiOrigin: ServiceBindingApiOriginSchema,

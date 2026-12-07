@@ -7,14 +7,14 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { CustomerHostingCommandSchema, createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
-import { buildImageName } from '../../../../packages/contracts/src/spoke-registry-key.ts';
-import { verifiedBuildPin } from '../../../../packages/deployments/src/verified-build.ts';
 import { encryptRealmManager } from '../../../../packages/workspaces/src/recovery-crypto.ts';
 import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
 import { customerServiceRelay, type ServiceRelayCommand } from '../../../../scripts/customer-service-relay.ts';
 import { productGateway } from '../../src/product.ts';
 import { adminSecret, fixtureBindingProvider, fixtureCallback, issuer, providerOrigin, verifyBindingPeer } from './service-binding-provider-acceptance.ts';
 import { fixtureConsumerDelivery, verifyConsumerDelivery } from './service-binding-consumer-acceptance.ts';
+import { consumerSource, seedConsumerDeployment } from './service-consumer-deployment.ts';
+import { fixtureSuccessorDelivery, verifySuccessorReview } from './service-successor-acceptance.ts';
 
 type Enrollment = {
   placement: { spokeId: string; hubTeamId: string };
@@ -22,10 +22,9 @@ type Enrollment = {
 };
 type Scope = { installationId: string; teamId: string; appId: string; environment: string };
 const digest = 'sha256:' + 'c'.repeat(64);
-const source = { repository: 'platfolio-fixtures/starter-web', commit: 'd'.repeat(40), composePath: 'compose.yaml' };
 
 async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollment: Enrollment, database?: string,
-  delivery?: ReturnType<typeof fixtureConsumerDelivery>) {
+  delivery?: ReturnType<typeof fixtureConsumerDelivery>, successor?: ReturnType<typeof fixtureSuccessorDelivery>) {
   const identity = createIdentityFixture();
   const { spokeId: installationId } = enrollment.placement;
   const schema = 'service_request_' + installationId.replaceAll('-', '');
@@ -59,6 +58,11 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
       assert.ok(delivery);
       const result = await delivery.execute(command.body);
       return result.body ? Response.json(result.body, { status: result.status }) : new Response(null, { status: result.status });
+    }
+    if (command.action === 'service-binding-successor') {
+      assert.ok(successor);
+      const result = successor.command(command.body);
+      return result ? Response.json(result) : new Response(null, { status: 503 });
     }
     if (command.action === 'service-identity-provider') {
       const result = await provider.setup(command.body);
@@ -103,7 +107,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     slug, displayName: type === 'provider' ? 'Shared Identity' : 'Starter Web', kind: type === 'provider' ? 'shared_service' : 'hosted_application',
     requestDigest: digest, inputDigest: digest, createdAt: new Date().toISOString(),
     compose: { filename: 'compose.yaml', digest, text: 'services:\n  web:\n    image: example\n',
-      ...(type === 'consumer' ? { repositorySource: source } : {}) } }));
+      ...(type === 'consumer' ? { repositorySource: consumerSource } : {}) } }));
   for (const name of ['production', 'staging']) {
     const envResult = await store().createAppEnvironment({ actorId: owner, key: randomUUID(), requestHash: digest,
       draft: { teamId, appId, name, revision: 'initial', mappings: { definitionDigest: digest, services: [] } } });
@@ -119,40 +123,6 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     }),
     async restart() { await running.stop(); running = await start(); },
   };
-}
-
-async function seedConsumerDeployment(store: Pick<Store, 'reserveWorkspaceReview' | 'approveWorkspaceReview' | 'reserveAppDeployment' |
-  'writeAppDeployment' | 'reserveAppBuild' | 'writeAppBuild'>, scope: Scope, owner: string) {
-  const id = randomUUID();
-  const approvalId = randomUUID();
-  const createdAt = new Date().toISOString();
-  const expiresAt = new Date(Date.parse(createdAt) + 60_000).toISOString();
-  const { repository, commit } = source;
-  const { teamId, appId, environment } = scope;
-  const build = await store.reserveAppBuild({ teamId, appId, environment, id: randomUUID(), actorId: owner, createdAt, requestKey: 'e'.repeat(64),
-    composeDigest: digest, definitionCommit: commit, pinDigest: digest,
-    source: { repository, commit, workflow: 'build.yaml' } });
-  assert.ok(build);
-  const artifact = { service: 'web', repository: 'registry.fixture.test/consumer/starter-web', digest,
-    mediaType: 'application/vnd.oci.image.manifest.v1+json' };
-  const verified = await store.writeAppBuild({ ...build, revision: 1, state: 'succeeded',
-    verifiedArtifacts: { verifiedAt: createdAt, artifacts: [artifact] } });
-  const pin = verifiedBuildPin(verified);
-  assert.ok(pin);
-  const providerPlan = { provider: 'railway', planHash: digest, teamId: scope.teamId, instanceId: scope.appId, environments: [{ name: scope.environment,
-    services: [{ name: 'web', digest, image: buildImageName(artifact), env: ['OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_CLIENT_ID', 'OIDC_REDIRECT_URI'].map((name) => ({ name })),
-      secrets: [{ name: 'OIDC_CLIENT_SECRET', source: 'customer-held' }] }], domains: [{ service: 'web' }],
-  }] };
-  const { images: _images, ...ref } = pin;
-  const document = { kind: 'deployment', mappingRevision: 'initial', providerPlan, providerTarget: 'fixture-workspace', buildId: build.id,
-    plan: { scope, action: 'deploy', proposed: ref } };
-  assert.ok(await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: owner, digest, requestKey: id, intentDigest: digest, expiresAt, document }));
-  assert.ok(await store.approveWorkspaceReview(id, owner, digest, approvalId, createdAt));
-  const reserved = await store.reserveAppDeployment({ ...scope, id, approvalId, actorId: owner, mappingRevision: 'initial', action: 'deploy', createdAt });
-  assert.ok(reserved);
-  assert.ok(await store.writeAppDeployment({ ...reserved, revision: 1, state: 'succeeded', projectId: 'consumer-project',
-    observed: [{ service: 'web', digest, deploymentId: 'fixture-web' }], providerHostname: new URL(fixtureCallback).hostname }));
-  return { id, pin: ref };
 }
 
 async function publishLiveProvider(store: Pick<Store, 'serviceDrafts' | 'reserveWorkspaceReview' | 'approveWorkspaceReview' |
@@ -327,7 +297,8 @@ async function verifyWorkspaceRetirement(t: TestContext, spoke: Awaited<ReturnTy
 export async function verifySpokeServiceRequests(t: TestContext, provider: Enrollment, consumer: Enrollment, database?: string) {
   const publisher = await startSpoke(t, 'provider', provider, database);
   const delivery = fixtureConsumerDelivery('team-local-consumer', consumer.worker, publisher.api, publisher.localOrigin);
-  const buyer = await startSpoke(t, 'consumer', consumer, database, delivery);
+  const successor = fixtureSuccessorDelivery();
+  const buyer = await startSpoke(t, 'consumer', consumer, database, delivery, successor);
   const deployment = await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner);
   const { contract: input, deploymentId } = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
   await verifyProviderSetup(publisher, deploymentId);
@@ -451,4 +422,5 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   await verifyConsumerDelivery(t, { buyer, bindingId: nextId, otherBindingId: bindingId, serviceId: input.serviceId, deployment, delivery, until,
     ...(database ? { restart: buyer.restart } : {}) });
   assert.deepEqual(publisher.provider.writes, { create: 2, issue: 2, revoke: 2 });
+  await verifySuccessorReview(t, buyer, deployment, successor, until, database ? buyer.restart : undefined);
 }

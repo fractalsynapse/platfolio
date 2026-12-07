@@ -1,0 +1,64 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props {
+  plan: components['schemas']['Plan'];
+  app: string;
+  environment: string;
+}
+const { plan, app, environment } = Astro.props;
+const detail = (label: string) => plan.changes.find((line) => line.startsWith(label + ' · '))?.slice(label.length + 3);
+const checks = [
+  { title: 'Reach the approved issuer', description: 'Check that the private workspace can reach the approved provider.' },
+  { title: 'Verify sign-in and return', description: 'Check the exact registered callback and app access.' },
+  { title: 'Check existing account access', description: 'Verify the account mapping and app role on the successor.' },
+];
+---
+<p class="workspace-notice">
+  <strong>Verify the successor before switching sign-in</strong><br />
+  Prepare a new client for the approved successor. Keep the current binding until the callback and an existing app user’s role are verified.
+</p>
+<div class="workspace-launch-layout successor-review">
+  <section>
+    <h2>Current and target service</h2>
+    <div class="successor-services">
+      <WorkspaceFacts stacked><div><dt>Current service</dt><dd>{detail('Current service')}</dd></div></WorkspaceFacts>
+      <WorkspaceFacts stacked><div><dt>Successor</dt><dd>{detail('Successor')}</dd></div></WorkspaceFacts>
+    </div>
+    <h2>App client</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Consumer</dt><dd>{app} · {environment}</dd></div>
+      <div><dt>Redirect URL</dt><dd><code class="workspace-wrap-code">{detail('Application callback')}</code></dd></div>
+      <div><dt>Access scope</dt><dd>Sign-in to the web service in this environment.</dd></div>
+      <div><dt>Credential delivery</dt><dd>Private Vault and the approved web service.</dd></div>
+    </WorkspaceFacts>
+    <details><summary>Exact release and image</summary>
+      <p class="workspace-wrap-code">Release pin <code>{plan.proposed?.digest}</code></p>
+      <p class="workspace-wrap-code">Web image <code>{plan.services?.[0]?.imageDigest}</code></p>
+    </details>
+  </section>
+  <section>
+    <h2>Before the connection is ready</h2>
+    <ul class="panel workspace-list successor-checks">
+      {checks.map(({ title, description }) => <li>
+        <div><strong>{title}</strong><span>{description}</span></div><StatusChip tone="neutral">Required</StatusChip>
+      </li>)}
+    </ul>
+  </section>
+</div>
+<style>
+  .successor-review { align-items: start; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .successor-services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+  .successor-services :global(dl:first-child) { background: var(--subtle); }
+  .successor-services :global(dl:last-child) { background: var(--selected); }
+  .workspace-notice { margin-block-end: 1rem; }
+  .successor-review h2 { font-size: 1.05rem; margin-block: 0 .55rem; }
+  .successor-review details, .successor-services + h2 { margin-block-start: 1rem; }
+  .successor-checks li { justify-content: space-between; align-items: start; padding: .6rem .75rem; font-size: .875rem; line-height: 1.4; }
+  .successor-checks li > div { min-inline-size: 0; }
+  .successor-checks li span { color: var(--muted); }
+  @media (max-width: 720px) { .successor-review { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 430px) { .successor-services { grid-template-columns: minmax(0, 1fr); } }
+</style>

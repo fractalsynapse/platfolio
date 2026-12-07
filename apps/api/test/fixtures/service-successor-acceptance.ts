@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import type { TestContext } from 'node:test';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { components } from '@platfolio/api-contract/product-types';
+import { signToken, type Store, type createIdentityFixture } from '@platfolio/contracts';
+import type { ServiceBindingSuccessorCommand } from '../../../../packages/contracts/src/customer-hosting-commands.ts';
+import type { ServiceBindingSuccessorResult } from '../../../../packages/contracts/src/service-binding-peer.ts';
+import type { createProductClient } from '@platfolio/ui/sdk';
+import { fixtureCallback } from './service-binding-provider-acceptance.ts';
+
+type DTO = components['schemas'];
+type Buyer = {
+  owner: string;
+  path: { teamId: string; appId: string; environment: string };
+  scope: { installationId: string; teamId: string; appId: string; environment: string };
+  api: string;
+  identity: ReturnType<typeof createIdentityFixture>;
+  auth: (subject?: string, azp?: string) => { Authorization: string };
+  client: () => ReturnType<typeof createProductClient>;
+  localOrigin: () => string;
+  store: () => Pick<Store, 'serviceRequests' | 'latestAppDeployment'>;
+};
+
+export function fixtureSuccessorDelivery() {
+  const calls: ServiceBindingSuccessorCommand[] = [];
+  let verdict: ServiceBindingSuccessorResult['state'] = 'pending';
+  let drop = true;
+  const expiry = new Date(Date.now() + 10 * 60_000).toISOString();
+  return {
+    calls,
+    set(next: ServiceBindingSuccessorResult['state']) { verdict = next; },
+    command(command: ServiceBindingSuccessorCommand): ServiceBindingSuccessorResult | undefined {
+      calls.push(command);
+      if (drop) { drop = false; return; }
+      return { state: verdict, expiresAt: expiry, observedAt: new Date().toISOString() };
+    },
+  };
+}
+
+export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deployment: { id: string; pin: DTO['Plan']['expected'] },
+  delivery: ReturnType<typeof fixtureSuccessorDelivery>,
+  until: <T>(read: () => Promise<T | undefined>, description: string) => Promise<T>, restart?: () => Promise<void>) {
+  const activeId = randomUUID();
+  const successorId = randomUUID();
+  const serviceId = 'approved-identity-successor';
+  const previousApproval = randomUUID();
+  const successorApproval = randomUUID();
+  const origin = 'https://provider-api.fixture.test';
+  const at = new Date().toISOString();
+  const lookup = { installationId: buyer.scope.installationId, id: activeId };
+  const reserve = (id: string, selectedService: string, messageId: string, active: boolean) => buyer.store().serviceRequests.reserve({
+    id, requestId: id, key: id, direction: 'outgoing', scope: buyer.scope, consumer: buyer.scope, serviceId: selectedService,
+    contractVersion: '1.0', peerId: 'provider-fixture', appName: 'Starter Web', teamName: 'Consumer team', startedAt: at,
+    bindingCallback: fixtureCallback, decision: { choice: 'approve', messageId, providerApiOrigin: origin, at },
+    ...(active ? { placement: 'placed' as const, consumerWork: { bind: { state: 'succeeded' as const, planId: randomUUID(),
+      actorId: buyer.owner, approvalId: previousApproval, startedAt: at } } } : {}),
+  });
+  assert.ok(await reserve(activeId, 'current-identity-service', previousApproval, true));
+  assert.ok(await reserve(successorId, serviceId, successorApproval, false));
+  const header = (key = randomUUID()) => ({ 'Idempotency-Key': key });
+  const request = randomUUID();
+  const input = { action: 'replace', bindingId: activeId, replacementServiceId: serviceId } as const;
+  const preview = (option: DTO['BindingPlan'] = input, actor = 'owner', environment = buyer.path.environment, key = request) =>
+    buyer.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+      headers: buyer.auth(actor), params: { path: { ...buyer.path, environment }, header: header(key) }, body: option,
+    });
+  const approve = (plan: DTO['Plan'], client?: string) => buyer.client().POST('/plans/{planId}/approvals', {
+    headers: buyer.auth('owner', client), params: { path: { planId: plan.id }, header: header() }, body: { digest: plan.digest },
+  });
+  const apply = (plan: DTO['Plan'], approvalId: string) => buyer.client().POST('/plans/{planId}/applications', {
+    headers: buyer.auth(), params: { path: { planId: plan.id }, header: header() }, body: { digest: plan.digest, approvalId },
+  });
+  const read = (id: string, subject = 'owner') => buyer.client().GET('/operations/{operationId}',
+    { headers: buyer.auth(subject), params: { path: { operationId: id } } });
+  const selected = await preview();
+  assert.equal(selected.response.status, 201, JSON.stringify(selected.error));
+  const plan = selected.data!;
+  assert.equal(plan.action, 'verify_service_successor');
+  assert.deepEqual(plan.blockers, []);
+  assert.deepEqual(plan.expected, deployment.pin);
+  assert.deepEqual(plan.proposed, deployment.pin);
+  assert.equal((await preview(input, 'member')).response.status, 403);
+  assert.equal((await preview(input, 'owner', 'staging', randomUUID())).response.status, 404);
+  assert.equal((await preview({ ...input, replacementServiceId: 'other' })).response.status, 409);
+  assert.equal((await apply(plan, randomUUID())).response.status, 412);
+  assert.equal((await approve(plan, 'automation-client')).response.status, 403);
+  const mcp = new Client({ name: 'successor-review-acceptance', version: '1' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } });
+  t.after(() => mcp.close());
+  const token = signToken(buyer.identity, { subject: 'owner', audience: buyer.api + '/mcp', scope: 'platfolio.user bindings:plan' });
+  await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', buyer.localOrigin()),
+    { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_binding', arguments: { ...buyer.path, requestKey: request,
+    input } })).structuredContent, { ok: true, result: plan });
+  await mcp.close();
+  assert.equal(delivery.calls.length, 0);
+  const approved = await approve(plan);
+  assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
+  assert.equal((await apply(plan, approved.data!.id)).data?.state, 'queued');
+  const check = (expected: string) => until(async () => {
+    const result = (await read(plan.id)).data;
+    return result && (result.state === expected || result.evidence.some(({ reference }) => reference === expected)) ? result : undefined;
+  }, 'Replacement operation did not reach ' + expected);
+  await check('uncertain');
+  if (restart) { await restart(); await check('uncertain'); }
+  assert.equal((await read(plan.id, 'member')).response.status, 404);
+  const retry = await buyer.client().POST('/operations/{operationId}/retries', {
+    headers: buyer.auth(), params: { path: { operationId: plan.id }, header: header() },
+  });
+  assert.equal(retry.data?.state, 'queued');
+  const pending = await check('pending');
+  assert.equal(pending.evidence.find(({ link }) => link?.rel === 'test_successor')?.link?.href,
+    new URL('/auth/verify-successor', fixtureCallback).href);
+  assert.equal((await preview({ action: 'revoke', bindingId: activeId }, 'owner', buyer.path.environment, randomUUID())).response.status, 409);
+  delivery.set('role_mismatch');
+  assert.match((await check('role_mismatch')).blockers[0]!.message, /expected app role/);
+  delivery.set('verified');
+  assert.deepEqual((await check('succeeded')).observed, deployment.pin);
+  const [first, repeated, ...observations] = delivery.calls;
+  assert.ok(first && repeated && observations.length >= 2);
+  assert.deepEqual(first, repeated);
+  assert.deepEqual(first.previous, { requestId: activeId, approvalId: previousApproval, providerApiOrigin: origin });
+  assert.equal(first.requestId, successorId);
+  assert.equal(first.approvalId, successorApproval);
+  assert.ok(observations.every(({ mode, operationKey, deploymentId }) => mode === 'observe' && operationKey === first.operationKey && deploymentId === deployment.id));
+  assert.equal((await buyer.store().serviceRequests.get(lookup))?.placement, 'placed');
+  assert.equal((await buyer.store().serviceRequests.get({ ...lookup, id: successorId }))?.placement, undefined);
+  assert.equal((await buyer.store().latestAppDeployment(buyer.scope))?.id, deployment.id);
+}

@@ -75,6 +75,16 @@ const serviceLookup = serviceId ? await client.GET('/shared-services/{serviceId}
 if (requestId && serviceLookup?.response.status === 404) return Astro.rewrite('/404');
 if (requestId && !serviceLookup?.data) return sessionUnavailable();
 const service = serviceLookup?.data;
+const choosingSuccessor = Boolean(owner && binding?.state === 'ready' && query.has('replace'));
+const candidateCursor = choosingSuccessor ? query.get('candidateCursor') : null;
+const candidatePage = candidateCursor ? await readBindings(candidateCursor) : bindings;
+const candidates = choosingSuccessor ? await Promise.all((candidatePage?.data?.items ?? []).filter((row) =>
+  row.state === 'approved' && row.serviceId !== binding?.serviceId).map(async ({ serviceId }) => {
+    const result = await client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null);
+    const item = result?.data;
+    if (item && (item.capability === 'identity' || item.capability === 'oidc')) return { id: item.id, name: item.name, version: item.version };
+  })) : [];
+const successors = candidates.filter((item) => item !== undefined);
 if (requestId && (service?.availability !== 'connect_running' || service.audience === 'workspace')) return Astro.rewrite('/404');
 const capability = Astro.url.searchParams.get('capability')?.trim().slice(0, 120) ?? '';
 const serviceCursor = Astro.url.searchParams.get('serviceCursor');
@@ -120,6 +130,13 @@ if (Astro.request.method === 'POST') {
     if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
     key = value('key');
     error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare this connection review.';
+  } else if (action === 'review-binding-replacement' && binding && choosingSuccessor) {
+    const replacementServiceId = value('replacementServiceId');
+    const reviewed = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-plans', {
+      params: { path, header }, body: { action: 'replace', bindingId: binding.id, replacementServiceId },
+    }).catch(() => null);
+    if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+    error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the identity replacement review.';
   } else if (action === 'decide-access-request' && providerId && selected) {
     const decision = value('decision');
     if (decision !== 'approve' && decision !== 'deny') return Astro.rewrite('/404');
@@ -192,7 +209,8 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
     {canSetUpIdentity && error && <p><a href={page + '?identity=1'}>Open Shared Identity setup</a></p>}
   </>
   : requestId || binding ? <SharedServiceRequest {page} {owner} app={app.displayName} appHref={routes.app} team={team.displayName}
-    workspace={system?.data?.name ?? 'Private Platfolio'} environment={label} {service} {binding} requestKey={key} {error} /> : <>
+    workspace={system?.data?.name ?? 'Private Platfolio'} environment={label} {service} {binding} requestKey={key} {error}
+    {...(choosingSuccessor ? { successors, candidateCursor: candidatePage?.data?.nextCursor } : {})} /> : <>
   <p class:list={['workspace-notice', published && 'publication-published']} role={Astro.url.searchParams.has('saved') ? 'status' : undefined}>
     <strong>{headerState === 'retired' ? 'Service contract retired' : published ? 'Service contract published' : Astro.url.searchParams.has('saved') ? 'Service draft saved' : 'Prepare a service contract for this environment'}</strong><br />
     {headerState === 'retired' ? 'Discovery and new access are closed.' : published ? 'The reviewed contract is available to its approved audience.' : Astro.url.searchParams.has('saved') ? 'It is private to your team until publication is approved.' : 'Define what the service provides and who can request a connection.'}

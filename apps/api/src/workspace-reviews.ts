@@ -22,10 +22,11 @@ import { bindRecordTool } from './record-tool.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 import type { ServicePublicationReview } from '@platfolio/deployments/service-publications';
 import type { ServiceBindingReview } from '@platfolio/deployments/service-binding-changes';
+import type { ServiceReplacementReview } from '@platfolio/deployments/service-binding-replacements';
 import type { ServiceRetirementReview } from '@platfolio/deployments/service-retirements';
 
 export type StoredReviewDocument = WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
-  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceRetirementReview;
+  WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview | ServiceRetirementReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 
@@ -94,7 +95,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (review.kind === 'service-publication' && (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
       if ((review.kind === 'service-binding' || review.kind === 'service-retirement') &&
           (!servicePublicationAvailable || review.plan.scope.installationId !== installationId)) return { status: 404 };
-      if (review.kind === 'service-retirement') {
+      if (review.kind === 'service-retirement' || review.kind === 'service-binding') {
         const membership = await store.getTeamMember(stored.teamId, personId);
         if (!membership.ok || membership.value.role !== 'owner') return { status: 404 };
       }
@@ -121,6 +122,8 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     }
     if ('kind' in review && (review.kind === 'service-binding' || review.kind === 'service-retirement')) {
       if (!servicePublicationAvailable || review.plan.scope.installationId !== installationId || operator.claims.clientId !== 'platfolio-web') return { status: 404 };
+      const membership = await store.getTeamMember(stored.teamId, operator.person.id);
+      if (!membership.ok || membership.value.role !== 'owner') return { status: 404 };
       if (review.plan.blockers.length) return { status: 422, reason: 'Resolve the binding blockers before approving.' };
     }
     if ('kind' in review && review.kind === 'spoke-restore') return { status: 422, reason: 'Approve restoration in the owner recovery runner.' };

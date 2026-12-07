@@ -54,6 +54,15 @@ consumerPlacement:
   verification: [ vault_read_back, provider_variable_presence, app_oidc_redirect ]
   retry: original_review_target_and_peer_operation_key
   revoke: [ disable_provider_client, remove_provider_variables, erase_consumer_vault_copy ]
+successorPreparation:
+  action: replace
+  scope: [ active_binding, successor_binding, both_provider_approvals, deployed_image, callback ]
+  authority: interactive_consumer_team_owner
+  durableQueue: active_binding_record
+  serialize: app_deployment_execution_lock
+  evidence: [ credentials_placed, callback_observed, account_and_role_verdict ]
+  afterExpiry: new_owner_review_for_the_same_bindings
+  approvedEffect: prepare_and_verify_candidate
 providerSetup:
   projection: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetup
   input: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetupWrite
