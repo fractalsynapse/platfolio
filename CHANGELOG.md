@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Keep app health separate from provider status (#288)
+
+A confirmed endpoint failure stays visible when another endpoint cannot be
+confirmed. An overdue or unconfirmed check shows that current health is unknown
+even when the provider still reports running services. The applied image stays visible.
+
 ### Added — Show the verified Railway target on deployment evidence (#288)
 
 Deployment evidence preserves the workspace and project names observed for the

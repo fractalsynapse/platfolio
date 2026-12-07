@@ -83,12 +83,12 @@ export function appHealth(store: HealthStore, installationId: string, siteOrigin
         if (!entry) return scopeChanged;
         if ((entry.document as AppHealthReview).deploymentId !== current.id || Date.parse(entry.expiresAt) <= now()) return scopeChanged;
         let result: 'changed' | 'unconfirmed' | 'verified' | 'failed' = 'verified';
-        // Probe only deployed services from the reviewed recipe. Keep the worker request fan-out bounded.
+        // Probe one reviewed service at a time. A missing response cannot erase a confirmed failure.
         for (const target of targets) {
           const response = await check(target).catch(() => undefined);
           if (response?.outcome === 'changed') { result = 'changed'; break; }
-          if (response?.outcome !== 'observed' || !response.endpoint) { result = 'unconfirmed'; break; }
-          if (response.endpoint === 'failed') result = 'failed';
+          if (response?.outcome === 'observed' && response.endpoint === 'failed') result = 'failed';
+          else if (result === 'verified' && (response?.outcome !== 'observed' || !response.endpoint)) result = 'unconfirmed';
         }
         const [after, removalQueued] = await Promise.all([store.latestAppDeployment(address), store.hasAppRemovalFence(appId, environment)]);
         if (after?.id !== current.id || after.revision !== current.revision || removalQueued) result = 'changed';

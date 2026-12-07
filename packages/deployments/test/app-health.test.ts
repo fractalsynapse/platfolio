@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { type InfraPlan } from '@platfolio/contracts';
+import type { AppBuild } from '../../contracts/src/app-build.ts';
+import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { MemoryStore } from '../../contracts/src/memory-store.ts';
+import { buildImageName } from '../../contracts/src/spoke-registry-key.ts';
+import { appEnvironments } from '../src/app-environments.ts';
+import { appHealth } from '../src/app-health.ts';
+import type { DeploymentReview, ReadConnection } from '../src/deployment-reviews.ts';
+import { verifiedBuildPin } from '../src/verified-build.ts';
+
+async function deployedEnvironment() {
+  const memory = new MemoryStore();
+  const owner = await memory.resolvePerson({ issuer: 'https://identity.example.test', subject: 'owner' });
+  const team = await memory.createTeam({ name: 'fixture-team' });
+  assert.ok(owner.ok && team.ok);
+  const personId = owner.value.person.id;
+  const scope = { installationId: 'fixture-spoke', teamId: team.value.id, appId: randomUUID(), environment: 'production' };
+  assert.ok((await memory.putTeamMember({ teamId: scope.teamId, personId, role: 'owner' })).ok);
+  const address = { ...scope, personId };
+  const now = Date.now();
+  const time = new Date(now).toISOString();
+  const deployedAt = new Date(now - 600_000).toISOString();
+  const digest = 'sha256:' + 'a'.repeat(64);
+  const artifacts = ['web', 'api'].map((service) => ({ service, digest, repository: 'registry.example.test/fixture/' + service,
+    mediaType: 'application/vnd.oci.image.manifest.v1+json' }));
+  const build: AppBuild = { id: randomUUID(), ...scope, actorId: personId, requestKey: 'b'.repeat(64),
+    source: { repository: 'platfolio-fixtures/approved-source', commit: 'c'.repeat(40), workflow: 'build.yaml' },
+    definitionCommit: 'c'.repeat(40), pinDigest: digest, composeDigest: digest, attempt: 1, revision: 1,
+    createdAt: time, updatedAt: time, nextCheck: time, state: 'succeeded', verifiedArtifacts: { verifiedAt: time, artifacts } };
+  const pin = verifiedBuildPin(build)!;
+  const record: AppDeploymentRecord = { id: randomUUID(), ...scope, actorId: personId, action: 'deploy', state: 'succeeded',
+    projectId: 'fixture-project', attempts: 1, revision: 1, createdAt: deployedAt, updatedAt: deployedAt,
+    observed: artifacts.map(({ service }) => ({ service, digest, deploymentId: 'deployed-' + service })) };
+  const providerPlan: InfraPlan = { instanceId: scope.appId, teamId: scope.teamId, provider: 'railway', contract: 'test',
+    planHash: '1'.repeat(64), manifestRef: { template: 'fixture', version: '0.1.0' }, environments: [{
+      name: scope.environment, databases: [], buckets: [], services: artifacts.map((entry) => ({ name: entry.service,
+        image: buildImageName(entry), digest, healthPath: '/ready', replicas: 1, limits: { cpu: 1, memoryMB: 512 }, env: [], secrets: [] })),
+      domains: artifacts.map(({ service }) => ({ service, port: 8080, host: service + '.example.test', verificationName: service })),
+    }] };
+  const review: DeploymentReview = { kind: 'deployment', mappingRevision: 'fixture', buildId: build.id, providerTarget: 'fixture-workspace', providerPlan,
+    plan: { id: record.id, scope, action: 'deploy', digest, expiresAt: time, approval: 'human', blockers: [], changes: [],
+      proposed: pin, targetConnection: 'railway' } };
+  const hosting: ReadConnection = async () => ({ id: 'railway', status: 'verified', integrationId: 'railway',
+    teamId: scope.teamId, allowedResources: ['fixture-workspace'] });
+  const store = Object.assign(memory, {
+    findAppDraft: async () => ({ id: scope.appId, teamId: scope.teamId, authorId: personId,
+      operationId: record.id, displayName: 'Starter Web', slug: 'starter-web', kind: 'starter_template' as const,
+      createdAt: time, requestDigest: digest, inputDigest: digest }),
+    listAppEnvironments: async () => [{ teamId: scope.teamId, appId: scope.appId, name: scope.environment,
+      revision: 'fixture', mappings: { definitionDigest: digest, services: [] } }],
+    latestAppDeployment: async () => record,
+    readAppDeploymentEvidence: async () => ({ record, review }),
+    readAppBuild: async () => build,
+    notificationInbox: { ...memory.notificationInbox, availability: async () => ({ deploymentId: record.id, at: time, failedSamples: 0 }) },
+  });
+  return { store, address, hosting, time, now, pin };
+}
+
+test('a confirmed endpoint failure survives an incomplete check while deployment drift invalidates the result', async () => {
+  const { store, address, hosting, time, pin } = await deployedEnvironment();
+  let responses: Array<'failed' | 'verified' | 'changed' | undefined> = [];
+  const called: string[] = [];
+  const health = appHealth(store, address.installationId, 'https://spoke.example.test', address.teamId, hosting, async (target) => {
+    assert.equal(target.projectId, 'fixture-project');
+    assert.equal(target.environment, address.environment);
+    assert.equal(target.service.deploymentId, 'deployed-' + target.service.service);
+    called.push(target.service.service);
+    const result = responses.shift();
+    if (result === 'changed') return { outcome: 'changed', domains: [], observedAt: time };
+    if (result) return { outcome: 'observed', domains: [], observedAt: time, endpoint: result };
+  });
+  for (const [checks, state] of [
+    [['failed', undefined], 'failed'],
+    [[undefined, 'failed'], 'failed'],
+    [[undefined, 'changed'], 'uncertain'],
+    [['verified', undefined], 'uncertain'],
+    [['verified', 'verified'], 'succeeded'],
+  ] as const) {
+    responses = [...checks];
+    called.length = 0;
+    const key = randomUUID();
+    const result = await health.request(address, 'health', key);
+    assert.equal(result.status, 202, JSON.stringify(result));
+    assert.equal(result.body.state, state);
+    assert.deepEqual(result.body.before, pin);
+    assert.deepEqual(await health.request(address, 'health', key), result);
+    assert.deepEqual(called, ['web', 'api']);
+  }
+});
+
+test('an overdue endpoint result cannot produce a healthy headline from a current provider sample', async () => {
+  const { store, address, hosting, time, now, pin } = await deployedEnvironment();
+  const health = appHealth(store, address.installationId, 'https://spoke.example.test', address.teamId, hosting,
+    async () => ({ outcome: 'observed', endpoint: 'verified', domains: [], observedAt: time }), () => now - 300_000);
+  const checked = await health.request(address, 'health', randomUUID());
+  assert.equal(checked.status, 202, JSON.stringify(checked));
+  const environments = appEnvironments(store, async () => undefined, async () => true);
+  const result = await environments.read(address);
+  assert.equal(result?.state, 'unknown');
+  assert.deepEqual(result?.applied, pin);
+  assert.ok(result?.evidence.some(({ source, result, freshness }) => source === 'provider' && result === 'verified' && freshness === 'current'));
+  assert.ok(result?.evidence.some(({ source, result, freshness }) => source === 'application' && result === 'verified' && freshness === 'stale'));
+});

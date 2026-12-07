@@ -115,7 +115,9 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
         : fresh.failedSamples === 0 ? 'healthy' : fresh.failedSamples >= 2 ? 'degraded' : 'unknown';
     const endpointAge = endpoint ? Date.now() - Date.parse(endpoint.observedAt) : Infinity;
     const endpointFresh = endpointAge >= -5000 && endpointAge <= 180_000;
-    const state = endpointFresh && endpoint?.result === 'failed' ? 'degraded' : providerState;
+    const failure = endpointFresh && endpoint?.result === 'failed';
+    const endpointUnconfirmed = endpoint && (!endpointFresh || endpoint.result !== 'verified');
+    const state = failure ? 'degraded' : providerState === 'healthy' && endpointUnconfirmed ? 'unknown' : providerState;
     const evidence: Environment['evidence'] = [
       { source: 'provider', freshness: verifiedResume ? 'current' : 'stale', observedAt: current.updatedAt, result: 'verified', reference: current.id },
     ];

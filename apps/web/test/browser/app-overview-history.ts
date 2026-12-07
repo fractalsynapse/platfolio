@@ -1,8 +1,32 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { expect, type Page, type TestInfo } from '@playwright/test';
+import { PostgresStore } from '../../../../packages/contracts/src/postgres-store.ts';
 import { verifyScopedSearch } from './scoped-search.ts';
 import { openSection } from './section-link.ts';
 import { captureLayout } from './capture-layout.ts';
 import { verifyActivityPagination } from './activity-pagination.ts';
+
+async function seedOverdueEndpointCheck() {
+  const { database, teamId } = JSON.parse(process.env.PLAYWRIGHT_SAVED_DISK_FIXTURE!) as { database: string; teamId: string };
+  const store = new PostgresStore({ connectionString: database });
+  try {
+    const app = await store.findAppDraft(teamId, { slug: 'starter-web-oci' });
+    assert.ok(app);
+    const environment = 'production';
+    const current = await store.latestAppDeployment({ teamId, appId: app.id, environment });
+    assert.ok(current);
+    const id = randomUUID();
+    const observedAt = new Date(Date.now() - 300_000).toISOString();
+    const digest = 'a'.repeat(64);
+    assert.ok(await store.reserveWorkspaceReview({ id, teamId, actorId: current.actorId, requestKey: digest,
+      digest, intentDigest: digest, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      document: { kind: 'app-health', appId: app.id, environment, deploymentId: current.id, createdAt: observedAt } }));
+    assert.ok(await store.recordAppHealthExecution(id, current.actorId, { observedAt, result: 'verified' }));
+  } finally {
+    await store.close();
+  }
+}
 
 export async function verifyDailyOperations(page: Page, info: TestInfo, receiptUrl: string) {
   const actions = page.getByRole('navigation', { name: 'Deployment actions' });
@@ -50,6 +74,16 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   await expect(hosting).toContainText('Applied pin');
   await expect(hosting.getByRole('link', { name: new URL(endpoint).hostname, exact: true })).toHaveAttribute('href', endpoint);
   const environmentOverview = page.url();
+  await seedOverdueEndpointCheck();
+  await page.reload();
+  const warning = page.getByRole('region', { name: 'Environment health' });
+  await expect(page.getByText('Health unconfirmed', { exact: true })).toBeVisible();
+  await expect(warning).toContainText('The last endpoint check has expired.');
+  await expect(warning).toContainText('Last checked');
+  await expect(hosting).toContainText('Check overdue');
+  await expect(hosting).toContainText('Availability checked');
+  await expect(hosting).toContainText('Applied pin');
+  await captureLayout(page, info, 'environment-health-overdue');
   await page.getByRole('button', { name: 'Check health', exact: true }).click();
   const checkResult = page.getByRole('heading', { name: /Endpoint health (unconfirmed|check failed)/ });
   await expect(checkResult).toBeVisible();

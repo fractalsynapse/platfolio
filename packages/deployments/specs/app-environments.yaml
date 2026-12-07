@@ -52,6 +52,8 @@ endpointHealth:
   authority: The owner checks the selected running environment. Members can read the result on its environment overview. The initiating owner can read the operation.
   target: The private worker checks the readiness paths from the applied plan on the exact Railway services. It verifies the provider ingress, the expected deployment ID and the image digest before and after requesting HTTPS. The operator supplies no URL.
   evidence: Record an application response independently from the provider’s availability sample and the applied image pin. Show incomplete, changed, or unavailable provider evidence as unconfirmed.
+  multipleEndpoints: Any deployment drift invalidates the check. Otherwise a confirmed endpoint failure determines the result even when another endpoint is unconfirmed. Verification requires a successful response from every selected endpoint.
+  headline: If an endpoint check was previously recorded, an overdue or unconfirmed result leaves overall health unconfirmed even when the provider reports running services. Current provider or endpoint failures still show the environment as degraded.
   retry: A repeated request key returns one recorded observation. Report elapsed evidence as stale and bind it to the same applied deployment.
 deploymentHistory:
   http: listDeployments, listEnvironmentDeployments

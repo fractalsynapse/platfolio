@@ -15,11 +15,11 @@ export function domainWorker() {
   let attached = false;
   let writes = 0;
   let healthReads = 0;
-  let health: 'verified' | 'failed' = 'verified';
+  let health: 'verified' | 'failed' | 'unconfirmed' = 'verified';
   return {
     writes: () => writes,
     healthReads: () => healthReads,
-    setHealth: (result: 'verified' | 'failed') => { health = result; },
+    setHealth: (result: typeof health) => { health = result; },
     reply(input: CustomerHostingCommand, teamId: string) {
       if (input.action !== 'hosting-app-domains') return;
       const { command, target, projectId, service, environment } = input.body;
@@ -32,6 +32,7 @@ export function domainWorker() {
       if (command.action === 'health') {
         assert.equal(command.path, '/healthz');
         healthReads++;
+        if (health === 'unconfirmed') return Response.json({ outcome: 'unconfirmed', observedAt: new Date().toISOString(), domains: [] });
         return Response.json({ outcome: 'observed', endpoint: health, observedAt: new Date().toISOString(), domains: [],
           address: { url: 'https://fixture.up.railway.app', https: 'ready' } });
       }
@@ -65,6 +66,14 @@ export async function verifyAppHealth(client: ReturnType<typeof createProductCli
   assert.equal(worker.healthReads(), 1);
   const operation = checked.data!;
   const read = (headers = owner) => client.GET('/operations/{operationId}', { headers, params: { path: { operationId: operation.id } } });
+  const readEnvironment = async () => {
+    const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers: owner, params: { path } });
+    assert.equal(result.response.status, 200, JSON.stringify(result.error));
+    assert.deepEqual(result.data?.applied, operation.before);
+    assert.deepEqual((await tool.callTool({ name: 'platfolio_get_environment', arguments: path })).structuredContent,
+      { ok: true, result: result.data });
+    return result.data!;
+  };
   assert.deepEqual((await read()).data, operation);
   assert.equal((await read(auth('deployment-reviewer'))).response.status, 404);
   assert.deepEqual((await tool.callTool({ name: 'platfolio_get_operation', arguments: { operationId: operation.id } })).structuredContent,
@@ -73,10 +82,17 @@ export async function verifyAppHealth(client: ReturnType<typeof createProductCli
   const failed = await request(owner, randomUUID());
   assert.equal(failed.data?.state, 'failed');
   assert.match(failed.data?.blockers[0]?.message ?? '', /endpoint failed/i);
-  const readBack = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers: owner, params: { path } });
-  assert.deepEqual(readBack.data?.applied, operation.before);
-  assert.equal(readBack.data?.evidence.find(({ source }) => source === 'application')?.result, 'failed');
-  assert.equal(readBack.data?.state, 'degraded');
+  const readBack = await readEnvironment();
+  assert.equal(readBack.evidence.find(({ source }) => source === 'application')?.result, 'failed');
+  assert.equal(readBack.state, 'degraded');
+  worker.setHealth('unconfirmed');
+  assert.equal((await request(owner, randomUUID())).data?.state, 'uncertain');
+  const unknown = await readEnvironment();
+  assert.equal(unknown.state, 'unknown');
+  assert.ok(unknown.evidence.some(({ source, result, freshness }) => source === 'provider' && result === 'verified' && freshness === 'current'));
+  worker.setHealth('verified');
+  assert.equal((await request(owner, randomUUID())).data?.state, 'succeeded');
+  assert.equal((await readEnvironment()).state, 'healthy');
 }
 
 export async function verifyAppDomains(client: ReturnType<typeof createProductClient>, tool: Client,

@@ -65,7 +65,10 @@ if (Astro.request.method === 'POST') {
   {(environment.state === 'unknown' || canCheck) && <section class:list={['health-action', { 'health-notice': environment.state === 'unknown' }]} aria-label="Environment health">
     {environment.state === 'unknown' && <div>
       <h2 id="unconfirmed-health">{endpointCheck?.freshness === 'current' ? 'Provider availability unconfirmed' : 'Current health unconfirmed'}</h2>
-      <p>Past deployments show which image was applied. Current service availability needs a fresh check.</p>
+      <p>{endpointCheck?.freshness === 'stale' ? 'The last endpoint check has expired. Run a fresh check to confirm availability.'
+        : endpointCheck?.freshness === 'unknown' ? 'The last check could not confirm the endpoint. Run the check again.'
+          : 'Past deployments show which image was applied. Current service availability needs a fresh check.'}</p>
+      {endpointCheck?.observedAt && <p>Last checked <ObservationTime value={endpointCheck.observedAt} /></p>}
     </div>}
     {canCheck && <form method="post">
       <input type="hidden" name="requestKey" value={requestKey} />
