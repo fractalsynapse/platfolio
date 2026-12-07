@@ -5,7 +5,9 @@ import { customerServiceRelay, type ServiceRelayCommand } from './customer-servi
 
 type MarketplaceCommand = Extract<CustomerHostingCommand, {
   action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
-    | 'marketplace-verify-receipt' | 'marketplace-verify-install';
+    | 'marketplace-verify-receipt' | 'marketplace-verify-install' | 'marketplace-status' | 'marketplace-enroll' | 'marketplace-managed-status'
+    | 'marketplace-disconnect-target' | 'marketplace-disconnect' | 'marketplace-connect-managed' | 'marketplace-catalog'
+    | 'marketplace-public-catalog' | 'marketplace-platforms' | 'marketplace-platform-releases' | 'marketplace-purchase-options';
 }> | ServiceRelayCommand;
 
 export function customerMarketplaceOperations(teamId: string, marketplace: ReturnType<typeof customerMarketplaceConnection>,
@@ -18,6 +20,26 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
   }
   return async (command: MarketplaceCommand): Promise<{ status: number; body?: unknown }> => {
     switch (command.action) {
+      case 'marketplace-status': return { status: 200, body: await marketplace.connection() };
+      case 'marketplace-enroll': return { status: 200, body: await marketplace.enroll(command.body.handoff) };
+      case 'marketplace-managed-status': return { status: 200, body: await marketplace.managedStatus() };
+      case 'marketplace-disconnect-target': {
+        const target = await marketplace.disconnectTarget();
+        return target ? { status: 200, body: target } : { status: 409 };
+      }
+      case 'marketplace-disconnect': return { status: 200, body: await marketplace.disconnectManaged(command.body.revision, command.body.planId) };
+      case 'marketplace-connect-managed': {
+        const { hubTeamId, enrollmentIntentId, requestKey } = command.body;
+        return { status: 200, body: await marketplace.connectManaged(hubTeamId, enrollmentIntentId, requestKey) };
+      }
+      case 'marketplace-catalog': return { status: 200, body: await marketplace.catalog() };
+      case 'marketplace-public-catalog': return { status: 200, body: await marketplace.publicCatalog() };
+      case 'marketplace-platforms':
+      case 'marketplace-platform-releases':
+      case 'marketplace-purchase-options': {
+        const result = await marketplace.platformCatalog(command.body?.platformId, command.action === 'marketplace-purchase-options');
+        return { status: result.status, body: result.ok ? await result.json() : null };
+      }
       case 'marketplace-product-browse':
         return marketplace.browseProduct(command.body.path, command.body.query as Record<string, string | number>);
       case 'marketplace-shared-services':

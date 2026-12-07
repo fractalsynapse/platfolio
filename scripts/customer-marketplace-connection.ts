@@ -9,6 +9,7 @@ import {
 import { matchesMarketplaceRelease } from '../packages/contracts/src/marketplace-install.ts';
 import { projectServiceAdvertisement, type ServiceAdvertisement } from '../packages/contracts/src/service-advertisements.ts';
 import { createServiceRelayKey } from '../packages/contracts/src/service-relay-crypto.ts';
+import { createServiceBindingSigningKey } from '../packages/contracts/src/service-binding-peer.ts';
 import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, serviceRelayTarget, sharedServiceDiscoveryPath,
   type ServiceRelayOperation, type SharedServiceQuery,
   type spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
@@ -370,6 +371,19 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     }
   }
 
+  async function serviceBindingSigningKey(expectedCredential: string) {
+    if (!managed || await bao.status() !== 'ready') return;
+    const { grant, version } = await bao.readMarketplaceGrant();
+    const active = (record: MarketplaceGrant | undefined): record is MarketplaceGrant => matchesPlacement(record) &&
+      record.credential === expectedCredential && record.claimed && !record.revokedBy;
+    if (!active(grant)) return;
+    if (grant.serviceBindingSigningKey) return grant.serviceBindingSigningKey;
+    try { await bao.writeMarketplaceGrant({ ...grant, serviceBindingSigningKey: createServiceBindingSigningKey() }, version); }
+    catch { /* Recheck the durable winner after a concurrent write. */ }
+    const stored = (await bao.readMarketplaceGrant()).grant;
+    if (active(stored)) return stored.serviceBindingSigningKey;
+  }
+
   async function pullGrant(selection: MarketplacePlatformAcquisitionInput) {
     if (!hub || await bao.status() !== 'ready') throw new Error('Connect the marketplace before requesting registry access');
     const { grant } = await bao.readMarketplaceGrant();
@@ -387,5 +401,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
 
   return { connection, enroll, managedStatus, connectManaged, disconnectTarget, disconnectManaged,
     canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, acquire, acquireProduct, sharedServices, publishService, pullGrant,
-    serviceRelay, registerServiceRelay, serviceRelayIdentity };
+    serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey };
 }

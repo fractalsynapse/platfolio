@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Direct provider-spoke placement for approved identity bindings (#288)
+
+The provider checks the consumer worker's signature, saved approval, and exact
+application callback. It reconciles one Keycloak client and seals its credential
+to the consumer key. Confirmed revocation clears the provider removal fence.
+
 ### Added — Shared-service access reviews in Dependencies (#288)
 
 Owners can review a request before sending it, decide an incoming request from

@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { ServiceEnvironment } from './service-drafts.ts';
 import type { PreparedServiceRelaySchema, ServiceConsumerScopeSchema } from './service-relay-crypto.ts';
 import type { ServiceRelayKey, ServiceRelayReceipt } from './service-relay.ts';
+import type { ServiceBindingAccess } from './service-binding-peer.ts';
 
 export type ConsumerScope = z.infer<typeof ServiceConsumerScopeSchema>;
 export type PreparedServiceMessage = z.infer<typeof PreparedServiceRelaySchema>;
@@ -16,6 +17,10 @@ export type SpokeServiceRequest = {
   contractVersion: string;
   peerId: string;
   peerKey?: ServiceRelayKey;
+  bindingAccess?: ServiceBindingAccess;
+  bindingCallback?: string;
+  placement?: 'placing' | 'placed' | 'revoking' | 'revoked';
+  placementKeys?: { place?: string; revoke?: string };
   acceptedMessage?: string;
   appName: string;
   teamName: string;
@@ -25,7 +30,8 @@ export type SpokeServiceRequest = {
   receipt?: ServiceRelayReceipt;
   deliveryFailedAt?: string;
   retryAt?: string;
-  decision?: { choice: 'approve' | 'deny'; messageId: string; at: string; digest?: string };
+  decision?: { choice: 'approve' | 'deny'; messageId: string; at: string; digest?: string; providerApiOrigin?: string;
+    providerDeployment?: { id: string; revision: number } };
 };
 
 type Select = { installationId: string; id: string };
@@ -36,6 +42,7 @@ export interface SpokeServiceRequests {
   byKey(installationId: string, key: string): Promise<SpokeServiceRequest | undefined>;
   list(scope: Scope): Promise<SpokeServiceRequest[]>;
   pending(installationId: string, time: string, limit: number): Promise<SpokeServiceRequest[]>;
+  hasPlacement(appId: string, environment: string): Promise<boolean>;
   reserve(record: SpokeServiceRequest, owner?: string): Promise<SpokeServiceRequest | undefined>;
   update(selector: Select, owner: string | undefined, write: (record: SpokeServiceRequest) => SpokeServiceRequest | undefined): Promise<SpokeServiceRequest | undefined>;
 }

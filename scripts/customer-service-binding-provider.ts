@@ -1,0 +1,45 @@
+import { ServiceBindingCredentialSchema, type ServiceBindingPeerResult, type ServiceBindingProviderCommand } from '../packages/contracts/src/service-binding-peer.ts';
+import { sealServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
+import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
+import type { customerOpenBao } from './customer-openbao.ts';
+import type { customerSharedIdentity } from './customer-shared-identity.ts';
+
+export function customerServiceBindingProvider(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
+  return async (input: ServiceBindingProviderCommand): Promise<ServiceBindingPeerResult | undefined> => {
+    const { action, teamId, bindingId, providerAppId, providerEnvironment, consumerEnvironment, controlPlaneIssuer, callback, approvedAt } = input;
+    if (teamId !== team) return;
+    if (action !== 'revoke' && !(await bao.read('providers', providerAppId, providerEnvironment)).grant) return { state: 'unconfigured' };
+    const placement = await identity({
+      action: action === 'check' ? 'status' : action,
+      target: { teamId, consumerInstanceId: bindingId, providerInstanceId: providerAppId, environment: consumerEnvironment,
+        providerEnvironment, boundAt: approvedAt, clientType: 'confidential' },
+      controlPlaneIssuer,
+    }, callback);
+    if (action !== 'place' || placement?.state !== 'placed') return placement;
+    const { grant } = await bao.read<Record<string, string>>('clients', bindingId, consumerEnvironment);
+    if (!grant?.OIDC_CLIENT_SECRET || grant.OIDC_CLIENT_ID !== placement.clientId || grant.OIDC_REDIRECT_URI !== callback) return;
+    const credential = ServiceBindingCredentialSchema.safeParse({
+      requestId: input.requestId, approvalId: input.approvalId, callback, configuration: grant,
+    }).data;
+    if (!credential) return;
+    const credentialEnvelope = await sealServiceBindingCredential(input.recipient, credential);
+    return { ...placement, credentialEnvelope };
+  };
+}
+
+type Reply = (status: number, body: unknown) => void;
+export function customerIdentityCommands(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
+  const reconcile = customerServiceBindingProvider(team, identity, bao);
+  return {
+    async direct(input: unknown, reply: Reply) {
+      const parsed = IdentityClientRequestSchema.safeParse(input);
+      if (!parsed.success || parsed.data.target.teamId !== team) return reply(404, null);
+      const result = await identity(parsed.data);
+      reply(result ? 200 : 409, result ?? null);
+    },
+    async peer(input: ServiceBindingProviderCommand, reply: Reply) {
+      const result = await reconcile(input);
+      reply(result ? 200 : 409, result ?? null);
+    },
+  };
+}

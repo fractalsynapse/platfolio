@@ -276,7 +276,7 @@ export class MemoryStore implements Store {
 
   async hasAppRemovalDependants(appId: string, environment: string) {
     return [...this.bindings.values()].some(({ providerInstanceId }) => providerInstanceId === appId) ||
-      this.identityClients.has(appId + '\u0000' + environment);
+      this.identityClients.has(appId + '\u0000' + environment) || await this.serviceRequests.hasPlacement(appId, environment);
   }
   readonly driver = 'memory';
   private readonly appDrafts = new Map<string, AppDraft>();

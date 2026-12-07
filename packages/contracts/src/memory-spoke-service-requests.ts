@@ -21,6 +21,10 @@ export function memorySpokeServiceRequests(store: Pick<Store, 'getTeamMember' | 
   }
   return {
     async get({ installationId, id }) { return structuredClone(rows.get(address(installationId, id))); },
+    async hasPlacement(appId, environment) {
+      return [...rows.values()].some((row) => row.scope.appId === appId && row.scope.environment === environment &&
+        (row.placement === 'placing' || row.placement === 'placed' || row.placement === 'revoking'));
+    },
     async byKey(installationId, key) { return structuredClone(byKey(installationId, key)); },
     async list(scope) {
       return structuredClone([...rows.values()].filter((row) => sameServiceEnvironment(row.scope, scope) && row.direction === scope.direction &&

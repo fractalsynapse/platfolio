@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { constants, createPublicKey, publicEncrypt, randomBytes } from 'node:crypto';
+import { constants, createPublicKey, publicEncrypt, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,9 +14,12 @@ import { buildCapabilities } from '../apps/control-plane/src/capabilities.ts';
 import { customerLaunch } from '../apps/control-plane/src/customer-launch.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from './customer-installation-topology.ts';
 import { withReleaseSource } from './source-release-upload.ts';
+import { createServiceRelayKey, openServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
+import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '../packages/contracts/src/service-binding-peer.ts';
 
 const checkout = process.argv[2];
-if (!checkout || process.argv.length !== 3) throw new Error('Pass the local Starter Web checkout as the only argument');
+const peerOnly = process.argv[3] === '--provider-peer';
+if (!checkout || process.argv.length !== (peerOnly ? 4 : 3)) throw new Error('Pass the local Starter Web checkout and optionally --provider-peer');
 const starter = templateCatalogEntry('starter-web');
 const source = resolve(checkout);
 const git = (...args: string[]) => execFileSync('git', ['-C', source, ...args], { encoding: 'utf8' }).trim();
@@ -65,7 +68,43 @@ const http = (url: string, init?: RequestInit) => fetch(url, { redirect: 'manual
 let vaultVolume: string | undefined;
 let api: Awaited<ReturnType<typeof createKernel>> | undefined;
 let stage = 'start local services';
-try {
+async function verifyDirectProvider(workerOrigin: string, workerKey: string, teamId: string, providerAppId: string, issuer: string, appOrigin: string) {
+  const peer = await createServiceRelayKey();
+  const bindingId = randomUUID();
+  const peerCommand = {
+    teamId, requestId: bindingId, bindingId, approvalId: randomUUID(), providerAppId,
+    providerEnvironment: 'production', consumerEnvironment: 'staging', approvedAt: new Date().toISOString(),
+    controlPlaneIssuer: createIdentityFixture().issuer, callback: appOrigin + '/auth/callback', recipient: peer.public,
+  };
+  const direct = async (operation: 'check' | 'place' | 'revoke') => {
+    const response = await requireStatus(await http(workerOrigin + '/launch', {
+      method: 'POST', headers: { authorization: 'Bearer ' + workerKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'service-binding-provider', body: { ...peerCommand, action: operation } }),
+    }), 200, 'reconcile private worker');
+    return ServiceBindingPeerResultSchema.parse(await response.json());
+  };
+  assert.equal((await direct('check')).state, 'pending');
+  const peerPlacement = await direct('place');
+  assert.equal(peerPlacement.state, 'placed');
+  assert.ok(peerPlacement.credentialEnvelope);
+  const opened = ServiceBindingCredentialSchema.parse(await openServiceBindingCredential(peerPlacement.credentialEnvelope, peer));
+  assert.equal(opened.callback, peerCommand.callback);
+  assert.equal(opened.configuration.OIDC_CLIENT_ID, peerPlacement.clientId);
+  const again = await direct('place');
+  const reopened = ServiceBindingCredentialSchema.parse(await openServiceBindingCredential(again.credentialEnvelope!, peer));
+  assert.ok(reopened.configuration.OIDC_CLIENT_SECRET === opened.configuration.OIDC_CLIENT_SECRET, 'The exact retry preserves the client credential');
+  const signIn = new URL(issuer + '/protocol/openid-connect/auth');
+  signIn.search = new URLSearchParams({ client_id: opened.configuration.OIDC_CLIENT_ID, redirect_uri: peerCommand.callback,
+    response_type: 'code', scope: 'openid', code_challenge: 'bRi7sUV4NeTdNOmenEqBEbFDs3ryLQ5md46D-pVoA0w', code_challenge_method: 'S256' }).toString();
+  await requireStatus(await http(signIn.href), 200, 'Keycloak accepts the exact redirect for the direct client');
+  assert.equal((await direct('revoke')).state, 'revoked');
+  assert.equal((await direct('revoke')).state, 'revoked');
+  await requireStatus(await http(signIn.href), 400, 'Keycloak rejects the revoked direct client');
+  assert.equal((await direct('place')).state, 'revoked');
+  console.log('The direct worker sealed the Keycloak credential to the consumer key and verified revocation.');
+}
+
+async function runSmoke() {
   const kcAdminPassword = secret();
   const baoWorkerSecret = secret();
   const workerKey = secret();
@@ -202,6 +241,16 @@ try {
     return child;
   }
   let worker = await startWorker();
+  if (peerOnly) {
+    stage = 'verify the direct provider worker with real Keycloak and OpenBao';
+    const providerAppId = randomUUID();
+    await requireStatus(await vault(mount + 'providers/' + providerAppId + '/production', {
+      data: { issuer, clientId: managementId, clientSecret: managementSecret },
+    }), 200, 'save the exact provider realm manager');
+    await vaultPut('sys/policies/acl/platfolio-launcher', { policy: policy(true) });
+    await verifyDirectProvider(workerOrigin, workerKey, teamId, providerAppId, issuer, appOrigin);
+    return;
+  }
 
   stage = 'build pinned Starter Web';
   const image = new URL(registry).host + '/starter-web:binding-local';
@@ -388,6 +437,11 @@ try {
   await requireStatus(await place(), 409, 'a delayed placement cannot re-enable the revoked client');
   await requireStatus(await control(bindingPath, 'DELETE'), 204, 'detach after client revocation');
   console.log('Revocation disabled the client, removed vault access, and allowed the binding to be detached.');
+
+}
+
+try {
+  await runSmoke();
 } catch (error) {
   console.error('Shared Identity smoke failed during ' + stage);
   if (error instanceof assert.AssertionError) console.error(error.message);

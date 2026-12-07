@@ -292,7 +292,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const starters = role === 'spoke' ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
-      const services = role === 'spoke' ? bindServiceDrafts(contract, context, id, siteOrigin, sharedServicesEnabled,
+      const services = role === 'spoke' ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services?.publication);
@@ -435,7 +435,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(processingIngress ? [processingIngress] : []),
         ...(drafts?.routes ?? []), ...(appEnvironments?.routes ?? []), ...(domains?.routes ?? []), ...(health ? [health.request] : []),
         ...(deployment ? [deployment.route] : []),
-        ...(services ? [services.route] : []),
+        ...(services ? [services.route] : []), ...(services?.peer ? [services.peer] : []),
         ...(services?.publication ? [services.publication.route] : []), ...(services?.requests?.routes ?? []),
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),

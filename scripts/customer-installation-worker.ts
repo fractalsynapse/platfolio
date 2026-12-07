@@ -5,8 +5,8 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { customerLaunchRun } from './customer-launch-run.ts';
 import { customerOpenBao } from './customer-openbao.ts';
+import { customerIdentityCommands } from './customer-service-binding-provider.ts';
 import { customerSharedIdentity, SharedIdentityWorkerError } from './customer-shared-identity.ts';
-import { IdentityClientRequestSchema } from '../packages/contracts/src/shared-identity-execution.ts';
 import { customerMarketplaceConnection, privateMarketplaceOrigin } from './customer-marketplace-connection.ts';
 import { spokeMarketplaceEnrollment } from '../packages/workspaces/src/marketplace-enrollment.ts';
 import { customerMarketplaceOperations } from './customer-marketplace-operations.ts';
@@ -133,6 +133,7 @@ const hosting = privateRailwayExecution(team, async () => {
   },
 }, undefined, workerKey);
 const sharedIdentity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
+const identityCommands = customerIdentityCommands(team, sharedIdentity, bao.identity);
 const execution = await createKernel({ provider: 'railway', infrastructure: [hosting], requiredServices: ['infra'] });
 const deploy = customerDeploymentCommands(team, hosting, (target) => execution.infra.forInstance(target), bao.decryptHandoff);
 const expected = Buffer.from('Bearer ' + workerKey);
@@ -169,13 +170,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       if (text.length > 512 * 1024) { reply(400, null); return; }
     }
     const input: unknown = JSON.parse(text);
-    if (request.url === '/identity') {
-      const parsed = IdentityClientRequestSchema.safeParse(input);
-      if (!parsed.success || parsed.data.target.teamId !== team) { reply(404, null); return; }
-      const result = await sharedIdentity(parsed.data);
-      reply(result ? 200 : 409, result ?? null);
-      return;
-    }
+    if (request.url === '/identity') return identityCommands.direct(input, reply);
     const parsed = CustomerHostingCommandSchema.safeParse(input);
     if (!parsed.success) { reply(400, null); return; }
     const command = parsed.data;
@@ -202,29 +197,6 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         return;
       }
       case 'github-disconnect': reply(200, await github.disconnect(command.body)); return;
-      case 'marketplace-status': reply(200, await marketplace.connection()); return;
-      case 'marketplace-enroll': reply(200, await marketplace.enroll(command.body.handoff)); return;
-      case 'marketplace-managed-status': reply(200, await marketplace.managedStatus()); return;
-      case 'marketplace-disconnect-target': {
-        const target = await marketplace.disconnectTarget();
-        reply(target ? 200 : 409, target ?? null);
-        return;
-      }
-      case 'marketplace-disconnect':
-        reply(200, await marketplace.disconnectManaged(command.body.revision, command.body.planId));
-        return;
-      case 'marketplace-connect-managed':
-        reply(200, await marketplace.connectManaged(command.body.hubTeamId, command.body.enrollmentIntentId, command.body.requestKey));
-        return;
-      case 'marketplace-catalog': reply(200, await marketplace.catalog()); return;
-      case 'marketplace-public-catalog': reply(200, await marketplace.publicCatalog()); return;
-      case 'marketplace-platforms':
-      case 'marketplace-platform-releases':
-      case 'marketplace-purchase-options': {
-        const result = await marketplace.platformCatalog(command.body?.platformId, command.action === 'marketplace-purchase-options');
-        reply(result.status, result.ok ? await result.json() : null);
-        return;
-      }
       case 'marketplace-copy-status':
         reply(200, await marketplaceCopy.status(command.body));
         return;
@@ -269,6 +241,17 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
       case 'registry-managed-key-issue':
       case 'registry-managed-key-revoke':
         return await registryCommands(command, reply);
+      case 'marketplace-status':
+      case 'marketplace-enroll':
+      case 'marketplace-managed-status':
+      case 'marketplace-disconnect-target':
+      case 'marketplace-disconnect':
+      case 'marketplace-connect-managed':
+      case 'marketplace-catalog':
+      case 'marketplace-public-catalog':
+      case 'marketplace-platforms':
+      case 'marketplace-platform-releases':
+      case 'marketplace-purchase-options':
       case 'marketplace-product-browse':
       case 'marketplace-shared-services':
       case 'marketplace-publish-service':
@@ -283,6 +266,7 @@ const server = createServer({ requestTimeout: 10000 }, (request, response) => {
         reply(result.status, result.body ?? null);
         return;
       }
+      case 'service-binding-provider': return identityCommands.peer(command.body, reply);
       case 'template-report': reply(200, privateRun(command.body.template).read()); return;
       case 'redeploy':
       case 'template-redeploy': {

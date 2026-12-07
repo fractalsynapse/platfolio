@@ -106,6 +106,7 @@ async function verifyServiceAccess(page: Page, info: TestInfo) {
   await expect(page.getByRole('heading', { name: 'Requested scope' })).toBeVisible();
   await expect(page.getByText('Northline Studio', { exact: true })).toBeVisible();
   await expect(page.getByText('Web team', { exact: true })).toBeVisible();
+  await expect(page.getByText('https://app-fixture.up.railway.app/auth/callback', { exact: true })).toBeVisible();
   await captureLayout(page, info, 'provider-access-review');
   await page.getByRole('button', { name: 'Approve Starter Web · Staging', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible();

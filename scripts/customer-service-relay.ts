@@ -15,7 +15,8 @@ export function customerServiceRelay(marketplace: ReturnType<typeof customerMark
     const { installationId, credential, keys } = identity;
     switch (command.action) {
       case 'marketplace-prepare-service-message': {
-        const { id, requestId, serviceId, contractVersion, payload, recipient } = command.body;
+        const { id, requestId, serviceId, contractVersion, bindingCallback, recipient } = command.body;
+        let { payload } = command.body;
         let destination = recipient;
         if (payload.purpose === 'request') {
           if (recipient) return { status: 422 };
@@ -24,6 +25,16 @@ export function customerServiceRelay(marketplace: ReturnType<typeof customerMark
           const target = ServiceRelayTargetSchema.safeParse(result.body).data;
           if (target?.serviceId !== serviceId || target.contractVersion !== contractVersion) return { status: 503 };
           destination = target;
+          if (bindingCallback) {
+            const service = await marketplace.sharedServices({ serviceId, contractVersion });
+            if (service.status !== 200 || !service.body || typeof service.body !== 'object' ||
+                !('items' in service.body) || !Array.isArray(service.body.items)) return { status: 503 };
+            if (service.body.items.some((item) => item?.id === serviceId && ['identity', 'oidc'].includes(item.capability))) {
+              const key = await marketplace.serviceBindingSigningKey(credential);
+              if (!key) return { status: 503 };
+              payload = { ...payload, bindingAccess: { callback: bindingCallback, publicKey: key.publicKey } };
+            }
+          }
         }
         if (!destination || destination.installationId === installationId) return { status: 422 };
         const envelope = await sealServiceRelayMessage(id, installationId, { requestId, serviceId, contractVersion, purpose: payload.purpose,

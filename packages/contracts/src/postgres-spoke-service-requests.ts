@@ -15,6 +15,13 @@ export function postgresSpokeServiceRequests(pool: Pool, tables: { requests: str
   }
   return {
     async get({ installationId, id }) { return (await get(installationId, id)).rows[0]?.document; },
+    async hasPlacement(appId, environment) {
+      if (!uuid.test(appId)) return false;
+      const { rows } = await pool.query<{ attached: boolean }>(`SELECT EXISTS (
+        SELECT 1 FROM ${tables.requests} WHERE app_id = $1 AND environment = $2
+        AND document->>'placement' IN ('placing', 'placed', 'revoking')) AS attached`, [appId, environment]);
+      return rows[0]?.attached === true;
+    },
     byKey,
     async list({ installationId, teamId, appId, environment, direction, serviceId }) {
       if (!uuid.test(appId)) return [];

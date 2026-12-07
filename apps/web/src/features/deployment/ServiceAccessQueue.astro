@@ -45,6 +45,7 @@ const states = {
         {selected.consumerDisplay?.teamName && <div><dt>Consumer team</dt><dd>{selected.consumerDisplay.teamName}</dd></div>}
         <div><dt>App and environment</dt><dd>{target(selected)}</dd></div>
         <div><dt>Requested contract</dt><dd>{service.capability} · {selected.contractVersion}</dd></div>
+        {selected.callback && <div><dt>Application callback</dt><dd>{selected.callback}</dd></div>}
       </WorkspaceFacts>
     </section>
     <section aria-labelledby="access-review">

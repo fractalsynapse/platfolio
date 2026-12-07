@@ -4,12 +4,13 @@ import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { components } from '@platfolio/api-contract/product-types';
-import { createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
+import { CustomerHostingCommandSchema, createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import type { customerMarketplaceConnection } from '../../../../scripts/customer-marketplace-connection.ts';
 import { customerServiceRelay, type ServiceRelayCommand } from '../../../../scripts/customer-service-relay.ts';
 import { productGateway } from '../../src/product.ts';
+import { fixtureBindingProvider, fixtureCallback, verifyBindingPeer } from './service-binding-provider-acceptance.ts';
 
 type Enrollment = {
   placement: { spokeId: string; hubTeamId: string };
@@ -34,6 +35,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0' };
   const config = configFromEnv(env);
   const relay = customerServiceRelay(enrollment.worker);
+  const provider = fixtureBindingProvider(teamId);
   const sends: string[] = [];
   const acks: string[] = [];
   let dropSend = type === 'consumer';
@@ -42,14 +44,18 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     if (String(url) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     assert.equal(String(url), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
-    const command = JSON.parse(String(init?.body)) as ServiceRelayCommand;
+    const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'service-binding-provider') {
+      const result = await provider.reconcile(command.body);
+      return result ? Response.json(result) : new Response(null, { status: 409 });
+    }
     assert.ok(command.action.startsWith('marketplace-'));
     if (command.action === 'marketplace-send-service-message') sends.push(command.body.id);
     if (command.action === 'marketplace-acknowledge-service-message') {
       acks.push(command.body.id);
       if (dropAck) { dropAck = false; return new Response(null, { status: 503 }); }
     }
-    const result = await relay(command);
+    const result = await relay(command as ServiceRelayCommand);
     if (command.action === 'marketplace-send-service-message' && dropSend && result.status === 200) {
       dropSend = false;
       return new Response(null, { status: 503 });
@@ -89,7 +95,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   }
   const localOrigin = () => 'http://127.0.0.1:' + running.address.port;
   const scope = { installationId, teamId, appId, environment: 'production' };
-  return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin,
+  return { scope, site, slug, api, identity, owner, sends, acks, store, localOrigin, provider,
     path: { teamId, appId, environment: 'production' },
     client: () => createProductClient({ baseUrl: localOrigin() + '/api/v2' }),
     auth: (subject = 'owner', azp = 'platfolio-web') => ({
@@ -97,6 +103,26 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
     }),
     async restart() { await running.stop(); running = await start(); },
   };
+}
+
+async function seedConsumerDeployment(store: Pick<Store, 'reserveWorkspaceReview' | 'approveWorkspaceReview' | 'reserveAppDeployment' |
+  'writeAppDeployment'>, scope: Scope, owner: string) {
+  const id = randomUUID();
+  const approvalId = randomUUID();
+  const createdAt = new Date().toISOString();
+  const expiresAt = new Date(Date.parse(createdAt) + 60_000).toISOString();
+  const providerPlan = { teamId: scope.teamId, instanceId: scope.appId, environments: [{ name: scope.environment,
+    services: [{ name: 'web', digest, env: ['OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_CLIENT_ID', 'OIDC_REDIRECT_URI'].map((name) => ({ name })),
+      secrets: [{ name: 'OIDC_CLIENT_SECRET', source: 'customer-held' }] }], domains: [{ service: 'web' }],
+  }] };
+  const document = { kind: 'deployment', mappingRevision: 'initial', providerPlan,
+    plan: { scope, action: 'deploy', proposed: { kind: 'source', digest } } };
+  assert.ok(await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: owner, digest, requestKey: id, intentDigest: digest, expiresAt, document }));
+  assert.ok(await store.approveWorkspaceReview(id, owner, digest, approvalId, createdAt));
+  const reserved = await store.reserveAppDeployment({ ...scope, id, approvalId, actorId: owner, mappingRevision: 'initial', action: 'deploy', createdAt });
+  assert.ok(reserved);
+  assert.ok(await store.writeAppDeployment({ ...reserved, revision: 1, state: 'succeeded', projectId: 'consumer-project',
+    observed: [{ service: 'web', digest, deploymentId: 'fixture-web' }], providerHostname: new URL(fixtureCallback).hostname }));
 }
 
 async function publishLiveProvider(store: Pick<Store, 'serviceDrafts' | 'reserveWorkspaceReview' | 'approveWorkspaceReview' |
@@ -144,6 +170,7 @@ async function until<T>(read: () => Promise<T | undefined>, description: string)
 export async function verifySpokeServiceRequests(t: TestContext, provider: Enrollment, consumer: Enrollment, database?: string) {
   const publisher = await startSpoke(t, 'provider', provider, database);
   const buyer = await startSpoke(t, 'consumer', consumer, database);
+  await seedConsumerDeployment(buyer.store(), buyer.scope, buyer.owner);
   const input = await publishLiveProvider(publisher.store(), publisher.scope, publisher.owner, provider, consumer);
   const requestKey = randomUUID();
   const request = (subject = 'owner', body = input, key = requestKey, environment = 'production') => buyer.client().POST(
@@ -233,4 +260,14 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   }, 'Consumer did not receive the denial in staging');
   assert.equal(declined.id, second.data?.id);
   assert.deepEqual((await bindings()).data, result);
+  const signed = await consumer.worker.serviceRelayIdentity();
+  const saved = await publisher.store().serviceRequests.get({ installationId: publisher.scope.installationId, id: incoming.id });
+  assert.ok(saved?.decision && signed);
+  const signingKey = (await consumer.worker.serviceBindingSigningKey(signed.credential))?.privateKey;
+  assert.ok(signingKey && saved.bindingAccess?.callback === fixtureCallback);
+  await verifyBindingPeer({ localOrigin: publisher.localOrigin, api: publisher.api, requestId: bindingId,
+    approvalId: saved.decision.messageId, consumerInstallationId: buyer.scope.installationId, signingKey,
+    keys: signed.keys, provider: publisher.provider,
+    protectedProvider: () => publisher.store().hasAppRemovalDependants(publisher.scope.appId, publisher.scope.environment),
+    ...(database ? { restart: publisher.restart } : {}) });
 }

@@ -62,7 +62,8 @@ export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['
     return request(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) });
   }
 
-  return async function run({ action, target, controlPlaneIssuer, railway, setup }: IdentityClientRequest): Promise<IdentityClientPlacement | undefined> {
+  return async function run({ action, target, controlPlaneIssuer, railway, setup }: IdentityClientRequest,
+    approvedCallback?: string): Promise<IdentityClientPlacement | undefined> {
     const { consumerInstanceId, providerInstanceId, teamId, environment, providerEnvironment, boundAt, clientType } = target;
     const slot = consumerInstanceId + '/' + environment;
     const digest = createHash('sha256').update(JSON.stringify([teamId, providerInstanceId, providerEnvironment, slot, boundAt])).digest('hex').slice(0, 32);
@@ -106,7 +107,8 @@ export function customerSharedIdentity(bao: ReturnType<typeof customerOpenBao>['
       if (configured && (configured.providerInstanceId !== providerInstanceId || configured.providerEnvironment !== providerEnvironment ||
           configured.boundAt !== boundAt || submittedInput && submittedInput.redirectUri !== configured.redirectUri)) return;
       const provider = previousProvider ?? submittedProvider;
-      const consumer = configured ?? (await bao.read<Consumer>('consumers', consumerInstanceId, environment)).grant;
+      const consumer = configured ?? (approvedCallback ? { redirectUri: approvedCallback }
+        : (await bao.read<Consumer>('consumers', consumerInstanceId, environment)).grant);
       if (!provider || !consumer) return { state: 'unconfigured' };
       const issuer = endpoint(provider.issuer);
       const redirectUri = endpoint(consumer.redirectUri);

@@ -7,6 +7,7 @@ import { customerMarketplaceConnection } from '../../../../scripts/customer-mark
 import type { MarketplaceGrant } from '../../../../scripts/customer-openbao.ts';
 import { customerServiceRelay } from '../../../../scripts/customer-service-relay.ts';
 import { PreparedServiceRelaySchema, ReceivedServiceRelayPageSchema } from '../../../../packages/contracts/src/service-relay-crypto.ts';
+import { fixtureCallback } from './service-binding-provider-acceptance.ts';
 
 export async function serviceRequestBrowserPeer(store: Pick<Store, 'resolvePerson' | 'seedInstallationTeam' | 'issueMarketplaceEnrollment' |
   'redeemMarketplaceEnrollment'>, issuer: string, hub: string, origin: string, secret: string, buyerTeam: string) {
@@ -61,7 +62,7 @@ export async function serviceRequestBrowserPeer(store: Pick<Store, 'resolvePerso
       assert.ok(service);
       const id = randomUUID();
       const request = await relay({ action: 'marketplace-prepare-service-message', body: { id, requestId: id, serviceId: service.id,
-        contractVersion: service.version, payload: { purpose: 'request', consumer: { installationId, teamId: publisherTeam,
+        contractVersion: service.version, bindingCallback: fixtureCallback, payload: { purpose: 'request', consumer: { installationId, teamId: publisherTeam,
           appId: randomUUID(), environment: 'staging' }, appName: 'Starter Web', teamName: 'Web team', workspaceName: 'Northline Studio' } } });
       assert.equal(request.status, 200);
       assert.equal((await relay({ action: 'marketplace-send-service-message', body: PreparedServiceRelaySchema.parse(request.body) })).status, 200);

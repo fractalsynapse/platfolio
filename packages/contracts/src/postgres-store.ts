@@ -2267,7 +2267,7 @@ export class PostgresStore implements Store {
     ) OR EXISTS (
       SELECT 1 FROM ${this.q('identity_client_reservations')} WHERE consumer_instance_id = $1 AND environment = $2
     ) AS attached`, [appId, environment]);
-    return rows[0]?.attached === true;
+    return rows[0]?.attached === true || await this.serviceRequests.hasPlacement(appId, environment);
   }
 
   private async saveAppEnvironment(input: AppEnvironmentCreate | AppEnvironmentWrite): Promise<AppEnvironmentWriteResult> {

@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `7729d5e508e83d1a`.
- * MAJOR 44.1.0 -> 45.0.0 (surface diff: 0 removed, 2 widened, 6 added, 0 reordered); acknowledged: Return publisher attribution from the service directory and retain the approved provider-only workspace display fields in the relay.
+ * Derived from the baseline digest `82df430c53514e9b`.
+ * MINOR 45.0.0 -> 45.1.0 (surface diff: 0 removed, 0 widened, 88 added, 2 reordered); acknowledged: Add signed peer placement and its scoped credential envelope to the private worker contract.
  */
-export const CONTRACT_VERSION: string = '45.0.0';
+export const CONTRACT_VERSION: string = '45.1.0';

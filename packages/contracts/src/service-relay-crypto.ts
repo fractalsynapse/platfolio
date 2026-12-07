@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ServiceRelayEnvelope, ServiceRelayKey } from './service-relay.ts';
+import { ServiceBindingAccessSchema, ServiceBindingApiOriginSchema } from './service-binding-peer.ts';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 export const ServiceConsumerScopeSchema = z.strictObject({ installationId: id, teamId: id, appId: id, environment: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 export const ServiceRequestPayloadSchema = z.strictObject({ purpose: z.literal('request'), consumer: ServiceConsumerScopeSchema,
-  appName: z.string().min(1).max(120), teamName: z.string().min(1).max(120), workspaceName: z.string().min(1).max(100).optional() });
+  appName: z.string().min(1).max(120), teamName: z.string().min(1).max(120), workspaceName: z.string().min(1).max(100).optional(),
+  bindingAccess: ServiceBindingAccessSchema.optional() });
 export const ServiceDecisionPayloadSchema = z.strictObject({ purpose: z.literal('decision'), consumer: ServiceConsumerScopeSchema,
-  decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional() });
+  decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional(),
+  providerApiOrigin: ServiceBindingApiOriginSchema.optional() });
 const payload = z.discriminatedUnion('purpose', [ServiceRequestPayloadSchema, ServiceDecisionPayloadSchema]);
 const message = z.strictObject({ context: z.string().max(3000), payload });
 
@@ -25,7 +28,8 @@ export const ServiceRelayMessagePageSchema = z.strictObject({
 });
 export const ServiceRelayTargetSchema = z.strictObject({ serviceId: id, contractVersion: z.string().min(1).max(64), installationId: id, key: ServiceRelayKeySchema });
 export const ServiceRelayPrepareSchema = z.strictObject({ id, requestId: id, serviceId: id, contractVersion: z.string().min(1).max(64),
-  payload, recipient: z.strictObject({ installationId: id, key: ServiceRelayKeySchema }).optional() });
+  payload, bindingCallback: ServiceBindingAccessSchema.shape.callback.optional(),
+  recipient: z.strictObject({ installationId: id, key: ServiceRelayKeySchema }).optional() });
 export const PreparedServiceRelaySchema = z.strictObject({ id, senderKeyId: id, envelope: ServiceRelayEnvelopeSchema });
 export const ReceivedServiceRelaySchema = ServiceRelayMessageSchema.omit({ envelope: true }).extend({
   route: ServiceRelayEnvelopeSchema.omit({ ciphertext: true }), payload,
@@ -70,6 +74,26 @@ export async function sealServiceRelayMessage(id: string, sender: string, route:
     const encrypted = library.crypto_box_seal(body, Buffer.from(recipient.publicKey, 'base64url'));
     return { ...route, ciphertext: Buffer.from(encrypted).toString('base64url') };
   } finally { library.memzero(body); }
+}
+
+export async function sealServiceBindingCredential(recipient: ServiceRelayKey, value: object) {
+  const { publicKey } = ServiceRelayKeySchema.parse(recipient);
+  const library = await sodium();
+  const contents = new TextEncoder().encode(JSON.stringify(value));
+  try {
+    return Buffer.from(library.crypto_box_seal(contents, Buffer.from(publicKey, 'base64url'))).toString('base64url');
+  } finally { library.memzero(contents); }
+}
+
+export async function openServiceBindingCredential(ciphertext: string, recipient: ServiceRelayKeyPair): Promise<unknown> {
+  const library = await sodium();
+  const secret = Buffer.from(recipient.privateKey, 'base64url');
+  try {
+    const decoded = library.crypto_box_seal_open(Buffer.from(ciphertext, 'base64url'), Buffer.from(recipient.public.publicKey, 'base64url'), secret);
+    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(decoded)); }
+    finally { library.memzero(decoded); }
+  } catch { return undefined; }
+  finally { library.memzero(secret); }
 }
 
 export async function openServiceRelayMessage(id: string, sender: string, installation: string, envelope: ServiceRelayEnvelope,

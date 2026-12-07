@@ -7,9 +7,9 @@ import { PreparedServiceRelaySchema, ReceivedServiceRelayPageSchema, ServiceRela
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
-export function bindSpokeServiceRequests(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string,
+export function bindSpokeServiceRequests(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, apiOrigin: string,
   { teamId, workspaceName, worker }: { teamId: string; workspaceName: string; worker: ReturnType<typeof customerLaunch> }) {
-  const service = serviceRequests(context.store, installationId, teamId, siteOrigin, workspaceName, {
+  const service = serviceRequests(context.store, installationId, teamId, siteOrigin, apiOrigin, workspaceName, {
     async prepare(input) {
       const reply = await worker.call('marketplace-prepare-service-message', input);
       if (reply.ok) {

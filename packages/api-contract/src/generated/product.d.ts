@@ -3701,6 +3701,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/service-bindings/{requestId}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconcile a provider-owned client for an approved consumer workspace
+         * @description A spoke worker proves possession of the key recorded in an approved access request. The provider selects its own exact service environment. A credential is sealed to the registered consumer key and travels directly between spokes.
+         */
+        post: operations["reconcileServiceBindingPeer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5281,6 +5301,8 @@ export interface components {
             serviceId: components["schemas"]["Id"];
             consumer: components["schemas"]["Scope"];
             contractVersion: string;
+            /** @description Exact consumer app callback available only to the provider owner. */
+            callback?: components["schemas"]["WebUrl"];
             /** @description Labels from the originating workspace shown only to the provider team owner for this request. */
             consumerDisplay?: {
                 appName: string;
@@ -5555,6 +5577,20 @@ export interface components {
             service: components["schemas"]["ComposeServiceName"];
             freshness: components["schemas"]["Freshness"];
             report: components["schemas"]["WorkerProcessingReport"];
+        };
+        ServiceBindingPeerIntent: {
+            /** @enum {string} */
+            action: "check" | "place" | "revoke";
+            approvalId: components["schemas"]["Id"];
+            consumerInstallationId: components["schemas"]["Id"];
+            callback: components["schemas"]["WebUrl"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ServiceBindingPeerResult: {
+            /** @enum {string} */
+            state: "unconfigured" | "pending" | "placed" | "revoked";
+            clientId?: components["schemas"]["Id"];
+            credentialEnvelope?: string;
         };
         ServiceRelayKey: {
             id: components["schemas"]["Id"];
@@ -13968,6 +14004,40 @@ export interface operations {
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    reconcileServiceBindingPeer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                requestId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceBindingPeerIntent"];
+            };
+        };
+        responses: {
+            /** @description The provider observed the exact client or reconciled its state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceBindingPeerResult"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

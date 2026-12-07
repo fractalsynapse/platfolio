@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.15
+  version: 0.1.16
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -8946,6 +8946,41 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/service-bindings/{requestId}/reconcile:
+    post:
+      operationId: reconcileServiceBindingPeer
+      summary: Reconcile a provider-owned client for an approved consumer workspace
+      description: A spoke worker proves possession of the key recorded in an approved access request.
+        The provider selects its own exact service environment. A credential is sealed to the
+        registered consumer key and travels directly between spokes.
+      tags: [ Worker ingress ]
+      x-installation: spoke
+      security:
+        - ServiceBindingPeer: []
+      x-policy: { actor: installation, scope: environment, capability: bindings:write, effect: apply }
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceBindingPeerIntent" }
+      responses:
+        "200":
+          description: The provider observed the exact client or reconciled its state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceBindingPeerResult" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     Operator:
@@ -8980,6 +9015,11 @@ components:
       scheme: bearer
       description: Write-only processing-report credential for one applied worker service on one spoke.
         The credential cannot read reports, operate the service, or authenticate on other endpoints.
+    ServiceBindingPeer:
+      type: http
+      scheme: bearer
+      description: Short-lived Ed25519 signature from the worker key saved in the approved service request.
+        Bound to the exact provider origin, operation, callback, approval, and idempotency key.
     Reporter:
       {
         type: http,
@@ -11790,6 +11830,9 @@ components:
         serviceId: { $ref: "#/components/schemas/Id" }
         consumer: { $ref: "#/components/schemas/Scope" }
         contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        callback:
+          description: Exact consumer app callback available only to the provider owner.
+          $ref: "#/components/schemas/WebUrl"
         consumerDisplay:
           type: object
           description: Labels from the originating workspace shown only to the provider team owner for this request.
@@ -12365,6 +12408,24 @@ components:
         service: { $ref: "#/components/schemas/ComposeServiceName" }
         freshness: { $ref: "#/components/schemas/Freshness" }
         report: { $ref: "#/components/schemas/WorkerProcessingReport" }
+    ServiceBindingPeerIntent:
+      type: object
+      additionalProperties: false
+      required: [ action, approvalId, consumerInstallationId, callback, expiresAt ]
+      properties:
+        action: { type: string, enum: [ check, place, revoke ] }
+        approvalId: { $ref: "#/components/schemas/Id" }
+        consumerInstallationId: { $ref: "#/components/schemas/Id" }
+        callback: { $ref: "#/components/schemas/WebUrl" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    ServiceBindingPeerResult:
+      type: object
+      additionalProperties: false
+      required: [ state ]
+      properties:
+        state: { type: string, enum: [ unconfigured, pending, placed, revoked ] }
+        clientId: { $ref: "#/components/schemas/Id" }
+        credentialEnvelope: { type: string, minLength: 64, maxLength: 16384, pattern: '^[A-Za-z0-9_-]+$' }
     ServiceRelayKey:
       type: object
       additionalProperties: false

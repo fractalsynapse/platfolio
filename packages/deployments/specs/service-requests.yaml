@@ -30,3 +30,13 @@ evidence:
   acceptance: hub_receipt
   approval: authenticated_provider_decision
   readiness: separate_verified_connectivity_and_credential_placement
+peerPlacement:
+  intent: ../../../docs/openapi.yaml#/components/schemas/ServiceBindingPeerIntent
+  result: ../../../docs/openapi.yaml#/components/schemas/ServiceBindingPeerResult
+  provider: exact_running_approved_environment
+  proof: consumer_worker_ed25519
+  signedScope: [ provider_origin, request_id, approval_id, consumer_installation, operation, callback, operation_key, expiry ]
+  credentials: sealed_directly_to_consumer
+  retry: original_applied_scope_and_operation_key
+  dependablePhases: [ placing, placed, revoking ]
+  revoked: provider_observed_and_credential_erased
