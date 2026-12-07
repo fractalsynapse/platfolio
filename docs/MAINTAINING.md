@@ -562,8 +562,11 @@ the saved event ID and verify payment and fulfillment separately.
 Use `pnpm run verify` against the exact review candidate. The **Development**
 workflow runs on feature branches and PRs to staging. **Integration** exercises
 Postgres, mail delivery and the shared kernel tests on staging and PRs to main. **Production** checks
-main and the exact release candidate. Use the **Image** report for the image
-build and runtime evidence.
+main and the exact release candidate. Use the **Image** report for build and
+runtime evidence. Its private-spoke check runs the candidate API and installation
+worker with fresh PostgreSQL, Keycloak, and OpenBao on an isolated Compose
+network. It verifies the packaged database migration, worker report boundary,
+and MCP authentication with no hub or hosting provider connected.
 
 For design work, review linked routes, anchors, mockup assets and claims.
 For backend work, verify normal runtime construction and preserve scope,
