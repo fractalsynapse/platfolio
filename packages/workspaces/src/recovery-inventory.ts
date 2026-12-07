@@ -41,6 +41,15 @@ async function candidatesIn(directory: string) {
     .filter((entry) => entry.isDirectory() && pointId.safeParse(entry.name).success).map(({ name }) => name);
 }
 
+export async function listSpokeRecoveryEntries(directory: string, workspace: string, key: Buffer) {
+  const points = [];
+  for (const id of await candidatesIn(directory)) {
+    const point = await readSpokeRecoveryIndex(join(directory, id), key).catch(() => undefined);
+    if (point?.id === id && point.workspace === workspace) points.push(point);
+  }
+  return points.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+}
+
 export async function recoverUnpublishedPoint(directory: string, workspace: string, key: Buffer, now: Date, cadence: number) {
   const candidates = await candidatesIn(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];

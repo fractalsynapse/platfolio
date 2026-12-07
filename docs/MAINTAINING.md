@@ -201,6 +201,27 @@ storage need their own recovery points. Start the recovered project with the ori
 settings and verify sign-in, Vault, and a cold pull before changing DNS. The source project stays
 available for separately reviewed rollback. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
 
+### Open the independent browser recovery runner
+
+Start the runner on the owner’s machine when the hub or the original spoke is unavailable.
+Prepare the separate Compose project with `docker compose create` using the saved runtime
+images and settings. Leave all destination services stopped.
+
+```sh
+pnpm run spoke:recovery serve --workspace "$installation_id" --directory "$backup_root" \
+  --key "$archive_key_file" --config "$target_config" --project "$target_project" \
+  --recovered-origin "$rehearsal_origin"
+```
+
+For a separately managed worker, add `--worker-state` with an empty local directory. Open
+the loopback address shown in the terminal and enter its one-time code. Review a point and
+check the selected project, image IDs, and data coverage before approving the restore. If
+the copy or destination changes, review it again. The progress page refreshes until it can
+show the restore result. After successful storage recovery, start
+the new workspace and verify owner sign-in, Vault access, and a retained image pull at the
+rehearsal address before changing DNS. Close the runner from the terminal when finished.
+The owner key remains on the machine running the command. [Recovery package specification](../packages/workspaces/specs/recovery.yaml)
+
 ### Show recovery copies in Administration
 
 Create a separate Ed25519 signing key on the owner’s recovery runner. Keep it there with the

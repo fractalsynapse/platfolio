@@ -39,6 +39,20 @@ installationRecovery:
       expired copies of the same installation. An incomplete capture preserves prior usable points.
     evidence: Saving a verified policy confirms the recovery storage and the accepted schedule.
       Fresh backup coverage depends on a recent capture as well as successful inventory verification.
+  independentBrowserRestore:
+    entry: "The owner starts spoke:recovery serve from outside the source workspace. The runner
+      binds loopback and receives the installation, backup root, owner key file, and exact fresh
+      Compose target from the local operator."
+    authority: "A one-time terminal code establishes one short browser session. The archive key
+      stays with the local process. The recovery runner trusts neither a hub session nor a spoke session."
+    review: "Authenticate the selected copy and review the target and its exact runtime images.
+      Bind approval to the authenticated manifest and fresh target fingerprint. Show uncovered data
+      and the latest timestamp that can be recovered."
+    apply: "Accept the exact reviewed intent once. Reauthenticate the copy and recheck fresh
+      target storage under the Compose recovery lock before transferring bytes. Start and verify
+      the recovered address independently before a manual DNS cutover."
+    scope: "The offline owner bootstrap is a local runner surface. The hub and product MCP have
+      no route to read its secrets, approve a recovery, or move data."
   references:
     containers: https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes
     keycloak: https://www.keycloak.org/server/importExport

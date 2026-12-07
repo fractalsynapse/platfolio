@@ -62,6 +62,8 @@ const ownerNeeds = [
 ] as const;
 const downloadInstructions = 'data:text/plain;charset=utf-8,' + encodeURIComponent([
   'Platfolio owner recovery instructions', '', ...ownerNeeds.map(([label, detail]) => label + '\n' + detail + '\n'),
+  'After preparing the target, open the owner recovery runner with pnpm run spoke:recovery serve.',
+  'Supply --workspace, --directory for the backup root, --key, --config and --project. Use the loopback address and one-time code in the terminal.',
   'Run pnpm run spoke:recovery verify with --workspace, --directory and --key before selecting a destination.',
   'Prepare the fresh Compose project with docker compose create. Use the same runtime images.',
   'Run pnpm run spoke:recovery restore with the same arguments plus --config and --project for the fresh project.',

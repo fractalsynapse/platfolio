@@ -3,6 +3,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { publishRecoveryInventory } from '@platfolio/workspaces/recovery-inventory';
+import { verifyOfflineRestore } from './offline-restore-browser.ts';
 
 type Run = (command: string, args: string[]) => Promise<{ stdout: string }>;
 
@@ -30,9 +31,10 @@ export async function initializeRecoveryStore(directory: string, workspace: stri
 }
 
 export async function rehearseSpokeRecovery({ directory, config, project, workspace, workerState, additionalSite, run,
-  stopRuntime, startRecovered, verifyRecovered, inventory }: {
+  stopRuntime, startRecovered, verifyRecovered, runOfflineBrowser, inventory }: {
   directory: string; config: string; project: string; workspace: string; workerState: string; additionalSite: string; run: Run;
   stopRuntime(): Promise<void>; startRecovered(workerState: string): Promise<void>; verifyRecovered(workerState: string): Promise<void>;
+  runOfflineBrowser(env: NodeJS.ProcessEnv): Promise<{ stdout: string }>;
   inventory: Awaited<ReturnType<typeof prepareRecoveryInventory>>;
 }) {
   const target = project + '-restored';
@@ -71,7 +73,8 @@ export async function rehearseSpokeRecovery({ directory, config, project, worksp
   await assert.rejects(recovery('restore', point, ...origin), /Choose a new project/);
   try {
     await compose(targetConfig, target, 'create', '--no-build', '--pull', 'never');
-    await recovery('restore', point, ...destination);
+    await verifyOfflineRestore({ workspace, backup: bundle, key, point, configuration: targetConfig,
+      project: target, worker: targetState, recoveredOrigin: additionalSite, runBrowser: runOfflineBrowser });
     await assert.rejects(recovery('restore', point, ...destination), /empty destination storage/);
     await compose(targetConfig, target, 'up', '--no-build', '--pull', 'never', '--wait');
     await startRecovered(targetState);

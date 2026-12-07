@@ -407,6 +407,8 @@ try {
   if (recoveryInventory) {
     await rehearseSpokeRecovery({ directory, config, project, workspace: placement.spokeId, workerState: stateDirectory, additionalSite,
       run: (file, args) => run(file, args, interruption.signal), inventory: recoveryInventory,
+      runOfflineBrowser: (browserEnv) => run('pnpm', ['exec', 'playwright', 'test', '--config', 'apps/web/test/playwright.config.ts',
+        'offline-spoke-restore.spec.ts', '--project', 'wide-light', '--output', join(directory, 'offline-browser')], interruption.signal, browserEnv),
       stopRuntime: () => stopRuntime(runtime),
       startRecovered: (state) => startRuntime(state, '-recovered'),
       async verifyRecovered(state) {
