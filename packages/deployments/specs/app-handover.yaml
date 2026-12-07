@@ -8,9 +8,15 @@ authorization:
 package:
   format: Deterministic ZIP with SHA-256 checksums for each file and the complete archive.
   source: Original Compose bytes from the exact applied source or acquired release and an overlay with its verified OCI pins.
-  standalone: Enable the reviewed workloads. Keep other Compose services outside the default run and document any separately managed data connections.
+  standalone: Enable the reviewed workloads. Keep other Compose services outside the default run.
+    Preserve startup dependencies between included workloads. List dependencies on excluded
+    services so the destination operator can configure and verify them before starting the app.
   settings: The applied hosting and runtime settings. Include input names and instructions for destination-managed dependencies.
   recovery: Reference verified, unexpired provider backups and the application-data cutoff. Transfer backup contents through the approved storage provider.
   dns: Include source DNS and known verification status for review. The destination independently supplies its required records.
   secrets: Keep secret values, provider credentials, and pull credentials out of the package.
   operation: Export and recipient verification leave traffic, source storage, and access grants in place.
+acceptance:
+  statefulCompose: Restore an independently transferred PostgreSQL backup into a fresh destination.
+  evidence: Verify the reviewed OCI digest, the expected application data through the running app,
+    and the continued operation of the source while the hub is absent.

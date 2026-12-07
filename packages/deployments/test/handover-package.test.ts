@@ -13,11 +13,16 @@ const compose = [
   '  api:',
   '    build: .',
   '    profiles: [development]',
+  '    depends_on:',
+  '      local-only: { condition: service_healthy }',
+  '      optional-local: { condition: service_started, required: false }',
   '    environment:',
   '      API_TOKEN: ${API_TOKEN:?Supply securely}',
   '  local-only:',
   '    image: redis:7',
   '    profiles: [production]',
+  '  optional-local:',
+  '    image: redis:7',
   'volumes:',
   '  store: {}',
   '',
@@ -77,9 +82,14 @@ test('the package preserves exact Compose bytes and image pins, scoped backup an
   assert.match(read('compose.pinned.yaml'), /build: !reset null/);
   assert.match(read('compose.pinned.yaml'), /profiles: !reset \[\]/);
   assert.match(read('compose.pinned.yaml'), /local-only:\n    profiles: !override \[platfolio-outside-handover\]/);
+  assert.match(read('compose.pinned.yaml'), /depends_on: !override \{\}/);
   assert.ok(read('compose.pinned.yaml').includes(service.image + '@' + service.digest));
   assert.equal(read('.env.example'), 'API_TOKEN=\n');
   assert.ok(read('hosting.json').includes('NODE_ENV'));
+  assert.deepEqual(JSON.parse(read('hosting.json')).externalDependencies, [
+    { service: 'api', dependency: 'local-only', condition: 'service_healthy', required: true },
+    { service: 'api', dependency: 'optional-local', condition: 'service_started', required: false },
+  ]);
   assert.doesNotMatch(Object.values(files).map((bytes) => strFromU8(bytes)).join('\n'), /test-fixture-password/);
   assert.equal(JSON.parse(read('dns.json'))[0].records[0].fullName, 'app.example.test');
   assert.equal(JSON.parse(read('backup.json')).backups[0].backupId, 'fixture-backup');

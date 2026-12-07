@@ -51,6 +51,22 @@ both themes at wide and compact browser widths. The hub registration test
 opens the Mailpit verification message in a separate browser context.
 Keycloak verifies the address before prompting for the first password.
 
+### Rehearse a stateful app handover
+
+Run from the Platfolio repository with a local Docker socket and a checkout of
+Starter Web that contains the approved recovery-probe source.
+
+```sh
+pnpm exec tsx packages/deployments/test/fixtures/stateful-handover.ts /path/to/platfolio-starter-web
+```
+
+The rehearsal pins the Starter Web image, saves a known record in PostgreSQL,
+and verifies the generated handover ZIP. It restores the database backup
+separately into a fresh Compose project with new credentials. Both apps must
+report the same saved record and the destination must run the reviewed image.
+The fixture removes its two projects, volumes, and loopback registry. It uses
+PostgreSQL's custom archive format for the local transfer. [PostgreSQL backup and restore](https://www.postgresql.org/docs/17/app-pgdump.html)
+
 ### Rehearse private workspace launch
 
 Run the local hub with seeded Keycloak and stop only its `site` service to

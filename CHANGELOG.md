@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Standalone Compose dependencies in app handovers (#288)
+
+Generated handovers preserve startup ordering between pinned workloads and list
+excluded dependencies as destination prerequisites.
+
 ### Added — Recently opened app environments (#288)
 
 The private workspace dashboard opens recent app environments directly.

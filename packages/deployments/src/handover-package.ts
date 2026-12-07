@@ -34,7 +34,7 @@ const archiveTime = new Date(1980, 0, 1);
 const instructions = `# App handover
 
 1. Verify the archive digest against the approved handover record. Unpack it and verify the files with \`sha256sum --check SHA256SUMS\`.
-2. Read hosting.json and inputs.json. Configure the destination's registry, runtime inputs, identity, and services with access granted to you. Obtain secret values through the owner's secure channel.
+2. Read hosting.json and inputs.json. Configure the destination's registry, runtime inputs, identity, and services with access granted to you. Obtain secret values through the owner's secure channel. Review externalDependencies and verify the required services and their startup conditions at the destination before starting the pinned app.
 3. Restore the selected backups using backup.json. Verify the application data at the recorded cutoff. Review any provider-managed resources before running the app.
 4. For a Compose rehearsal, inspect \`docker compose -f compose.yaml -f compose.pinned.yaml config\` before starting the app with \`--no-build\`. Leave the platfolio-outside-handover profile disabled. It contains services outside the reviewed workload, including any separately managed storage. Supply required files, variables, and managed service connections on the destination.
 5. Verify the exact images, known data, app sign-in, and health. Leave public traffic and old grants in place until the operator verifies the destination.
@@ -124,12 +124,15 @@ export function assembleAppHandover(input: AppHandoverPackageInput) {
   const secretNames = [...new Set(inputs.flatMap(({ secrets, managed }) => [...secrets, ...managed.map(({ variable }) => variable)]))].sort();
   if (secretNames.some((name) => !inputName.test(name))) throw new Error('Review the declared environment input names.');
   const backups = backupReferences(input);
+  const excludedServices = detected.services.filter(({ name }) => !Object.hasOwn(pins, name)).map(({ name }) => name);
+  const externalDependencies = detected.dependencies.filter(({ service, dependency }) =>
+    Object.hasOwn(pins, service) && excludedServices.includes(dependency));
   const files = {
     'README.md': instructions,
     'compose.yaml': compose,
     'compose.pinned.yaml': renderProdOverlay(compose, pins, { includeOnlyPinned: true }),
     'hosting.json': json({ environment: recipe.name, destination: input.destination, provider: 'railway',
-      managedDatabases: recipe.databases, excludedServices: detected.services.filter(({ name }) => !Object.hasOwn(pins, name)).map(({ name }) => name),
+      managedDatabases: recipe.databases, excludedServices, externalDependencies,
       volumes: (recipe.volumes ?? []).map(({ name, service, mountPath }) => ({ name, service, mountPath })),
       services: recipe.services.map(({ name, command, env, port, healthPath, limits, replicas }) => ({ name, command, port, healthPath, limits, replicas,
         values: env.flatMap(({ name: key, literal }) => literal !== undefined && !secretNames.includes(key) && safeConfigurationValue(key, literal)
