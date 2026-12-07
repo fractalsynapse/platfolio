@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { appHandoverPublication, appHandoverReadAddress, AppHandoverReviewSchema, verifiedHandoverArchive,
+import { appHandoverApproval, appHandoverPublication, appHandoverReadAddress, AppHandoverReviewSchema, verifiedHandoverArchive,
   type AppHandoverArchives } from './app-handover-archive.ts';
 import type { WorkspaceReviews } from './workspace-review.ts';
 
@@ -10,7 +10,17 @@ export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceRev
     JOIN ${tables.membership} recipient ON recipient.team_id = r.team_id AND recipient.person_id = r.document->>'recipientId'
     WHERE r.id = $1 AND r.team_id = $2 AND r.actor_id = $3 AND r.approval_id = $4
       AND r.document->>'archiveDigest' = $5 AND r.document->>'kind' = 'app-handover'`;
+
+  const published = async (input: Parameters<AppHandoverArchives['published']>[0]) => {
+    const parsed = appHandoverApproval(input);
+    if (!parsed.success) return false;
+    const { id, teamId, actorId, approvalId, archiveDigest } = parsed.data;
+    const previous = await pool.query(`SELECT 1 ${ownerAndRecipient} AND EXISTS (
+      SELECT 1 FROM ${tables.archives} a WHERE a.id = r.id AND a.archive_digest = $5)`, [id, teamId, actorId, approvalId, archiveDigest]);
+    return previous.rowCount === 1;
+  };
   return {
+    published,
     async publish(input) {
       const candidate = appHandoverPublication(input);
       if (!candidate) return false;
@@ -29,9 +39,7 @@ export function postgresAppHandoverArchives(pool: Pool, readReview: WorkspaceRev
         ON CONFLICT (id) DO NOTHING`, [...scope, Buffer.from(archive), appId, environment, deploymentId, deploymentRevision]);
       if (inserted.rowCount === 1) return true;
       // A concurrent apply may have published exactly these bytes. Read it in a fresh snapshot.
-      const previous = await pool.query(`SELECT 1 ${ownerAndRecipient} AND EXISTS (
-        SELECT 1 FROM ${tables.archives} a WHERE a.id = r.id AND a.archive_digest = $5)`, scope);
-      return previous.rowCount === 1;
+      return published({ id, teamId, actorId, approvalId, archiveDigest });
     },
     async read(input) {
       const parsed = appHandoverReadAddress(input);

@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Bind handover approval to the exact package (#288)
+
+The internal handover review records the recipient, destination, applied pin, and
+archive digest. A changed package requires a fresh review. Retrying an existing
+publication reports the original result after checking current team access.
+
 ### Added — Private storage for reviewed app handovers (#288)
 
 The spoke’s persistence layer preserves the approved archive across retries and

@@ -12,18 +12,23 @@ const publication = address.omit({ appId: true, environment: true, personId: tru
 export const AppHandoverReviewSchema = address.omit({ id: true, teamId: true, personId: true }).extend({
   kind: z.literal('app-handover'), recipientId: z.string().min(1).max(160), destination: z.string().min(1).max(160),
   deploymentId: z.uuid(), deploymentRevision: z.number().int().nonnegative(), archiveDigest: sha256,
+  appliedDigest: sha256, filename: z.string().regex(/^[a-z0-9-]+-(production|staging)-handover\.zip$/).max(128),
+  restorePointId: z.uuid().optional(), cutoff: z.iso.datetime().optional(),
 });
 
 type ArchiveRead = z.infer<typeof address>;
-type ArchivePublication = z.infer<typeof publication> & { archive: Uint8Array };
+type ArchiveApproval = z.infer<typeof publication>;
+type ArchivePublication = ArchiveApproval & { archive: Uint8Array };
 export type AppHandoverArchive = { archive: Uint8Array; digest: string; createdAt: string };
 
 export interface AppHandoverArchives {
   publish(input: ArchivePublication): Promise<boolean>;
+  published(input: ArchiveApproval): Promise<boolean>;
   read(input: ArchiveRead): Promise<AppHandoverArchive | undefined>;
 }
 
 export const appHandoverReadAddress = (input: ArchiveRead) => address.safeParse(input);
+export const appHandoverApproval = (input: ArchiveApproval) => publication.safeParse(input);
 
 function digest(archive: Uint8Array) {
   return 'sha256:' + createHash('sha256').update(archive).digest('hex');
@@ -44,26 +49,46 @@ export function verifiedHandoverArchive(archive: Uint8Array, expectedDigest: str
 export function memoryAppHandoverArchives(store: Pick<Store, 'readWorkspaceReview' | 'latestAppDeployment' | 'getTeamMember'>,
   now: () => string): AppHandoverArchives {
   const archives = new Map<string, AppHandoverArchive & { scope: Omit<ArchiveRead, 'personId'>; recipientId: string }>();
+
+  async function approval({ id, teamId, actorId, approvalId, archiveDigest }: ArchiveApproval) {
+    const review = await store.readWorkspaceReview(id, actorId);
+    const approved = AppHandoverReviewSchema.safeParse(review?.document);
+    if (!approved.success || review?.teamId !== teamId || review.approvalId !== approvalId || approved.data.archiveDigest !== archiveDigest) return;
+    return { review, approved: approved.data };
+  }
+
+  async function authorized(teamId: string, actorId: string, recipientId: string) {
+    const [owner, recipient] = await Promise.all([
+      store.getTeamMember(teamId, actorId), store.getTeamMember(teamId, recipientId),
+    ]);
+    return owner.ok && owner.value.role === 'owner' && recipient.ok;
+  }
+
   return {
     async publish(input) {
       const candidate = appHandoverPublication(input);
       if (!candidate) return false;
-      const { id, teamId, actorId, approvalId, archive, archiveDigest } = candidate;
-      const review = await store.readWorkspaceReview(id, actorId);
-      const approved = AppHandoverReviewSchema.safeParse(review?.document);
-      if (!approved.success || review?.teamId !== teamId || review.approvalId !== approvalId || approved.data.archiveDigest !== archiveDigest) return false;
-      const { appId, environment, recipientId, deploymentId, deploymentRevision } = approved.data;
+      const { id, teamId, actorId, archive, archiveDigest } = candidate;
+      const granted = await approval(candidate);
+      if (!granted) return false;
+      const { review, approved } = granted;
+      const { appId, environment, recipientId, deploymentId, deploymentRevision } = approved;
       const scope = { id, teamId, appId, environment };
-      const [owner, recipient, active] = await Promise.all([
-        store.getTeamMember(teamId, actorId), store.getTeamMember(teamId, recipientId), store.latestAppDeployment(scope),
-      ]);
-      if (!owner.ok || owner.value.role !== 'owner' || !recipient.ok) return false;
+      const [allowed, active] = await Promise.all([authorized(teamId, actorId, recipientId), store.latestAppDeployment(scope)]);
+      if (!allowed) return false;
       const previous = archives.get(id);
       if (previous) return previous.digest === archiveDigest;
       const createdAt = now();
       if (Date.parse(review.expiresAt) <= Date.parse(createdAt) || active?.id !== deploymentId || active.revision !== deploymentRevision) return false;
       archives.set(id, { archive, digest: archiveDigest, createdAt, scope, recipientId });
       return true;
+    },
+    async published(input) {
+      const parsed = appHandoverApproval(input);
+      if (!parsed.success) return false;
+      const granted = await approval(parsed.data);
+      if (!granted || !await authorized(parsed.data.teamId, parsed.data.actorId, granted.approved.recipientId)) return false;
+      return archives.get(parsed.data.id)?.digest === parsed.data.archiveDigest;
     },
     async read(input) {
       const parsed = appHandoverReadAddress(input);

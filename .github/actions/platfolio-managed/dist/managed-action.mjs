@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "35.1.0";
+var CONTRACT_VERSION = "35.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30704,7 +30704,11 @@ var AppHandoverReviewSchema = address2.omit({ id: true, teamId: true, personId: 
   destination: external_exports.string().min(1).max(160),
   deploymentId: external_exports.uuid(),
   deploymentRevision: external_exports.number().int().nonnegative(),
-  archiveDigest: sha256
+  archiveDigest: sha256,
+  appliedDigest: sha256,
+  filename: external_exports.string().regex(/^[a-z0-9-]+-(production|staging)-handover\.zip$/).max(128),
+  restorePointId: external_exports.uuid().optional(),
+  cutoff: external_exports.iso.datetime().optional()
 });
 
 // packages/contracts/src/team-backup-policy.ts

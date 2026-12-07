@@ -4,6 +4,7 @@ authorization:
   prepare: An owner selects one applied environment, intended operator, rehearsal destination, and compatible backup.
   freshness: After collecting image and DNS evidence, recheck the selected deployment, its hosting connection, and both parties' current team access before returning the package. If any changed, show the owner what to review again.
   custody: Store the immutable package and review evidence on the source spoke. Publish only an archive whose digest matches an approved review, while the intended operator is still a member and the reviewed deployment is current. Use the same stored bytes for a retried apply. Keep the running app and source grants in place.
+  review: The local review binds the applied pin and deployment revision, restore point when selected, destination, recipient, and ZIP checksum before publication. Recheck these inputs on first publication. A repeated publication checks the recorded approval and current team access before returning the existing result.
   delivery: Resolve the package by operation and current local membership. Authenticate the requester at every download.
   verification: Record checks from the recipient against the approved package digest and destination.
 package:

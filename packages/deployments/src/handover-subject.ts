@@ -82,7 +82,7 @@ export function prepareAppHandover(store: HandoverStore, readers: Readers, now =
       const source = handoverSource(app, matched.pin, acquired);
       const bundle = assembleAppHandover({ app, pin: matched.pin, source, recipe, deliveryImages, projectId: pin.projectId,
         ...(checkpoint ? { checkpoint } : {}), domains, destination: selection.destination, now: now() });
-      return { status: 200, bundle, pin: matched.pin, deploymentId: active.id } as const;
+      return { status: 200, bundle, pin: matched.pin, deploymentId: active.id, deploymentRevision: matched.record.revision } as const;
     } catch {
       return { status: 422, reason: 'Check the applied Compose source, exact images, and backup coverage before exporting.' } as const;
     }

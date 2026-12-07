@@ -56,12 +56,15 @@ async function fixture(store: Store) {
   const archive = Buffer.from([0x50, 0x4b, 0, 255]);
   const archiveDigest = 'sha256:' + createHash('sha256').update(archive).digest('hex');
   const document = AppHandoverReviewSchema.parse({ kind: 'app-handover', appId, environment, recipientId,
-    destination: 'recovery-host', deploymentId: active.id, deploymentRevision: active.revision, archiveDigest });
+    destination: 'recovery-host', deploymentId: active.id, deploymentRevision: active.revision, archiveDigest,
+    appliedDigest: composeDigest, filename: 'starter-web-staging-handover.zip' });
   const { approve, ...ready } = await review(document);
   const input = { ...ready, archive, archiveDigest };
   const address = { ...scope, id: ready.id, personId: recipientId };
   assert.equal(await store.appHandoverArchives.publish(input), false);
   await approve();
+  const { archive: _archive, ...approval } = input;
+  assert.equal(await store.appHandoverArchives.published(approval), false);
   assert.equal(await store.appHandoverArchives.read(address), undefined);
   assert.equal(await store.appHandoverArchives.publish({ ...input, archive: Uint8Array.of(1) }), false);
   assert.equal(await store.appHandoverArchives.publish({ ...input, approvalId: randomUUID() }), false);
@@ -73,6 +76,9 @@ async function fixture(store: Store) {
 }
 
 async function assertCustody(store: Store, { input, address, teammateId, outsiderTeam }: Awaited<ReturnType<typeof fixture>>) {
+  const { archive: _archive, ...approval } = input;
+  assert.equal(await store.appHandoverArchives.published(approval), true);
+  assert.equal(await store.appHandoverArchives.published({ ...approval, actorId: teammateId }), false);
   const stored = await store.appHandoverArchives.read(address);
   assert.ok(stored);
   assert.deepEqual(stored.archive, Uint8Array.from(input.archive));
@@ -86,6 +92,7 @@ async function assertCustody(store: Store, { input, address, teammateId, outside
   assert.equal((await store.changeTeamMember(address.teamId, input.actorId, address.personId, null)).ok, true);
   assert.equal(await store.appHandoverArchives.read(address), undefined);
   assert.equal(await store.appHandoverArchives.publish(input), false);
+  assert.equal(await store.appHandoverArchives.published(approval), false);
 }
 
 test('memory archive custody keeps one reviewed copy and rechecks recipient access', async () => {
