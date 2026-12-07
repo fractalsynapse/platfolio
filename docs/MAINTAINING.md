@@ -174,6 +174,10 @@ and volumes and prints the private local directory containing evidence.
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
 
+If the trace or registry copy fails with `ENOSPC`, check both `df -h /tmp`
+and `df -i /tmp`. Set `TMPDIR` to a writable directory on a filesystem with
+free space and inodes before rerunning the fixture.
+
 The browser verifies the password change, failed and successful mail
 configuration, account email delivery, and resuming vault recovery after
 reload. It skips marketplace enrollment, resumes it from the workspace and
