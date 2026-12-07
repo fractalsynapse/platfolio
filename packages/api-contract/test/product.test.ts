@@ -53,6 +53,27 @@ test('the gate rejects a sitemap reference to a missing operation', () => {
   assert.throws(() => readProductContract({ ...sources, sitemap }), /home references missing operation missingInstallation/);
 });
 
+test('configuration-only deployment reviews require the exact saved setting, service, deployment and pin', () => {
+  const contract = readProductContract(sources);
+  const tool = contract.tools.platfolio_plan_deployment;
+  assert.equal(tool?.operationId, 'planEnvironmentChange');
+  assert.equal(tool?.policy.effect, 'preview');
+  const expectedAppliedDigest = 'sha256:' + 'a'.repeat(64);
+  const input = { action: 'apply_configuration', configurationName: 'UI_BRAND', service: 'web',
+    expectedAppliedDigest, previousDeploymentId: 'deployment-1' };
+  const validate = (body: unknown) => validateRequestBody(contract.api, 'planEnvironmentChange', body).ok;
+  assert.ok(validate(input));
+  assert.ok(validate({ action: 'redeploy', service: 'web', expectedAppliedDigest }));
+  for (const field of ['configurationName', 'service', 'expectedAppliedDigest', 'previousDeploymentId'] as const) {
+    const incomplete: Partial<typeof input> = { ...input };
+    delete incomplete[field];
+    assert.equal(validate(incomplete), false, field);
+  }
+  assert.equal(validate({ ...input, value: 'Unreviewed input' }), false);
+  assert.equal(validate({ ...input, candidateReleaseId: 'release-1' }), false);
+  assert.equal(validate({ ...input, action: 'redeploy' }), false);
+});
+
 test('the gate rejects a tool mounted in a different installation role', () => {
   const mcp = sources.mcp.replace(
     'operationId: getInstallation\n    installation: both',

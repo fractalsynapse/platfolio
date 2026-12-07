@@ -93,6 +93,14 @@ configuration:
     Use a literal only for the intended service. Bind the environment revision to deployment review.
   custody: Exclude credential-shaped values and provider interpolation from variables.
     Declare secret inputs by name without placing their values in this draft, plan, or read surface.
+  review: With an existing applied deployment, select one saved nonsensitive setting and its service.
+    Bind the current deployment record, environment revision, service image and literal to the approved plan.
+    Show the prior recorded literal when known. Read only variable names from the provider.
+  apply: Write only the reviewed service variable, then redeploy the exact image. Verify the specific
+    replacement deployment returned by the worker. An unrelated same-image redeploy is no proof of application.
+    Recheck the original placement before repeating a write whose response was lost.
+  browser: A stale variable save reopens the configuration instead of replacing the editor's revision.
+    Review the new saved value before submitting another change. A display preview represents the draft until approval and deployment.
 secretPlacement:
   http: placeSecret
   authority: An interactive owner submits a worker-encrypted envelope for a declared name.

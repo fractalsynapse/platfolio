@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "38.0.0";
+var CONTRACT_VERSION = "39.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -28162,7 +28162,7 @@ var RailwayInfraProvider = class {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input2, expectedImage, expectedDeploymentId) {
+  async redeploy(input2, expectedImage, expectedDeploymentId, configuration) {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!project) {
       return {
@@ -28173,6 +28173,9 @@ var RailwayInfraProvider = class {
         budgetSkipped: [],
         verified: false
       };
+    }
+    if (configuration && (!this.project || project.id !== configuration.projectId || !input2.service || !expectedImage || !expectedDeploymentId)) {
+      throw new Error("The configuration target changed after review");
     }
     const workspace = await this.credentials.workspace();
     const env = (await this.environments(project.id, workspace)).find((e) => e.name === input2.environment);
@@ -28231,6 +28234,22 @@ var RailwayInfraProvider = class {
           });
         }
       }
+      if (configuration) {
+        const serviceStillApplied = async () => {
+          const current = await this.instanceStatus(project.id, env.id, serviceId, token);
+          return current?.status === "live" && current.image === expectedImage && current.observedDeployment?.id === expectedDeploymentId;
+        };
+        if (!await serviceStillApplied()) throw new Error("The deployed service changed after review");
+        try {
+          await this.upsertVariable(project.id, env.id, serviceId, configuration.name, configuration.value, token, true);
+        } catch {
+          throw new Error("Railway refused the reviewed public setting");
+        }
+        const names = await this.configVariableNames(project.id, env.id, serviceId, true, true);
+        if (!names.includes(configuration.name) || !await serviceStillApplied()) {
+          throw new Error("Railway did not confirm the setting on the reviewed deployment");
+        }
+      }
       this.deploymentsUsed += 1;
       services.push(label);
       await deployRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId });
@@ -28247,7 +28266,16 @@ var RailwayInfraProvider = class {
       }
     }
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
-    return { instanceId: input2.instanceId, environment: input2.environment, services, refused, budgetSkipped, verified };
+    const configurationDeploymentId = configuration && verified ? after.get(wanted[0]) : void 0;
+    return {
+      instanceId: input2.instanceId,
+      environment: input2.environment,
+      services,
+      refused,
+      budgetSkipped,
+      verified,
+      ...configurationDeploymentId ? { configurationDeploymentId } : {}
+    };
   }
   /**
    * `serviceId -> latest deployment id`, for the redeploy read-back.
@@ -29516,7 +29544,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   actorId: external_exports.string().min(1).max(160),
   appId: external_exports.uuid(),
   environment: external_exports.string().min(1).max(63),
-  action: external_exports.enum(["deploy", "redeploy", "stage_release", "promote_release", "rollback_images", "restore", "stop_keep_data", "resume", "remove"]),
+  action: external_exports.enum(["deploy", "redeploy", "apply_configuration", "stage_release", "promote_release", "rollback_images", "restore", "stop_keep_data", "resume", "remove"]),
   state: external_exports.enum(["queued", "applying", "failed", "uncertain", "succeeded", "cancelled"]),
   createdAt: external_exports.iso.datetime(),
   updatedAt: external_exports.iso.datetime(),
@@ -29525,6 +29553,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   projectId: external_exports.string().min(1).max(160).optional(),
   previous: external_exports.uuid().optional(),
   restoredVolume: external_exports.string().min(1).max(128).optional(),
+  configurationDeploymentId: external_exports.string().min(1).max(160).optional(),
   removal: RailwayEnvironmentRemovalResultSchema.optional(),
   observed: AppDeploymentServiceSchema.array().max(100).optional(),
   reason: external_exports.enum([
@@ -30397,11 +30426,20 @@ var volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 var HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: external_exports.string().min(1).max(120).optional()
 }).array().max(100);
+var reviewedConfiguration = external_exports.strictObject({
+  projectId: external_exports.string().min(1).max(160),
+  name: external_exports.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/),
+  value: external_exports.string().min(1).max(4096)
+});
 var ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
-  checkOnly: external_exports.literal(true).optional()
-});
-var ReviewedRedeployResultSchema = external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]);
+  checkOnly: external_exports.literal(true).optional(),
+  configuration: reviewedConfiguration.optional()
+}).refine(({ configuration, service }) => !configuration || Boolean(service));
+var ReviewedRedeployResultSchema = external_exports.union([
+  external_exports.enum(["ready", "submitted", "stale", "registry", "uncertain"]),
+  external_exports.strictObject({ configurationDeploymentId: external_exports.string().min(1).max(160) })
+]);
 var rollbackWitness = external_exports.strictObject({
   volumes: external_exports.array(external_exports.string().min(1).max(160)).max(100),
   recordDigest: external_exports.string().regex(/^[a-f0-9]{64}$/).optional()

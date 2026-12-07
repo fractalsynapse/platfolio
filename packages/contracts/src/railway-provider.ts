@@ -1541,7 +1541,8 @@ export class RailwayInfraProvider implements InfraProvider {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string, expectedDeploymentId?: string): Promise<RedeployResult> {
+  async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string, expectedDeploymentId?: string,
+    configuration?: import('./customer-hosting-commands.ts').ReviewedConfigurationWrite): Promise<RedeployResult & { configurationDeploymentId?: string }> {
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!project) {
       return {
@@ -1549,6 +1550,9 @@ export class RailwayInfraProvider implements InfraProvider {
         refused: input.service ? [{ service: input.service, code: 'no-project', reason: `no provider project "${this.projectName({ instanceId: input.instanceId })}" -- the instance has never been applied` }] : [],
         budgetSkipped: [], verified: false,
       };
+    }
+    if (configuration && (!this.project || project.id !== configuration.projectId || !input.service || !expectedImage || !expectedDeploymentId)) {
+      throw new Error('The configuration target changed after review');
     }
     const workspace = await this.credentials.workspace();
     const env = (await this.environments(project.id, workspace)).find((e) => e.name === input.environment);
@@ -1617,6 +1621,23 @@ export class RailwayInfraProvider implements InfraProvider {
             .catch(() => { throw new Error('Railway refused the renewed private registry grant. Check private registry access on this workspace.'); });
         }
       }
+      if (configuration) {
+        const serviceStillApplied = async () => {
+          const current = await this.instanceStatus(project.id, env.id, serviceId, token);
+          return current?.status === 'live' && current.image === expectedImage && current.observedDeployment?.id === expectedDeploymentId;
+        };
+        if (!await serviceStillApplied()) throw new Error('The deployed service changed after review');
+        try {
+          await this.upsertVariable(project.id, env.id, serviceId, configuration.name, configuration.value, token, true);
+        } catch {
+          // A provider refusal can quote the submitted literal.
+          throw new Error('Railway refused the reviewed public setting');
+        }
+        const names = await this.configVariableNames(project.id, env.id, serviceId, true, true);
+        if (!names.includes(configuration.name) || !await serviceStillApplied()) {
+          throw new Error('Railway did not confirm the setting on the reviewed deployment');
+        }
+      }
       this.deploymentsUsed += 1;
       services.push(label);
       await deployRailwayService({ transport: this.transport, credential: token }, { environmentId: env.id, serviceId });
@@ -1641,7 +1662,9 @@ export class RailwayInfraProvider implements InfraProvider {
     // `budgetSkipped` and `refused` are where the remainder lives, so no name is ever dropped silently.
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
 
-    return { instanceId: input.instanceId, environment: input.environment, services, refused, budgetSkipped, verified };
+    const configurationDeploymentId = configuration && verified ? after.get(wanted[0]!) : undefined;
+    return { instanceId: input.instanceId, environment: input.environment, services, refused, budgetSkipped, verified,
+      ...(configurationDeploymentId ? { configurationDeploymentId } : {}) };
   }
 
   /**

@@ -5,6 +5,7 @@ import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan, sameDeploymentRecipe } from './hosting-plan.ts';
+import { reviewAppConfiguration } from './app-configuration-review.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
@@ -40,6 +41,7 @@ export type DeploymentReview = {
   removal?: RailwayEnvironmentRemoval;
   stagingMappingRevision?: string;
   redeployService?: string;
+  configurationWrite?: { projectId: string; name: string; value: string };
   mappingRevision: string;
 };
 
@@ -111,9 +113,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const target = applied.providerTarget;
     const sameConnection = target && connection && connection.id === applied.plan.targetConnection && connection.status === 'verified' &&
       connection.allowedResources?.includes(target) && (!input.hostingConnectionId || input.hostingConnectionId === connection.id);
-    const { redeployService: _previousService, ...appliedReview } = applied;
+    const { redeployService: _previousService, configurationWrite: _configurationWrite, ...appliedReview } = applied;
+    const { configurationChange: _configurationChange, ...appliedPlan } = applied.plan;
     const review: DeploymentReview = { ...appliedReview, mappingRevision, previousDeploymentId: current.id, ...(input.service ? { redeployService: input.service } : {}),
-      plan: { ...applied.plan, id, action: 'redeploy', expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, pin.digest, plan.planHash]),
+      plan: { ...appliedPlan, id, action: 'redeploy', expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, pin.digest, plan.planHash]),
         review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
         expected: pin, proposed: pin, services: selected.map((service) => ({ ...service, change: 'reuse' })),
         evidence: [{ source: 'provider', freshness: 'current', observedAt: current.updatedAt, result: 'verified', reference: current.id }],
@@ -382,6 +385,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return { status: 422, reason: 'Resume the stopped environment before changing its deployment.' } as const;
     }
     if (input.action === 'restore') return reviewAppRestore(store, siteOrigin, installationId, address, app, input, hash(key), settings.revision, checkRestore);
+    if (input.action === 'apply_configuration') {
+      return reviewAppConfiguration(store, siteOrigin, installationId, readConnection, address, input, settings, hash(key), checkRedeploy);
+    }
     if (input.action === 'rollback_images') return rollback(address, input, hash(key), app, settings.revision);
     if (input.action === 'stage_release') return stage(address, input, hash(key), app, settings);
     if (input.action === 'promote_release') return promote(address, input, hash(key), app, settings, environments.find(({ name }) => name === 'staging'));

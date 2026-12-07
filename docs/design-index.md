@@ -3442,6 +3442,8 @@ The maintainer approved the receipt display update for OpenAPI `0.1.6`. The spok
 
 The maintainer approved the read-only domain evidence fields for OpenAPI `0.1.7` and MCP `0.1.4`. App domain listings include the observed provider addresses of the deployed public services. DNS records carry the provider’s zone, full name, and record status. Both gateways show the scoped evidence. [App domains](#app-domains) · [Workspace domains](#spoke-domains)
 
+The maintainer approved the configuration-only review for OpenAPI `0.1.8` and MCP `0.1.5`. The plan names one saved nonsensitive setting and binds it to the current deployment, selected service, and applied pin. Both gateways show the proposed literal, the prior recorded literal when available, and the exact service image. An interactive owner must approve the exact plan before it can change provider state. [App settings workflow](#44-change-application-specific-settings)
+
 | Review item | Candidate behavior and what to verify during implementation |
 | --- | --- |
 | Sign-in and verification | Existing sessions continue directly. Open a verification link in a different browser and show confirmed verification with direct sign-in, preserving the invitation or safe destination. Expired links offer a fresh request. Compact Keycloak edge states still need a design pass. [Sign in](#sign-in) · [Complete sign-in](#auth-callback) · [Keycloak error](#keycloak-auth-error) |

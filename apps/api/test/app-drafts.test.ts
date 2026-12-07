@@ -12,7 +12,7 @@ import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 import { retentionWorker, verifyRetention } from './fixtures/retention-acceptance.ts';
 import { verifyFirstDeployment } from './fixtures/deployment-acceptance.ts';
 import { prepareInboxRules, verifyNotificationInbox } from './fixtures/notification-inbox-acceptance.ts';
-import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyPlacedSecret } from './fixtures/configuration-acceptance.ts';
+import { checkReviewedVariable, secretWorker, verifyConfiguration, verifyConfigurationDeployment, verifyPlacedSecret } from './fixtures/configuration-acceptance.ts';
 import { verifyAppDomains, verifyAppHealth } from './fixtures/app-domain-acceptance.ts';
 import { coldDeploymentFixture } from './fixtures/cold-deployment-acceptance.ts';
 import { stagedReleaseWorker } from './fixtures/staged-release-worker.ts';
@@ -492,6 +492,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const verifyRemoved = await withRemovalBindingFixture(database!, schema, ociPath.appId, teamId, (markStale) =>
     verifyAppRemoval({ client, mcp, path: { ...ociPath, environment: 'staging' }, owner: auth('draft-owner'),
       outside: auth('outside-team'), store: () => running!.ctx.store, worker: delivery.removal, markStale }));
+  await verifyConfigurationDeployment(client(), mcp, inboxScope, auth, running!.ctx.store, delivery);
   await mcp.close();
   await running.stop();
   running = await start();

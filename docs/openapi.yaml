@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.7
+  version: 0.1.8
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -3792,13 +3792,15 @@ paths:
   /teams/{teamId}/apps/{appId}/environments/{environment}/plans:
     post:
       operationId: planEnvironmentChange
-      summary: Review deploy, promotion, rollback, restore, or app lifecycle change
+      summary: Review deployment, configuration, release, or app lifecycle changes
       tags: [ Deployments ]
       description: Resolve effective provider, original Compose or release pin, public exposure, inputs, and
         dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged
         digests on promotion. Apply restore only with a verified compatible checkpoint and retained
         artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and
-        retained-data disposition in the plan.
+        retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive
+        setting. Keep the applied image, storage, domains, and all other settings. Show the prior
+        recorded literal when known. Applying the reviewed change requires human approval.
       x-installation: spoke
       security:
         - Operator: []
@@ -8728,6 +8730,7 @@ components:
       enum:
         - deploy
         - redeploy
+        - apply_configuration
         - restart_service
         - stage_release
         - promote_release
@@ -10111,7 +10114,26 @@ components:
         service: { $ref: "#/components/schemas/Slug" }
         previousDeploymentId: { $ref: "#/components/schemas/Id" }
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
+        configurationName:
+          description: Name of the saved nonsensitive configuration setting to apply.
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z_][A-Za-z0-9_.-]*$'
       allOf:
+        - if:
+            properties:
+              action: { const: apply_configuration }
+          then:
+            required: [ configurationName, service, expectedAppliedDigest, previousDeploymentId ]
+            not:
+              anyOf:
+                - { required: [ candidateReleaseId ] }
+                - { required: [ stagingDeploymentId ] }
+                - { required: [ restorePointId ] }
+                - { required: [ destination ] }
+          else:
+            not: { required: [ configurationName ] }
         - if:
             properties:
               action: { const: restart_service }
@@ -10163,6 +10185,18 @@ components:
           enum: [ create, update, reuse, stop, remove, verify ]
         public: { type: boolean }
         imageDigest: { $ref: "#/components/schemas/Digest" }
+    PlannedConfigurationChange:
+      type: object
+      additionalProperties: false
+      required: [ name, value ]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        value: { type: string, minLength: 1, maxLength: 4096 }
+        previousValue:
+          description: Recorded nonsensitive literal from the applied plan, when known. This is not provider variable read-back.
+          type: string
+          minLength: 1
+          maxLength: 4096
     Plan:
       type: object
       additionalProperties: false
@@ -10186,6 +10220,7 @@ components:
           items: { type: string, minLength: 1, maxLength: 500 }
         expected: { $ref: "#/components/schemas/Pin" }
         proposed: { $ref: "#/components/schemas/Pin" }
+        configurationChange: { $ref: "#/components/schemas/PlannedConfigurationChange" }
         targetConnection: { $ref: "#/components/schemas/Id" }
         services:
           type: array

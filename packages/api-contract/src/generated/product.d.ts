@@ -1612,8 +1612,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Review deploy, promotion, rollback, restore, or app lifecycle change
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan.
+         * Review deployment, configuration, release, or app lifecycle changes
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -3544,7 +3544,7 @@ export interface components {
         /** @enum {string} */
         OperationState: "waiting" | "queued" | "applying" | "verifying" | "succeeded" | "failed" | "uncertain" | "cancelled";
         /** @enum {string} */
-        LifecycleKind: "deploy" | "redeploy" | "restart_service" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "export" | "remove" | "replace_binding";
+        LifecycleKind: "deploy" | "redeploy" | "apply_configuration" | "restart_service" | "stage_release" | "promote_release" | "rollback_images" | "restore" | "stop_keep_data" | "resume" | "export" | "remove" | "replace_binding";
         /** @enum {string} */
         ProblemCode: "invalid_request" | "authentication_required" | "permission_denied" | "not_found" | "feature_disabled" | "idempotency_conflict" | "precondition_failed" | "plan_expired" | "approval_required" | "approval_invalid" | "operation_not_cancellable" | "operation_not_retryable" | "provider_authorization_required" | "integration_unverified" | "provider_rate_limited" | "provider_unavailable" | "provider_state_uncertain" | "unsupported_capability" | "dependency_in_use" | "service_unreachable" | "secret_unverified" | "receipt_scope_mismatch" | "release_unavailable" | "artifact_verification_failed" | "entitlement_required" | "checkpoint_unverified" | "payment_unconfirmed" | "order_conflict" | "credit_budget_exceeded" | "verification_required" | "rate_limited" | "temporarily_unavailable" | "last_owner_required";
         Link: {
@@ -4332,7 +4332,9 @@ export interface components {
             service?: components["schemas"]["Slug"];
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
-        } & (unknown & unknown & unknown & unknown & unknown & unknown);
+            /** @description Name of the saved nonsensitive configuration setting to apply. */
+            configurationName?: string;
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         SpokeRestorePlan: {
             restorePointId: components["schemas"]["Id"];
             recoveryTargetId: components["schemas"]["Id"];
@@ -4346,6 +4348,12 @@ export interface components {
             public?: boolean;
             imageDigest?: components["schemas"]["Digest"];
         };
+        PlannedConfigurationChange: {
+            name: string;
+            value: string;
+            /** @description Recorded nonsensitive literal from the applied plan, when known. This is not provider variable read-back. */
+            previousValue?: string;
+        };
         Plan: {
             id: components["schemas"]["Id"];
             digest: components["schemas"]["Digest"];
@@ -4358,6 +4366,7 @@ export interface components {
             changes: string[];
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
+            configurationChange?: components["schemas"]["PlannedConfigurationChange"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
             restorePointId?: components["schemas"]["Id"];

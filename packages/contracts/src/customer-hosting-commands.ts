@@ -68,11 +68,16 @@ const volumeMount = ExistingVolumeSelectionSchema.omit({ resourceId: true });
 export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
   displayName: z.string().min(1).max(120).optional(),
 }).array().max(100);
+const reviewedConfiguration = z.strictObject({ projectId: z.string().min(1).max(160),
+  name: z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/), value: z.string().min(1).max(4096) });
+export type ReviewedConfigurationWrite = z.infer<typeof reviewedConfiguration>;
 export const ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   checkOnly: z.literal(true).optional(),
-});
-export const ReviewedRedeployResultSchema = z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']);
+  configuration: reviewedConfiguration.optional(),
+}).refine(({ configuration, service }) => !configuration || Boolean(service));
+export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']),
+  z.strictObject({ configurationDeploymentId: z.string().min(1).max(160) })]);
 export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
 export type ReviewedRedeployResult = z.infer<typeof ReviewedRedeployResultSchema>;
 

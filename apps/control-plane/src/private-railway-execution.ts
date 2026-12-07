@@ -3,6 +3,7 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
   planIssues, type CustomerHostingCommand, type DeleteOptions, type HostingTarget, type InfraPlan, type InfraProvider,
   type ImageRollbackResult, type ReviewedImageRollback, type MarketplaceRecoveryDeclaration, type MarketplaceReleasePin, type RailwayProviderOptions, type ServicePlan, type StateSnapshot } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
+import { inventoryValueLooksSensitive } from '@platfolio/manifest';
 import { railwayImageRollback } from './reviewed-image-rollback.ts';
 import { authorizeReviewedImages } from './reviewed-image-access.ts';
 import { privateAppBackups } from './private-app-backups.ts';
@@ -219,27 +220,33 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       }));
     },
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
-    async redeployReviewed({ target, environment, service, previous, checkOnly }) {
+    async redeployReviewed({ target, environment, service, previous, checkOnly, configuration }) {
       if (target.teamId !== team || target.provider !== 'railway' || target.build && target.artifact ||
         target.build && target.build.environment !== environment &&
         !(target.build.environment === 'staging' && environment === 'production')) return 'stale';
+      if (configuration && (!service || configuration.value.includes('${') ||
+        inventoryValueLooksSensitive(configuration.name, configuration.value))) return 'stale';
       const selected = previous.filter((row) => !service || row.service === service);
       if (!selected.length || new Set(previous.map((row) => row.service)).size !== previous.length) return 'stale';
       return perform<ReviewedRedeployResult>(target, async (driver, credentials) => {
-        const snapshot = await observed(driver, target);
-        const entries = selected.map((row) => {
+        const state = configuration && await driver.readState(target.id);
+        if (configuration && (!state || state.projectExternalId !== configuration.projectId)) return 'stale';
+        const snapshot = state ? state.services : await observed(driver, target);
+        const entries = (configuration ? previous : selected).map((row) => {
           const actual = snapshot.find(({ name, environment: current }) => current === environment && name === physicalServiceName(row.service, environment));
           return actual && actual.deploymentId === row.deploymentId && actual.deployedDigest === row.digest &&
             actual.image.endsWith('@' + row.digest) ? { ...row, image: actual.image } : undefined;
         });
         if (entries.some((entry) => entry === undefined)) return 'stale';
-        const pins = entries.filter((entry) => entry !== undefined);
+        const pins = entries.filter((entry) => entry !== undefined).filter((entry) => !service || entry.service === service);
         const access = await authorizeReviewedImages(sources, target, pins, credentials, checkOnly);
         if (access !== 'ready') return access;
         if (checkOnly) return 'ready';
         for (const pin of pins) {
-          const result = await driver.redeploy({ instanceId: target.id, environment, service: pin.service }, pin.image, pin.deploymentId);
+          const result = await driver.redeploy({ instanceId: target.id, environment, service: pin.service }, pin.image, pin.deploymentId, configuration);
           if (!result.verified) return 'uncertain';
+          if (configuration) return result.configurationDeploymentId
+            ? { configurationDeploymentId: result.configurationDeploymentId } : 'uncertain';
         }
         return 'submitted';
       }, undefined, Boolean(sources.upstream)).catch(() => 'uncertain');

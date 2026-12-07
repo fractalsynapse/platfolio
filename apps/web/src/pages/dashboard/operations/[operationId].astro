@@ -33,6 +33,7 @@ const vault = ['initialize_vault', 'unlock_vault', 'migrate_vault_seal'].include
 const marketplace = operation.action === 'enroll_marketplace';
 const starter = operation.action === 'prepare_starter';
 const redeploy = operation.action === 'redeploy';
+const configuring = operation.action === 'apply_configuration';
 const stage = operation.action === 'stage_release';
 const promotion = operation.action === 'promote_release';
 const rollback = operation.action === 'rollback_images';
@@ -46,7 +47,7 @@ const removingSpoke = operation.action === 'remove_private_workspace';
 const retained = stop || resume;
 const backupPolicy = operation.action === 'set_backup_policy';
 const workspaceBackup = backupPolicy && !operation.scope.teamId;
-const deployment = operation.action === 'deploy' || redeploy || stage || promotion || rollback || restore || retained || removing;
+const deployment = operation.action === 'deploy' || redeploy || configuring || stage || promotion || rollback || restore || retained || removing;
 const build = operation.action === 'build_source';
 const retention = operation.action === 'retain_release';
 const registrySetup = operation.action === 'provision_registry';
@@ -79,7 +80,7 @@ const domain = appDomain || operation.action.endsWith('_workspace_domain');
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const title = removingSpoke ? 'Private workspace removal' : build ? (imageCheckFailed ? 'Image verification failed' : operation.state === 'failed' ? 'Source build failed'
   : operation.state === 'verifying' ? 'Waiting for verified images' : 'Source build')
-  : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
+  : configuring ? 'Apply configuration' : appHealth ? 'App health check' : backupPolicy ? 'Backup policy' : checkpoint ? 'Create checkpoint' : promotion ? 'Production promotion' : rollback ? 'Image rollback' : deployment ? 'App deployment' : retention ? 'Release retention' : disconnect ? `${disconnectName} disconnection` : marketplace ? 'Connect marketplace' : starter ? 'Prepare starter' : preparedApp ? 'Prepare app' : mail ? 'Verify mail relay' : vault ? 'Prepare secret storage' : appDomain ? 'App domain' : domain ? 'Private workspace domain' : update ? 'Private workspace update' : 'Private workspace launch';
 const progress = appHealth ? 'Endpoint check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? 'Domain progress' : update ? 'Update progress' : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
@@ -92,6 +93,7 @@ const heading = removing ? ready ? environmentName(operation.scope.environment ?
   working ? 'Verifying checkpoint restore' : operation.state === 'cancelled' ? 'Restore cancelled' : 'Restore needs attention'
   : backupPolicy ? ready ? 'Backup policy saved' : 'Checking backup coverage'
   : checkpoint ? ready ? 'Checkpoint verified' : working ? 'Verifying checkpoint' : 'Checkpoint needs attention'
+  : configuring ? ready ? 'Configuration applied' : working ? 'Checking the configuration deployment' : 'Configuration deployment needs attention'
   : appHealth ? ready ? 'Endpoint health verified' : working ? 'Checking app health' : operation.state === 'failed' ? 'Endpoint health check failed' : 'Endpoint health unconfirmed'
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : update ? 'Private workspace updated' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled' : title;
@@ -113,6 +115,7 @@ const description = build ? (ready ? 'Platfolio verified the build’s image dig
     : 'The spoke checks the approved resources. Disks queued for deletion are shown as pending.'
   : removingSpoke ? ready ? 'Railway confirmed the original project is absent. The hub saved the removal record.'
     : 'The hub checks the original Railway workspace before recording removal.'
+  : configuring && ready ? 'Railway confirmed the reviewed deployment on the same image. Open the app to check the setting in use.'
   : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
   : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
     : 'Review the provider result before resuming this deployment.'
@@ -236,8 +239,9 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
       {rollback && environmentPage && <a href={environmentPage + '/deployments'}>View {operation.scope.environment} deployments</a>}
       {domainPage && <a class="button primary" href={domainPage}>View domains</a>}
       {appHealth && environmentPage && <a class="button primary" href={environmentPage}>Back to environment</a>}
+      {configuring && environmentPage && <a href={environmentPage + '/configuration?view=app-settings'}>Back to configuration</a>}
       {checkpoint && lifecyclePage && ready && <a class="button primary" href={lifecyclePage + '?point=' + encodeURIComponent(operation.id)}>View restore point</a>}
-      {deployment && !restore && !removing && !ready && !working && environmentPage &&
+      {deployment && !configuring && !restore && !removing && !ready && !working && environmentPage &&
         <a class="button secondary" href={environmentPage + '/configuration#environment-secrets'}>Open configuration</a>}
       {buildRun && <a href={buildRun}>Open GitHub run</a>}
       {deployment && !restore && operation.planId && !removing && <a href={withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(operation.planId), returnTo?.href)}>View deployment review</a>}
@@ -248,7 +252,7 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" class="button primary">{retention ? 'Resume registry copy' : build ? imageCheckFailed ? 'Verify images again'
           : operation.state === 'uncertain' ? 'Check for GitHub run' : 'Retry build' :
-          redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
+          configuring ? 'Check configuration deployment' : redeploy ? operation.state === 'uncertain' ? 'Check redeploy' : 'Retry cold redeploy' :
           stage ? operation.state === 'uncertain' ? 'Check staging update' : 'Retry staging update' :
           promotion ? operation.state === 'uncertain' ? 'Check production promotion' : 'Retry production promotion' :
           checkpoint ? 'Check checkpoint again' : restore ? restoreWaiting ? 'Check Railway approval' : 'Check restore again' : rollback ? 'Check image rollback' : retained ? 'Retry lifecycle check' : removing || removingSpoke ? 'Check removal again' : deployment ? 'Retry deployment' : domain ? 'Retry domain check' : update ? 'Resume update' : 'Resume launch'}</button>

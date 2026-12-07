@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Review app configuration on the running image (#288)
+
+Review a saved public setting against the exact deployment before applying it.
+Platfolio redeploys the selected service on the same image and records the
+replacement deployment. A concurrent edit returns to the saved configuration
+before the operator can submit another change.
+
 ### Fixed — Restart Activity pagination when its scope changes (#288)
 
 An Activity link with a cursor from a different filter opens the first page of

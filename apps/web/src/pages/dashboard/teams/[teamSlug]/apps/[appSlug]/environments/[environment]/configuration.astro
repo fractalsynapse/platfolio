@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
+import AppDisplaySettings from '../../../../../../../../features/deployment/AppDisplaySettings.astro';
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
@@ -38,6 +39,7 @@ const sourceCommit = definition.compose?.commit;
 const previousSource = environment === 'staging' && sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source'
   ? loadedEnvironment.data.applied : undefined;
 const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironment.data);
+const activePin = loadedEnvironment?.data?.applied;
 let buildCommit = sourceCommit ?? '';
 let workflowRef = 'build.yaml';
 const verifiedHosting = connections?.data?.items.filter((connection) => connection.status === 'verified') ?? [];
@@ -47,10 +49,33 @@ let error: string | undefined;
 let proposed = read.data.mappings;
 let requestKey = randomUUID().toString();
 let variableError: string | undefined;
-let submittedName: string | undefined;
+const conflictName = owner ? Astro.url.searchParams.get('variableConflict') : null;
+let submittedName = conflictName ?? undefined;
 let secretEdit = owner ? Astro.url.searchParams.get('secret') : null;
 let secretError: string | undefined;
 let secretSaved = owner ? Astro.url.searchParams.get('secretSaved') : null;
+let applyError: string | undefined;
+
+const appliedTarget = activePin && applied?.reference && loadedEnvironment?.data?.state !== 'stopped'
+  ? { pin: activePin.digest, deployment: applied.reference, services: activePin.images?.map(({ service }) => service) ?? [] } : undefined;
+const displayNameVariable = 'UI_BRAND';
+const brand = configuration?.data?.nonsecretValues.find(({ name }) => name === displayNameVariable);
+const mappedBrand = read.data.mappings.services.some(({ service, inputs }) => service === 'web' &&
+  inputs.some((input) => input.source === 'variable' && input.name === displayNameVariable));
+const displayTarget = appliedTarget?.services.includes('web') && (brand || mappedBrand) ? { ...appliedTarget, service: 'web' } : undefined;
+const displayAddress = Astro.url.pathname + '?view=app-settings';
+const showDisplay = displayTarget && Astro.url.searchParams.get('view') === 'app-settings';
+let displayValue = brand?.value ?? '';
+let displayRevision = configuration?.response.headers.get('etag');
+
+function reviewSetting(form: FormData, name: string, afterSave = false) {
+  const key = String(form.get('requestKey') ?? '');
+  return client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    params: { path, header: { 'Idempotency-Key': afterSave ? 'review-' + key : key } },
+    body: { action: 'apply_configuration', configurationName: name, service: String(form.get('service') ?? ''),
+      expectedAppliedDigest: String(form.get('appliedPin') ?? ''), previousDeploymentId: String(form.get('deployment') ?? '') },
+  }).catch(() => null);
+}
 
 if (Astro.request.method === 'POST') {
   if (!owner) return Astro.rewrite('/404');
@@ -74,17 +99,38 @@ if (Astro.request.method === 'POST') {
     if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
     secretSaved = null;
     error = review?.error?.detail ?? 'Platfolio couldn’t prepare the deployment review.';
-  } else if (intent === 'variable' && form) {
-    const name = String(form.get('variableName') ?? '').trim();
+  } else if (intent === 'review-variable' && form) {
+    const review = await reviewSetting(form, String(form.get('variableName') ?? ''));
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    applyError = review?.error?.detail ?? 'Check the running deployment before reviewing this setting.';
+  } else if ((intent === 'variable' || intent === 'review-display-setting') && form) {
+    const display = intent === 'review-display-setting';
+    if (display && !displayTarget) return Astro.rewrite('/404');
+    const name = display ? displayNameVariable : String(form.get('variableName') ?? '').trim();
     const value = String(form.get('variableValue') ?? '');
+    const revision = String(form.get('configurationRevision') ?? '');
+    const currentRevision = configuration?.response.headers.get('etag');
+    const stale = currentRevision && currentRevision !== revision;
     submittedName = name;
-    const result = configuration?.data && await client.PUT(configurationPath, {
-      params: { path, header: { 'If-Match': String(form.get('configurationRevision') ?? ''),
+    const result = configuration?.data && !stale ? await client.PUT(configurationPath, {
+      params: { path, header: { 'If-Match': revision,
         'Idempotency-Key': String(form.get('requestKey') ?? '') } },
       body: { nonsecretValues: [...configuration.data.nonsecretValues.filter((item) => item.name !== name), { name, value }] },
-    }).catch(() => null);
-    if (result?.data) return redirect(Astro.url.pathname + '?saved=variable#environment-variables');
-    variableError = result?.error?.detail ?? result?.error?.title ?? 'The variable could not be saved. Check the declared input and try again.';
+    }).catch(() => null) : undefined;
+    if (result?.data) {
+      if (!display) return redirect(Astro.url.pathname + '?saved=variable&savedName=' + encodeURIComponent(name) + '#environment-variables');
+      const review = await reviewSetting(form, name, true);
+      if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+      displayValue = result.data.nonsecretValues.find((item) => item.name === name)?.value ?? displayValue;
+      displayRevision = result.response.headers.get('etag') ?? displayRevision;
+      applyError = review?.error?.detail ?? 'The label was saved. Check the running deployment before reviewing the change.';
+    }
+    if (stale || result?.response.status === 412) {
+      const savedName = configuration?.data?.nonsecretValues.find((item) => item.name === name)?.name ?? '';
+      const context = display ? '?view=app-settings&' : '?';
+      return redirect(Astro.url.pathname + context + 'variableConflict=' + encodeURIComponent(savedName) + (display ? '#app-settings' : '#environment-variables'));
+    }
+    if (!result?.data) variableError = result?.error?.detail ?? result?.error?.title ?? 'The variable could not be saved. Check the declared input and try again.';
   } else {
     const build = intent === 'build';
     if (form && build && sourceCommit) {
@@ -139,8 +185,16 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
     <p>{app.displayName} · {environmentName(environment)}</p>
   </header>
   <EnvironmentNavigation path={environmentPath} lifecycle={team.role === 'owner'} />
-  <section class="panel panel-body config-definition" aria-labelledby="definition-heading">
-    <h2 id="definition-heading">Deployment definition</h2>
+  {displayTarget && <nav class="workspace-actions" aria-label="Configuration sections">
+    <a href={Astro.url.pathname + '#deployment-definition'}>Deployment definition</a>
+    <a href={Astro.url.pathname + '#environment-variables'}>Variables and secrets</a>
+    <a href={displayAddress} aria-current={showDisplay ? 'page' : undefined}>App settings</a>
+  </nav>}
+  {showDisplay && displayRevision ? <AppDisplaySettings heading={app.displayName} environment={environmentName(environment)}
+    target={displayTarget} value={displayValue} address={displayAddress} owner={owner} editing={Astro.url.searchParams.get('edit') === 'display'}
+    revision={displayRevision} error={conflictName !== null ? 'Configuration changed while you were editing. Review the saved label and edit again.' : variableError ?? applyError} /> : <>
+  <section class="panel panel-body config-definition" aria-labelledby="deployment-definition">
+    <h2 id="deployment-definition">Deployment definition</h2>
     <p class="muted">{definition.compose?.filename ?? 'Acquired release'} · Read only</p>
     <div class="workspace-actions">
       <a class="button secondary" href={Astro.url.pathname + '?hosting=edit#hosting-settings'}>{owner ? 'Edit hosting settings' : 'View hosting settings'}</a>
@@ -150,8 +204,9 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
   {configuration?.data && configuration.response.headers.get('etag') ? <ConfigurationValues data={configuration.data}
     revision={configuration.response.headers.get('etag')!} owner={owner} address={Astro.url.pathname}
     suggestedNames={suggestedNames} references={references} history={environmentPath + '/deployments'}
-    edit={Astro.url.searchParams.get('variable')} error={variableError} submittedName={submittedName}
-    saved={Astro.url.searchParams.get('saved') === 'variable'} deployed={Boolean(applied)}
+    edit={Astro.url.searchParams.get('variable')} error={variableError} conflict={conflictName !== null} submittedName={submittedName}
+    saved={Astro.url.searchParams.get('saved') === 'variable'} savedName={Astro.url.searchParams.get('savedName')} deployed={Boolean(applied)}
+    applyTarget={appliedTarget} applyError={applyError}
     secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, ...path,
       connection: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway' }} />
     : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
@@ -204,6 +259,7 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
       </>)}</dl> : <p>This environment has no saved hosting settings.</p>}
     </section>}
   </div>}
+  </>}
 </Workspace>
 
 <style>

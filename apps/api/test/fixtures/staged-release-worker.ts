@@ -23,6 +23,8 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
   let rollbacks = 0;
   let rollbackBlocked: string | undefined;
   let visibleRollback = false;
+  let configurationWrites = 0;
+  let visibleConfiguration = false;
   const restored = new Set<string>();
   const swapped = new Set<string>();
   const volume = { scope: 'app-db', serviceId: 'fixture-postgres', volumeId: 'original-storage',
@@ -37,6 +39,8 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     candidate, incompatible, foreign,
     deploymentAttempts: () => applies,
     domainWrites: domains.writes,
+    configurationWrites: () => configurationWrites,
+    revealConfiguration() { visibleConfiguration = true; },
     health: domains,
     lifecycle, removal,
     stagingAttempts: () => switches,
@@ -52,7 +56,20 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
     reveal() { installed = stagingAccepted; },
     reply(command: CustomerHostingCommand, teamId: string) {
       if (command.action === 'hosting-app-domains') return domains.reply(command, teamId);
+      if (command.action === 'hosting-observe' && visibleConfiguration && installed) {
+        return Response.json({ ...installed, services: installed.services.map((row) => row.environment === 'production'
+          ? { ...row, deploymentId: 'fixture-configuration' } : row) });
+      }
       if (command.action === 'hosting-observe') return cold.observe(installed);
+      if (command.action === 'hosting-redeploy-reviewed' && command.body.configuration) {
+        const { environment, service, configuration, checkOnly } = command.body;
+        assert.equal(environment, 'production');
+        assert.equal(service, 'web');
+        assert.deepEqual(configuration, { projectId: 'fixture-project', name: 'UI_BRAND', value: 'Updated workspace' });
+        if (checkOnly) return Response.json('ready');
+        configurationWrites++;
+        return Response.json({ configurationDeploymentId: 'fixture-configuration' });
+      }
       if (command.action === 'hosting-redeploy-reviewed') return cold.dispatch(command.body);
       if (command.action === 'hosting-retained-lifecycle') {
         assert.ok(installed);

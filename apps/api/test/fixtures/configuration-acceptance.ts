@@ -103,3 +103,77 @@ export async function checkReviewedVariable(store: Pick<Store, 'readWorkspaceRev
   const providerPlan = (review?.document as { providerPlan?: InfraPlan } | undefined)?.providerPlan;
   assert.deepEqual(providerPlan?.environments[0]?.services[0]?.env, [{ name: 'UI_BRAND', literal: 'Fixture Studio' }]);
 }
+
+export async function verifyConfigurationDeployment(client: ReturnType<typeof createProductClient>, mcp: Client, target: Address,
+  auth: (subject: string, clientId?: string) => { Authorization: string }, store: Pick<Store, 'latestAppDeployment'>,
+  provider: { configurationWrites(): number; revealConfiguration(): void }) {
+  const headers = auth('draft-owner');
+  const previous = await store.latestAppDeployment(target);
+  assert.ok(previous?.observed?.length);
+  const pin = (await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { headers, params: { path: target } })).data?.applied;
+  assert.ok(pin);
+  const idempotency = () => ({ 'Idempotency-Key': randomUUID() });
+  const save = async (value: string) => {
+    const before = await client.GET(configPath, { headers, params: { path: target } });
+    const revision = before.response.headers.get('etag');
+    assert.ok(revision);
+    const next = await client.PUT(configPath, { headers, params: { path: target, header: { ...idempotency(), 'If-Match': revision } },
+      body: { nonsecretValues: [{ name: 'UI_BRAND', value }] } });
+    assert.equal(next.response.status, 200, JSON.stringify(next.error));
+  };
+  await save('Updated workspace');
+  const intent = { action: 'apply_configuration' as const, configurationName: 'UI_BRAND', service: 'web',
+    expectedAppliedDigest: pin.digest, previousDeploymentId: previous.id };
+  const requestKey = randomUUID();
+  const preview = (body = intent, caller = headers, key = requestKey) => client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    headers: caller, params: { path: target, header: { 'Idempotency-Key': key } }, body,
+  });
+  assert.equal((await preview(intent, auth('outside-team'))).response.status, 404);
+  assert.equal((await preview({ ...intent, previousDeploymentId: randomUUID() })).response.status, 412);
+  assert.equal((await preview({ ...intent, configurationName: secretName })).response.status, 422);
+  const review = await preview();
+  assert.equal(review.response.status, 201, JSON.stringify(review.error));
+  assert.ok(review.data);
+  const plan = review.data;
+  assert.deepEqual(plan.blockers, []);
+  assert.deepEqual(plan.configurationChange, { name: 'UI_BRAND', previousValue: 'Fixture Studio', value: 'Updated workspace' });
+  assert.deepEqual(plan.expected, pin);
+  assert.deepEqual(plan.proposed, pin);
+  assert.deepEqual(plan.services, [{ service: 'web', kind: 'web', change: 'update', public: true, imageDigest: previous.observed[0]!.digest }]);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_plan_deployment', arguments: { ...target, requestKey, input: intent } })).structuredContent,
+    { ok: true, result: plan });
+  assert.equal(provider.configurationWrites(), 0);
+  const reviewPath = { planId: plan.id };
+  const approval = (caller = headers) => client.POST('/plans/{planId}/approvals', { headers: caller,
+    params: { path: reviewPath, header: idempotency() }, body: { digest: plan.digest } });
+  assert.equal((await approval(auth('draft-owner', 'automation-client'))).response.status, 403);
+  const approved = await approval();
+  assert.ok(approved.data, JSON.stringify(approved.error));
+  const apply = () => client.POST('/plans/{planId}/applications', { headers,
+    params: { path: reviewPath, header: idempotency() }, body: { digest: plan.digest, approvalId: approved.data!.id } });
+  const submissions = await Promise.all([apply(), apply()]);
+  assert.ok(submissions.every((item) => item.response.status === 202 && item.data?.id === plan.id));
+  const operationPath = { operationId: plan.id };
+  const observe = async (state: 'uncertain' | 'succeeded') => {
+    const deadline = Date.now() + 7500;
+    do {
+      const result = (await client.GET('/operations/{operationId}', { headers, params: { path: operationPath } })).data;
+      if (result?.state === state) return result;
+      await new Promise((done) => setTimeout(done, 50));
+    } while (Date.now() < deadline);
+    assert.fail('Configuration operation did not reach ' + state);
+  };
+  await observe('uncertain');
+  provider.revealConfiguration();
+  assert.equal((await client.POST('/operations/{operationId}/retries',
+    { headers, params: { path: operationPath, header: idempotency() } })).response.status, 202);
+  const verified = await observe('succeeded');
+  assert.equal(verified.action, 'apply_configuration');
+  assert.deepEqual(verified.observed, pin);
+  assert.equal(provider.configurationWrites(), 1);
+  assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: operationPath })).structuredContent,
+    { ok: true, result: verified });
+  const recorded = await store.latestAppDeployment(target);
+  assert.deepEqual(recorded?.observed, [{ ...previous.observed[0], deploymentId: 'fixture-configuration' }]);
+  assert.equal(recorded?.configurationDeploymentId, 'fixture-configuration');
+}

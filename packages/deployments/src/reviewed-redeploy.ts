@@ -1,0 +1,58 @@
+import type { HostingTarget, StateSnapshot } from '@platfolio/contracts';
+import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
+import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../contracts/src/customer-hosting-commands.ts';
+import { serviceEvidence } from './deployment-evidence.ts';
+import type { DeploymentReview } from './deployment-reviews.ts';
+
+export type RedeployWorker = {
+  redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
+  observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
+};
+type Result = Pick<Record, 'state' | 'attempts' | 'reason' | 'observed' | 'projectId' | 'configurationDeploymentId'>;
+type Write = (record: Record, result: Result) => Promise<Record | undefined>;
+
+export function reviewedRedeployInput(review: DeploymentReview, target: HostingTarget, prior: Record): ReviewedRedeploy {
+  return { target, environment: prior.environment, previous: prior.observed!,
+    ...(review.redeployService ? { service: review.redeployService } : {}),
+    ...(review.configurationWrite ? { configuration: review.configurationWrite } : {}) };
+}
+
+export async function applyReviewedRedeploy(current: Record, review: DeploymentReview, target: HostingTarget, prior: Record,
+  worker: RedeployWorker, write: Write) {
+  const previous = prior.observed!;
+  const service = review.redeployService;
+  const configuration = current.action === 'apply_configuration';
+
+  async function reconcile(record: Record) {
+    const acceptedDeployment = record.configurationDeploymentId;
+    // An unrelated same-image redeploy proves nothing about this configuration write.
+    const snapshot = (!configuration || acceptedDeployment) && await worker.observe(target);
+    const observed = snapshot ? serviceEvidence(review.providerPlan!, snapshot) : undefined;
+    const ready = snapshot && (!prior.projectId || snapshot.projectExternalId === prior.projectId) &&
+      observed?.length === previous.length && previous.every((before) => {
+        const after = observed.find(({ service: name }) => name === before.service);
+        return after?.digest === before.digest && (service && service !== before.service ? after.deploymentId === before.deploymentId
+          : after.deploymentId !== before.deploymentId && (!configuration || after.deploymentId === acceptedDeployment));
+      });
+    await write(record, ready && snapshot ? { state: 'succeeded', attempts: record.attempts, observed, projectId: snapshot.projectExternalId }
+      : { state: 'uncertain', attempts: record.attempts, reason: 'unconfirmed' });
+  }
+
+  if (current.attempts && (!configuration || current.configurationDeploymentId)) return reconcile(current);
+  // A retry without an acknowledgement sends the identical literal. The worker only writes
+  // while every reviewed deployment is still current, and suppresses automatic deploys.
+  const attempts = current.attempts + 1;
+  const applying = await write(current, { state: 'applying', attempts });
+  if (!applying) return;
+  const result = await worker.redeploy(reviewedRedeployInput(review, target, prior));
+  if (result === 'registry' || result === 'stale') {
+    await write(applying, { state: 'failed', attempts: 0, reason: result === 'stale' ? 'pin_changed' : 'registry' });
+    return;
+  }
+  if (configuration && typeof result === 'object') {
+    const accepted = await write(applying, { state: 'applying', attempts, configurationDeploymentId: result.configurationDeploymentId });
+    if (accepted) await reconcile(accepted);
+    return;
+  }
+  await reconcile(applying);
+}

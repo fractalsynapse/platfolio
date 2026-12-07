@@ -4,7 +4,7 @@ import { githubFixtureCommit, githubFixtureRepo } from '../../../control-plane/t
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
-import { openAcquiredConfiguration } from './environment-configuration.ts';
+import { openAcquiredConfiguration, verifyHeaderLabelReview } from './environment-configuration.ts';
 import { verifySourceDeploymentAndPromotion } from './source-deployment.ts';
 import { verifyComposeFileReview } from './compose-file-review.ts';
 import { identity, mailLink, mailpit, site } from './local-mail.ts';
@@ -361,6 +361,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await verifyDailyOperations(page, info);
   await verifyColdRedeployFromEvidence(page);
   const acquiredPin = await verifyAcquiredStaging(page, info);
+  await verifyHeaderLabelReview(page, info);
   if (process.env.PLAYWRIGHT_RECOVERY_PIN_FILE) {
     await writeFile(process.env.PLAYWRIGHT_RECOVERY_PIN_FILE, acquiredPin, { mode: 0o600, flag: 'wx' });
   }
