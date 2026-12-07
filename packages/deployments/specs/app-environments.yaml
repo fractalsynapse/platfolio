@@ -109,3 +109,21 @@ appDomains:
     The gateway projects the provider address and per-record zone, full name, and status from that same observation.
   retry: The review journal retains each execution receipt. A lost provider response is reconciled
     against the same hostname and service before completion.
+imageRollback:
+  http: getDeployment, planEnvironmentChange, approvePlan, applyPlan, getOperation
+  mcp: platfolio_get_deployment, platfolio_plan_deployment, platfolio_apply_approved_change
+  intent: rollback_images
+  scope: Resolve the current applied pin and the previous verified deployment in the same spoke,
+    team, app, environment, hosting connection, Railway project, and environment placement.
+    The requested previous deployment must identify a different verified pin in that history.
+  review: Bind the current and previous deployment records, mapping revision, exact candidate image
+    digests, retained artifact evidence, volume placements, and compatibility result into the plan.
+    The owner sees the requested image changes, data impact, provider target, and any blocker.
+  compatibility: Reuse the current deployment recipe, settings, bindings, and volumes. Verify the
+    recorded recovery contract against the current data for a stateful application. A schema change
+    or inconclusive compatibility check requires the separate checkpoint recovery flow.
+  apply: Require human approval of the exact plan. Revalidate target, current pin, retained images,
+    volume placement, and compatibility immediately before the worker changes an image.
+  verification: Record the restored pin only when provider read-back and application health agree.
+    Where a data probe is declared, check data again before reporting success. Keep the change scoped
+    to the selected environment and reconcile a lost response against the same provider deployment.
