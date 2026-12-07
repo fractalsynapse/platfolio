@@ -2381,6 +2381,7 @@ export class RailwayInfraProvider implements InfraProvider {
             certificateStatus: state?.certificateStatus ?? 'pending',
             ...(info.domainRecords[host] ? { records: info.domainRecords[host] } : {}),
             targetService: service.name,
+            environment: environment.name,
           });
         }
       }

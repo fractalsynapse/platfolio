@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Resume a saved setting and open the deployed app (#288)
+
+Owners can review saved variables when they return to Configuration. The current
+deployment links to the verified public Railway address for its environment.
+After applying a setting, the owner can open that same app from the result page.
+
 ### Added — Review app configuration on the running image (#288)
 
 Review a saved public setting against the exact deployment before applying it.

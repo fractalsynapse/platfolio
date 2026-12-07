@@ -12,7 +12,7 @@ import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { restoreSelection } from './app-restore.ts';
-import { deploymentEvidence, deploymentRead, serviceEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
+import { deploymentEvidence, deploymentObservation, deploymentRead, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
 import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
@@ -21,7 +21,7 @@ import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } fro
 
 type Operation = components['schemas']['Operation'];
 type Record = AppDeploymentRecord;
-type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'restoredVolume' | 'removal' | 'configurationDeploymentId'>;
+type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'attempts' | 'projectId' | 'providerHostname' | 'restoredVolume' | 'removal' | 'configurationDeploymentId'>;
 type PriorError = 'settings_changed' | 'connection_changed' | 'pin_changed' | 'staging_changed' | 'volume_changed' | 'recovery_required' | 'removal_dependants';
 type ImageChangeError = 'staging_changed' | 'staging_unhealthy' | 'pin_changed' | 'registry' | 'production_configuration' | 'production_unhealthy' | 'volume_changed' | 'rollback_unhealthy' | 'recovery_required';
 type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged: MarketplaceReleasePin } |
@@ -247,11 +247,12 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       return;
     }
     const snapshot = switched ?? (acquiredStage ? await worker.observe(target) : undefined);
-    const observed = snapshot && snapshot.projectExternalId === previous.projectId ? serviceEvidence(plan, snapshot) : undefined;
+    const observation = snapshot && snapshot.projectExternalId === previous.projectId ? deploymentObservation(plan, snapshot) : undefined;
+    const observed = observation?.observed;
     const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId, digest }) =>
       observed.some((service) => service.service === name && (service.deploymentId !== deploymentId ||
         (change.origin === 'build' || change.origin === 'build-stage' || change.origin === 'rollback') && service.digest === digest)));
-    await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, projectId: previous.projectId, observed }
+    await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, ...observation }
       : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
   }
 
@@ -309,11 +310,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!applying) return;
       const result = await worker.restore({ ...request, reviewStep: 'apply', replacementVolumeId: restoredVolume });
       const snapshot = typeof result === 'object' ? result.snapshot : undefined;
-      const observed = snapshot?.projectExternalId === recovery.previous.projectId && result && typeof result === 'object' &&
-        result.volumeInstanceId === restoredVolume ? serviceEvidence(plan, snapshot) : undefined;
-      const fresh = observed?.every(({ service, deploymentId }) =>
+      const observation = snapshot?.projectExternalId === recovery.previous.projectId && result && typeof result === 'object' &&
+        result.volumeInstanceId === restoredVolume ? deploymentObservation(plan, snapshot) : undefined;
+      const fresh = observation?.observed.every(({ service, deploymentId }) =>
         recovery.previous.services.some((item) => item.name === service && item.deploymentId !== deploymentId));
-      await write(applying, fresh && observed && snapshot ? { state: 'succeeded', attempts: applying.attempts, observed, projectId: snapshot.projectExternalId }
+      await write(applying, fresh ? { state: 'succeeded', attempts: applying.attempts, ...observation }
         : { state: 'uncertain', attempts: applying.attempts, reason: typeof result === 'string' ? result : 'unconfirmed' });
       return;
     }
@@ -339,10 +340,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const result = await worker.apply(target, plan);
     const accepted = result?.verified && !result.failures.length && result.instanceId === target.id && result.planHash === plan.planHash;
     const snapshot = accepted ? await worker.observe(target) : undefined;
-    const observed = snapshot ? serviceEvidence(plan, snapshot) : undefined;
+    const observation = snapshot ? deploymentObservation(plan, snapshot) : undefined;
     const refused = result && (!accepted || snapshot);
     const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required' : refused ? 'runtime' : 'unconfirmed';
-    await write(applying, observed && snapshot ? { state: 'succeeded', attempts: applying.attempts, observed, projectId: snapshot.projectExternalId }
+    await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
       : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason });
   }
 

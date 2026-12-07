@@ -1,14 +1,14 @@
 import type { HostingTarget, StateSnapshot } from '@platfolio/contracts';
 import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
 import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../contracts/src/customer-hosting-commands.ts';
-import { serviceEvidence } from './deployment-evidence.ts';
+import { deploymentObservation } from './deployment-evidence.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
 
 export type RedeployWorker = {
   redeploy(input: ReviewedRedeploy): Promise<ReviewedRedeployResult | undefined>;
   observe(target: HostingTarget): Promise<StateSnapshot | false | undefined>;
 };
-type Result = Pick<Record, 'state' | 'attempts' | 'reason' | 'observed' | 'projectId' | 'configurationDeploymentId'>;
+type Result = Pick<Record, 'state' | 'attempts' | 'reason' | 'observed' | 'projectId' | 'providerHostname' | 'configurationDeploymentId'>;
 type Write = (record: Record, result: Result) => Promise<Record | undefined>;
 
 export function reviewedRedeployInput(review: DeploymentReview, target: HostingTarget, prior: Record): ReviewedRedeploy {
@@ -27,14 +27,15 @@ export async function applyReviewedRedeploy(current: Record, review: DeploymentR
     const acceptedDeployment = record.configurationDeploymentId;
     // An unrelated same-image redeploy proves nothing about this configuration write.
     const snapshot = (!configuration || acceptedDeployment) && await worker.observe(target);
-    const observed = snapshot ? serviceEvidence(review.providerPlan!, snapshot) : undefined;
-    const ready = snapshot && (!prior.projectId || snapshot.projectExternalId === prior.projectId) &&
+    const observation = snapshot ? deploymentObservation(review.providerPlan!, snapshot) : undefined;
+    const observed = observation?.observed;
+    const ready = observation && (!prior.projectId || observation.projectId === prior.projectId) &&
       observed?.length === previous.length && previous.every((before) => {
         const after = observed.find(({ service: name }) => name === before.service);
         return after?.digest === before.digest && (service && service !== before.service ? after.deploymentId === before.deploymentId
           : after.deploymentId !== before.deploymentId && (!configuration || after.deploymentId === acceptedDeployment));
       });
-    await write(record, ready && snapshot ? { state: 'succeeded', attempts: record.attempts, observed, projectId: snapshot.projectExternalId }
+    await write(record, ready ? { state: 'succeeded', attempts: record.attempts, ...observation }
       : { state: 'uncertain', attempts: record.attempts, reason: 'unconfirmed' });
   }
 

@@ -125,7 +125,10 @@ export function stagedReleaseWorker(original: ReturnType<typeof fixtureOciAcquis
         const observed = { name: physicalServiceName('web', environment), environment,
           externalId: 'fixture-web-' + environment, status: 'live' as const, numReplicas: 1, image,
           deploymentId: environment === 'production' ? 'fixture-deployment' : 'fixture-staging' };
-        installed = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), domains: [], ceilings: [],
+        installed = { instanceId: target.id, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(), ceilings: [],
+          domains: [...(installed?.domains.filter((domain) => domain.targetService !== observed.name) ?? []),
+            { host: `starter-web-${environment}.up.railway.app`, dnsStatus: 'verified', certificateStatus: 'issued',
+              targetService: observed.name, environment }],
           services: [...(installed?.services.filter((row) => row.environment !== environment) ?? []),
             { ...observed, deployedDigest: applies === 1 ? 'sha256:' + 'dead'.repeat(16) : service!.digest }] };
         return Response.json({ instanceId: target.id, planHash: plan.planHash, verified: true, failures: [], domains: [], noop: false, services: [observed] });

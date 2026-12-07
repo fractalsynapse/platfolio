@@ -257,7 +257,10 @@ export const StateSnapshotSchema = z.object({
   projectExternalId: z.string().min(1),
   capturedAt: z.string().min(1),
   services: z.array(ServiceStateSchema),
-  domains: z.array(DomainStateSchema),
+  domains: z.array(DomainStateSchema.extend({
+    /** The provider environment that serves this address, when observed. */
+    environment: NameSchema.optional(),
+  })),
   /** Provider-native ceilings the tenant is billed against; for display, never for billing. */
   ceilings: z.array(z.object({ name: NameSchema, cpu: z.number(), memoryMB: z.number() })),
 });

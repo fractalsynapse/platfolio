@@ -9037,6 +9037,7 @@ components:
                     purpose: { type: string, enum: [traffic, ownership, challenge, unspecified] }
                   additionalProperties: false
               targetService: { type: string, minLength: 1 }
+              environment: { type: string, minLength: 1 }
             additionalProperties: false
         ceilings:
           type: array

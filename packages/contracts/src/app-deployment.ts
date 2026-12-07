@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AppBuild } from './app-build.ts';
 import { RailwayEnvironmentRemovalResultSchema } from './railway-environment-removal.ts';
+import { railwayIngress } from './railway-app-domains.ts';
 
 export const AppDeploymentServiceSchema = z.strictObject({
   service: z.string().min(1), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
@@ -19,6 +20,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   revision: z.number().int().min(0),
   attempts: z.number().int().min(0),
   projectId: z.string().min(1).max(160).optional(),
+  providerHostname: z.string().max(253).refine(railwayIngress).optional(),
   previous: z.uuid().optional(),
   restoredVolume: z.string().min(1).max(128).optional(),
   configurationDeploymentId: z.string().min(1).max(160).optional(),

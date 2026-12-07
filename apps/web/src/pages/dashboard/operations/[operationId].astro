@@ -8,7 +8,7 @@ import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavig
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import WorkspaceRemovalProgress from '../../../features/setup/WorkspaceRemovalProgress.astro';
 import StatusChip from '../../../features/account/StatusChip.astro';
-import { appRoutes, environmentName } from '../../../features/deployment/app-overview.ts';
+import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
 import Workspace from '../../../layouts/Workspace.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
@@ -147,6 +147,11 @@ const app = (deployment || build || appDomain || checkpoint || appHealth) && tea
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
 const deploymentPage = environmentPage && !appDomain && !checkpoint && !appHealth && environmentPage + '/deployments/' + encodeURIComponent(operation.id);
+const currentEnvironment = configuring && ready && team && operation.scope.appId && operation.scope.environment
+  ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+    params: { path: { teamId: team.id, appId: operation.scope.appId, environment: operation.scope.environment } },
+  }).catch(() => null) : undefined;
+const webUrl = deployedWebUrl(currentEnvironment?.data, operation.id);
 const returnTo = team && (deployment || build) ? deploymentReturn(Astro.url.searchParams.get('from'), base, environmentPage,
   promotion ? routes?.environment('staging') : undefined) : undefined;
 const operationUrl = withDeploymentReturn(Astro.url.pathname, returnTo?.href);
@@ -233,7 +238,9 @@ const buildRun = build && operation.evidence.find(({ link }) => link?.rel === 'g
         <a class="button primary" href={base + '/apps/' + encodeURIComponent(app.data.slug)}>Back to {app.data.displayName}</a>
         <a href={base + '/activity'}>View team activity</a>
       </>}
-      {!removing && deploymentPage && (!rollback && !restore && !retained || ready) && <a class={restore || retained ? undefined : 'button primary'} href={withDeploymentReturn(deploymentPage, returnTo?.href)}>View deployment evidence</a>}
+      {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app</a>}
+      {!removing && deploymentPage && (!rollback && !restore && !retained || ready) &&
+        <a class={restore || retained || webUrl ? undefined : 'button primary'} href={withDeploymentReturn(deploymentPage, returnTo?.href)}>View deployment evidence</a>}
       {returnTo && <a href={returnTo.href}>{returnTo.label}</a>}
       {rollback && working && <a class="button primary" href={operationUrl}>Refresh status</a>}
       {rollback && environmentPage && <a href={environmentPage + '/deployments'}>View {operation.scope.environment} deployments</a>}

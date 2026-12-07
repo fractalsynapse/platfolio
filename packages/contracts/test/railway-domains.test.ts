@@ -40,6 +40,7 @@ test('service-domain state comes from syncStatus, not from the hostname', async 
   for (const instance of mock.instances.values()) instance.settledDomains = false;
   const state = await provider.readState(plan().instanceId);
   const stillRailway = state.domains.find((d) => d.host.endsWith('.up.railway.app'));
+  assert.equal(stillRailway?.environment, plan().environments[0]?.name);
   assert.equal(stillRailway?.dnsStatus, 'pending', 'CREATING must read as pending even for a Railway host');
   assert.equal(stillRailway?.certificateStatus, 'pending');
 });

@@ -32,6 +32,11 @@ firstDeploymentExecution:
   recovery: Retries inspect provider state before repeating the original immutable plan.
   evidence: A verified apply is followed by provider read-back of running service names, deployment IDs and exact image digests.
   read: getOperation serves the owner’s journal. getDeployment serves scoped evidence to authorized team members.
+deployedAddress:
+  read: getEnvironment and platfolio_get_environment expose the same verified address.
+  scope: A provider observation binds the address to the exact app, environment, and reviewed public service.
+  evidence: Record one Railway-managed hostname after provider DNS and certificate checks pass. Application health remains a separate observation.
+  navigation: The current deployment offers Open app. An earlier deployment, a stopped environment, or an ambiguous provider observation supplies no link.
 endpointHealth:
   http: checkEnvironment, getOperation, getEnvironment
   authority: The owner checks the selected running environment. Members can read the result on its environment overview. The initiating owner can read the operation.
@@ -89,6 +94,7 @@ configuration:
   authority: Current members read the selected environment. An owner saves changes using its revision and a replayable request key.
   semantics: Save declared nonsecret overrides with the environment draft. Reads show saved overrides and declared secret names.
     Unobserved secret presence remains unverifiable. Provider references are resolved during deployment.
+  resume: An owner can reopen a saved variable on Configuration and review it against the current applied service without editing it again.
   compiler: Resolve a source variable through its hosting mapping or an acquired release variable through its pinned inventory.
     Use a literal only for the intended service. Bind the environment revision to deployment review.
   custody: Exclude credential-shaped values and provider interpolation from variables.

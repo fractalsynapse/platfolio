@@ -55,3 +55,7 @@ export function lastProviderDeployment(environment: Environment) {
   return environment.evidence.find(({ source, reference, result }) => source === 'provider' &&
     result === 'verified' && reference && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(reference));
 }
+
+export function deployedWebUrl(environment: Environment | undefined, deploymentId: string) {
+  if (environment && lastProviderDeployment(environment)?.reference === deploymentId) return environment.webUrl;
+}

@@ -206,6 +206,7 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
     suggestedNames={suggestedNames} references={references} history={environmentPath + '/deployments'}
     edit={Astro.url.searchParams.get('variable')} error={variableError} conflict={conflictName !== null} submittedName={submittedName}
     saved={Astro.url.searchParams.get('saved') === 'variable'} savedName={Astro.url.searchParams.get('savedName')} deployed={Boolean(applied)}
+    reviewVariable={Astro.url.searchParams.get('reviewVariable')}
     applyTarget={appliedTarget} applyError={applyError}
     secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, ...path,
       connection: '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway' }} />

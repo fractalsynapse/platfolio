@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { HostingTarget, InfraPlan, RailwayRetainedPlacement, RetainedLifecycleCommand, StateSnapshot } from '@platfolio/contracts';
 import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
-import { serviceEvidence, switchEvidence } from './deployment-evidence.ts';
+import { deploymentObservation, switchEvidence } from './deployment-evidence.ts';
 
 export type RetainedLifecycleWorker = (input: RetainedLifecycleCommand) =>
   Promise<RailwayRetainedPlacement | StateSnapshot | 'pin_changed' | 'registry' | undefined>;
 
-type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'projectId'>;
+type Result = Pick<Record, 'state' | 'reason' | 'observed' | 'projectId' | 'providerHostname'>;
 type Blocked = Extract<NonNullable<Record['reason']>, 'pin_changed' | 'registry' | 'unconfirmed'>;
 
 export async function inspectRetainedLifecycle(worker: RetainedLifecycleWorker, action: 'stop_keep_data' | 'resume',
@@ -33,10 +33,11 @@ export async function runRetainedLifecycle(worker: RetainedLifecycleWorker, acti
   }
   if (action === 'resume' && typeof result === 'object' && 'services' in result && result.projectExternalId === pin.projectId) {
     const age = Date.now() - Date.parse(result.capturedAt);
-    const observed = serviceEvidence(plan, result);
+    const observation = deploymentObservation(plan, result);
+    const observed = observation?.observed;
     if (age >= -5000 && age <= 180_000 && observed?.length === pin.services.length && pin.services.every(({ name, digest, deploymentId }) =>
       observed.some((row) => row.service === name && row.digest === digest && row.deploymentId !== deploymentId))) {
-      return { state: 'succeeded', projectId: saved.projectId, observed };
+      return { state: 'succeeded', ...observation };
     }
   }
   const reason: Blocked = typeof result === 'string' ? result : 'unconfirmed';

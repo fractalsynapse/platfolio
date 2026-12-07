@@ -5,6 +5,11 @@ import { captureLayout } from './capture-layout.ts';
 import { verifyActivityPagination } from './activity-pagination.ts';
 
 export async function verifyDailyOperations(page: Page, info: TestInfo) {
+  const openApp = page.getByRole('link', { name: 'Open app', exact: true });
+  await expect(openApp).toHaveAttribute('href', /^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
+  await expect(openApp).toHaveAttribute('target', '_blank');
+  const endpoint = (await openApp.getAttribute('href'))!;
+  await captureLayout(page, info, 'deployment-verified-app-link');
   await verifyScopedSearch(page, info);
   const currentDeployment = page.url();
   const currentPath = new URL(currentDeployment).pathname;
@@ -20,6 +25,7 @@ export async function verifyDailyOperations(page: Page, info: TestInfo) {
   const hosting = page.getByRole('region', { name: 'Hosting and evidence' });
   await expect(hosting).toContainText('Availability checked');
   await expect(hosting).toContainText('Applied pin');
+  await expect(hosting.getByRole('link', { name: new URL(endpoint).hostname, exact: true })).toHaveAttribute('href', endpoint);
   const environmentOverview = page.url();
   await page.getByRole('button', { name: 'Check health', exact: true }).click();
   const checkResult = page.getByRole('heading', { name: /Endpoint health (unconfirmed|check failed)/ });

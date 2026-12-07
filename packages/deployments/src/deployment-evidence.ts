@@ -1,6 +1,7 @@
 import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { AppDeploymentRecord as Record } from '../../contracts/src/app-deployment.ts';
+import { railwayIngress } from '../../contracts/src/railway-app-domains.ts';
 
 type Operation = components['schemas']['Operation'];
 type Deployment = components['schemas']['Deployment'];
@@ -31,7 +32,7 @@ export function deploymentEvidence(record: Record): Operation['evidence'] {
   return evidence.slice(0, 100);
 }
 
-export function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observed'] {
+function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observed'] {
   if (result.instanceId !== plan.instanceId) return;
   const observed = plan.environments.flatMap(({ name, services }) => services.map(({ name: service, digest }) => {
     const expected = physicalServiceName(service, name);
@@ -41,6 +42,23 @@ export function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record[
     }
   }));
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
+}
+
+export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot) {
+  const observed = serviceEvidence(plan, snapshot);
+  if (!observed) return;
+  const placement = plan.environments.length === 1 ? plan.environments[0] : undefined;
+  const publicServices = new Set(placement?.domains.map(({ service }) => service));
+  const service = publicServices.size === 1 ? [...publicServices][0] : undefined;
+  const name = placement && service && physicalServiceName(service, placement.name);
+  const domains = plan.provider === 'railway' && name
+    ? snapshot.domains.filter((row) => row.targetService === name && row.environment === placement?.name && row.dnsStatus === 'verified' &&
+      row.certificateStatus === 'issued' && row.host.length <= 253 && railwayIngress(row.host)) : [];
+  const hostname = domains.length === 1 ? domains[0]?.host : undefined;
+  const providerHostname = hostname && !snapshot.domains.some((row) => row.host === hostname &&
+    (row.targetService !== name || row.environment !== placement?.name))
+    ? hostname : undefined;
+  return { observed, projectId: snapshot.projectExternalId, ...(providerHostname ? { providerHostname } : {}) };
 }
 
 export function switchEvidence(record: Record, plan: InfraPlan) {

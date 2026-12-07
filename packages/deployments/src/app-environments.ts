@@ -139,7 +139,9 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       }
     }
     return { ...result, state, applied,
-      ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}), evidence: evidence.slice(0, 100) };
+      ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}),
+      ...(state !== 'stopped' && current.providerHostname ? { webUrl: 'https://' + current.providerHostname } : {}),
+      evidence: evidence.slice(0, 100) };
   }
 
   async function connectionIssue(scope: AppDraftScope, id: string | undefined) {

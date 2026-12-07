@@ -57,8 +57,14 @@ export async function verifyHeaderLabelReview(page: Page, info: TestInfo) {
   const configuration = app + '/environments/production/configuration';
   await page.goto(configuration);
   await page.getByRole('link', { name: 'View applied deployment' }).click();
+  const previousDeployment = page.url();
+  const openApp = page.getByRole('link', { name: 'Open app', exact: true });
+  const endpoint = (await openApp.getAttribute('href'))!;
+  expect(endpoint).toMatch(/^https:\/\/service-[a-z0-9-]+\.up\.railway\.app$/);
   await page.getByText('Show exact pins').click();
   const applied = await page.getByText(/^Applied sha256:[a-f0-9]{64}$/).innerText();
+  await page.goto(configuration);
+  await verifySavedVariableReview(page, configuration, info);
   await page.goto(configuration);
   await page.getByRole('link', { name: 'App settings' }).click();
   await expect(page.getByRole('heading', { name: 'Display' })).toBeVisible();
@@ -78,8 +84,35 @@ export async function verifyHeaderLabelReview(page: Page, info: TestInfo) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     return page.getByRole('heading', { level: 1 }).textContent();
   }, { timeout: 45_000 }).toBe('Configuration applied');
+  await expect(openApp).toHaveAttribute('href', endpoint);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
+  await expect(openApp).toHaveAttribute('href', endpoint);
   await page.getByText('Show exact pins').click();
   await expect(page.getByText(applied, { exact: true })).toBeVisible();
+  await page.goto(previousDeployment);
+  await expect(openApp).toHaveCount(0);
   await page.goto(destination);
+}
+
+async function verifySavedVariableReview(page: Page, configuration: string, info: TestInfo) {
+  const variables = page.getByRole('region', { name: 'Variables' });
+  await variables.getByRole('link', { name: 'Edit UI_BRAND' }).click();
+  await page.getByRole('form', { name: 'Edit variable' }).getByLabel('Value', { exact: true }).fill('Resume Studio');
+  await page.getByRole('button', { name: 'Save variable' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Variable saved for the next deployment.' })).toBeVisible();
+
+  const navigation = page.getByRole('navigation', { name: 'Environment navigation' });
+  await navigation.getByRole('link', { name: 'Overview' }).click();
+  await navigation.getByRole('link', { name: 'Configuration' }).click();
+  await expect(page).toHaveURL(configuration);
+  await expect(page.getByText('Variable saved for the next deployment.', { exact: true })).toHaveCount(0);
+  await expect(variables.getByText('Resume Studio', { exact: true })).toBeVisible();
+  await variables.getByRole('link', { name: 'Review apply for UI_BRAND' }).click();
+  const review = page.getByRole('form', { name: 'Review saved setting' });
+  await expect(review.getByText('UI_BRAND', { exact: true })).toBeVisible();
+  await expect(review.getByText('Resume Studio', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'configuration-saved-variable-review');
+  await review.getByRole('button', { name: 'Review apply' }).click();
+  await expect(page.getByRole('region', { name: 'Proposed setting' })).toContainText('Fixture Studio');
+  await expect(page.getByRole('region', { name: 'Proposed setting' })).toContainText('Resume Studio');
 }

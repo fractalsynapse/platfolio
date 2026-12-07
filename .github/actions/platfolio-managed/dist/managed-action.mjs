@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "39.0.0";
+var CONTRACT_VERSION = "39.1.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -25221,7 +25221,10 @@ var StateSnapshotSchema = external_exports.object({
   projectExternalId: external_exports.string().min(1),
   capturedAt: external_exports.string().min(1),
   services: external_exports.array(ServiceStateSchema),
-  domains: external_exports.array(DomainStateSchema),
+  domains: external_exports.array(DomainStateSchema.extend({
+    /** The provider environment that serves this address, when observed. */
+    environment: NameSchema.optional()
+  })),
   /** Provider-native ceilings the tenant is billed against; for display, never for billing. */
   ceilings: external_exports.array(external_exports.object({ name: NameSchema, cpu: external_exports.number(), memoryMB: external_exports.number() }))
 });
@@ -28871,7 +28874,8 @@ var RailwayInfraProvider = class {
             dnsStatus: state?.dnsStatus ?? "pending",
             certificateStatus: state?.certificateStatus ?? "pending",
             ...info.domainRecords[host] ? { records: info.domainRecords[host] } : {},
-            targetService: service.name
+            targetService: service.name,
+            environment: environment3.name
           });
         }
       }
@@ -29551,6 +29555,7 @@ var AppDeploymentRecordSchema = external_exports.strictObject({
   revision: external_exports.number().int().min(0),
   attempts: external_exports.number().int().min(0),
   projectId: external_exports.string().min(1).max(160).optional(),
+  providerHostname: external_exports.string().max(253).refine(railwayIngress).optional(),
   previous: external_exports.uuid().optional(),
   restoredVolume: external_exports.string().min(1).max(128).optional(),
   configurationDeploymentId: external_exports.string().min(1).max(160).optional(),

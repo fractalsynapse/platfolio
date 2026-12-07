@@ -8,7 +8,7 @@ import EnvironmentNavigation from '../../../../../../../../../features/deploymen
 import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
-import { appRoutes, deploymentLabels, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, deployedWebUrl, deploymentLabels, environmentName } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
 import { productClient } from '../../../../../../../../../server/product.ts';
@@ -75,10 +75,11 @@ const production = mayPromote && await client.GET('/teams/{teamId}/apps/{appId}/
 const productionPin = production && production.data?.applied;
 const canPromote = mayPromote && productionPin && productionPin.digest !== applied?.digest;
 const supportedRollback = Boolean(canRedeploy && !build && (environment === 'production' || environment === 'staging'));
-const active = supportedRollback && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+const active = state === 'succeeded' && applied && !build ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
   params: { path: { teamId: team.id, appId: app.id, environment } },
-}).catch(() => null);
-const activePin = active && active.data?.applied;
+}).catch(() => null) : undefined;
+const webUrl = deployedWebUrl(active?.data, deploymentId);
+const activePin = supportedRollback && active?.data?.applied;
 const earlier = activePin && activePin.digest === applied?.digest && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
   params: { path: { teamId: team.id, appId: app.id, environment }, query: { limit: 20 } },
 }).catch(() => null);
@@ -176,9 +177,10 @@ if (Astro.request.method === 'POST') {
     <a href={acquisitionPath}>Open acquisitions</a>
   </section>}
   <div class="workspace-actions deployment-actions">
+    {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app</a>}
     {canRedeploy && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <button type="submit" class="button primary">Review cold redeploy</button>
+      <button type="submit" class:list={['button', webUrl ? 'secondary' : 'primary']}>Review cold redeploy</button>
     </form>}
     {rollbackTarget && activePin && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -186,8 +188,10 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="currentDigest" value={activePin.digest} />
       <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
-    {operationPath && (!blocker || blockerAction?.href !== operationPath) && <a class="button primary" href={operationPath}>View operation</a>}
+    {operationPath && (!blocker || blockerAction?.href !== operationPath) &&
+      <a class:list={['button', webUrl ? 'secondary' : 'primary']} href={operationPath}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
+    {webUrl && <a href={environmentPath}>Open environment</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}
     <a href={routes.apps}>Back to apps</a>
   </div>

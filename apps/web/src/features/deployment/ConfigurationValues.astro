@@ -15,6 +15,7 @@ interface Props {
   history: string;
   saved: boolean;
   savedName: string | null;
+  reviewVariable: string | null;
   deployed: boolean;
   error?: string | undefined;
   conflict: boolean;
@@ -27,23 +28,26 @@ interface Props {
   } | undefined;
 }
 
-const { data, owner, revision, address, edit, suggestedNames, references, history, saved, savedName, deployed, error, conflict,
+const { data, owner, revision, address, edit, suggestedNames, references, history, saved, savedName, reviewVariable, deployed, error, conflict,
   submittedName, applyTarget, applyError, secret: editor } = Astro.props;
 const selected = data.nonsecretValues.find(({ name }) => name === edit);
 const editing = owner && !conflict && (edit === '' || Boolean(selected) || submittedName !== undefined);
 const variableEditor = (name: string) => address + '?variable=' + encodeURIComponent(name) + '#variable-editor';
 const savedVariable = conflict && data.nonsecretValues.find(({ name }) => name === submittedName);
-const pendingVariable = saved && data.nonsecretValues.find(({ name }) => name === savedName);
+const canReview = owner && Boolean(applyTarget?.services.length);
+const reviewName = reviewVariable ?? (saved ? savedName : null);
+const pendingVariable = canReview ? data.nonsecretValues.find(({ name }) => name === reviewName) : undefined;
 const status = { set: 'Set', missing: 'Missing', unverifiable: 'Unverified' };
 const confirmed = editor?.saved && data.secrets.some((item) => item.name === editor.saved && item.status === 'set');
 const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =>
   presence === 'set' && (!deployed || restartRequired));
 ---
 <div class="config-values">
-  {saved && <div class="config-saved">
-    <p role="status"><strong>Variable saved for the next deployment.</strong>
-      {deployed && ' The running environment keeps its current configuration until an approved deployment.'}</p>
-    {owner && pendingVariable && applyTarget?.services.length ? <form method="post" class="workspace-actions" aria-label="Review setting">
+  {(saved || pendingVariable) && <div class="config-saved config-variable-review" id="variable-review">
+    {saved && <p role="status"><strong>Variable saved for the next deployment.</strong>
+      {deployed && ' The running environment keeps its current configuration until an approved deployment.'}</p>}
+    {pendingVariable && applyTarget && <form method="post" class="workspace-actions" aria-label="Review saved setting">
+      {!saved && <p class="workspace-wrap-code"><code>{pendingVariable.name}</code> <span>·</span> <code>{pendingVariable.value}</code></p>}
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <input type="hidden" name="variableName" value={pendingVariable.name} />
       <input type="hidden" name="appliedPin" value={applyTarget.pin} />
@@ -53,9 +57,10 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
           {applyTarget.services.map((service) => <option value={service}>{service}</option>)}
         </select></label>}
       <button type="submit" class="button secondary" name="intent" value="review-variable">Review apply</button>
-    </form> : null}
-    {applyError && <p class="workspace-error" role="alert">{applyError}</p>}
+      {!saved && <a href={address + '#environment-variables'}>Cancel</a>}
+    </form>}
   </div>}
+  {applyError && <p class="workspace-error" role="alert">{applyError}</p>}
   {owner && (confirmed || pendingApply) && <div class="config-saved config-confirmed">
     <p role="status"><strong>{confirmed ? 'Secret presence verified.' : 'Secret change ready to apply.'}</strong>
       <span>Review the next deployment to use the new value.</span></p>
@@ -82,7 +87,11 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
       {data.nonsecretValues.map(({ name, value }) => <li>
         <div><code>{name}</code><span class="muted">Saved configuration</span></div>
         <code>{value}</code>
-        {owner && <a class="button secondary" aria-label={'Edit ' + name} href={variableEditor(name)}>Edit</a>}
+        {owner && <div class="workspace-actions">
+          {canReview && pendingVariable?.name !== name && <a class="button secondary" aria-label={'Review apply for ' + name}
+            href={address + '?reviewVariable=' + encodeURIComponent(name) + '#variable-review'}>Review apply</a>}
+          <a class="button secondary" aria-label={'Edit ' + name} href={variableEditor(name)}>Edit</a>
+        </div>}
       </li>)}
     </ul> : <p class="muted">This environment has no saved variable overrides.</p>}
     {editing && <form id="variable-editor" class="panel workspace-form" method="post" aria-labelledby="variable-heading">
@@ -148,8 +157,9 @@ const pendingApply = data.secrets.some(({ status: presence, restartRequired }) =
   .config-state[data-state="set"] { background: var(--success-bg); color: var(--success); }
   .config-state[data-state="missing"] { background: var(--attention-bg); color: var(--attention); }
   .config-saved { border-radius: var(--radius); padding: .65rem .75rem; background: var(--attention-bg); color: var(--attention); }
-  .config-confirmed { background: var(--success-bg); color: var(--success); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
-  .config-confirmed p { margin: 0; }
+  .config-confirmed, .config-variable-review { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+  .config-confirmed { background: var(--success-bg); color: var(--success); }
+  .config-confirmed p, .config-variable-review p { margin: 0; }
   .config-confirmed p span { display: block; }
   .config-list > .config-secret-editor { grid-template-columns: minmax(0, 1fr); background: var(--subtle); }
   .config-secret-editor :global(textarea.secret-entry) { -webkit-text-security: disc; }

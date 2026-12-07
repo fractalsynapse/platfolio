@@ -111,6 +111,8 @@ export async function verifyFirstDeployment({ plan, pin, client, auth, mcp, setW
   assert.equal(overview.response.status, 200);
   assert.deepEqual(overview.data?.applied, pin);
   assert.equal(overview.data?.state, 'unknown');
+  assert.equal(overview.data?.webUrl, 'https://starter-web-production.up.railway.app');
+  assert.equal((await environmentView('deployment-reviewer')).data?.webUrl, overview.data?.webUrl);
   assert.deepEqual(overview.data?.evidence.map(({ source, freshness, reference }) => ({ source, freshness, reference })),
     [{ source: 'provider', freshness: 'stale', reference: completed.id }]);
   assert.equal((await environmentView('outside-team')).response.status, 404);
