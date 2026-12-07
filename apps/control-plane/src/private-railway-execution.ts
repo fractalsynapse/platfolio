@@ -5,6 +5,7 @@ import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwa
 import type { HostingPlugin } from '@platfolio/kernel';
 import { railwayImageRollback } from './reviewed-image-rollback.ts';
 import { privateAppBackups } from './private-app-backups.ts';
+import { privateAppRestore } from './private-app-restore.ts';
 import type { IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../../packages/contracts/src/spoke-registry-key.ts';
 import type { AppDomainTarget, AppSecretTarget, ReviewedRedeploy, ReviewedRedeployResult } from '../../../packages/contracts/src/customer-hosting-commands.ts';
@@ -27,7 +28,6 @@ type BuildStaging = Extract<CustomerHostingCommand, { action: 'hosting-stage-bui
 type BuildPromotion = Extract<CustomerHostingCommand, { action: 'hosting-promote-build' }>['body'];
 type VolumeCheck = Extract<CustomerHostingCommand, { action: 'hosting-volume-check' }>['body'];
 type VolumeChoices = Extract<CustomerHostingCommand, { action: 'hosting-volume-choices' }>['body'];
-type RestoreCommand = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
 
 export function runPrivateImageChange(hosting: ReturnType<typeof privateRailwayExecution>,
   command: Extract<CustomerHostingCommand, { action: 'hosting-promote-release' | 'hosting-promote-build' | 'hosting-stage-build' | 'hosting-rollback-images' }>) {
@@ -60,9 +60,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
       retainedImages: (artifact: Artifact) => Promise<ReadonlyMap<string, string> | undefined>,
       probe?: MarketplaceRecoveryDeclaration): ReturnType<RailwayInfraProvider['readStagingRecoveryInventory']>;
-    restoreRecovery(command: RestoreCommand, verifyRetained: (artifact: Artifact) => Promise<boolean>): Promise<{
-      volumeInstanceId: string; snapshot?: Awaited<ReturnType<RailwayInfraProvider['readState']>>;
-    }>;
+    restoreRecovery: ReturnType<typeof privateAppRestore>;
   } {
   const operations = new Set<string>();
   const describe: InfraProvider['describe'] = () => ({
@@ -346,52 +344,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         return { ...inventory, data: await driver.readStagingRecoveryProbe(snapshot, probe) };
       });
     },
-    restoreRecovery({ target, plan, previous, checkpoint, probe, bindingVariables, sourceVolumeInstanceId, reviewStep, replacementVolumeId }, verifyRetained) {
-      const artifact = target.artifact;
-      const stage = plan.environments.find(({ name }) => name === 'staging');
-      const { pin, data } = checkpoint;
-      if (target.teamId !== team || target.provider !== 'railway' || plan.teamId !== team || plan.instanceId !== target.id ||
-          plan.provider !== 'railway' || !artifact || !stage || !data || data.schema !== probe.schema ||
-          plan.planHash !== pin.planHash || artifact.receiptId !== pin.receiptId || artifact.selection.descriptorDigest !== pin.release.descriptorDigest ||
-          previous.environment !== 'staging' || previous.projectId !== pin.projectId || checkpoint.target.projectId !== pin.projectId ||
-          !stage.services.some(({ name }) => name === probe.service) ||
-          (reviewStep === 'prepare' && Boolean(sourceVolumeInstanceId || replacementVolumeId)) ||
-          (reviewStep === 'inspect' && (!sourceVolumeInstanceId || Boolean(replacementVolumeId))) ||
-          (reviewStep === 'apply' && (!sourceVolumeInstanceId || !replacementVolumeId)) ||
-          !stage.databases.some(({ name, kind }) => name === checkpoint.target.database && kind === 'postgres')) {
-        throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
-      }
-      return perform(target, async (driver, credentials) => {
-        const retained = await sources.retained(artifact);
-        if (!retained || !await verifyRetained(artifact).catch(() => false)) throw new MarketplaceRecoveryBlocked('recovery-image-unavailable');
-        const aliases = aliasServices(artifact, retained, stage.services);
-        const volumeInstanceId = await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep));
-        if (!sourceVolumeInstanceId) {
-          const current = await driver.readState(target.id);
-          if (current.projectExternalId !== previous.projectId || !previous.services.every(({ name, digest, deploymentId }) =>
-            current.services.some((service) => service.environment === 'staging' && service.name === physicalServiceName(name, 'staging') &&
-              service.status === 'live' && service.deploymentId === deploymentId && service.deployedDigest === digest))) {
-            throw new MarketplaceRecoveryBlocked('recovery-placement-changed');
-          }
-          return { volumeInstanceId };
-        }
-        if (reviewStep === 'inspect') {
-          await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables, true);
-          return { volumeInstanceId };
-        }
-        if (reviewStep === 'apply' && volumeInstanceId !== replacementVolumeId) {
-          throw new MarketplaceRecoveryBlocked('recovery-backup-unavailable');
-        }
-        await authorize(artifact, retained, aliases.map(({ image, digest }) => image + '@' + digest), credentials);
-        const snapshot = await driver.switchRecoveredStagingImages(target.id, previous, aliases, bindingVariables);
-        const observed = await driver.readStagingRecoveryProbe(snapshot, probe);
-        if (observed.recordDigest !== data.recordDigest ||
-            volumeInstanceId !== await driver.verifyStagingRestoreVolume(target.id, checkpoint, sourceVolumeInstanceId, Boolean(reviewStep))) {
-          throw new MarketplaceRecoveryBlocked('recovery-data-mismatch');
-        }
-        return { volumeInstanceId, snapshot };
-      });
-    },
+    restoreRecovery: privateAppRestore(team, { perform, sources, aliasServices, authorize }),
     async configureIdentity(target, environment, callback, variables) {
       if (target.teamId !== team || !target.artifact.images.includes(target.image)) throw new Error('Invalid hosting scope');
       await perform(target, async (driver, credentials) => {

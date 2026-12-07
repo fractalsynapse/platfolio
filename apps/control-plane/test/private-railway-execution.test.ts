@@ -291,6 +291,10 @@ test('recovery inventory stays on the verified staging deployment and its single
   attachment.serviceId = databaseServiceId;
   const checkpoint = { id: '3ea90571-0c89-4705-ac68-80d5af997ced', pin: { ...pin, environment: 'staging' as const },
     target: recovery.target, backup, writeCutoff: snapshot.capturedAt, recordedAt: snapshot.capturedAt, recordedBy: 'owner' };
+  const command = { target, plan, previous: pin, checkpoint: { ...checkpoint, data: { schema: 'record-v1', recordDigest: 'a'.repeat(64) } },
+    probe: { service: service.name, path: '/recoveryz', schema: 'record-v1' }, bindingVariables: {} };
+  const verifyRegistry = async () => true;
+  assert.deepEqual(await hosting.restoreRecovery({ ...command, reviewStep: 'prepare' }, verifyRegistry), { volumeInstanceId: 'mount-staging' });
   const driver = new RailwayInfraProvider({ credentials: mock, transport: mock, workspaceId: 'ws-1',
     project: { instanceId: target.id, name: target.name }, registryCredentials: () => ({ username: 'local', password: 'test-only' }),
     deployTimeoutMs: 100, pollIntervalMs: 1 });
@@ -328,6 +332,10 @@ test('recovery inventory stays on the verified staging deployment and its single
   };
   const beforeRestore = mock.deploys;
   await driver.switchRecoveredStagingImages(target.id, pin, candidate, {}, true);
+  assert.deepEqual(await hosting.restoreRecovery({ ...command, reviewStep: 'inspect', sourceVolumeInstanceId: 'mount-staging' }, verifyRegistry),
+    { volumeInstanceId: 'mount-restored' });
+  await assert.rejects(hosting.restoreRecovery({ ...command, reviewStep: 'apply', sourceVolumeInstanceId: 'mount-staging',
+    replacementVolumeId: 'another-replacement' }, verifyRegistry), { code: 'recovery-backup-unavailable' });
   assert.equal(mock.deploys, beforeRestore, 'inspection must leave the paused deployment untouched');
   const restored = await driver.switchRecoveredStagingImages(target.id, pin, candidate, {});
   const restoredApp = restored.services.find(({ name }) => name === observed.name);
