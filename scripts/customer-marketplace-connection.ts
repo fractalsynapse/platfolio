@@ -320,7 +320,11 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     });
     if (response.status !== 200 || !isDeepStrictEqual(await response.json(), expected)) return { status: 503 };
     const readBack = await sharedServices({ serviceId });
-    if (readBack.status !== 200 || !isDeepStrictEqual(readBack.body, { items: [expected] })) return { status: 503 };
+    const body = readBack.body;
+    if (readBack.status !== 200 || !body || typeof body !== 'object' || !('items' in body) || !Array.isArray(body.items) ||
+        body.items.length !== 1 || !body.items[0] || typeof body.items[0] !== 'object') return { status: 503 };
+    const { provider: _currentPublicProfile, ...observed } = body.items[0] as Record<string, unknown>;
+    if (!isDeepStrictEqual(observed, expected)) return { status: 503 };
     return { status: 200, body: expected };
   }
 

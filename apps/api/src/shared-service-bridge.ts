@@ -3,22 +3,34 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import { sharedServiceDiscoveryPath, verifySharedServiceDiscovery, verifySharedServicePublication,
   type SharedServiceQuery } from '@platfolio/workspaces/marketplace-enrollment';
-import { projectServiceAdvertisement, ServiceAdvertisementSchema, type ServiceAdvertisement } from '../../../packages/contracts/src/service-advertisements.ts';
+import { projectServiceAdvertisement, ServiceAdvertisementSchema, type PublishedServiceAdvertisement } from '../../../packages/contracts/src/service-advertisements.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 
-function select(advertisements: ServiceAdvertisement[], { serviceId, capability, contractVersion, cursor, limit = 30 }: SharedServiceQuery,
+function select(advertisements: PublishedServiceAdvertisement[], { serviceId, capability, contractVersion, cursor, limit = 30 }: SharedServiceQuery,
   scope: unknown) {
-  const items = advertisements.filter((ad) => (!serviceId || ad.serviceId === serviceId) &&
+  const items = advertisements.filter(({ advertisement: ad }) => (!serviceId || ad.serviceId === serviceId) &&
     (!capability || ad.capability === capability) && (!contractVersion || ad.version === contractVersion))
-    .map(projectServiceAdvertisement).sort((a, b) => a.id.localeCompare(b.id));
+    .map((record) => ({ ...record, id: record.advertisement.serviceId })).sort((a, b) => a.id.localeCompare(b.id));
   return paginateById(items, limit, cursor, [scope, serviceId, capability, contractVersion, limit]);
 }
 
 export function bindSharedServiceBridge(contract: ProductContract, context: KernelContext, secret: string, origin: string) {
   const { store } = context;
   const directory = store.serviceAdvertisements;
+  async function project({ advertisement, teamId }: PublishedServiceAdvertisement) {
+    const service = projectServiceAdvertisement(advertisement);
+    const profile = await store.readTeamPresentation(teamId);
+    if (!profile?.public) return service;
+    const team = await store.getTeam(teamId);
+    if (!team.ok) return service;
+    return { ...service, provider: { displayName: profile.displayName, public: true, handle: team.value.name } };
+  }
+  async function page(rows: PublishedServiceAdvertisement[], query: SharedServiceQuery, scope: unknown) {
+    const { items, nextCursor } = select(rows, query, scope);
+    return { items: await Promise.all(items.map(project)), ...(nextCursor ? { nextCursor } : {}) };
+  }
   function operation(name: string, method: 'GET' | 'PUT', expectedPath: string) {
     const entry = contract.operations.get(name)!;
     const path = operationPath(contract.base, entry);
@@ -49,7 +61,7 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
         try {
           const results = await directory.forEnrollment(grant);
           if (!results) return productProblem(404);
-          return reply('discoverSpokeSharedServices', select(results, query, ['shared-service-enrollment', grant.spokeId, grant.registryDigest]));
+          return reply('discoverSpokeSharedServices', await page(results, query, ['shared-service-enrollment', grant.spokeId, grant.registryDigest]));
         } catch (error) { return productProblem(error instanceof InvalidCursor ? 400 : 503); }
       } },
       { method: publish.method, path: publish.path, async request(request: Request, raw: Groups) {
@@ -82,12 +94,12 @@ export function bindSharedServiceBridge(contract: ProductContract, context: Kern
         const teamId = typeof query.teamId === 'string' ? query.teamId : undefined;
         if (teamId && !memberships.includes(teamId)) return { status: 404 };
         const teams = teamId ? [teamId] : [...memberships].sort();
-        return { status: 200, body: select(await directory.forTeams(teams), query, ['hub-shared-services', personId, teams]) };
+        return { status: 200, body: await page(await directory.forTeams(teams), query, ['hub-shared-services', personId, teams]) };
       }),
       bindOperatorReader(contract, context, 'getService', async (personId, { path }) => {
         const rows = await directory.forTeams(await store.teamsForPerson(personId));
-        const ad = rows.find(({ serviceId }) => serviceId === path.serviceId);
-        return ad ? { status: 200, body: projectServiceAdvertisement(ad) } : { status: 404 };
+        const ad = rows.find(({ advertisement }) => advertisement.serviceId === path.serviceId);
+        return ad ? { status: 200, body: await project(ad) } : { status: 404 };
       }),
     ],
   };

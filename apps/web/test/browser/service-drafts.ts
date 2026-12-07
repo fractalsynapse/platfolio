@@ -85,5 +85,45 @@ export async function verifyServiceDraftInBrowser(page: Page, info: TestInfo) {
   await expect(page).toHaveURL(operation);
   await expect(page.getByText('Hub publication verified', { exact: true })).toBeVisible();
   await captureLayout(page, info, 'hub-publication-verified');
+  await page.getByRole('link', { name: 'Open provided service', exact: true }).click();
+  await verifyServiceAccess(page, info);
   await page.goto(evidence);
+}
+
+async function verifyServiceAccess(page: Page, info: TestInfo) {
+  const hub = process.env.PLAYWRIGHT_MARKETPLACE_HUB;
+  if (!hub) throw new Error('The service access rehearsal needs its local marketplace fixture');
+  const partner = page.locator('.service-record').filter({ hasText: 'Partner identity' });
+  const providerUrl = page.url();
+  expect((await page.request.post(hub + '/fixture/service-request/send')).status()).toBe(204);
+  await partner.getByRole('link', { name: 'View access requests', exact: true }).click();
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('link', { name: 'Starter Web · Staging', exact: true })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 16_000 });
+  await captureLayout(page, info, 'provider-access-requests');
+  await page.getByRole('link', { name: 'Starter Web · Staging', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Requested scope' })).toBeVisible();
+  await expect(page.getByText('Northline Studio', { exact: true })).toBeVisible();
+  await expect(page.getByText('Web team', { exact: true })).toBeVisible();
+  await captureLayout(page, info, 'provider-access-review');
+  await page.getByRole('button', { name: 'Approve Starter Web · Staging', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible();
+  await captureLayout(page, info, 'provider-access-approved');
+
+  await page.goto(providerUrl);
+  await page.getByRole('link', { name: 'Find a shared service', exact: true }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Northline Identity' }).getByRole('link', { name: 'Review access request', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Requesting environment' })).toBeVisible();
+  await captureLayout(page, info, 'consumer-access-review');
+  await page.getByRole('button', { name: 'Send access request', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Access request sent' })).toBeVisible();
+  await captureLayout(page, info, 'consumer-access-requested');
+  expect((await page.request.post(hub + '/fixture/service-request/approve')).status()).toBe(204);
+  await expect(async () => {
+    await page.getByRole('link', { name: 'Refresh status', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Access approved' })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 16_000 });
+  await expect(page).toHaveURL(/\/dependencies\?binding=/);
+  await captureLayout(page, info, 'consumer-access-approved');
 }

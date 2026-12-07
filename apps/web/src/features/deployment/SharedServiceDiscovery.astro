@@ -2,8 +2,8 @@
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '../account/StatusChip.astro';
 
-interface Props { page: string; capability: string; nextCursor?: string | undefined; items?: components['schemas']['ServiceContract'][] | undefined }
-const { page, capability, items, nextCursor } = Astro.props;
+interface Props { page: string; capability: string; owner: boolean; nextCursor?: string | undefined; items?: components['schemas']['ServiceContract'][] | undefined }
+const { page, capability, owner, items, nextCursor } = Astro.props;
 const next = nextCursor ? new URLSearchParams({ discover: '1', capability, serviceCursor: nextCursor }) : undefined;
 const availability = { connect_running: 'Connect to a running service', deploy_release: 'Deploy a shared release', independent: 'Runs independently' };
 const source = { workspace: 'This workspace', allowed_teams: 'Available to your hub team', public: 'Public discovery' };
@@ -21,7 +21,10 @@ const source = { workspace: 'This workspace', allowed_teams: 'Available to your 
     : items.length ? <ul class="panel workspace-list service-results">
       {items.map((service) => <li>
         <div><strong>{service.name}</strong><span>{source[service.audience]} · Contract {service.version}</span></div>
-        <div><StatusChip tone="success">Published</StatusChip>{service.availability && <span>{availability[service.availability]}</span>}</div>
+        <div><StatusChip tone="success">Published</StatusChip>{service.availability && <span>{availability[service.availability]}</span>}
+          {owner && service.audience !== 'workspace' && service.availability === 'connect_running' &&
+            <a href={page + '?' + new URLSearchParams({ request: service.id })}>Review access request</a>}
+        </div>
       </li>)}
     </ul> : <p>No published services match this search.</p>}
   {next && <p><a href={page + '?' + next.toString()}>Next services</a></p>}

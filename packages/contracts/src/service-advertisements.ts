@@ -23,8 +23,8 @@ export function serviceAdvertisementVisible({ teamId, advertisement }: Published
 type Receipt = { status: 'published'; advertisement: ServiceAdvertisement } | { status: 'hidden' | 'conflict' };
 export interface ServiceAdvertisements {
   publish(enrollment: ServiceEnrollment, input: ServiceAdvertisement): Promise<Receipt>;
-  forEnrollment(enrollment: ServiceEnrollment): Promise<ServiceAdvertisement[] | undefined>;
-  forTeams(teamIds: readonly string[]): Promise<ServiceAdvertisement[]>;
+  forEnrollment(enrollment: ServiceEnrollment): Promise<PublishedServiceAdvertisement[] | undefined>;
+  forTeams(teamIds: readonly string[]): Promise<PublishedServiceAdvertisement[]>;
 }
 export type MarketplaceServiceLink = { teamId: string; disconnected: boolean; registryDigest?: string };
 
@@ -38,7 +38,7 @@ export function memoryServiceAdvertisements(link: (id: string) => MarketplaceSer
   };
   const forTeams = async (teamIds: readonly string[]) => [...published.values()].flatMap((record) => {
     const saved = link(record.spokeId);
-    return saved && !saved.disconnected && saved.registryDigest && serviceAdvertisementVisible(record, teamIds) ? [structuredClone(record.advertisement)] : [];
+    return saved && !saved.disconnected && saved.registryDigest && serviceAdvertisementVisible(record, teamIds) ? [structuredClone(record)] : [];
   });
   return {
     async publication(id) { return structuredClone(published.get(id)); },

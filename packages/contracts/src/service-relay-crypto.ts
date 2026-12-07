@@ -5,7 +5,7 @@ import type { ServiceRelayEnvelope, ServiceRelayKey } from './service-relay.ts';
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 export const ServiceConsumerScopeSchema = z.strictObject({ installationId: id, teamId: id, appId: id, environment: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/) });
 export const ServiceRequestPayloadSchema = z.strictObject({ purpose: z.literal('request'), consumer: ServiceConsumerScopeSchema,
-  appName: z.string().min(1).max(120), teamName: z.string().min(1).max(120) });
+  appName: z.string().min(1).max(120), teamName: z.string().min(1).max(120), workspaceName: z.string().min(1).max(100).optional() });
 export const ServiceDecisionPayloadSchema = z.strictObject({ purpose: z.literal('decision'), consumer: ServiceConsumerScopeSchema,
   decision: z.enum(['approve', 'deny']), note: z.string().min(1).max(500).optional() });
 const payload = z.discriminatedUnion('purpose', [ServiceRequestPayloadSchema, ServiceDecisionPayloadSchema]);

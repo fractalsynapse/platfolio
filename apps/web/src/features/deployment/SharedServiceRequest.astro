@@ -1,0 +1,94 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '../account/StatusChip.astro';
+
+interface Props {
+  page: string;
+  app: string;
+  team: string;
+  workspace: string;
+  environment: string;
+  service?: components['schemas']['ServiceContract'] | undefined;
+  binding?: components['schemas']['Binding'] | undefined;
+  requestKey: string;
+  error?: string | undefined;
+}
+const { page, app, team, workspace, environment, service, binding, requestKey, error } = Astro.props;
+const target = app + ' · ' + environment;
+const provider = service?.provider?.displayName;
+const serviceName = service?.name ?? 'Shared service';
+const waiting = binding?.state === 'requested';
+const status = binding?.state === 'requested'
+  ? { title: binding.evidence?.some(({ result }) => result === 'pending') ? 'Request saved' : 'Access request sent',
+      description: 'The provider reviews access for ' + target + '.', tone: 'info', chip: 'Awaiting approval' } as const
+  : binding?.state === 'approved'
+    ? { title: 'Access approved', description: 'The provider approved this environment. Verify the connection before using the service.',
+        tone: 'success', chip: 'Approved' } as const
+    : binding ? { title: 'Access request needs attention', description: 'This environment can still use other compatible services.',
+        tone: 'attention', chip: 'Unavailable' } as const : undefined;
+---
+{error && <p class="workspace-error" role="alert">{error}</p>}
+{status && <p class:list={['workspace-notice', status.tone === 'success' && 'success']} role="status">
+  <strong>{status.title}</strong><br />{status.description}
+</p>}
+<div class="request-columns">
+  <section aria-labelledby="request-service">
+    {waiting ? <>
+      <h2 id="request-service">App requirements</h2>
+      <div class="panel requirement">
+        <strong>{service?.capability ?? 'Shared service'}</strong>
+        <StatusChip>Not connected</StatusChip>
+        <a class="button secondary" href={page + '?discover=1'}>Find a service</a>
+      </div>
+      <h2>Pending requests</h2>
+      <div class="panel requirement">
+        <strong>{serviceName}</strong>
+        <StatusChip tone="attention">Awaiting approval</StatusChip>
+      </div>
+    </> : <>
+    <h2 id="request-service">{serviceName}</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Service</dt><dd>Running shared service</dd></div>
+      {provider && <div><dt>Publisher</dt><dd>{provider}</dd></div>}
+      {service && <div><dt>Contract</dt><dd>{service.capability} · {service.version}</dd></div>}
+      {status ? <div><dt>Status</dt><dd><StatusChip tone={status.tone}>{status.chip}</StatusChip></dd></div>
+        : <div><dt>Request includes</dt><dd>The selected workspace, team, app, environment, and contract version</dd></div>}
+    </WorkspaceFacts>
+    </>}
+  </section>
+  <section aria-labelledby="request-scope">
+    <h2 id="request-scope">{binding ? 'Environment scope' : 'Requesting environment'}</h2>
+    <WorkspaceFacts stacked>
+      <div><dt>Private workspace</dt><dd>{workspace}</dd></div>
+      <div><dt>Team</dt><dd>{team}</dd></div>
+      <div><dt>App</dt><dd>{app}</dd></div>
+      <div><dt>Environment</dt><dd>{environment}</dd></div>
+    </WorkspaceFacts>
+  </section>
+</div>
+{!binding && service ? <>
+  <p class="muted">The service owner must approve this request before {app} can connect.</p>
+  <form method="post" class="workspace-actions">
+    <input type="hidden" name="key" value={requestKey} />
+    <input type="hidden" name="contractVersion" value={service.version} />
+    <button class="button primary" name="action" value="send-access-request">Send access request</button>
+    <a href={page + '?discover=1'}>Back to results</a>
+  </form>
+</> : <div class="workspace-actions">
+  {binding?.state === 'requested' && <a class="button secondary" href={page + '?binding=' + encodeURIComponent(binding.id)}>Refresh status</a>}
+  <a href={page}>Back to Dependencies</a>
+</div>}
+
+<style>
+  .request-columns { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 1rem; }
+  h2 { font-size: 1.1rem; margin-block: 0 .55rem; }
+  .workspace-notice { margin-block-end: 1rem; }
+  .request-columns :global(dt) { color: var(--muted); font-size: .8125rem; }
+  .request-columns :global(dd) { font-size: .875rem; }
+  .requirement { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .55rem; padding: .7rem .85rem; }
+  .requirement + h2 { margin-block-start: 1rem; }
+  .request-columns + .workspace-actions { margin-block-start: 1rem; }
+  .success { color: var(--success); background: var(--success-bg); }
+  @container (width < 38rem) { .request-columns { grid-template-columns: minmax(0, 1fr); } }
+</style>

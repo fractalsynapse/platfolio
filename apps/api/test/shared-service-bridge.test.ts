@@ -116,6 +116,13 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
   assert.equal((await get(filter, consumer.proof.sharedServiceDiscoveryProof({}))).status, 401);
   assert.deepEqual((await consumer.worker.sharedServices(filter)).body, { items: [published] });
   assert.deepEqual((await consumer.worker.sharedServices({ contractVersion: '2' })).body, { items: [] });
+  const profile = await store.updateTeamPresentation({ teamId: provider.placement.hubTeamId, actorId: provider.placement.actorId, revision: 0,
+    profile: { displayName: 'Public service publisher', public: true, bio: 'Not included in discovery' },
+    proof: { id: randomUUID(), contentHash: 'sha256:' + 'c'.repeat(64) } });
+  assert.ok(profile.ok);
+  const providerProfile = { handle: 'provider', displayName: 'Public service publisher', public: true };
+  assert.deepEqual((await consumer.worker.sharedServices(filter)).body, { items: [{ ...published, provider: providerProfile }] });
+  assert.deepEqual((await outsider.worker.sharedServices(filter)).body, { items: [] });
 
   const verifyRelayRevoked = await verifyServiceRelayThroughHttp(base, { id: advertisement.serviceId, version: advertisement.version }, provider, consumer, outsider);
   const workerEnrollment = await enroll('worker-relay', true);

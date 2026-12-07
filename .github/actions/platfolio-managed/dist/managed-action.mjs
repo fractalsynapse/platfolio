@@ -25068,7 +25068,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "44.1.0";
+var CONTRACT_VERSION = "45.0.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -30499,7 +30499,8 @@ var ServiceRequestPayloadSchema = external_exports.strictObject({
   purpose: external_exports.literal("request"),
   consumer: ServiceConsumerScopeSchema,
   appName: external_exports.string().min(1).max(120),
-  teamName: external_exports.string().min(1).max(120)
+  teamName: external_exports.string().min(1).max(120),
+  workspaceName: external_exports.string().min(1).max(100).optional()
 });
 var ServiceDecisionPayloadSchema = external_exports.strictObject({
   purpose: external_exports.literal("decision"),

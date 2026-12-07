@@ -19,6 +19,7 @@ export type SpokeServiceRequest = {
   acceptedMessage?: string;
   appName: string;
   teamName: string;
+  workspaceName?: string;
   startedAt: string;
   outbox?: PreparedServiceMessage;
   receipt?: ServiceRelayReceipt;

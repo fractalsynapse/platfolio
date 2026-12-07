@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.14
+  version: 0.1.15
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -11784,11 +11784,21 @@ components:
     ServiceRequest:
       type: object
       additionalProperties: false
-      required: [ id, serviceId, consumer, state ]
+      required: [ id, serviceId, consumer, contractVersion, state ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         serviceId: { $ref: "#/components/schemas/Id" }
         consumer: { $ref: "#/components/schemas/Scope" }
+        contractVersion: { type: string, minLength: 1, maxLength: 64 }
+        consumerDisplay:
+          type: object
+          description: Labels from the originating workspace shown only to the provider team owner for this request.
+          additionalProperties: false
+          required: [ appName, teamName ]
+          properties:
+            appName: { type: string, minLength: 1, maxLength: 120 }
+            teamName: { type: string, minLength: 1, maxLength: 120 }
+            workspaceName: { type: string, minLength: 1, maxLength: 100 }
         state:
           type: string
           enum: [ requested, approved, denied, revoked ]

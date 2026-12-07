@@ -181,6 +181,8 @@ export async function verifySpokeServiceRequests(t: TestContext, provider: Enrol
   assert.equal((await list('owner', 'staging')).response.status, 404);
   const incoming = await until(async () => (await list()).data?.items[0], 'Provider did not receive the durable request');
   assert.deepEqual(incoming.consumer, buyer.scope);
+  assert.equal(incoming.contractVersion, input.contractVersion);
+  assert.deepEqual(incoming.consumerDisplay, { appName: 'Starter Web', teamName: 'consumer fixture team', workspaceName: 'Private Platfolio' });
   assert.equal(incoming.state, 'requested');
   await until(async () => publisher.acks.length >= 2 ? publisher.acks.length : undefined, 'Provider did not retry the unacknowledged request');
   assert.deepEqual(publisher.acks, [bindingId, bindingId]);

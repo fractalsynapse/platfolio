@@ -293,7 +293,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const acquisitions = role === 'spoke' ? bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = role === 'spoke' ? bindServiceDrafts(contract, context, id, siteOrigin, sharedServicesEnabled,
-        customer && worker ? { worker, teamId: customer.teamId } : undefined) : undefined;
+        customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services?.publication);
       const bootstrap = role === 'hub' ? [bindWorkspaceBootstrap(contract, context, config, fetchKeys)] : [];

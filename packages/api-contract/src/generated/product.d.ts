@@ -5280,6 +5280,13 @@ export interface components {
             id: components["schemas"]["Id"];
             serviceId: components["schemas"]["Id"];
             consumer: components["schemas"]["Scope"];
+            contractVersion: string;
+            /** @description Labels from the originating workspace shown only to the provider team owner for this request. */
+            consumerDisplay?: {
+                appName: string;
+                teamName: string;
+                workspaceName?: string;
+            };
             /** @enum {string} */
             state: "requested" | "approved" | "denied" | "revoked";
             evidence?: components["schemas"]["Observation"];

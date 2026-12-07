@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Shared-service access reviews in Dependencies (#288)
+
+Owners can review a request before sending it, decide an incoming request from
+the provider environment, and reopen its result from the consumer environment.
+The provider sees the requesting app, team, workspace, and contract version.
+
 ### Added — Durable shared-service access requests on private workspaces (#288)
 
 Consumer workspaces save the exact app environment and encrypted request before

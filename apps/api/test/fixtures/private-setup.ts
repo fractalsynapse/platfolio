@@ -11,16 +11,15 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { parse } from 'yaml';
 import { createIdentityFixture, signToken } from '@platfolio/contracts';
-import type { components } from '@platfolio/api-contract/product-types';
 import { boot, configFromEnv } from '@platfolio/control-plane';
-import { marketplaceCredentialDigest, marketplaceEnrollmentPath, marketplaceEnrollmentPlacement, sharedServiceDiscoveryPath,
-  spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
+import { marketplaceEnrollmentPath, sharedServiceDiscoveryPath } from '@platfolio/workspaces/marketplace-enrollment';
 import { identityMail, privateSetupMailKey } from '../../../control-plane/src/identity-mail.ts';
 import { customerOpenBao } from '../../../../scripts/customer-openbao.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from '../../../../scripts/customer-installation-topology.ts';
 import { productGateway } from '../../src/product.ts';
 import { fixtureMarketplaceOci } from './oci-marketplace.ts';
 import { seedMarketplaceLaunch } from './marketplace-launch.ts';
+import { serviceRequestBrowserPeer } from './service-request-browser-peer.ts';
 import { starterRepositoryFixture } from './starter-repository.ts';
 import { verifyRetainedDockerPull } from './retained-docker-pull.ts';
 import { interruptedRegistryProxy } from './interrupted-registry.ts';
@@ -198,27 +197,7 @@ try {
   const hubConfig = configFromEnv(hubEnv);
   hub = await boot(hubConfig, keys, [productGateway(hubConfig, hubEnv, keys)]);
   const { placement, workerConfig } = await seedMarketplaceLaunch(hub.ctx.store, hubIdentity.issuer, hubOrigin, hubSecret);
-  const publisher = await hub.ctx.store.resolvePerson({ issuer: hubIdentity.issuer, subject: 'fixture-service-publisher' });
-  assert.ok(publisher.ok);
-  const publisherTeam = 'team-service-publisher';
-  const publisherSpoke = randomUUID();
-  const publisherId = publisher.value.person.id;
-  const publisherGrant = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(hubSecret, { hub: hubOrigin,
-    intentId: randomUUID(), spokeId: publisherSpoke, hubTeamId: publisherTeam, actorId: publisherId }), hubOrigin);
-  assert.ok((await hub.ctx.store.seedInstallationTeam({ id: publisherTeam, personId: publisherId,
-    name: 'fixture-service-publisher', displayName: 'Fixture service publisher' })).ok);
-  const publisherCode = randomSecret();
-  assert.ok(await hub.ctx.store.issueMarketplaceEnrollment(publisherTeam, publisherSpoke, publisherCode, new Date(Date.now() + 60_000).toISOString()));
-  assert.ok(await hub.ctx.store.redeemMarketplaceEnrollment(publisherSpoke, publisherCode,
-    marketplaceCredentialDigest(publisherGrant.credential), new Date().toISOString()));
-  const advertisement: components['schemas']['ServiceAdvertisement'] = { serviceId: 'fixture-shared-identity', name: 'Northline Identity',
-    version: '1.0', capability: 'identity', audience: 'allowed_teams', allowedHubTeamIds: [placement.hubTeamId],
-    description: 'Reviewed sign-in service for invited teams.', availability: 'connect_running' };
-  const advertisementKey = 'fixture-identity-advertisement';
-  const advertised = await fetch(origin(hub.address.port) + sharedServiceDiscoveryPath + '/' + advertisement.serviceId, { method: 'PUT',
-    headers: { authorization: 'Bearer ' + publisherGrant.sharedServicePublicationProof({ ...advertisement, requestKey: advertisementKey }),
-      'Idempotency-Key': advertisementKey, 'content-type': 'application/json' }, body: JSON.stringify(advertisement) });
-  assert.equal(advertised.status, 200);
+  const servicePeer = await serviceRequestBrowserPeer(hub.ctx.store, hubIdentity.issuer, hubOrigin, origin(hub.address.port), hubSecret, placement.hubTeamId);
   const published = await marketplaceOci.publish(hub.ctx.store, placement.hubTeamId);
   const buildReport = await browserBuildReport({ ...published, api: origin(apiPort), team: 'team-' + owner,
     source: origin(hubRegistryBackendPort), registry: origin(registryPort) });
@@ -236,8 +215,14 @@ try {
       return;
     }
     if (!hubReachable) { incoming.resume(); outgoing.writeHead(503).end(); return; }
+    if (incoming.method === 'POST' && (incoming.url === '/fixture/service-request/approve' || incoming.url === '/fixture/service-request/send')) {
+      incoming.resume();
+      const result = incoming.url.endsWith('/approve') ? servicePeer.approve() : servicePeer.request();
+      void result.then(() => outgoing.writeHead(204).end()).catch(() => outgoing.writeHead(503).end());
+      return;
+    }
     if (interruptPublication && incoming.method === 'GET' &&
-        incoming.url?.startsWith(sharedServiceDiscoveryPath + '?serviceId=') && !incoming.url.includes(advertisement.serviceId)) {
+        incoming.url?.startsWith(sharedServiceDiscoveryPath + '?serviceId=') && !incoming.url.includes(servicePeer.serviceId)) {
       interruptPublication = false;
       incoming.resume();
       outgoing.writeHead(503).end();

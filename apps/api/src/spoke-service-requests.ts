@@ -8,8 +8,8 @@ import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
 export function bindSpokeServiceRequests(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string,
-  teamId: string, worker: ReturnType<typeof customerLaunch>) {
-  const service = serviceRequests(context.store, installationId, teamId, siteOrigin, {
+  { teamId, workspaceName, worker }: { teamId: string; workspaceName: string; worker: ReturnType<typeof customerLaunch> }) {
+  const service = serviceRequests(context.store, installationId, teamId, siteOrigin, workspaceName, {
     async prepare(input) {
       const reply = await worker.call('marketplace-prepare-service-message', input);
       if (reply.ok) {

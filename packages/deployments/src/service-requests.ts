@@ -36,15 +36,16 @@ function binding(record: SpokeServiceRequest): Types['Binding'] {
 }
 
 function providerRequest(record: SpokeServiceRequest): Types['ServiceRequest'] {
-  const { id, consumer, serviceId, decision, receipt, deliveryFailedAt } = record;
+  const { id, consumer, serviceId, contractVersion, appName, teamName, workspaceName, decision, receipt, deliveryFailedAt } = record;
   const state = decision?.choice === 'approve' ? 'approved' : decision ? 'denied' : 'requested';
-  return { id, consumer, serviceId, state, evidence: { source: 'platfolio', freshness: 'current',
+  return { id, consumer, serviceId, contractVersion, state, consumerDisplay: { appName, teamName, ...(workspaceName ? { workspaceName } : {}) },
+    evidence: { source: 'platfolio', freshness: 'current',
     observedAt: receipt?.acceptedAt ?? deliveryFailedAt ?? decision?.at ?? record.startedAt,
     result: deliveryFailedAt ? 'failed' : !decision || receipt ? 'verified' : 'pending',
     reference: decision?.messageId ?? record.acceptedMessage ?? id } };
 }
 
-export function serviceRequests(store: RequestsStore, installationId: string, teamId: string, siteOrigin: string, relay: Relay, now = Date.now) {
+export function serviceRequests(store: RequestsStore, installationId: string, teamId: string, siteOrigin: string, workspaceName: string, relay: Relay, now = Date.now) {
   const records = store.serviceRequests;
   let pending: Promise<void> | undefined;
   let inboxCursor: string | undefined;
@@ -89,9 +90,10 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       if (!provider) return false;
       const id = digest(['incoming', installationId, peerId, route.requestId]);
       const scope = { installationId, teamId, appId: provider.appId, environment: provider.environment };
+      const workspace = payload.workspaceName ? { workspaceName: payload.workspaceName } : {};
       const saved = await records.reserve({ id, requestId: route.requestId, key: id, scope, direction: 'incoming',
         consumer: payload.consumer, serviceId: route.serviceId, contractVersion: route.contractVersion, appName: payload.appName,
-        teamName: payload.teamName, peerId, peerKey: item.senderKey, acceptedMessage: item.id, startedAt: item.acceptedAt });
+        teamName: payload.teamName, ...workspace, peerId, peerKey: item.senderKey, acceptedMessage: item.id, startedAt: item.acceptedAt });
       return saved?.acceptedMessage === item.id && saved.peerId === peerId && sameServiceEnvironment(saved.scope, scope);
     }
     const saved = await records.update({ installationId, id: route.requestId }, undefined, (record) => {
@@ -167,13 +169,14 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       const appName = allowed.app.displayName;
       const teamName = team.profile.displayName;
       const encrypted = await relay.prepare({ id, requestId: id, serviceId, contractVersion,
-        payload: { purpose: 'request', consumer, appName, teamName } });
+        payload: { purpose: 'request', consumer, appName, teamName, workspaceName } });
       if (encrypted.status !== 200) return encrypted.status === 404 ? { status: 404 } as const : unavailable;
       const { prepared } = encrypted;
       if (prepared.id !== id || prepared.envelope.requestId !== id || prepared.envelope.serviceId !== serviceId ||
           prepared.envelope.contractVersion !== contractVersion || prepared.envelope.purpose !== 'request') return unavailable;
       const saved = await records.reserve({ id, requestId: id, key, direction: 'outgoing', scope: consumer, consumer, serviceId,
-        contractVersion, peerId: prepared.envelope.recipientInstallationId, appName, teamName, startedAt: currentTime(), outbox: prepared }, address.personId);
+        contractVersion, peerId: prepared.envelope.recipientInstallationId, appName, teamName, workspaceName,
+        startedAt: currentTime(), outbox: prepared }, address.personId);
       return saved ? respond(saved) : { status: 404 } as const;
     },
     async decide(address: ServiceAddress, serviceId: string, id: string, input: Types['BindingDecision']) {
